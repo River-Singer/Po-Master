@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "meta": {
+    "id": "RUNTIME-LOCAL",
+    "status": "gap",
+    "confidence": "unverified",
+    "sources": ["SRC-INITIAL"],
+    "last_verified_at": null,
+    "owner": "TODO_CONFIRM"
+  },
+  "technology": [],
+  "prerequisites": [],
+  "commands": [],
+  "environment_variables": [],
+  "local_urls": [],
+  "authentication": [],
+  "smoke_journey_ids": [],
+  "startup_diagnostics": [],
+  "build_release": [],
+  "runtime_diagnostics": []
+}

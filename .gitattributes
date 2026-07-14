@@ -1,0 +1,3 @@
+components/frontend-hard-spec/** -text
+components/what-bp-should-do/original/** -text
+components/what-bp-should-do/external/** -text

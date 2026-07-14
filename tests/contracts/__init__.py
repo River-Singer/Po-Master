@@ -1,0 +1,1 @@
+"""PoMaster contract tests."""

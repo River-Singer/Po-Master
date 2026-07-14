@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "document": {
+    "title": "Frontend Anatomy",
+    "product_name": "Unconfirmed product",
+    "applies_to": "UNVERIFIED",
+    "source_root": "outputs/frontend-anatomy",
+    "output": "outputs/FRONTEND-ANATOMY.md"
+  },
+  "narratives": {
+    "product_overview": "narratives/product-overview.md"
+  }
+}

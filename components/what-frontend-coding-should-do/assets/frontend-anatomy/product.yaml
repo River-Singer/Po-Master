@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "meta": {
+    "id": "PRODUCT-OVERVIEW",
+    "status": "gap",
+    "confidence": "unverified",
+    "sources": ["SRC-INITIAL"],
+    "last_verified_at": null,
+    "owner": "TODO_CONFIRM"
+  },
+  "product": {
+    "name": "Unconfirmed product",
+    "goal": "The product goal has not been confirmed.",
+    "scope": [],
+    "out_of_scope": [],
+    "domains": []
+  },
+  "snapshot": {
+    "applies_to": "UNVERIFIED",
+    "coverage": [],
+    "not_covered": ["Product and repository facts have not yet been reviewed."],
+    "highest_risks": ["This initialized manual is not ready for engineering handoff."]
+  },
+  "terms": [],
+  "capabilities": [],
+  "shared_capabilities": [],
+  "data_flows": [],
+  "changes": [],
+  "known_issues": []
+}

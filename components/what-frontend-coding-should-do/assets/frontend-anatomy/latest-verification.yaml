@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "status": "not-run",
+  "last_verified_at": null,
+  "applies_to": "UNVERIFIED",
+  "reviewed_ids": [],
+  "commands": [],
+  "evidence": [],
+  "gaps": ["No repository or human handoff verification has been recorded."]
+}

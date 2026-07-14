@@ -1,0 +1,4 @@
+interface:
+  display_name: "PoMaster"
+  short_description: "Orchestrate product-to-code delivery and upkeep"
+  default_prompt: "Use $pomaster to coordinate this product delivery task and maintain its project knowledge."

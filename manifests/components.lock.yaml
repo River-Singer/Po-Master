@@ -1,0 +1,699 @@
+{
+  "schema_version": 1,
+  "structure_version": 2,
+  "package_name": "pomaster",
+  "tree_hash_algorithm": "sha256(concat(sort(relative-posix-path + ':' + file-sha256 + LF)))",
+  "authoritative_source": "pomaster",
+  "published_copy": ".agents/skills/pomaster",
+  "fixed_component_ids": [
+    "frontend-hard-spec",
+    "backend-hard-spec",
+    "what-bp-should-do",
+    "what-frontend-coding-should-do",
+    "what-backend-coding-should-do"
+  ],
+  "structure": {
+    "canonical_tree_sha256": "c2eebd2cd876d0b8f809221affbf0cebd04cf41829a557176dd394e5e4fcc251",
+    "controlled_children": [
+      {
+        "path": ".",
+        "allowed": [
+          ".gitattributes",
+          "SKILL.md",
+          "agents",
+          "manifests",
+          "adapters",
+          "references",
+          "scripts",
+          "tests",
+          "components"
+        ],
+        "required": [
+          ".gitattributes",
+          "SKILL.md",
+          "agents",
+          "manifests",
+          "adapters",
+          "references",
+          "scripts",
+          "tests",
+          "components"
+        ]
+      },
+      {
+        "path": "agents",
+        "allowed": [
+          "openai.yaml"
+        ],
+        "required": [
+          "openai.yaml"
+        ]
+      },
+      {
+        "path": "manifests",
+        "allowed": [
+          "components.lock.yaml"
+        ],
+        "required": [
+          "components.lock.yaml"
+        ]
+      },
+      {
+        "path": "adapters",
+        "allowed": [
+          "frontend-hard-spec.md",
+          "backend-hard-spec.md",
+          "what-bp-should-do.md",
+          "what-frontend-coding-should-do.md",
+          "what-backend-coding-should-do.md"
+        ],
+        "required": [
+          "frontend-hard-spec.md",
+          "backend-hard-spec.md",
+          "what-bp-should-do.md",
+          "what-frontend-coding-should-do.md",
+          "what-backend-coding-should-do.md"
+        ]
+      },
+      {
+        "path": "references",
+        "allowed": [
+          "component-contract.md",
+          "maintenance-contract.md",
+          "output-ownership.md",
+          "spec-baseline-and-overlay.md",
+          "publish-contract.md",
+          "upgrade-and-rollback.md",
+          "structure-migration.md"
+        ],
+        "required": [
+          "component-contract.md",
+          "maintenance-contract.md",
+          "output-ownership.md",
+          "spec-baseline-and-overlay.md",
+          "publish-contract.md",
+          "upgrade-and-rollback.md",
+          "structure-migration.md"
+        ]
+      },
+      {
+        "path": "scripts",
+        "allowed": [
+          "verify_directory_lock.py",
+          "hash_component_tree.py",
+          "sync_component.py",
+          "governance_sync.py",
+          "publish_skill.py",
+          "aggregate_maintenance_receipts.py",
+          "validate_output_ownership.py"
+        ],
+        "required": [
+          "verify_directory_lock.py",
+          "hash_component_tree.py",
+          "sync_component.py",
+          "governance_sync.py",
+          "publish_skill.py",
+          "aggregate_maintenance_receipts.py",
+          "validate_output_ownership.py"
+        ]
+      },
+      {
+        "path": "tests",
+        "allowed": [
+          "contracts",
+          "integration",
+          "fixtures"
+        ],
+        "required": [
+          "contracts",
+          "integration",
+          "fixtures"
+        ]
+      },
+      {
+        "path": "components",
+        "allowed": [
+          "frontend-hard-spec",
+          "backend-hard-spec",
+          "what-bp-should-do",
+          "what-frontend-coding-should-do",
+          "what-backend-coding-should-do"
+        ],
+        "required": [
+          "frontend-hard-spec",
+          "backend-hard-spec",
+          "what-bp-should-do",
+          "what-frontend-coding-should-do",
+          "what-backend-coding-should-do"
+        ]
+      },
+      {
+        "path": "components/frontend-hard-spec",
+        "allowed": [
+          "SKILL.md",
+          "README.md",
+          "assets",
+          "scripts"
+        ],
+        "required": [
+          "SKILL.md",
+          "README.md",
+          "assets",
+          "scripts"
+        ]
+      },
+      {
+        "path": "components/backend-hard-spec",
+        "allowed": [
+          "SKILL.md"
+        ],
+        "required": [
+          "SKILL.md"
+        ]
+      },
+      {
+        "path": "components/what-bp-should-do",
+        "allowed": [
+          "original",
+          "external"
+        ],
+        "required": [
+          "original",
+          "external"
+        ]
+      },
+      {
+        "path": "components/what-frontend-coding-should-do",
+        "allowed": [
+          "SKILL.md",
+          "agents",
+          "references",
+          "assets",
+          "scripts"
+        ],
+        "required": [
+          "SKILL.md",
+          "agents",
+          "references",
+          "assets",
+          "scripts"
+        ]
+      },
+      {
+        "path": "components/what-backend-coding-should-do",
+        "allowed": [
+          "SKILL.md"
+        ],
+        "required": [
+          "SKILL.md"
+        ]
+      }
+    ]
+  },
+  "orchestrator_ownership": {
+    "active_roots": [
+      "outputs/INDEX.md",
+      "outputs/DECISION-INDEX.md",
+      "outputs/traceability/index.yaml",
+      "outputs/handoffs/index.yaml",
+      ".trellis/tasks/<task>/delivery/pomaster"
+    ]
+  },
+  "components": [
+    {
+      "component_id": "frontend-hard-spec",
+      "status": "vendored",
+      "component_version": "snapshot-1",
+      "path": "components/frontend-hard-spec",
+      "entry": "components/frontend-hard-spec/SKILL.md",
+      "adapter": "adapters/frontend-hard-spec.md",
+      "sync_policy": "byte-exact-whole-zone-explicit-confirm",
+      "governance_sync_entry": "scripts/governance_sync.py",
+      "baseline_state": ".trellis/spec/frontend/.pomaster-baseline.json",
+      "output_ownership": {
+        "active_roots": [
+          ".trellis/spec/frontend"
+        ],
+        "reserved_roots": [],
+        "ownership_scope": "managed-universal-baseline-files-only"
+      },
+      "content_locks": [
+        {
+          "zone": "original",
+          "path": "components/frontend-hard-spec",
+          "source": {
+            "kind": "directory",
+            "provenance_path": "D:\\Vscode Documents\\po-master\\doc\\frontend-hard-spec-main",
+            "runtime_dependency": false
+          },
+          "source_revision": "sha256-tree:6b2bfd8ba61fa76f4cc6b2b2f729857c988d4b390889c59831602548e8c1dab5",
+          "file_count": 45,
+          "byte_count": 116963,
+          "tree_sha256": "6b2bfd8ba61fa76f4cc6b2b2f729857c988d4b390889c59831602548e8c1dab5",
+          "files": [
+            {
+              "path": "README.md",
+              "sha256": "1b73ef2fb772b1ea9fdd3a92299e7bb7a0ed4f2fe5aca03b42304a652855c0b0",
+              "size": 7642
+            },
+            {
+              "path": "SKILL.md",
+              "sha256": "a8c132d8e49442d720f843a4ff1b74af0cd629fdf3efaa58ebdad96dac20d0a1",
+              "size": 2898
+            },
+            {
+              "path": "assets/universal/01-development-checklist-protocol.md",
+              "sha256": "fa8914b29dbf7af25c8128aa1b8936fd658e37854e0a4f457175e2e3c82c3a03",
+              "size": 2691
+            },
+            {
+              "path": "assets/universal/02-ai-generated-code-protocol.md",
+              "sha256": "a80ea1c51c9afc0b96001cfffa0675edafb1572563652840bcf88770d81203c8",
+              "size": 2130
+            },
+            {
+              "path": "assets/universal/03-acceptance-gate-protocol.md",
+              "sha256": "646dcbd7035d43d84ca592218a356c08a4baca36619109797322d90ba3d99b73",
+              "size": 2550
+            },
+            {
+              "path": "assets/universal/04-security-protocol.md",
+              "sha256": "5ed1637ad242853b7e1a5b64f6e96fad8256d883881d53eec14833bb8b9f336e",
+              "size": 2047
+            },
+            {
+              "path": "assets/universal/05-environment-configuration-protocol.md",
+              "sha256": "3affc23c84d64d10c8911b84bd9db82a34fcb9b675f7365672d554ecf34c8fb6",
+              "size": 1887
+            },
+            {
+              "path": "assets/universal/06-change-governance-protocol.md",
+              "sha256": "2f19b46e451153cab35e9fb511d9da0f072f86424e7d3f7a6b307cd17a9d1b32",
+              "size": 2972
+            },
+            {
+              "path": "assets/universal/07-frontend-backend-communication-protocol.md",
+              "sha256": "2a11344530c5420b7f3611a3d4f365292940868a8ac4e42f021c5b88956e91cc",
+              "size": 8473
+            },
+            {
+              "path": "assets/universal/08-role-responsibility-protocol.md",
+              "sha256": "732ac305cd16207e4a7bd4c95a6774d1aca33fb4e45cf29991ac0f6475605d6f",
+              "size": 1894
+            },
+            {
+              "path": "assets/universal/09-module-boundary-protocol.md",
+              "sha256": "f9a3c194910bbb31cd322849cb277db5d2ae0fd74773eef7df34197b8ad89c4f",
+              "size": 1974
+            },
+            {
+              "path": "assets/universal/10-engineering-tooling-protocol.md",
+              "sha256": "9926b4b48424960cbd4b6b963f41d9e300901dd76c165a378f45a9ef10c83ffc",
+              "size": 1921
+            },
+            {
+              "path": "assets/universal/11-dependency-package-management-protocol.md",
+              "sha256": "23162332efde9a670b6d51686188b056b9e4f5c385cb11430a790ed85ebe7708",
+              "size": 1916
+            },
+            {
+              "path": "assets/universal/12-business-rules-protocol.md",
+              "sha256": "dda683a7c907989032c82a2c1c3e552b51226e0e0cd5bdf3b6068cc7f649c525",
+              "size": 1828
+            },
+            {
+              "path": "assets/universal/13-monetary-precision-protocol.md",
+              "sha256": "4930246c7dfed2751d3a71d617a21e24b46b376131723451b39152582c7a3d4f",
+              "size": 1918
+            },
+            {
+              "path": "assets/universal/14-data-model-protocol.md",
+              "sha256": "07e0c538ad2002d983483b41fee2ef764bd3ff0c58cece60633f8fba6a1b7279",
+              "size": 1823
+            },
+            {
+              "path": "assets/universal/15-request-api-protocol.md",
+              "sha256": "50f29b15143b23fd9564fc821f1b8301b38654ef7e7aaa4ca9c56e0437f645c6",
+              "size": 1875
+            },
+            {
+              "path": "assets/universal/16-error-handling-protocol.md",
+              "sha256": "0c6adc425e01a003e1f3c83fcf51f1d287767c95a4da50c15f5f639d9104f07f",
+              "size": 1896
+            },
+            {
+              "path": "assets/universal/17-permission-protocol.md",
+              "sha256": "3f51aeb30497c07a3b552c8f21ecff22730d276c85fd504fde16e9e17b622ec0",
+              "size": 1746
+            },
+            {
+              "path": "assets/universal/18-state-management-protocol.md",
+              "sha256": "3ef9b3a9a0a469d7e182584961a1ca14448451c6550d5203d08893c75f85623e",
+              "size": 1884
+            },
+            {
+              "path": "assets/universal/19-cache-protocol.md",
+              "sha256": "893d5651016233eec36333775441a935746fe1202c8924dc2edf753d61523daf",
+              "size": 1817
+            },
+            {
+              "path": "assets/universal/20-testing-protocol.md",
+              "sha256": "abe75a90fb1df0b20e952eb7609b5f0d17a5bc229454935bed473b5fb527529f",
+              "size": 1847
+            },
+            {
+              "path": "assets/universal/21-design-system-protocol.md",
+              "sha256": "317d4086949eb7d26ea2465adc6521ba6ebb611dca0d2f32aec2c57a985be4f3",
+              "size": 1827
+            },
+            {
+              "path": "assets/universal/22-theme-protocol.md",
+              "sha256": "b93ed272a0def5abc689fe66d939b87cacf6f38cce5d6278cfd5c94d1754b3ec",
+              "size": 1739
+            },
+            {
+              "path": "assets/universal/23-accessibility-protocol.md",
+              "sha256": "29717b225d28b354fb0415f1b0409afdb7a3d09a92f6a5a485fde8a7f033988f",
+              "size": 1829
+            },
+            {
+              "path": "assets/universal/24-component-protocol.md",
+              "sha256": "5ed49550278ae263d7b4f3914c20c31a3005dc101d45bbd48c025a444f7441c4",
+              "size": 1964
+            },
+            {
+              "path": "assets/universal/25-page-structure-protocol.md",
+              "sha256": "5fb926a798842262d7f87555e3e63e104c868a401eb27f3c1f899e677fdf5f4f",
+              "size": 1846
+            },
+            {
+              "path": "assets/universal/26-style-layout-protocol.md",
+              "sha256": "a66b216ca119c7296431233fb2bb6db9affd1f71ba011e5394aaaafdab9e8240",
+              "size": 1863
+            },
+            {
+              "path": "assets/universal/27-rendering-state-protocol.md",
+              "sha256": "a640bacd811e05a35075d96ffb99ba51b8b6e11cc2a5443e3bbca0eb124738e4",
+              "size": 1823
+            },
+            {
+              "path": "assets/universal/28-form-protocol.md",
+              "sha256": "3175e670c1cf8b70354eb9086c021553207f8b20052d18a146f8157966e69b4b",
+              "size": 1765
+            },
+            {
+              "path": "assets/universal/29-routing-url-protocol.md",
+              "sha256": "3066c383489e1cb72271fe48d4a716860c58381d90e46ee1b2f114c61010949e",
+              "size": 1888
+            },
+            {
+              "path": "assets/universal/30-data-grid-protocol.md",
+              "sha256": "e80999300d657215e723e17bc95051b811174d1e4697e2dc4764d25823b1c53e",
+              "size": 2033
+            },
+            {
+              "path": "assets/universal/31-performance-protocol.md",
+              "sha256": "0b1cb2f0f1e1c68e4213b9c308fdd7bfc612c8f5e440edcb0f34fffe5d3f02ba",
+              "size": 1775
+            },
+            {
+              "path": "assets/universal/32-file-import-export-protocol.md",
+              "sha256": "2262d7ce2e910e4d64b0c6f3ef1af0b72c3cafc31d6cb1a796a8fb8b1801cbbc",
+              "size": 1959
+            },
+            {
+              "path": "assets/universal/33-release-versioning-protocol.md",
+              "sha256": "aae0557f4935bac24d04e37ebde5638471b709ff568fea0d13de35bd5dd404af",
+              "size": 1764
+            },
+            {
+              "path": "assets/universal/34-monitoring-logging-protocol.md",
+              "sha256": "cfe9d5def6eea04d1321fa7ccb707d6e8137d660041614778478ea9dc1c9b0b5",
+              "size": 1803
+            },
+            {
+              "path": "assets/universal/35-mock-protocol.md",
+              "sha256": "555df532bed343edf455aa1510cd4203363b606a69d91fd3933c8dd5c1b00100",
+              "size": 1759
+            },
+            {
+              "path": "assets/universal/36-feature-flag-protocol.md",
+              "sha256": "ba6cf2d5607ba54d9864cd6c07899d2e13a8d33ea248fbd7469b92c23474f474",
+              "size": 1699
+            },
+            {
+              "path": "assets/universal/37-browser-device-compatibility-protocol.md",
+              "sha256": "239fc99689cea87f560c4d9c3c418af673ae306ed9dff2a7984415d04974ea00",
+              "size": 1782
+            },
+            {
+              "path": "assets/universal/38-internationalization-protocol.md",
+              "sha256": "505aa67bc6b620cc8361904fae8e9210aee5d7a034c828ac3090a58b9ff4c67d",
+              "size": 1769
+            },
+            {
+              "path": "assets/universal/39-copywriting-protocol.md",
+              "sha256": "5df3a2ddcd1140b2e62dd80f547cf6c0197c44a91ebbdda02ded44bcaefed351",
+              "size": 1756
+            },
+            {
+              "path": "assets/universal/40-analytics-protocol.md",
+              "sha256": "0ae1ffaf5b9d5a8d2d1040c49e18925484df3bb1f859420fe5904fa767dd1b65",
+              "size": 1810
+            },
+            {
+              "path": "assets/universal/41-design-handoff-protocol.md",
+              "sha256": "335df4991a29eb77222b0596de5db7fcc0bd5d9019ecf9bf882a08cea74c1937",
+              "size": 2048
+            },
+            {
+              "path": "assets/universal/index.md",
+              "sha256": "23041af9c546ce56f3854b6df73953837af0660404d612cc9571c1a3f4560ace",
+              "size": 12996
+            },
+            {
+              "path": "scripts/inject.py",
+              "sha256": "85e2b0098a8157c7fa69eb3e89cc7e69db1cd791035574bc9a437545a827f32c",
+              "size": 7837
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "component_id": "backend-hard-spec",
+      "status": "placeholder",
+      "component_version": "0-placeholder",
+      "path": "components/backend-hard-spec",
+      "entry": "components/backend-hard-spec/SKILL.md",
+      "adapter": "adapters/backend-hard-spec.md",
+      "sync_policy": "none-placeholder",
+      "output_ownership": {
+        "active_roots": [],
+        "reserved_roots": [
+          ".trellis/spec/backend"
+        ]
+      },
+      "content_locks": []
+    },
+    {
+      "component_id": "what-bp-should-do",
+      "status": "vendored",
+      "component_version": "snapshot-1",
+      "path": "components/what-bp-should-do",
+      "entry": "components/what-bp-should-do/original/SKILL.md",
+      "adapter": "adapters/what-bp-should-do.md",
+      "sync_policy": "byte-exact-whole-zone-explicit-confirm",
+      "output_ownership": {
+        "active_roots": [
+          "outputs/bp"
+        ],
+        "reserved_roots": []
+      },
+      "content_locks": [
+        {
+          "zone": "original",
+          "path": "components/what-bp-should-do/original",
+          "source": {
+            "kind": "directory",
+            "provenance_path": "D:\\Vscode Documents\\what-bp-should-do\\core\\what-bp-should-do",
+            "runtime_dependency": false
+          },
+          "source_revision": "sha256-tree:d67fbd170c5fd77fc60d92f768ef20a4e24e5088fb44421fe81a03160b6719f1",
+          "file_count": 22,
+          "byte_count": 157061,
+          "tree_sha256": "d67fbd170c5fd77fc60d92f768ef20a4e24e5088fb44421fe81a03160b6719f1",
+          "files": [
+            {
+              "path": "BACKLOG.md",
+              "sha256": "f0a1931b20fcfe42241e605b7b524679c838b035c1b326885227befd654374e5",
+              "size": 4122
+            },
+            {
+              "path": "SKILL.md",
+              "sha256": "d7d47523086a79177caa17dca3d46e3e0b003b8fc8b5cd4a1c71ff9d0b6b8467",
+              "size": 14453
+            },
+            {
+              "path": "references/approval-and-effectiveness.md",
+              "sha256": "8c0caa19fe92b2496d90777f7b522a786b95a054c7ae98d5eee0b76028f11667",
+              "size": 6416
+            },
+            {
+              "path": "references/atomic-claims.md",
+              "sha256": "eb267f30aa6ea788ce0e91861d9773e8b4a8d523f054f5f075c7009edbfd8b16",
+              "size": 5501
+            },
+            {
+              "path": "references/background-discovery.md",
+              "sha256": "0ab61dcbee5549b883e630b420335ce16655ee4faf6c09ae0733db90fb94cd05",
+              "size": 11492
+            },
+            {
+              "path": "references/deep-dive-guide.md",
+              "sha256": "46ec1c7ce5a048dbc7396a7efe51ade4fc2bb4665f167706fde3d9ddcc42d271",
+              "size": 3578
+            },
+            {
+              "path": "references/definition-of-complete.md",
+              "sha256": "999c6be77244900df41210deaf2f5c1c9ce668b0e87c5ccd74c13b9b9ee7f072",
+              "size": 3973
+            },
+            {
+              "path": "references/dev-readiness.md",
+              "sha256": "40bd731ab0163f2d2219181d52d927f1db30002653a8e55e36dcd8addc673ad7",
+              "size": 3135
+            },
+            {
+              "path": "references/document-structure.md",
+              "sha256": "cf963f767220df697040e31bb641234f0985ff857d8d5031ff0afff51904ac99",
+              "size": 29191
+            },
+            {
+              "path": "references/evidence-gate.md",
+              "sha256": "85f1dd3026cbe2847610883099a604c8627038c03fdee3f2d65f30dbeada48b5",
+              "size": 4807
+            },
+            {
+              "path": "references/external-knowledge-policy.md",
+              "sha256": "770440ab651d7dbb06603ab80a0c1bfeb7c9d388a567fc444afbfffca84251c3",
+              "size": 2697
+            },
+            {
+              "path": "references/flowcharts.md",
+              "sha256": "6b3cb5953d75ed951dd62f69a08c609caeacbe269819a120e470e2c68c3c5b44",
+              "size": 5135
+            },
+            {
+              "path": "references/gap-checklist.md",
+              "sha256": "cdf9df1b3df3e2083dbabbfda9201656d0b6666965f318522ca8d43a199ae308",
+              "size": 3894
+            },
+            {
+              "path": "references/gap-taxonomy.md",
+              "sha256": "5ec5ea2df8e8caa4cd0a716c54b03b031907828faa5c2d2e6ab6d10393dc9726",
+              "size": 2667
+            },
+            {
+              "path": "references/hard-rules.md",
+              "sha256": "47ae5a7bfe84e0254a8b02d2ffb4db6574f899fdbe35d3693015b2b9d4725840",
+              "size": 11735
+            },
+            {
+              "path": "references/inference-matrix.md",
+              "sha256": "437905c6d3770955f537048a3bb746a12b240fa7ec25a679f3c28ee5d851b5e3",
+              "size": 3397
+            },
+            {
+              "path": "references/intake-and-mapping.md",
+              "sha256": "38522ab9bc21b79d641ddf8e0038fcde7aa2a3af9de971a5d7271f9a63db3527",
+              "size": 5532
+            },
+            {
+              "path": "references/iteration-loop.md",
+              "sha256": "0b35eac54f128fe5faec7c783d49ab810b448acc93e83ac5b0e4fc3edafa9227",
+              "size": 2897
+            },
+            {
+              "path": "references/labels-and-marking.md",
+              "sha256": "3ad5a1180f9ecac663450413c6d953fd6280c6b5976f7768483f17b1731290cd",
+              "size": 9810
+            },
+            {
+              "path": "references/mapping-rules.md",
+              "sha256": "d28d34ca9e2c7869a5b78b2cc81d13591c1875ac9658ca7f643684ecf8907ed1",
+              "size": 7340
+            },
+            {
+              "path": "references/status-model.md",
+              "sha256": "2f32ddde739764e820d142832e78e0cae38570c2d0d8d286993a7830aa66ead3",
+              "size": 8079
+            },
+            {
+              "path": "references/traceability.md",
+              "sha256": "0331240ac4075679132ba45b4ac2f4e7bb381cf793d5d9a9e65579487412e361",
+              "size": 7210
+            }
+          ]
+        },
+        {
+          "zone": "external",
+          "path": "components/what-bp-should-do/external",
+          "source": {
+            "kind": "file",
+            "provenance_path": "D:\\Vscode Documents\\what-bp-should-do\\doc\\chat-with-gpt\\log-20260710-02.md",
+            "target_relative": "log-20260710-02.md",
+            "runtime_dependency": false
+          },
+          "source_revision": "sha256-tree:f2e0bdd1d583430c9e39de039e82df1ad9f8d69da7213b745ba71edd714b92ec",
+          "file_count": 1,
+          "byte_count": 53440,
+          "tree_sha256": "f2e0bdd1d583430c9e39de039e82df1ad9f8d69da7213b745ba71edd714b92ec",
+          "files": [
+            {
+              "path": "log-20260710-02.md",
+              "sha256": "59e1d7c3f62da0789b2ea8ff2c69b97b1f4b1f2f95871b31a835413398f6dd05",
+              "size": 53440
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "component_id": "what-frontend-coding-should-do",
+      "status": "active",
+      "component_version": "1.0.0",
+      "path": "components/what-frontend-coding-should-do",
+      "entry": "components/what-frontend-coding-should-do/SKILL.md",
+      "adapter": "adapters/what-frontend-coding-should-do.md",
+      "sync_policy": "authoritative-package-source",
+      "output_ownership": {
+        "active_roots": [
+          "outputs/FRONTEND-ANATOMY.md",
+          "outputs/frontend-anatomy",
+          "outputs/handoffs/frontend-to-backend"
+        ],
+        "reserved_roots": []
+      },
+      "content_locks": []
+    },
+    {
+      "component_id": "what-backend-coding-should-do",
+      "status": "placeholder",
+      "component_version": "0-placeholder",
+      "path": "components/what-backend-coding-should-do",
+      "entry": "components/what-backend-coding-should-do/SKILL.md",
+      "adapter": "adapters/what-backend-coding-should-do.md",
+      "sync_policy": "none-placeholder",
+      "output_ownership": {
+        "active_roots": [],
+        "reserved_roots": [
+          "outputs/BACKEND-ANATOMY.md",
+          "outputs/backend-anatomy",
+          "outputs/handoffs/backend-to-frontend"
+        ]
+      },
+      "content_locks": []
+    }
+  ]
+}

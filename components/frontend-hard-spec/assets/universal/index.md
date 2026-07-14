@@ -1,0 +1,191 @@
+# 通用前端工程协作协议总入口
+
+> 本目录是框架无关的前端 hard spec。它不规定 Vue、React 或 Svelte 的写法，只规定前端开发必须具备的治理、契约、工程、体验和交付规则。
+
+## 目录结构硬约束
+
+- 本目录固定包含 `01`–`41` 共 41 个编号协议，另有一个不计入协议数的 `index.md`。
+- 编号按重要性和阅读顺序排列：P0 -> P1 -> P2；同级内先治理与契约，后实现与交付。
+- 文档 ID 是稳定身份，编号和文件名是可调整的排序表现。内部引用 MUST 使用 `universal:<semantic-id>`，不得只引用数字。
+- 新增、删除、合并、拆分或重编号属于协议架构变更，必须更新索引和注入矩阵。
+
+## 使用方式
+
+使用本目录时：
+
+1. 默认注入 P0 基线和任务命中的专项协议。
+2. 已确认规则写成 MUST / MUST NOT / SHOULD 和具体 Contract。
+3. 暂未决策项保留 `TODO_CONFIRM`，AI 不得在代码中临场发明。
+4. 开发结束按验收门禁提供证据，而不是只声明“已完成”。
+
+## Spec 生命周期
+
+| 状态 | 含义 | 可用于开发 |
+|---|---|---|
+| Draft | 项目启动后的目录、模板、候选规则和未确认项 | 否 |
+| Candidate | PRD、原型、技术方向、接口风格初步确认，可支撑垂直切片 | 仅限明确标注的切片或 Spike |
+| Baseline | 需求、设计、接口、权限、数据模型、测试验收已确认 | 是 |
+| Controlled Change | 开发开始后对 Baseline 的受控修改 | 是，但必须记录影响与批准 |
+| Release Review | 上线后根据真实问题回填，形成下一版 Baseline | 否，作为下一周期输入 |
+
+冻结含义：
+
+- Frozen/Baseline 表示“可以作为开发依据”，不是永远不能改。
+- Baseline 后修改公共组件、接口字段、权限码、错误码、Design Token、目录边界、状态模型、金额精度或验收门禁，必须走 `universal:change-governance-protocol` 的受控变更流程。
+- 前端通用 spec 应在 Sprint 0、技术方案评审或首个垂直切片完成后冻结为 v1.0。
+- 需求级 spec 应在需求进入开发前冻结。
+- 公共组件 spec 应在首次公共复用前冻结。
+- 接口 spec 应在联调前冻结。
+
+## 开发后 Spec Update Review
+
+- 每次开发完成后、任务关闭或 finish 流程前，MUST 进行一次 Spec Update Review。
+- 若本次任务产生可复用规则、约定、坑点、接口契约、组件边界、目录规则、测试门禁或 AI 误改防护，MUST 更新对应 spec。
+- 若没有新知识，MUST 明确记录“本次无需更新 spec”及原因。
+- Spec Update Review 的输出属于验收证据；不得把归档、finish、发布记录当成 spec review 的替代品。
+
+## 优先级定义
+
+| 等级 | 含义 | 执行规则 |
+|---|---|---|
+| P0 | 治理、安全、环境和跨层契约底座 | 默认注入；失败即阻塞开发或放行 |
+| P1 | 核心架构、数据、UI 和高频工程协议 | 命中场景时强制注入；不得降级为建议 |
+| P2 | 发布、运营、兼容和协作完善协议 | 命中场景时强制执行；未命中可不注入 |
+
+P2 表示默认注入优先级较低，不表示协议中的 MUST 可以忽略。
+
+## 单个协议文件标准结构
+
+每个协议文件 MUST 使用以下标题和顺序：
+
+1. `Scope`：本协议负责什么。
+2. `Non-Scope`：本协议不负责什么。
+3. `Terms`：关键术语及唯一含义。
+4. `MUST`：可验证的强制规则。
+5. `MUST NOT`：可验证的禁止规则。
+6. `SHOULD`：有适用条件的推荐规则。
+7. `Contract`：接口、组件、状态、字段、目录或行为契约。
+8. `Checklist`：开发和验收检查项。
+9. `Examples`：符合协议的推荐示例；示例正文 MUST 放在 `### 内容示例，可删除` 三级标题下。
+10. `Anti-patterns`：违反协议的示例及风险。
+11. `Ownership`：负责人、维护模块和裁决边界。
+12. `Change Policy`：兼容、废弃、迁移、评审和通知规则。
+
+结构约束：
+
+- 标题名称和顺序固定，不得使用近义标题替代。
+- 某节不适用时保留标题并写 `N/A` 及原因。
+- MUST、MUST NOT 和 Contract 必须可由审查、自动化、测试或明确证据验证。
+- Examples 与 Anti-patterns 必须共同说明正确和错误边界。
+- `### 内容示例，可删除` 是模板提示，不是协议规则；项目落地时可删除、替换或改写示例，AI 不得把示例中的字段、路径、组件名或业务行为当作已确认事实。
+- 新建、重写和评审协议时，结构完整性属于强制门禁。
+
+## 协议冲突优先级
+
+1. 项目特定协议 > 通用协议。
+2. 前后端正式接口契约 > Mock 数据。
+3. Design Token > 单页设计稿中的临时样式。
+4. 公共组件 API 文档 > 页面内临时封装。
+5. 安全协议 > 交互便利性。
+6. 后端鉴权结果 > 前端权限显示。
+7. 已发布变更公告 > 历史示例代码。
+
+冲突裁决：
+
+- 项目协议需要放宽通用协议时，必须记录原因、风险、负责人和有效期。
+- 同优先级规则冲突时停止实现，由对应 Ownership 负责人裁决。
+- 低优先级 Mock、示例、临时样式和页面封装不得反向修改高优先级契约。
+- 裁决后必须更新产生歧义的协议或契约，不能只保留口头说明。
+
+## 协议地图
+
+| 编号 | 优先级 | 文档 id | 固定文件名 | 核心职责 |
+|---:|:---:|---|---|---|
+| 01 | P0 | `universal:development-checklist-protocol` | `01-development-checklist-protocol.md` | 开发动作、范围、同步和验证证据 |
+| 02 | P0 | `universal:ai-generated-code-protocol` | `02-ai-generated-code-protocol.md` | AI 预检、复用、边界、事实和验证 |
+| 03 | P0 | `universal:acceptance-gate-protocol` | `03-acceptance-gate-protocol.md` | Review、提测、上线门禁 |
+| 04 | P0 | `universal:security-protocol` | `04-security-protocol.md` | 认证、XSS、敏感数据、文件和安全边界 |
+| 05 | P0 | `universal:environment-configuration-protocol` | `05-environment-configuration-protocol.md` | 环境、变量、API、Mock、日志和配置 |
+| 06 | P0 | `universal:change-governance-protocol` | `06-change-governance-protocol.md` | 公共变更、影响、兼容、废弃和迁移 |
+| 07 | P0 | `universal:frontend-backend-communication-protocol` | `07-frontend-backend-communication-protocol.md` | 前后端正式契约、幂等、并发和版本 |
+| 08 | P0 | `universal:role-responsibility-protocol` | `08-role-responsibility-protocol.md` | Owner、RACI、评审和裁决边界 |
+| 09 | P0 | `universal:module-boundary-protocol` | `09-module-boundary-protocol.md` | 目录职责、依赖方向和公开入口 |
+| 10 | P0 | `universal:engineering-tooling-protocol` | `10-engineering-tooling-protocol.md` | 类型、Lint、契约、测试、CI 和 ADR |
+| 11 | P1 | `universal:dependency-package-management-protocol` | `11-dependency-package-management-protocol.md` | 包管理、锁文件、依赖评审和供应链 |
+| 12 | P1 | `universal:business-rules-protocol` | `12-business-rules-protocol.md` | 领域规则、状态流转和后端兜底 |
+| 13 | P1 | `universal:monetary-precision-protocol` | `13-monetary-precision-protocol.md` | 金额、币种、精度、舍入和汇总 |
+| 14 | P1 | `universal:data-model-protocol` | `14-data-model-protocol.md` | DTO、Adapter、Domain Model、ViewModel |
+| 15 | P1 | `universal:request-api-protocol` | `15-request-api-protocol.md` | 前端请求封装、取消、重试和错误归一化 |
+| 16 | P1 | `universal:error-handling-protocol` | `16-error-handling-protocol.md` | 错误分类、呈现、边界和恢复 |
+| 17 | P1 | `universal:permission-protocol` | `17-permission-protocol.md` | 菜单、页面、按钮、字段和数据范围 |
+| 18 | P1 | `universal:state-management-protocol` | `18-state-management-protocol.md` | local/page/global/server/url/form 状态 |
+| 19 | P1 | `universal:cache-protocol` | `19-cache-protocol.md` | 缓存 key、隔离、刷新和失效 |
+| 20 | P1 | `universal:testing-protocol` | `20-testing-protocol.md` | 单元、组件、契约、E2E、视觉和性能测试 |
+| 21 | P1 | `universal:design-system-protocol` | `21-design-system-protocol.md` | Token、组件视觉、状态和设计合法性 |
+| 22 | P1 | `universal:theme-protocol` | `22-theme-protocol.md` | 主题 token、切换、持久化和第三方同步 |
+| 23 | P1 | `universal:accessibility-protocol` | `23-accessibility-protocol.md` | 键盘、焦点、语义、读屏和对比度 |
+| 24 | P1 | `universal:component-protocol` | `24-component-protocol.md` | 组件分层、复用、Props、Events、Slots |
+| 25 | P1 | `universal:page-structure-protocol` | `25-page-structure-protocol.md` | Page Contract、页面类型和区域顺序 |
+| 26 | P1 | `universal:style-layout-protocol` | `26-style-layout-protocol.md` | CSS、尺寸、溢出、层级和响应式 |
+| 27 | P1 | `universal:rendering-state-protocol` | `27-rendering-state-protocol.md` | loading、empty、error、partial、offline |
+| 28 | P1 | `universal:form-protocol` | `28-form-protocol.md` | 表单模型、校验、提交、草稿和冲突 |
+| 29 | P1 | `universal:routing-url-protocol` | `29-routing-url-protocol.md` | 路由、URL 状态、返回恢复和异常页面 |
+| 30 | P1 | `universal:data-grid-protocol` | `30-data-grid-protocol.md` | 表格壳、列宽、虚拟化、列配置和导出 |
+| 31 | P1 | `universal:performance-protocol` | `31-performance-protocol.md` | 预算、分包、分页、虚拟化和并发 |
+| 32 | P1 | `universal:file-import-export-protocol` | `32-file-import-export-protocol.md` | 文件、模板、导入、导出和任务结果 |
+| 33 | P2 | `universal:release-versioning-protocol` | `33-release-versioning-protocol.md` | 版本、灰度、发布、回滚和 breaking change |
+| 34 | P2 | `universal:monitoring-logging-protocol` | `34-monitoring-logging-protocol.md` | 错误、白屏、日志、版本和 source map |
+| 35 | P2 | `universal:mock-protocol` | `35-mock-protocol.md` | 契约 Mock、异常、大数据和启停 |
+| 36 | P2 | `universal:feature-flag-protocol` | `36-feature-flag-protocol.md` | 功能开关、灰度、关闭态和清理 |
+| 37 | P2 | `universal:browser-device-compatibility-protocol` | `37-browser-device-compatibility-protocol.md` | 浏览器、设备、分辨率和缩放矩阵 |
+| 38 | P2 | `universal:internationalization-protocol` | `38-internationalization-protocol.md` | i18n、日期、数字、币种、单位和枚举 |
+| 39 | P2 | `universal:copywriting-protocol` | `39-copywriting-protocol.md` | 按钮、确认、错误、空态和风险文案 |
+| 40 | P2 | `universal:analytics-protocol` | `40-analytics-protocol.md` | 行为事件、字段、时机、去重和隐私 |
+| 41 | P2 | `universal:design-handoff-protocol` | `41-design-handoff-protocol.md` | 设计状态、组件来源、视口和验收交付 |
+
+## 默认注入基线
+
+使用本规范时默认注入：
+
+```text
+universal:index
+universal:development-checklist-protocol
+universal:ai-generated-code-protocol
+universal:acceptance-gate-protocol
+universal:security-protocol
+universal:change-governance-protocol
+universal:role-responsibility-protocol
+universal:module-boundary-protocol
+universal:engineering-tooling-protocol
+```
+
+环境、API 或运行行为相关任务追加 `universal:environment-configuration-protocol` 和 `universal:frontend-backend-communication-protocol`。
+
+## 按任务追加注入
+
+| 任务类型 | 必须追加的协议 |
+|---|---|
+| 新增/升级/删除依赖 | 11、20、33 |
+| 业务规则、状态流转 | 12、14、16、17、20 |
+| 金额、成本、比例、报表 | 12、13、14、20 |
+| API、联调、认证、错误 | 05、07、14–19、35 |
+| 新建/修改页面 | 21–29、31、37–39、41 |
+| 新建/修改组件 | 21–24、26–28、31、41 |
+| 宽表、报表、列宽 | 19、20、23、26、27、30、31 |
+| 表单和编辑流程 | 12–19、23、28 |
+| 导入导出和异步任务 | 04、07、16、17、19、20、31、32、34、35 |
+| 发布、灰度、回滚 | 03–06、20、33、34、36 |
+| 埋点和用户行为 | 04、08、34、40 |
+
+同一任务命中多行时取并集；数字用于查表，实际注入必须使用文档 ID。
+
+## 重复职责边界
+
+- 前后端通信协议定义上游正式契约；请求协议定义契约进入前端后的实现。
+- 数据模型协议定义 DTO 到稳定模型的转换；业务规则协议定义模型上的领域判断。
+- 错误处理协议定义呈现与恢复；监控协议定义采集与定位。
+- 权限协议定义界面表现；安全协议和后端鉴权定义最终边界。
+- Design System 定义 token 语义；Theme 定义不同主题下的 token 值。
+- 页面结构定义区域；样式布局定义尺寸与溢出；组件协议定义局部 API。
+- 测试协议定义怎么验证；验收门禁定义证据是否足以放行。
+- Mock 只能实现正式契约场景，不能反向定义契约。

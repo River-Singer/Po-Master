@@ -1,0 +1,5 @@
+interface:
+  display_name: "Frontend Product Anatomy"
+  short_description: "Maintain enterprise Web anatomy and handoffs"
+  default_prompt: "Use $what-frontend-coding-should-do to compile or maintain this project's frontend anatomy and backend handoff."
+

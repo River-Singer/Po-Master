@@ -1,0 +1,1 @@
+The product narrative has not yet been confirmed. Review the BP, product decisions, repository, active API contract, runtime behavior, and tests; then replace this paragraph with a concise explanation for a new developer. Keep unknowns explicit.

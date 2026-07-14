@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "direction": "frontend-to-backend",
+  "contracts": [],
+  "features": [],
+  "blockers": [],
+  "verification": {
+    "status": "not-run",
+    "ref": null
+  }
+}

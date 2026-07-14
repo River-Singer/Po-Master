@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "sources": [
+    {
+      "id": "SRC-INITIAL",
+      "type": "initialization",
+      "ref": "outputs/frontend-anatomy",
+      "authority": "inferred",
+      "version": null,
+      "sha256": null,
+      "last_verified_at": null
+    }
+  ]
+}

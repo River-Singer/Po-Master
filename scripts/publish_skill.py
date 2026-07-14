@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Verify and publish the authoritative PoMaster package as an atomic copy."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import sys
+import tempfile
+import uuid
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from hash_component_tree import TreeHashError, collect_tree, compare_manifests  # noqa: E402
+from verify_directory_lock import verify_package  # noqa: E402
+
+
+IGNORED_NAMES = {"__pycache__", ".DS_Store"}
+IGNORED_SUFFIXES = {".pyc", ".pyo"}
+
+
+def _copy_package(source: Path, stage: Path) -> None:
+    for current, dirnames, filenames in os.walk(source, followlinks=False):
+        current_path = Path(current)
+        relative = current_path.relative_to(source)
+        dirnames[:] = sorted(name for name in dirnames if name not in IGNORED_NAMES)
+        for dirname in dirnames:
+            if (current_path / dirname).is_symlink():
+                raise TreeHashError(f"symlinked directory is not allowed: {current_path / dirname}")
+        (stage / relative).mkdir(parents=True, exist_ok=True)
+        for filename in sorted(filenames):
+            candidate = current_path / filename
+            if candidate.suffix in IGNORED_SUFFIXES:
+                continue
+            if candidate.is_symlink():
+                raise TreeHashError(f"symlinked file is not allowed: {candidate}")
+            shutil.copyfile(candidate, stage / relative / filename)
+
+
+def _replace_destination(destination: Path, staged: Path, post_validate) -> None:
+    backup = destination.with_name(f".{destination.name}.backup-{uuid.uuid4().hex}")
+    had_destination = destination.exists()
+    try:
+        if had_destination:
+            os.replace(destination, backup)
+        os.replace(staged, destination)
+        post_validate()
+    except Exception:
+        if destination.exists():
+            shutil.rmtree(destination)
+        if had_destination and backup.exists():
+            os.replace(backup, destination)
+        raise
+    else:
+        if backup.exists():
+            shutil.rmtree(backup)
+
+
+def publish(source: Path, destination: Path, confirm: bool, verify_only: bool = False) -> dict[str, object]:
+    source = source.expanduser().absolute()
+    if source.is_symlink():
+        raise TreeHashError(f"symlink source is not allowed: {source}")
+    source = source.resolve()
+    destination = destination.resolve()
+    if source == destination or source in destination.parents or destination in source.parents:
+        raise ValueError("source and destination must be separate non-nested directories")
+    errors = verify_package(source)
+    if errors:
+        raise ValueError("authoritative package verification failed: " + "; ".join(errors))
+    desired = collect_tree(source, ignore_ephemeral=True)
+    current = collect_tree(destination, ignore_ephemeral=True) if destination.is_dir() else {"files": [], "tree_sha256": None}
+    diff = compare_manifests(current, desired)
+    same = current.get("tree_sha256") == desired["tree_sha256"]
+    result: dict[str, object] = {
+        "ok": True,
+        "dry_run": not confirm,
+        "source": str(source),
+        "destination": str(destination),
+        "source_tree_sha256": desired["tree_sha256"],
+        "destination_tree_sha256": current.get("tree_sha256"),
+        "already_current": same,
+        "diff": diff,
+    }
+    if verify_only:
+        result["ok"] = same
+        result["dry_run"] = True
+        return result
+    if not confirm or same:
+        return result
+
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    staged = Path(tempfile.mkdtemp(prefix=f".{destination.name}.stage-", dir=destination.parent))
+    try:
+        _copy_package(source, staged)
+        stage_errors = verify_package(staged)
+        if stage_errors:
+            raise ValueError("staged package verification failed: " + "; ".join(stage_errors))
+        staged_hash = collect_tree(staged, ignore_ephemeral=True)["tree_sha256"]
+        if staged_hash != desired["tree_sha256"]:
+            raise RuntimeError("staged package differs from authoritative source")
+        def post_validate() -> None:
+            published = collect_tree(destination, ignore_ephemeral=True)
+            if published["tree_sha256"] != desired["tree_sha256"]:
+                raise RuntimeError("published package failed post-replacement hash verification")
+            published_errors = verify_package(destination)
+            if published_errors:
+                raise RuntimeError("published package structure verification failed: " + "; ".join(published_errors))
+
+        _replace_destination(destination, staged, post_validate)
+        published = collect_tree(destination, ignore_ephemeral=True)
+        result["dry_run"] = False
+        result["already_current"] = True
+        result["destination_tree_sha256"] = published["tree_sha256"]
+        return result
+    finally:
+        if staged.exists():
+            shutil.rmtree(staged)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    source_default = Path(__file__).resolve().parents[1]
+    repository_default = source_default.parent
+    parser.add_argument("--source", type=Path, default=source_default)
+    parser.add_argument("--destination", type=Path, default=repository_default / ".agents" / "skills" / "pomaster")
+    parser.add_argument("--confirm", action="store_true")
+    parser.add_argument("--verify-only", action="store_true")
+    args = parser.parse_args()
+    try:
+        result = publish(args.source, args.destination, args.confirm, args.verify_only)
+    except (OSError, ValueError, RuntimeError, TreeHashError) as exc:
+        result = {"ok": False, "dry_run": not args.confirm, "error": str(exc)}
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0 if result.get("ok") else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
