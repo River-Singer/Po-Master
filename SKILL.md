@@ -83,6 +83,7 @@ This exact `structure_version: 3` tree is the package contract. Version 3 activa
 ```text
 pomaster/
 ├─ .gitattributes
+├─ README.md
 ├─ requirements.txt
 ├─ SKILL.md
 ├─ agents/

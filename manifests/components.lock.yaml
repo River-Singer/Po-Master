@@ -13,12 +13,13 @@
     "what-backend-coding-should-do"
   ],
   "structure": {
-    "canonical_tree_sha256": "e35ffbc75a0fb38a9565a3845c530f778f46c0d0053c3947d6cb65b2bd6d97c2",
+    "canonical_tree_sha256": "2db19894a3818dc97a811617968de955ee5741858097c2d3b199c0a92ef29ee3",
     "controlled_children": [
       {
         "path": ".",
         "allowed": [
           ".gitattributes",
+          "README.md",
           "requirements.txt",
           "SKILL.md",
           "agents",
@@ -31,6 +32,7 @@
         ],
         "required": [
           ".gitattributes",
+          "README.md",
           "requirements.txt",
           "SKILL.md",
           "agents",
