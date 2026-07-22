@@ -21,6 +21,8 @@ P2。定义前端错误、白屏、接口、性能、版本、用户路径和日
 - source map 与版本对应且受权限保护。
 - 日志字段脱敏并限制请求/响应摘要。
 - 关键错误率和白屏率有告警、聚合和 Owner。
+- 监控事件 schema、版本、采样、用途、保留期限和删除策略必须明确；遥测发送失败不得阻断应用主流程。
+- 真实用户性能数据必须携带可控的页面类别、设备类别、应用版本和指标版本，不得以完整 URL、DOM 文本或用户输入作为维度。
 
 ## MUST NOT
 
@@ -28,11 +30,13 @@ P2。定义前端错误、白屏、接口、性能、版本、用户路径和日
 - MUST NOT 仅用 console 作为生产监控。
 - MUST NOT 捕获后静默吞错。
 - MUST NOT 公开部署 source map。
+- MUST NOT 把用户标识、PII、认证信息或业务原值放入 Trace Context、breadcrumb 或高基数字段。
 
 ## SHOULD
 
 - SHOULD 关联用户操作、请求和异步任务 TraceId。
 - SHOULD 控制采样并防止告警风暴。
+- SHOULD 在启用分布式追踪时遵循 W3C Trace Context，并验证跨来源边界的头部传播和信任策略。
 
 ## Contract
 
@@ -47,6 +51,8 @@ TraceId, ErrorCode, SafeContext, Timestamp, Owner
 - [ ] 版本与 source map 对应。
 - [ ] 日志无敏感信息。
 - [ ] 告警和 Owner 明确。
+- [ ] schema、版本、采样、保留和删除策略明确。
+- [ ] 遥测故障不影响主流程，Trace Context 不携带敏感数据。
 
 ## Examples
 

@@ -21,7 +21,7 @@ from hash_component_tree import TreeHashError, collect_tree, compare_manifests  
 from verify_directory_lock import verify_package  # noqa: E402
 
 
-IGNORED_NAMES = {"__pycache__", ".DS_Store"}
+IGNORED_NAMES = {"__pycache__", ".DS_Store", ".git"}
 IGNORED_SUFFIXES = {".pyc", ".pyo"}
 
 

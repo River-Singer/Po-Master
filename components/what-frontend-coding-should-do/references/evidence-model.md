@@ -1,54 +1,62 @@
-# Evidence model
+# Frontend v3 evidence model
 
-## Fact shape
+Authority, plan, observation, and verification are separate dimensions.
 
-Every rendered entity carries:
+## Authorities
 
-```json
-{
-  "id": "REQ-F-ORDER-EXPORT",
-  "status": "current",
-  "confidence": "verified",
-  "sources": ["SRC-PRODUCT", "SRC-REPO"],
-  "last_verified_at": "2026-07-14"
-}
+- BP/product owners decide goals, actors, business semantics, rules, scope, and acceptance.
+- Frontend owns technical assessment, derived page/state plans, implementation slices, and current frontend code coordinates.
+- API owners decide baseline transport contracts, fields, enums, errors, authorization, concurrency, and versions. Frontend may publish a proposal, not approve it.
+- Repository, test, build, and runtime observations prove only the inspected implementation/revision.
+- Governance providers own code rules. Planned/verified outputs and Anatomy must not restate those rules.
+
+Conflicting authorities produce an explicit conflict and block the affected slice. Automation validates consistency; it never approves product or API authority.
+
+## Planned vs verified
+
+`10_planned` permits only future-facing coordinates and `planned/stale/missing` states. A planned filename or symbol is not evidence that code exists.
+
+`20_verified` uses:
+
+- `discovered`: a static scanner observed the coordinate but semantic ownership or behavior is not yet proven;
+- `verified`: file/symbol hash plus applicable API/test/runtime evidence establishes the claim for the recorded repository revision and review range;
+- `stale`: the claim was once valid but current evidence no longer matches;
+- `missing`: the expected coordinate or behavior cannot be found.
+
+Every verified module must close this chain:
+
+```text
+BP stable ID
+→ user task/page/state
+→ route/page/component/hook/store/API/schema coordinate
+→ test evidence
+→ runtime or acceptance evidence
+→ reverse impact path
 ```
 
-Allowed status values are `current`, `intended`, `gap`, `conflict`, and `deprecated`. Allowed confidence values are `verified`, `confirmed`, `inferred`, and `unverified`.
+Static pattern matching cannot prove product meaning. The reconciliation step must preserve a reviewable mapping between stable business IDs and implementation coordinates.
 
-- `current`: observed current behavior or repository/runtime fact.
-- `intended`: target behavior supported by product authority but not yet current.
-- `gap`: required information or behavior is absent or not established.
-- `conflict`: authorities disagree; include owner and blocked scope.
-- `deprecated`: retained only to explain a live migration or replacement.
+## Evidence bundle
 
-Confidence never replaces authority. `verified` requires reproducible repository/runtime/test evidence. `confirmed` requires an owning human or approved artifact. `inferred` and `unverified` must remain visibly qualified.
+A post-development snapshot records at least:
 
-## Authority boundaries
+- `blueprint_sha256`, `task_id`, `review_range`, and repository revision;
+- canonical source digest and verification time;
+- code coordinates with project-relative file, stable symbol, and content hash;
+- frontend contract/API usage with operation digest;
+- applicable test command/result/reference;
+- build/browser/runtime acceptance reference;
+- explicit drift, gaps, and evidence promotion decisions.
 
-- BP/product owners decide goals, roles, business semantics, scope, and acceptance.
-- API owners decide transport contracts, enums, errors, auth, concurrency, and versioning.
-- Approved design systems or design owners decide design facts.
-- Repository and runtime observations decide only current implementation facts.
-- Tests prove only their exercised behavior and version.
-- Governance providers decide engineering rules; anatomy outputs never restate them.
+Do not store credentials, tokens, private payloads, unstable machine-absolute paths, or unbounded logs.
 
-When two baseline authorities conflict, record `conflict` and stop the affected slice. Do not choose by recency or confidence score.
+## Backend lifecycle
 
-## Source records
+Backend handoff keeps two orthogonal states:
 
-Give every source a stable ID, type, immutable or reviewable reference, authority (`authoritative`, `approved-input`, `observed`, or `inferred`), and optional version/hash. Never place credentials, tokens, private payloads, or absolute workstation paths in source references.
-
-## Lifecycle mapping
-
-Directional handoff status maps to governance lifecycle without creating a second state machine:
-
-| Handoff | Governance lifecycle |
+| Dimension | Values |
 | --- | --- |
-| `proposal` | Draft |
-| `confirmed` | Candidate |
-| `baseline` | Baseline |
-| `changed` | Controlled Change |
+| authority | `proposal`, `confirmed`, `baseline`, `changed` |
+| implementation | `planned`, `discovered`, `verified`, `stale`, `missing` |
 
-Only an accountable owner can promote the status. Automation validates evidence and consistency; it does not approve.
-
+A proposal can authorize contract-first frontend work. Only baseline plus integration evidence can pass P6.

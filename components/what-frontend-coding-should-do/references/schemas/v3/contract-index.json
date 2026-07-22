@@ -1,0 +1,96 @@
+{
+  "contract_id": "POMASTER-FRONTEND-DELIVERY-V3",
+  "schema_version": 1,
+  "consumer_model_version": 3,
+  "schema_bundle": "frontend-delivery-v3.schema.json",
+  "machine_source_paths": [
+    {"path": "outputs/frontend/00_input/blueprint-baseline.yaml", "document_type": "blueprint-baseline"},
+    {"path": "outputs/frontend/00_input/decision-deltas/<delta-id>.yaml", "document_type": "blueprint-decision-delta"},
+    {"path": "outputs/frontend/00_input/decision-deltas/<delta-id>.accepted-receipt.yaml", "document_type": "blueprint-delta-acceptance-receipt"},
+    {"path": "outputs/frontend/10_planned/00_lifecycle.yaml", "document_type": "frontend-lifecycle"},
+    {"path": "outputs/frontend/10_planned/01_domain-projection.yaml", "document_type": "frontend-domain-projection"},
+    {"path": "outputs/frontend/10_planned/02_process-task-interface.yaml", "document_type": "process-task-interface-model"},
+    {"path": "outputs/frontend/10_planned/03_technical-assessment.yaml", "document_type": "technical-assessment"},
+    {"path": "outputs/frontend/10_planned/04_bp-feedback-register.yaml", "document_type": "bp-feedback-register"},
+    {"path": "outputs/frontend/10_planned/05_engineering-decisions.yaml", "document_type": "engineering-decision-log"},
+    {"path": "outputs/frontend/10_planned/06_traceability-plan.yaml", "document_type": "traceability-plan"},
+    {"path": "outputs/frontend/10_planned/07_readiness.yaml", "document_type": "frontend-readiness-audit"},
+    {"path": "outputs/frontend/10_planned/08_uiux-functional-spec.yaml", "document_type": "uiux-functional-spec"},
+    {"path": "outputs/frontend/10_planned/09_implementation-plan.yaml", "document_type": "frontend-implementation-plan"},
+    {"path": "outputs/frontend/10_planned/10_action-responsibility-matrix.yaml", "document_type": "frontend-action-responsibility-matrix"},
+    {"path": "outputs/frontend/10_planned/11_predevelopment-confirmation.yaml", "document_type": "frontend-predevelopment-confirmation"},
+    {"path": "outputs/frontend/10_planned/authorizations/<task-id>.p2.yaml", "document_type": "frontend-p2-authorization-receipt"},
+    {"path": "outputs/frontend/20_verified/00_verification-snapshot.yaml", "document_type": "frontend-verification-snapshot"},
+    {"path": "outputs/frontend/20_verified/01_code-anatomy.yaml", "document_type": "code-anatomy"},
+    {"path": "outputs/frontend/20_verified/02_runtime-build-map.yaml", "document_type": "runtime-build-map"},
+    {"path": "outputs/frontend/20_verified/03_api-integration-map.yaml", "document_type": "api-integration-map"},
+    {"path": "outputs/frontend/20_verified/04_test-acceptance-map.yaml", "document_type": "test-acceptance-map"},
+    {"path": "outputs/frontend/20_verified/05_traceability-impact-graph.yaml", "document_type": "traceability-impact-graph"},
+    {"path": "outputs/frontend/20_verified/06_drift-register.yaml", "document_type": "drift-register"},
+    {"path": "outputs/frontend/20_verified/07_ui-content-truth-map.yaml", "document_type": "ui-content-truth-map"},
+    {"path": "outputs/frontend/20_verified/08_current-state.yaml", "document_type": "frontend-current-state"},
+    {"path": "outputs/frontend/20_verified/lane-receipts/anatomy/<task-id>.yaml", "document_type": "frontend-anatomy-sync-receipt"},
+    {"path": "outputs/frontend/20_verified/receipts/<task-id>.maintenance.yaml", "document_type": "frontend-maintenance-receipt"},
+    {"path": "outputs/handoffs/frontend-to-backend/source/index.yaml", "document_type": "frontend-backend-handoff-index"},
+    {"path": "outputs/handoffs/frontend-to-backend/source/<feature-id>.yaml", "document_type": "frontend-backend-feature-source"},
+    {"path": "outputs/handoffs/frontend-to-backend/contract.yaml", "document_type": "frontend-backend-contract"},
+    {"path": "outputs/handoffs/frontend-to-backend/sync-receipts/<task-id>.yaml", "document_type": "frontend-backend-sync-receipt"}
+  ],
+  "compiled_paths": [
+    "outputs/frontend/30_generated/FRONTEND-IMPLEMENTATION-BRIEF.md",
+    "outputs/frontend/30_generated/FRONTEND-PREDEVELOPMENT-CONFIRMATION.md",
+    "outputs/handoffs/frontend-to-bp/TECHNICAL-FEEDBACK.md",
+    "outputs/handoffs/frontend-to-bp/bp-response-template.md",
+    "outputs/handoffs/frontend-to-backend/candidate-openapi.yaml",
+    "outputs/handoffs/frontend-to-backend/FRONTEND-TO-BACKEND.md",
+    "outputs/FRONTEND-ANATOMY.md"
+  ],
+  "directory_paths": [
+    "outputs/frontend/00_input/decision-deltas",
+    "outputs/frontend/10_planned",
+    "outputs/frontend/10_planned/authorizations",
+    "outputs/frontend/20_verified/receipts",
+    "outputs/frontend/20_verified/lane-receipts/anatomy",
+    "outputs/frontend/30_generated",
+    "outputs/frontend/90_archive/v2",
+    "outputs/handoffs/frontend-to-bp",
+    "outputs/handoffs/frontend-to-backend/source",
+    "outputs/handoffs/frontend-to-backend/sync-receipts"
+  ],
+  "lifecycle_tracks": {
+    "planning": ["intake", "assessing", "needs-bp", "plan-ready", "implementation-authorized"],
+    "implementation": ["not-started", "in-progress", "frontend-code-complete", "verified", "failed"],
+    "backend_contract": ["not-applicable", "proposal-drafting", "proposal-synced", "confirmed", "baseline", "controlled-change", "integration-verified", "drifted"],
+    "anatomy": ["absent", "current", "stale", "reconciling", "blocked"]
+  },
+  "implementation_modes": ["undecided", "integrated", "contract-first-parallel"],
+  "artifact_classes": {
+    "planned": ["outputs/frontend/10_planned", "outputs/frontend/30_generated/FRONTEND-IMPLEMENTATION-BRIEF.md"],
+    "parallel-handoff": ["outputs/handoffs/frontend-to-backend"],
+    "verified": ["outputs/frontend/20_verified", "outputs/FRONTEND-ANATOMY.md"]
+  },
+  "ownership": {
+    "component_id": "what-frontend-coding-should-do",
+    "active_roots": [
+      "outputs/FRONTEND-ANATOMY.md",
+      "outputs/frontend",
+      "outputs/handoffs/frontend-to-bp",
+      "outputs/handoffs/frontend-to-backend"
+    ],
+    "migration_roots": ["outputs/frontend-anatomy"],
+    "forbidden_roots": [
+      ".trellis/spec",
+      "outputs/bp",
+      "outputs/backend-anatomy",
+      "outputs/handoffs/backend-to-frontend"
+    ],
+    "authority_rules": {
+      "blueprint_product_truth": "bp-owner",
+      "frontend_planned_models": "what-frontend-coding-should-do",
+      "frontend_verified_models": "repository-evidence-derived",
+      "frontend_backend_proposal": "what-frontend-coding-should-do",
+      "backend_contract_baseline": "backend-api-owner",
+      "generated_markdown": "compiled-no-independent-authority"
+    }
+  }
+}

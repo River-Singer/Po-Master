@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Initialize or transactionally merge frontend anatomy sidecars.
+"""初始化或以事务方式合并前端产品解剖侧车源。
 
-Patch format (JSON): {"files": {"relative.yaml": <object>,
-"narratives/file.md": "text"}, "remove_ids": {"relative.yaml": ["ID"]}}.
-Object lists whose entries all have an ``id`` are merged by stable ID; other
-lists are replaced. Reviewed removals are explicit and never inferred from an
-incomplete repository scan.
+补丁格式（JSON）：{"files": {"relative.yaml": <对象>,
+"narratives/file.md": "文本"}, "remove_ids": {"relative.yaml": ["ID"]}}。
+所有条目均含 ``id`` 的对象列表按稳定标识合并，其他列表整体替换。经审查的
+删除项必须显式声明，绝不根据不完整的仓库扫描结果推断。
 """
 
 from __future__ import annotations
@@ -26,10 +25,10 @@ from validate_frontend_anatomy import validate_source_tree
 
 def _safe_destination(root: Path, relative: str) -> Path:
     if "\\" in relative:
-        raise ValueError(f"patch path must use POSIX separators: {relative}")
+        raise ValueError(f"补丁路径必须使用 POSIX 分隔符：{relative}")
     pure = PurePosixPath(relative)
     if pure.is_absolute() or ".." in pure.parts or pure.suffix not in {".yaml", ".md"}:
-        raise ValueError(f"unsafe or unsupported patch path: {relative}")
+        raise ValueError(f"补丁路径不安全或不受支持：{relative}")
     return root.joinpath(*pure.parts)
 
 
@@ -93,37 +92,37 @@ def _apply_patch(stage: Path, patch_path: Path) -> None:
     try:
         patch_doc = json.loads(patch_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        raise ValueError(f"cannot read patch {patch_path}: {exc}") from exc
+        raise ValueError(f"无法读取补丁 {patch_path}：{exc}") from exc
     files = patch_doc.get("files") if isinstance(patch_doc, dict) else None
     removals = patch_doc.get("remove_ids", {}) if isinstance(patch_doc, dict) else {}
     if not isinstance(files, dict) or (not files and not removals):
-        raise ValueError("patch must contain a non-empty 'files' or 'remove_ids' object")
+        raise ValueError("补丁必须包含非空的 'files' 或 'remove_ids' 对象")
     if not isinstance(removals, dict):
-        raise ValueError("remove_ids must be an object keyed by relative YAML path")
+        raise ValueError("remove_ids 必须是以 YAML 相对路径为键的对象")
     for relative in sorted(removals):
         destination = _safe_destination(stage, relative)
         ids = removals[relative]
         if destination.suffix != ".yaml" or not isinstance(ids, list) or not ids or not all(
             isinstance(item, str) for item in ids
         ):
-            raise ValueError(f"remove_ids must name a YAML file and a non-empty string list: {relative}")
+            raise ValueError(f"remove_ids 必须指定 YAML 文件和非空字符串列表：{relative}")
         if not destination.is_file():
-            raise ValueError(f"cannot remove IDs from a missing source file: {relative}")
+            raise ValueError(f"无法从缺失的源文件中删除标识：{relative}")
         try:
             current = json.loads(destination.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
-            raise ValueError(f"existing YAML is not JSON-compatible: {relative}: {exc}") from exc
+            raise ValueError(f"现有 YAML 不兼容 JSON：{relative}：{exc}") from exc
         updated, removed = _remove_ids(current, set(ids))
         missing = sorted(set(ids) - removed)
         if missing:
-            raise ValueError(f"remove_ids not found in {relative}: {', '.join(missing)}")
+            raise ValueError(f"在 {relative} 中找不到 remove_ids：{', '.join(missing)}")
         _write_json(destination, updated)
     for relative in sorted(files):
         destination = _safe_destination(stage, relative)
         incoming = files[relative]
         if destination.suffix == ".md":
             if not isinstance(incoming, str):
-                raise ValueError(f"Markdown patch must be a string: {relative}")
+                raise ValueError(f"Markdown 补丁必须是字符串：{relative}")
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_text(incoming.rstrip() + "\n", encoding="utf-8", newline="\n")
             continue
@@ -131,7 +130,7 @@ def _apply_patch(stage: Path, patch_path: Path) -> None:
             try:
                 current = json.loads(destination.read_text(encoding="utf-8"))
             except json.JSONDecodeError as exc:
-                raise ValueError(f"existing YAML is not JSON-compatible: {relative}: {exc}") from exc
+                raise ValueError(f"现有 YAML 不兼容 JSON：{relative}：{exc}") from exc
             incoming = _merge(current, incoming)
         _write_json(destination, incoming)
 
@@ -175,18 +174,21 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project-root", type=Path, default=Path.cwd())
     parser.add_argument("--source-root", type=Path)
-    parser.add_argument("--init", action="store_true", help="Add missing files from the bundled template")
-    parser.add_argument("--patch", type=Path, help="Reviewed JSON patch to merge by stable ID")
-    parser.add_argument("--confirm", action="store_true", help="Replace the source directory after validation")
+    parser.add_argument("--init", action="store_true", help="从内置模板补齐缺失文件")
+    parser.add_argument("--patch", type=Path, help="按稳定标识合并的已审查 JSON 补丁")
+    parser.add_argument("--confirm", action="store_true", help="验证通过后替换源目录")
     args = parser.parse_args()
     if not args.init and not args.patch:
-        parser.error("one of --init or --patch is required")
+        parser.error("必须指定 --init 或 --patch 之一")
 
     project_root = args.project_root.resolve()
     source_root = (args.source_root or project_root / "outputs" / "frontend-anatomy").resolve()
     template_root = Path(__file__).resolve().parent.parent / "assets" / "frontend-anatomy"
     if not template_root.is_dir():
-        print(json.dumps({"ok": False, "error": f"template root missing: {template_root}"}, indent=2), file=sys.stderr)
+        print(
+            json.dumps({"ok": False, "error": f"模板根目录不存在：{template_root}"}, ensure_ascii=False, indent=2),
+            file=sys.stderr,
+        )
         return 1
 
     source_root.parent.mkdir(parents=True, exist_ok=True)

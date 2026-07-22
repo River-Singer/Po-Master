@@ -1,0 +1,22 @@
+{
+  "schema_version": 2,
+  "document_type": "working-status",
+  "phase": "product-engineering-compile",
+  "blueprint_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "scope_ids": ["MODULE-ORDER"],
+  "stale_ids": [],
+  "profile_confirmation": {
+    "state": "confirmed",
+    "recommended_profile": "full",
+    "selected_profile": "full",
+    "confirmed_by": "PRODUCT-OWNER-001",
+    "confirmed_at": "2026-07-15T10:00:00+08:00"
+  },
+  "compile_authorized": true,
+  "implementation_authorization": {
+    "state": "not-authorized"
+  },
+  "verification_reconciliation": {
+    "state": "not-started"
+  }
+}

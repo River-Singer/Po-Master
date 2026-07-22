@@ -20,6 +20,8 @@ P1。定义 API DTO、Adapter、Domain Model、ViewModel、FormModel 和 RowMode
 - 使用 `DTO -> Adapter -> Domain Model -> View/Form/Row Model` 链路。
 - 明确类型命名、位置、Owner 和公开边界。
 - 空值、未知枚举、日期、金额和单位在边界统一处理。
+- API、浏览器存储、跨窗口消息、运行时配置和第三方 SDK 等外部数据必须在信任边界执行 schema 校验后再转换；失败时保守降级并产生安全监控。
+- opaque ID、超出 JavaScript safe integer 的整数和高精度数值必须使用不会静默丢失精度的传输与模型类型。
 - 后端字段变化优先只影响契约和 adapter。
 - adapter 有正常、空值、未知值和边界测试。
 
@@ -29,6 +31,8 @@ P1。定义 API DTO、Adapter、Domain Model、ViewModel、FormModel 和 RowMode
 - MUST NOT 在页面重复字段转换和兜底。
 - MUST NOT 使用万能对象代替类型。
 - MUST NOT 在模型转换中隐藏正式业务计算。
+- MUST NOT 用 TypeScript 类型、类型断言或生成类型替代运行时外部数据校验。
+- MUST NOT 把 opaque ID 或大整数转成可能丢失精度的 `number`。
 
 ## SHOULD
 
@@ -38,8 +42,8 @@ P1。定义 API DTO、Adapter、Domain Model、ViewModel、FormModel 和 RowMode
 ## Contract
 
 ```text
-SourceDTO, Adapter, DomainModel, ConsumerModel,
-NullPolicy, EnumPolicy, FormatPolicy, Owner
+SourceDTO, RuntimeSchema, Adapter, DomainModel, ConsumerModel,
+NullPolicy, EnumPolicy, IdentifierPolicy, PrecisionPolicy, FormatPolicy, Owner
 ```
 
 ## Checklist
@@ -48,6 +52,7 @@ NullPolicy, EnumPolicy, FormatPolicy, Owner
 - [ ] 外部数据已校验转换。
 - [ ] 组件只消费稳定模型。
 - [ ] adapter 测试完整。
+- [ ] 外部数据校验失败和大整数/opaque ID 已覆盖。
 
 ## Examples
 

@@ -1,0 +1,31 @@
+{
+  "schema_version": 2,
+  "document_type": "blueprint-baseline",
+  "blueprint": {
+    "id": "BP-ORDER-001",
+    "version": "2.1.0",
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "source_ref": "outputs/bp/BLUEPRINT.md",
+    "issued_by": "BP-OWNER-001",
+    "issued_at": "2026-07-15T09:00:00+08:00",
+    "approval_state": "approved",
+    "effective_state": "effective"
+  },
+  "intake": {"source_kind": "bp-blueprint", "authority": "bp-owner"},
+  "scope_ids": ["MODULE-ORDER"],
+  "decision_delta_ids": [],
+  "semantic_model": {
+    "rules": [{"id": "RULE-ORDER-001", "name": "订单操作遵循已批准业务规则"}]
+  },
+  "inherited_statuses": [
+    {
+      "id": "RULE-ORDER-001",
+      "coverage_status": "complete",
+      "evidence_status": "confirmed",
+      "applicability": "required",
+      "maturity": "blueprint",
+      "approval_state": "approved",
+      "effective_state": "effective"
+    }
+  ]
+}

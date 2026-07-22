@@ -1,0 +1,389 @@
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any, Callable
+
+
+SKILL_ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = SKILL_ROOT / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+
+from bp_contract import (  # noqa: E402
+    BLUEPRINT_OUTPUT,
+    MANUAL_OUTPUT,
+    RECEIPT_OUTPUT,
+    STATUS_FIELDS,
+    WORKING_FILES,
+    ContractError,
+    compile_blueprint,
+    validate_blueprint,
+    validate_delta,
+)
+
+
+COMPILE = SCRIPTS / "compile_bp_blueprint.py"
+DELTA = SCRIPTS / "validate_bp_decision_delta.py"
+RECEIPT = SCRIPTS / "emit_bp_maintenance_receipt.py"
+
+
+def write_json(path: Path, value: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+
+
+def status(evidence: str = "EVIDENCE-ORDER-1") -> dict[str, Any]:
+    return {
+        "coverage_status": "complete",
+        "evidence_status": "confirmed",
+        "applicability": "required",
+        "maturity": "blueprint",
+        "approval_state": "approved",
+        "effective_state": "effective",
+        "evidence_refs": [evidence],
+    }
+
+
+def working_bundle() -> dict[str, dict[str, Any]]:
+    semantic = {
+        "modules": [{"id": "MODULE-ORDER", "name": "订单管理", "summary": "订单审批业务能力", **status()}],
+        "actors": [{"id": "ACTOR-OPS", "name": "运营人员", "responsibilities": ["审批订单"], **status()}],
+        "goals": [{"id": "GOAL-ORDER-ACCURACY", "name": "确保订单审批准确", **status()}],
+        "objects": [{"id": "OBJECT-ORDER", "name": "订单", "business_identifier": "order-number", **status()}],
+        "actions": [{"id": "ACTION-APPROVE-ORDER", "name": "批准订单", **status()}],
+        "rules": [{"id": "RULE-ORDER-AUTHORITY", "name": "只有获授权运营人员可审批", **status()}],
+        "states": [{"id": "STATE-ORDER-PENDING", "name": "待审批", "meaning": "等待业务审批", **status()}],
+        "permissions": [{"id": "PERMISSION-ORDER-APPROVE", "name": "订单审批权限", **status()}],
+        "acceptances": [{
+            "id": "ACCEPT-ORDER-APPROVED",
+            "name": "订单审批业务验收",
+            "given": "订单待审批且运营人员已获授权",
+            "when": "运营人员批准订单",
+            "then": "订单进入已批准业务状态并留下审计记录",
+            **status(),
+        }],
+        "processes": [{
+            "id": "PROCESS-ORDER-APPROVAL",
+            "name": "订单审批流程",
+            "goal_ids": ["GOAL-ORDER-ACCURACY"],
+            "steps": [{
+                "id": "TASK-ORDER-APPROVE",
+                "kind": "user",
+                "actor_ids": ["ACTOR-OPS"],
+                "action_ids": ["ACTION-APPROVE-ORDER"],
+                "object_ids": ["OBJECT-ORDER"],
+                "rule_ids": ["RULE-ORDER-AUTHORITY"],
+                "permission_ids": ["PERMISSION-ORDER-APPROVE"],
+                "acceptance_ids": ["ACCEPT-ORDER-APPROVED"],
+            }],
+            **status(),
+        }],
+        "capability_scopes": [{"id": "CAPABILITY-ORDER-APPROVAL", "name": "订单审批", "process_ids": ["PROCESS-ORDER-APPROVAL"], **status()}],
+        "platform_constraints": [{"id": "CONSTRAINT-ENTERPRISE-WEB", "name": "企业内网 Web 工作环境", **status()}],
+        "external_system_expectations": [{
+            "id": "EXTERNAL-ORDER-RECORD",
+            "name": "订单主数据系统",
+            "business_expectation": "保存后返回可核验的权威订单版本",
+            **status(),
+        }],
+    }
+    return {
+        "source-register": {
+            "schema_version": 1,
+            "document_type": "source-register",
+            "authority": "bp-owner",
+            "sources": [{
+                "id": "SOURCE-ORDER-1",
+                "source_type": "approved-business-minutes",
+                "source_ref": "inputs/order/approved-minutes.md",
+                "evidence": [{
+                    "id": "EVIDENCE-ORDER-1",
+                    "locator": "approved-minutes.md#order-approval",
+                    "summary": "业务负责人确认订单审批范围、角色、规则和业务验收",
+                }],
+            }],
+        },
+        "background-card": {
+            "schema_version": 1,
+            "document_type": "background-card",
+            "authority": "bp-owner",
+            "blueprint": {
+                "id": "BP-ORDER",
+                "version": "1.0.0",
+                "issued_by": "BP-OWNER-ORDER",
+                "issued_at": "2026-07-15T09:00:00+08:00",
+                "approval_state": "approved",
+                "effective_state": "effective",
+            },
+            "scope_ids": ["MODULE-ORDER"],
+            "evidence_refs": ["EVIDENCE-ORDER-1"],
+            "background": {
+                "problem": "订单审批依赖分散沟通，业务状态与责任不清晰",
+                "target_outcome": "形成可追溯的订单审批业务闭环",
+                "business_boundary": "订单审批业务规则与结果，不含技术表现形式",
+            },
+        },
+        "claim-register": {
+            "schema_version": 1,
+            "document_type": "claim-register",
+            "authority": "bp-owner",
+            "claims": [{
+                "id": "CLAIM-ORDER-1",
+                "claim": "获授权运营人员负责批准待审批订单",
+                "claim_types": ["responsibility", "business_rule"],
+                **status(),
+            }],
+        },
+        "business-semantic-model": {
+            "schema_version": 1,
+            "document_type": "business-semantic-model",
+            "authority": "bp-owner",
+            "semantic_model": semantic,
+        },
+        "gap-conflict-register": {
+            "schema_version": 1,
+            "document_type": "gap-conflict-register",
+            "authority": "bp-owner",
+            "gaps": [{"id": "GAP-ORDER-NOTIFICATION", "status": "deferred", "affected_ids": ["MODULE-ORDER"]}],
+            "conflicts": [],
+        },
+        "decision-register": {
+            "schema_version": 1,
+            "document_type": "decision-register",
+            "authority": "bp-owner",
+            "decisions": [{
+                "id": "DECISION-ORDER-AUTHORITY",
+                "version": "1.0.0",
+                "decision": "订单审批必须由获授权运营人员完成",
+                "status": "approved",
+                "owner": "BP-OWNER-ORDER",
+                "approval_ref": "APPROVAL-ORDER-1",
+                "approved_at": "2026-07-15T08:30:00+08:00",
+                "affected_ids": ["RULE-ORDER-AUTHORITY"],
+                "evidence_refs": ["EVIDENCE-ORDER-1"],
+            }],
+        },
+        "business-traceability-graph": {
+            "schema_version": 1,
+            "document_type": "business-traceability-graph",
+            "authority": "bp-owner",
+            "nodes": [{"id": "EVIDENCE-ORDER-1"}, {"id": "CLAIM-ORDER-1"}, {"id": "RULE-ORDER-AUTHORITY"}, {"id": "DECISION-ORDER-AUTHORITY"}],
+            "edges": [
+                {"id": "TRACE-ORDER-0", "source_id": "EVIDENCE-ORDER-1", "relation": "supports", "target_id": "CLAIM-ORDER-1"},
+                {"id": "TRACE-ORDER-1", "source_id": "CLAIM-ORDER-1", "relation": "supports", "target_id": "RULE-ORDER-AUTHORITY"},
+                {"id": "TRACE-ORDER-2", "source_id": "DECISION-ORDER-AUTHORITY", "relation": "resolves", "target_id": "RULE-ORDER-AUTHORITY"},
+            ],
+        },
+        "business-readiness": {
+            "schema_version": 1,
+            "document_type": "business-readiness",
+            "authority": "bp-owner",
+            "scopes": [{"id": "MODULE-ORDER", "state": "ready", "blocker_ids": []}],
+        },
+    }
+
+
+def write_working_sources(root: Path, bundle: dict[str, dict[str, Any]]) -> None:
+    for document_type, relative in WORKING_FILES.items():
+        write_json(root / relative, bundle[document_type])
+
+
+class BpMachineContractTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary.name)
+
+    def tearDown(self) -> None:
+        self.temporary.cleanup()
+
+    def cli(self, script: Path, *args: str, expect: int = 0) -> subprocess.CompletedProcess[str]:
+        result = subprocess.run(
+            [sys.executable, str(script), *args],
+            cwd=self.root,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            capture_output=True,
+            check=False,
+            env={**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1"},
+        )
+        self.assertEqual(expect, result.returncode, result.stdout + result.stderr)
+        return result
+
+    def test_business_only_publish_is_deterministic_and_dry_run_by_default(self) -> None:
+        write_working_sources(self.root, working_bundle())
+        dry = self.cli(COMPILE, "--project-root", str(self.root))
+        self.assertTrue(json.loads(dry.stdout)["dry_run"])
+        self.assertFalse((self.root / BLUEPRINT_OUTPUT).exists())
+        self.assertFalse((self.root / MANUAL_OUTPUT).exists())
+
+        confirmed = self.cli(COMPILE, "--project-root", str(self.root), "--confirm")
+        report = json.loads(confirmed.stdout)
+        self.assertEqual([BLUEPRINT_OUTPUT, MANUAL_OUTPUT], report["outputs"])
+        blueprint_path = self.root / BLUEPRINT_OUTPUT
+        manual_path = self.root / MANUAL_OUTPUT
+        blueprint = json.loads(blueprint_path.read_text(encoding="utf-8"))
+        validate_blueprint(blueprint)
+        self.assertEqual("bp-owner", blueprint["authority"])
+        self.assertEqual("BP-ORDER", blueprint["blueprint"]["id"])
+        self.assertEqual(
+            {item["id"] for values in blueprint["semantic_model"].values() for item in values},
+            {item["id"] for item in blueprint["inherited_statuses"]},
+        )
+        self.assertEqual(64, len(blueprint["blueprint"]["sha256"]))
+        manual = manual_path.read_text(encoding="utf-8")
+        for value in ("BP 业务蓝图手册", "ACTOR-OPS", "PROCESS-ORDER-APPROVAL", "EVIDENCE-ORDER-1", "下游接手规则"):
+            self.assertIn(value, manual)
+        for forbidden in ("route_path", "request_schema", "file_path", "physical_tables"):
+            self.assertNotIn(forbidden, blueprint_path.read_text(encoding="utf-8"))
+
+        first = {blueprint_path: blueprint_path.read_bytes(), manual_path: manual_path.read_bytes()}
+        mtimes = {path: path.stat().st_mtime_ns for path in first}
+        rerun = self.cli(COMPILE, "--project-root", str(self.root), "--confirm")
+        self.assertTrue(all(item["status"] == "unchanged" for item in json.loads(rerun.stdout)["plan"]))
+        self.assertEqual(first, {path: path.read_bytes() for path in first})
+        self.assertEqual(mtimes, {path: path.stat().st_mtime_ns for path in first})
+        self.cli(COMPILE, "--project-root", str(self.root), "--check")
+
+    def test_invalid_authority_version_scope_status_and_ids_fail_closed(self) -> None:
+        cases: list[tuple[str, Callable[[dict[str, dict[str, Any]]], None]]] = [
+            ("authority", lambda bundle: bundle["business-semantic-model"].update(authority="frontend-owner")),
+            ("version", lambda bundle: bundle["background-card"]["blueprint"].update(version="")),
+            ("scope", lambda bundle: bundle["background-card"].update(scope_ids=[])),
+            ("status", lambda bundle: bundle["business-semantic-model"]["semantic_model"]["actors"][0].update(evidence_status="assumed")),
+            ("id", lambda bundle: bundle["business-semantic-model"]["semantic_model"]["actors"][0].update(id="actor-ops")),
+        ]
+        for name, mutate in cases:
+            with self.subTest(name=name):
+                candidate = working_bundle()
+                mutate(candidate)
+                with self.assertRaises(ContractError):
+                    compile_blueprint(candidate)
+
+    def test_frontend_api_code_and_physical_database_shapes_are_rejected(self) -> None:
+        def add_collection(name: str) -> Callable[[dict[str, dict[str, Any]]], None]:
+            return lambda bundle: bundle["business-semantic-model"]["semantic_model"].update({name: [{"id": "FORBIDDEN-ITEM", **status()}]})
+
+        def add_actor_field(name: str, value: Any) -> Callable[[dict[str, dict[str, Any]]], None]:
+            return lambda bundle: bundle["business-semantic-model"]["semantic_model"]["actors"][0].update({name: value})
+
+        cases = {
+            "pages": add_collection("pages"),
+            "routes": add_actor_field("route", "/orders"),
+            "layout": add_actor_field("layout_regions", ["main"]),
+            "request-state": add_actor_field("request_states", ["loading"]),
+            "edit-state": add_actor_field("edit_states", ["dirty"]),
+            "mode-state": add_actor_field("mode_states", ["edit"]),
+            "api-transport": add_actor_field("request_schema", {"fields": []}),
+            "code-coordinate": add_actor_field("file_path", "src/orders.tsx"),
+            "physical-table": add_collection("physical_tables"),
+        }
+        for name, mutate in cases.items():
+            with self.subTest(name=name):
+                candidate = working_bundle()
+                mutate(candidate)
+                with self.assertRaisesRegex(ContractError, "Frontend|non-business"):
+                    compile_blueprint(candidate)
+
+    def test_formal_delta_is_hash_bound_path_owned_and_deterministic(self) -> None:
+        write_working_sources(self.root, working_bundle())
+        self.cli(COMPILE, "--project-root", str(self.root), "--confirm")
+        baseline_path = self.root / BLUEPRINT_OUTPUT
+        baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
+        delta = {
+            "schema_version": 2,
+            "document_type": "blueprint-decision-delta",
+            "authority": "bp-owner",
+            "delta": {
+                "id": "DELTA-ORDER-1",
+                "version": "1.0.0",
+                "base_blueprint_version": baseline["blueprint"]["version"],
+                "base_blueprint_sha256": baseline["blueprint"]["sha256"],
+                "owner": "BP-OWNER-ORDER",
+                "approved_at": "2026-07-15T12:00:00+08:00",
+                "approval_state": "approved",
+                "approval_ref": "APPROVAL-ORDER-DELTA-1",
+                "affected_ids": ["RULE-ORDER-AUTHORITY"],
+                "changes": [{
+                    "id": "CHANGE-ORDER-AUTHORITY-1",
+                    "target_id": "RULE-ORDER-AUTHORITY",
+                    "decision": "审批权限由订单业务负责人按组织授权清单授予",
+                    "resolves_feedback_ids": ["FEEDBACK-ORDER-AUTHORITY"],
+                }],
+                "exceptions": [],
+                "supersedes": [],
+            },
+        }
+        delta_input = self.root / "inputs" / "delta.json"
+        write_json(delta_input, delta)
+        output = "outputs/bp/30_publish/decision-deltas/DELTA-ORDER-1.yaml"
+        self.cli(DELTA, "--project-root", str(self.root), "--baseline", str(baseline_path), "--delta", str(delta_input), "--output", output)
+        self.assertFalse((self.root / output).exists())
+        self.cli(DELTA, "--project-root", str(self.root), "--baseline", str(baseline_path), "--delta", str(delta_input), "--output", output, "--confirm")
+        first = (self.root / output).read_bytes()
+        self.cli(DELTA, "--project-root", str(self.root), "--baseline", str(baseline_path), "--delta", str(delta_input), "--output", output, "--confirm")
+        self.assertEqual(first, (self.root / output).read_bytes())
+
+        stale = copy.deepcopy(delta)
+        stale["delta"]["base_blueprint_sha256"] = "0" * 64
+        with self.assertRaisesRegex(ContractError, "base_blueprint_sha256"):
+            validate_delta(stale, baseline)
+        raw_chat = copy.deepcopy(delta)
+        raw_chat["authority"] = "unformalized-chat-response"
+        with self.assertRaisesRegex(ContractError, "authority"):
+            validate_delta(raw_chat, baseline)
+        frontend_delta = copy.deepcopy(delta)
+        frontend_delta["delta"]["changes"][0]["route"] = "/orders"
+        with self.assertRaisesRegex(ContractError, "Frontend"):
+            validate_delta(frontend_delta, baseline)
+        outside = self.cli(
+            DELTA, "--project-root", str(self.root), "--baseline", str(baseline_path), "--delta", str(delta_input),
+            "--output", "outputs/frontend/DELTA-ORDER-1.yaml", "--confirm", expect=1,
+        )
+        self.assertIn("outside BP-owned roots", outside.stdout)
+
+    def test_maintenance_receipt_is_deterministic_and_never_writes_trellis(self) -> None:
+        args = (
+            "--project-root", str(self.root),
+            "--task-id", "TASK-BP-ORDER-1",
+            "--review-range", "BP-ORDER@1.0.0..delta-1",
+            "--reviewed-at", "2026-07-15T15:00:00+08:00",
+            "--decision", "changed",
+            "--reviewed-path", "outputs/bp/10_working/05_decision-register.yaml",
+            "--affected-id", "RULE-ORDER-AUTHORITY",
+            "--changed-output", "outputs/bp/30_publish/bp-blueprint.yaml",
+            "--validation", "bp-machine-contract-valid",
+            "--evidence", "APPROVAL-ORDER-DELTA-1",
+            "--reason", "正式 BP 决定改变订单授权规则",
+        )
+        dry = self.cli(RECEIPT, *args)
+        self.assertTrue(json.loads(dry.stdout)["dry_run"])
+        receipt_path = self.root / RECEIPT_OUTPUT
+        self.assertFalse(receipt_path.exists())
+        self.cli(RECEIPT, *args, "--confirm")
+        first = receipt_path.read_bytes()
+        receipt = json.loads(first)
+        self.assertEqual("what-bp-should-do", receipt["component_id"])
+        self.assertEqual("changed", receipt["decision"])
+        self.assertFalse(any(path.startswith(".trellis/") for path in receipt["reviewed_paths"]))
+        self.cli(RECEIPT, *args, "--confirm")
+        self.assertEqual(first, receipt_path.read_bytes())
+        blocked = self.cli(
+            RECEIPT,
+            "--project-root", str(self.root), "--task-id", "TASK-BP-ORDER-2", "--review-range", "x..y",
+            "--reviewed-at", "2026-07-15T15:00:00+08:00", "--decision", "blocked",
+            "--reviewed-path", ".trellis/spec/backend/index.md", "--reason", "forbidden ownership",
+            expect=1,
+        )
+        self.assertIn("Trellis", blocked.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

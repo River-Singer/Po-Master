@@ -1,4 +1,5 @@
 {
+  "lifecycle": "legacy-migration-only",
   "schema_version": 1,
   "direction": "frontend-to-backend",
   "contracts": [],

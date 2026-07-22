@@ -1,29 +1,57 @@
-# Workflow
+# Frontend v3 workflow
 
-## Phase contract
+The component has two explicit, independently resumable modes. Persist state under the locked v3 output tree and recover from files, hashes, task IDs, and review ranges—not chat memory.
 
-1. **Route** — classify the work and identify the affected feature IDs. Do not create a new ID until existing route, symbol, API, acceptance, and feature indexes have been searched.
-2. **Intake** — read only the current Trellis task, selected specs, relevant BP/product decisions, affected code, active API contract, design evidence, and tests.
-3. **Compile** — express the affected vertical slice: actor, trigger, observable outcome, included/excluded scope, routes, states, fields, actions, permissions, API dependencies, acceptance IDs, and unresolved facts.
-4. **Ready** — record Blueprint, UI/UX, Frontend, and Backend readiness separately. A gate is `pass`, `fail`, or an explicitly owned and expiring `exception`.
-5. **Design** — obtain provider-neutral design evidence when the slice changes layout, interaction, states, accessibility behavior, or visual semantics. Normalize provider output; reject inventions and platform mismatches.
-6. **Plan and implement** — consume the governance provider's selected semantic IDs, search reuse points, map impact, and implement through the host Trellis workflow.
-7. **Reconcile** — compare BP/product intent, contract, repository, runtime, and tests. Keep conflicts visible.
-8. **Maintain** — update only impacted anatomy sidecars and frontend-to-backend handoffs, render the same manual, validate, and return a component receipt to PoMaster.
+## `prepare`: BP blueprint → implementable frontend plan
 
-## Change modes
+1. **P0 Blueprint Valid** — accept only an approved/effective, version/hash-bound BP blueprint or an approved BP delta with its hash-bound acceptance receipt. Reject raw research, chat answers, repository inference, or a bare delta as product truth.
+2. **Technical Audit** — evaluate business-to-frontend representation, state, permission, data, backend dependency, acceptance, risk, and non-functional feasibility. BP owns business meaning; Frontend derives technical and UI/UX plans. A technical conflict becomes a dependency-ordered BP feedback item, not a silent product rewrite.
+3. **BP Feedback** — compile the full question list first. Ask the user whether to answer one stable-ID question at a time or provide one structured batch document. Bind any external register to the exact technical-assessment hash and generated immutable question set. Answers become product truth only after BP publishes a real authoritative delta; a terminal register must be accompanied by that delta and its separately generated acceptance receipt, which prepare revalidates and recomputes.
+4. **Frontend Plan** — write only `outputs/frontend/10_planned/**`. Compile provider-neutral functional UI/UX, slices, acceptance plan, planned traceability, implementation mode, and selected frontend-hard-spec semantic IDs. An optional design provider may add evidence; its absence never removes the functional baseline.
+5. **Parallel Backend Proposal** — maintain `outputs/handoffs/frontend-to-backend/source/**` and compile the machine contract plus `FRONTEND-TO-BACKEND.md`. This lane starts during preparation and continues during implementation.
+6. **P1 Ready, then P2 Authorization** — preparation may pass P1 but never P2. The user selects `integrated` or `contract-first-parallel`; only `manage_frontend_lifecycle.py authorize --task-id <task>` may pass P2. It must match the selected native Trellis directory's `task.json.id`, re-verify every selected hard-spec semantic ID in both `implement.jsonl` and `check.jsonl`, and bind canonical installed filenames, bytes, and hashes to authorization. The parallel mode may start with a current backend proposal while integration/release remains blocked. Use native Trellis without modifying its runtime.
 
-- `new-feature`: create one stable feature record after duplicate search; begin unresolved API/design facts honestly.
-- `existing-feature-change`: locate and update the existing record in place; preserve IDs and confirmed narrative.
-- `bug-fix`: record the observed mismatch, authoritative expected behavior, root cause, changed coordinates, and regression evidence. Do not turn the bug into a new baseline.
-- `ui-only-review`: produce design evidence and Web validation without inventing product or API facts.
-- `spike`: isolate candidate work; never render it as current or confirmed behavior.
+`prepare` may generate `outputs/frontend/30_generated/FRONTEND-IMPLEMENTATION-BRIEF.md`. It must not create or refresh final `outputs/FRONTEND-ANATOMY.md` because no current implementation evidence exists yet.
 
-## Enterprise Web review surface
+## `maintain`: real implementation → current handoff
 
-For affected slices, verify actual behavior for semantic HTML, keyboard reachability, focus return, hover/focus/disabled states, URL restoration, target browsers, responsive breakpoints, zoom, long text/i18n, dense tables, loading/empty/error/permission/conflict states, and accessibility evidence. Record observed coverage or a gap; do not copy this list into the anatomy manual as a coding rule.
+Run after the first implementation and after every later frontend task:
 
-## Recovery
+1. Bind the run to the current Trellis task, explicit diff/review range, BP hash, and repository revision.
+2. Scan affected routes, pages, components, hooks, stores, API clients, schemas/types, tests, build/runtime commands, and acceptance paths into `outputs/frontend/20_verified/**`. Static observations are `discovered`, never automatically `verified`.
+3. Reconcile the plan with code/API/test/runtime evidence. Promote only reviewable coordinates; mark missing, moved, conflicting, or no-longer-provable coordinates `stale` or `missing` and record drift.
+4. Independently reconcile actual frontend API use against the backend handoff. Compile the handoff and emit a same-task/same-review-range receipt even when the decision is `no_relevant_impact`.
+5. Compile the single, self-contained Chinese `outputs/FRONTEND-ANATOMY.md` only from authoritative BP input plus planned and verified machine sources. Never read generated Markdown as a compiler source.
+6. Persist the Anatomy receipt at `outputs/frontend/20_verified/lane-receipts/anatomy/<task>.yaml` and the backend receipt at `outputs/handoffs/frontend-to-backend/sync-receipts/<task>.yaml`. Pass those exact paths to `manage_frontend_lifecycle.py closeout`; the command reloads them, checks equality with the supplied objects, and recomputes the actual artifacts and source digests before returning the component receipt.
 
-Resume from persisted task and output artifacts, not chat memory. Re-check versions or hashes of changed upstream evidence. Invalidate only downstream facts that depended on changed evidence. Preserve stable IDs and human-authored narratives; never generate a parallel manual.
+## Gates
 
+| Gate | Meaning |
+| --- | --- |
+| P0 | BP baseline/delta valid |
+| P1 | Frontend plan, feedback disposition, UI/UX functional spec, and acceptance plan ready |
+| P2 | User authorization recorded; frontend-hard-spec selected; backend-related scope has at least a current proposal |
+| P3 | Authorized frontend code complete and bound to the review range plus explicit test evidence (`not-applicable:<reason>` only when justified) |
+| P4 | Persisted backend receipt, contract/Markdown, and source recompute to the same task/review scope; or an exact persisted no-impact receipt is current |
+| P5 | Persisted Anatomy receipt, verified sidecars/snapshot, source digest, repository revision, and actual Anatomy bytes recompute to the same task/review scope |
+| P6 | Backend baseline and integration/release evidence complete |
+| P7 | P4, P5, and the maintenance receipt complete under one non-self-referential closeout basis digest; missing/stale artifacts block P4/P5/P7 |
+
+P3, P5, and P6 are independent. In `contract-first-parallel` mode, P3 and P7 may pass while P6 remains blocked. Security, authorization, compliance, and ambiguous data-integrity blockers are never waived.
+
+## PoMaster and native Trellis closeout
+
+PoMaster-orchestrated work must run this component's `maintain` before native closeout:
+
+```text
+$pomaster maintain
+→ trellis-update-spec
+→ commit
+→ trellis-finish-work
+```
+
+Direct native Trellis use must invoke `$pomaster maintain` explicitly when frontend code or contracts may have changed. Do not add Trellis hooks, wrappers, workflow edits, or runtime patches.
+
+## Recovery and migration
+
+On resume, validate digests and continue the incomplete mode. Invalidate only dependent nodes, preserve stable IDs and unaffected verified evidence, and never create parallel ledgers. v1/v2 tools exist for one migration cycle; new work always uses v3.

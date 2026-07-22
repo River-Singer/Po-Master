@@ -1,59 +1,89 @@
 ---
 name: pomaster
-description: Orchestrate enterprise product delivery from BP and product blueprints through frontend or backend work, governance baseline use, cross-end handoff, and pre-commit knowledge maintenance. Use when a Trellis task involves BP discovery, product clarification, enterprise Web frontend development, future backend development, frontend-hard-spec governance sync, contract handoff, or maintaining project anatomy and delivery indexes; also use explicitly as $pomaster maintain before the Trellis Phase 3.4 commit when non-spec product or delivery knowledge may have changed.
+description: "Orchestrate enterprise product delivery across BP blueprint normalization, universal frontend governance, frontend preparation and post-development anatomy maintenance, parallel frontend-to-backend handoff, and pre-closeout knowledge review. Use when a Trellis task involves BP materials or blueprint deltas, enterprise Web frontend planning/implementation/maintenance, frontend-hard-spec injection, API contract coordination, project handoff, or explicit $pomaster maintain. PoMaster keeps Trellis upgradeable: it does not modify Trellis runtime, hooks, commands, workflow, or configuration."
 ---
 
 # PoMaster
 
-Coordinate five fixed product-development components without merging their rules into this entrypoint. Treat repository-root `pomaster/` as the authoritative editable package and `.agents/skills/pomaster/` as a generated discovery copy.
+Route five fixed product-development components as one package without blending their authority. The embedded component files are runtime inputs; external absolute source paths recorded in the manifest are provenance for controlled upgrades only and are never runtime dependencies.
 
-## Route the task
+## Start from the current task
 
-1. Read the current Trellis task, selected spec context, and relevant diff. Do not load all Trellis documentation.
-2. Verify this package with `python scripts/verify_directory_lock.py` before loading a vendored component.
-3. Classify each fixed component as `loaded`, `not_applicable`, `unavailable`, or `placeholder`.
-4. For every loaded vendored component, load its complete original `SKILL.md` first, then apply the external PoMaster adapter. The adapter may constrain ownership but may not summarize away the original workflow.
-5. Keep normative code rules in `.trellis/spec/**`; keep BP, anatomy, handoff, and indexes in the output roots owned by their components.
+1. Read the current Trellis task, its selected context, and the relevant diff/review range. Do not load all Trellis documents.
+2. From the authoritative `pomaster/` package, run `python scripts/verify_directory_lock.py` before loading a vendored component.
+3. Classify all five fixed slots as `loaded`, `not_applicable`, `unavailable`, or `placeholder`.
+4. For each loaded component, read its complete `SKILL.md`, then apply its adapter. Never replace an original workflow with an adapter summary.
+5. Keep BP facts, planned frontend artifacts, verified anatomy, handoffs, code rules, and task receipts in their declared owners.
 
-Use these routes:
+## Route components
 
-- BP discovery or maintenance: read the complete vendored `components/what-bp-should-do/original/SKILL.md`, then apply `adapters/what-bp-should-do.md`.
-- Frontend baseline install or governance sync: read the complete vendored `components/frontend-hard-spec/SKILL.md`, apply `adapters/frontend-hard-spec.md`, then use the outer `scripts/governance_sync.py` so the original injector runs only against staging and cannot overwrite local baseline drift.
-- Enterprise Web implementation or anatomy maintenance: read the complete `components/what-frontend-coding-should-do/SKILL.md`, then apply `adapters/what-frontend-coding-should-do.md`.
-- Backend routes: read the corresponding adapter; both backend slots are placeholders and must not claim domain work.
+### BP source normalization and blueprint maintenance
+
+Read `components/what-bp-should-do/original/SKILL.md`, then `adapters/what-bp-should-do.md`.
+
+This component accepts heterogeneous source material and formats, produces a structured business blueprint, marks certain/uncertain/conflicting/development-critical claims, and exposes missing business logic. It owns `outputs/bp/**`. It does not design frontend pages, routes, UI states, or code.
+
+### Universal frontend governance
+
+Read `components/frontend-hard-spec/SKILL.md`, then `adapters/frontend-hard-spec.md`.
+
+Use `scripts/governance_sync.py` to install the embedded universal protocols safely into `.trellis/spec/frontend/**`. The original injector runs only against staging; three-way hash comparison blocks local baseline drift. At implementation, select default plus task-matched semantic IDs and let the original `inject.py --curate-task` call native `task.py add-context`.
+
+Frontend-hard-spec owns universal implementation rules. Project-specific learned rules remain under `.trellis/spec/frontend-project/**` and are maintained only by native `trellis-update-spec`.
+
+### Enterprise Web frontend
+
+Read `components/what-frontend-coding-should-do/SKILL.md`, then `adapters/what-frontend-coding-should-do.md`.
+
+Choose one explicit mode:
+
+- `prepare`: consume only the authoritative BP blueprint/delta; perform technical assessment, return technical conflicts to BP, compile provider-neutral UI/UX and an implementation brief, select frontend-hard-spec IDs, and start the backend proposal in parallel. It must not generate a final precise Anatomy before real code/evidence exists.
+- `maintain`: after the first implementation and every later frontend change, reconcile the task/diff with real code, API, test, build, and runtime evidence; synchronize the backend handoff; then compile the single self-contained `FRONTEND-ANATOMY.md`.
+
+UI/UX providers are optional. BP owns business meaning; Frontend owns technical decisions and derived UI/UX; Backend/API owners approve contract baselines. `contract-first-parallel` permits frontend code completion against a current proposal while integration/release remains blocked.
+
+### Backend slots
+
+`backend-hard-spec` remains a placeholder: return `load_state: placeholder` and `decision: null` and never activate `.trellis/spec/backend`.
+
+`what-backend-coding-should-do` is an active receiver-only component. Load it only for contract intake/review and accountable needs-change, rejected, confirmed, baseline, or controlled-change responses. It owns only `outputs/handoffs/backend-to-frontend/**`. It must not plan backend code, generate database migrations, scan backend repositories, claim runtime/post-development evidence, or create Backend Anatomy.
 
 ## Maintain before closeout
 
-For work orchestrated through PoMaster, run the relevant component maintenance before Trellis Phase 3.4. Maintain only task/diff-affected non-spec artifacts and produce component receipts. Then use the native Trellis sequence:
+For PoMaster-orchestrated work, run every relevant loaded component's maintenance before Trellis Phase 3.4. Frontend maintenance is mandatory whenever frontend code, API use, tests, runtime behavior, product navigation, or handoff contracts may have changed.
 
 ```text
-pomaster maintain
--> trellis-update-spec
--> Trellis Phase 3.4 commit
--> trellis-finish-work
+$pomaster maintain
+→ aggregate component receipts
+→ trellis-update-spec
+→ Trellis Phase 3.4 commit
+→ trellis-finish-work
 ```
 
-Do not modify, wrap, hook, or duplicate `trellis-finish-work`, `trellis-update-spec`, `.trellis/workflow.md`, or the Trellis runtime. A task that bypasses PoMaster must invoke `$pomaster maintain` explicitly when non-spec documents need review.
+The frontend component must produce same-task/same-review-range Anatomy and backend-handoff lane receipts. Its P7 documentation closeout needs both lanes current; P6 integration/release remains independent. `changed_outputs` lists only files actually rewritten.
 
-## Enforce ownership and stopping conditions
+Direct native Trellis work must invoke `$pomaster maintain` explicitly when non-spec product or delivery knowledge may have changed. Do not modify, wrap, hook, shadow, or duplicate `trellis-finish-work`, `trellis-update-spec`, `.trellis/workflow.md`, commands, runtime, or configuration.
 
-- Reject writes outside the active output roots declared in `manifests/components.lock.yaml`.
-- Treat reserved placeholder roots as future claims, not active write authority.
-- Block when two active writers overlap, an active writer overlaps another component's reserved root, a vendored byte hash drifts, or two directional handoffs claim incompatible authoritative baselines.
-- Preserve `proposal`, `confirmed`, `baseline`, and `changed` as the external mapping to Draft, Candidate, Baseline, and Controlled Change.
-- Keep unknown or conflicting product facts explicit; never promote repository observations, mocks, or inference to product truth.
-- Keep UI/UX providers optional. Their absence must not block BP, repository-fact, governance, or handoff work unrelated to a missing design decision.
+## Enforce authority and ownership
 
-Read `references/component-contract.md` for component states and load order, `references/output-ownership.md` before writing project artifacts, and `references/maintenance-contract.md` for receipts. Read the remaining references only for publish, upgrade, rollback, baseline/overlay, or structure migration work.
+- Reject writes outside active roots in `manifests/components.lock.yaml` and overlaps with another active/reserved owner.
+- Accept BP truth only through the BP authority flow. Repository observations, mocks, chat, and inference cannot become product truth.
+- Accept frontend API details as `proposal`; only the accountable Backend/API receiver response, bound to the exact proposal ID/version/hash and persisted bytes, may record `confirmed`, `baseline`, or `changed`.
+- Keep generated Markdown read-only. Planned sources cannot masquerade as verified code facts; generated Markdown cannot be a compiler source.
+- Load frontend-hard-spec only for governance/implementation. Never copy its protocol正文 into the frontend plan or Anatomy.
+- Preserve unknowns and conflicts. Stop only affected slices when safe; do not erase unaffected Ready or verified work.
+
+Read `references/component-contract.md` for slot states, `references/output-ownership.md` before writes, and `references/maintenance-contract.md` before closeout. Read publish, upgrade, rollback, baseline/overlay, or structure references only when performing those operations.
 
 ## Directory Lock
 
-The following tree is the `structure_version: 2` package contract. It supersedes the v1 `core/pomaster/` and single-child wrapper layout. Fixed entries may move, appear, or disappear only through the controlled structure migration described in `references/structure-migration.md`.
+This exact `structure_version: 3` tree is the package contract. Version 3 activates the receiver-only backend response slot without activating backend-hard-spec or Backend Anatomy. Changes require the controlled migration in `references/structure-migration.md`, matching `manifests/components.lock.yaml`, full validation, and republishing. Files hidden below `assets/universal/`, component legacy asset folders, and test fixture folders remain governed by their component/content locks.
 
 <!-- DIRECTORY_LOCK:START -->
 ```text
 pomaster/
 ├─ .gitattributes
+├─ requirements.txt
 ├─ SKILL.md
 ├─ agents/
 │  └─ openai.yaml
@@ -80,7 +110,9 @@ pomaster/
 │  ├─ governance_sync.py
 │  ├─ publish_skill.py
 │  ├─ aggregate_maintenance_receipts.py
-│  └─ validate_output_ownership.py
+│  ├─ validate_output_ownership.py
+│  ├─ pomaster.py
+│  └─ pomaster_transaction.py
 ├─ tests/
 │  ├─ contracts/
 │  ├─ integration/
@@ -97,29 +129,114 @@ pomaster/
    │  ├─ original/
    │  │  ├─ SKILL.md
    │  │  ├─ BACKLOG.md
-   │  │  └─ references/
-   │  └─ external/
-   │     └─ log-20260710-02.md
+   │  │  ├─ agents/openai.yaml
+   │  │  ├─ references/
+   │  │  │  ├─ approval-and-effectiveness.md
+   │  │  │  ├─ atomic-claims.md
+   │  │  │  ├─ background-discovery.md
+   │  │  │  ├─ bp-machine-contract-v1.md
+   │  │  │  ├─ deep-dive-guide.md
+   │  │  │  ├─ definition-of-complete.md
+   │  │  │  ├─ dev-readiness.md
+   │  │  │  ├─ document-structure.md
+   │  │  │  ├─ evidence-gate.md
+   │  │  │  ├─ external-knowledge-policy.md
+   │  │  │  ├─ flowcharts.md
+   │  │  │  ├─ gap-checklist.md
+   │  │  │  ├─ gap-taxonomy.md
+   │  │  │  ├─ hard-rules.md
+   │  │  │  ├─ inference-matrix.md
+   │  │  │  ├─ intake-and-mapping.md
+   │  │  │  ├─ iteration-loop.md
+   │  │  │  ├─ labels-and-marking.md
+   │  │  │  ├─ mapping-rules.md
+   │  │  │  ├─ status-model.md
+   │  │  │  └─ traceability.md
+   │  │  ├─ scripts/
+   │  │  │  ├─ bp_contract.py
+   │  │  │  ├─ compile_bp_blueprint.py
+   │  │  │  ├─ validate_bp_decision_delta.py
+   │  │  │  └─ emit_bp_maintenance_receipt.py
+   │  │  └─ tests/test_bp_machine_contract.py
+   │  └─ external/log-20260710-02.md
    ├─ what-frontend-coding-should-do/
    │  ├─ SKILL.md
    │  ├─ agents/openai.yaml
    │  ├─ references/
+   │  │  ├─ anatomy-manual-contract.md
+   │  │  ├─ backend-candidate-contract-v2.md
+   │  │  ├─ backend-handoff-contract.md
+   │  │  ├─ backend-parallel-handoff-v3.md
+   │  │  ├─ blueprint-feedback-loop.md
+   │  │  ├─ code-impact-graph-v2.md
+   │  │  ├─ design-provider-contract.md
+   │  │  ├─ evidence-model.md
+   │  │  ├─ frontend-artifact-pipeline-v3.md
+   │  │  ├─ frontend-delivery-v2-contract.md
+   │  │  ├─ maintenance-validation.md
+   │  │  ├─ optional-uiux-pro-max-adapter.md
+   │  │  ├─ output-path-policy.md
+   │  │  ├─ post-development-code-anatomy-contract.md
+   │  │  ├─ product-engineering-compiler-contract.md
+   │  │  ├─ role-delivery-views-contract.md
+   │  │  ├─ workflow.md
+   │  │  └─ schemas/
+   │  │     ├─ v2/
+   │  │     │  ├─ contract-index.json
+   │  │     │  ├─ document-contracts.json
+   │  │     │  └─ frontend-delivery-v2.schema.json
+   │  │     └─ v3/
+   │  │        ├─ contract-index.json
+   │  │        ├─ document-contracts.json
+   │  │        └─ frontend-delivery-v3.schema.json
    │  ├─ assets/
    │  │  ├─ frontend-anatomy/
+   │  │  ├─ frontend-delivery-v2/
    │  │  └─ frontend-to-backend/
    │  └─ scripts/
+   │     ├─ compile_backend_candidate_contract.py
+   │     ├─ compile_frontend_anatomy_v2.py
+   │     ├─ compile_frontend_anatomy_v3.py
+   │     ├─ compile_frontend_backend_handoff.py
+   │     ├─ compile_predevelopment_confirmation.py
+   │     ├─ delivery_truth_contract.py
+   │     ├─ frontend_backend_contract.py
+   │     ├─ compile_frontend_preimplementation.py
+   │     ├─ compile_frontend_product_engineering.py
+   │     ├─ compile_frontend_technical_audit.py
+   │     ├─ compile_uiux_functional_spec.py
+   │     ├─ manage_blueprint_feedback.py
+   │     ├─ manage_frontend_lifecycle.py
+   │     ├─ manage_frontend_action_responsibility.py
+   │     ├─ manage_frontend_backend_source.py
+   │     ├─ migrate_frontend_anatomy_v1.py
+   │     ├─ migrate_frontend_delivery_v2_to_v3.py
+   │     ├─ output_path_policy.py
+   │     ├─ reconcile_frontend_verification.py
+   │     ├─ render_frontend_anatomy.py
+   │     ├─ render_frontend_delivery_views.py
+   │     ├─ scan_frontend_facts.py
+   │     ├─ scan_frontend_implementation.py
+   │     ├─ scan_ui_content_truth.py
+   │     ├─ scan_repository_impact.py
+   │     ├─ react_content_adapter.py
+   │     ├─ update_anatomy_sources.py
+   │     ├─ validate_frontend_anatomy.py
+   │     ├─ validate_frontend_delivery_v2.py
+   │     └─ validate_frontend_delivery_v3.py
    └─ what-backend-coding-should-do/
-      └─ SKILL.md
+      ├─ SKILL.md
+      ├─ references/
+      │  └─ backend-response-contract.md
+      └─ scripts/
+         └─ manage_backend_contract_response.py
 ```
 <!-- DIRECTORY_LOCK:END -->
 
-## Protect component boundaries
+## Protect sources and publication
 
-- Treat `components/frontend-hard-spec/**`, `components/what-bp-should-do/original/**`, and `components/what-bp-should-do/external/**` as immutable vendor zones.
-- Upgrade immutable zones only through `scripts/sync_component.py`: stage, hash, validate, show a dry-run, explicitly confirm, and replace the whole zone.
-- Never patch, format, normalize line endings, or add PoMaster notes inside a vendor zone.
-- Put orchestration changes in `adapters/**` or `references/**`, not in the original component.
-- Do not let one component write another component's directory or project output root.
-- Publish only through `scripts/publish_skill.py`; never edit the published discovery copy directly.
-
-Run `python scripts/hash_component_tree.py <zone>` to inspect a byte-level lock and `python scripts/verify_directory_lock.py --check-sources` when the recorded import sources are available.
+- Treat `components/frontend-hard-spec/**`, `components/what-bp-should-do/original/**`, and `components/what-bp-should-do/external/**` as immutable vendored zones. Upgrade them only with `scripts/sync_component.py` using staging, dry-run, explicit confirmation, and whole-zone replacement.
+- Put orchestration changes in adapters/root references; do not patch a vendor file in place.
+- Treat repository-root `pomaster/` as authoritative and `.agents/skills/pomaster/` as generated. Publish only with `scripts/publish_skill.py`; never edit the discovery copy directly.
+- Install the exact runtime dependencies in `requirements.txt` before accepting ordinary YAML or React content sources. Without PyYAML and the pinned tree-sitter TypeScript parser, tooling fails closed.
+- Before handoff run directory/source lock, ownership validation, Python compilation, the full test suite, Skill quick validation, dry-run publication, confirmed publication, and verify-only publication with zero cache artifacts.

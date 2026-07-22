@@ -1,0 +1,9 @@
+{
+  "schema_version": 2,
+  "document_type": "bp-feedback-register",
+  "blueprint_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "response_mode": "unselected",
+  "questions": [
+    {"id": "TECH-FEEDBACK-ORDER-001", "status": "open", "priority": "blocker"}
+  ]
+}

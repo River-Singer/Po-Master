@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/frontend-delivery-v2.schema.json",
+  "title": "PoMaster Frontend Delivery v2 machine documents",
+  "oneOf": [
+    {"$ref": "#/$defs/blueprint-baseline"},
+    {"$ref": "#/$defs/blueprint-decision-delta"},
+    {"$ref": "#/$defs/blueprint-delta-acceptance-receipt"},
+    {"$ref": "#/$defs/working-status"},
+    {"$ref": "#/$defs/frontend-domain-projection"},
+    {"$ref": "#/$defs/process-task-interface-model"},
+    {"$ref": "#/$defs/technical-assessment"},
+    {"$ref": "#/$defs/bp-feedback-register"},
+    {"$ref": "#/$defs/engineering-decision-log"},
+    {"$ref": "#/$defs/traceability-impact-graph"},
+    {"$ref": "#/$defs/frontend-readiness-audit"},
+    {"$ref": "#/$defs/uiux-functional-spec"},
+    {"$ref": "#/$defs/backend-capability-api-proposal"}
+  ],
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "stable-id": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+$"},
+    "base": {
+      "type": "object",
+      "required": ["schema_version", "document_type"],
+      "properties": {"schema_version": {"const": 2}, "document_type": {"type": "string"}}
+    },
+    "blueprint-baseline": {
+      "allOf": [{"$ref": "#/$defs/base"}],
+      "type": "object",
+      "required": ["blueprint", "intake", "scope_ids", "inherited_statuses", "semantic_model"],
+      "properties": {
+        "document_type": {"const": "blueprint-baseline"},
+        "blueprint": {"type": "object", "required": ["id", "version", "sha256", "source_ref", "issued_by", "issued_at", "approval_state", "effective_state"], "properties": {"sha256": {"$ref": "#/$defs/sha256"}}},
+        "scope_ids": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/stable-id"}},
+        "inherited_statuses": {"type": "array", "minItems": 1}
+      }
+    },
+    "blueprint-decision-delta": {"allOf": [{"$ref": "#/$defs/base"}], "type": "object", "required": ["delta"], "properties": {"document_type": {"const": "blueprint-decision-delta"}, "delta": {"type": "object"}}},
+    "blueprint-delta-acceptance-receipt": {
+      "allOf": [{"$ref": "#/$defs/base"}],
+      "type": "object",
+      "required": ["delta_id", "delta_version", "delta_sha256", "base_blueprint_sha256", "authority", "owner", "approval_ref", "approved_at", "affected_ids", "resolved_feedback_ids", "supersedes"],
+      "properties": {
+        "document_type": {"const": "blueprint-delta-acceptance-receipt"},
+        "delta_sha256": {"$ref": "#/$defs/sha256"},
+        "base_blueprint_sha256": {"$ref": "#/$defs/sha256"},
+        "authority": {"const": "bp-owner"},
+        "affected_ids": {"type": "array", "items": {"$ref": "#/$defs/stable-id"}},
+        "resolved_feedback_ids": {"type": "array"},
+        "supersedes": {"type": "array"}
+      }
+    },
+    "working-status": {
+      "allOf": [{"$ref": "#/$defs/base"}],
+      "type": "object",
+      "required": ["phase", "blueprint_sha256", "scope_ids", "profile_confirmation", "compile_authorized", "implementation_authorization", "verification_reconciliation"],
+      "properties": {
+        "document_type": {"const": "working-status"},
+        "blueprint_sha256": {"$ref": "#/$defs/sha256"},
+        "implementation_authorization": {"type": "object", "required": ["state"]},
+        "verification_reconciliation": {"type": "object", "required": ["state"]}
+      }
+    },
+    "frontend-domain-projection": {"allOf": [{"$ref": "#/$defs/base"}], "type": "object", "required": ["blueprint_sha256", "projections"], "properties": {"document_type": {"const": "frontend-domain-projection"}, "projections": {"type": "array"}}},
+    "process-task-interface-model": {"allOf": [{"$ref": "#/$defs/base"}], "type": "object", "required": ["blueprint_sha256", "processes", "tasks", "pages", "states", "scenes"], "properties": {"document_type": {"const": "process-task-interface-model"}}},
+    "technical-assessment": {"allOf": [{"$ref": "#/$defs/base"}], "type": "object", "required": ["blueprint_sha256", "assessments"], "properties": {"document_type": {"const": "technical-assessment"}, "assessments": {"type": "array"}}},
+    "bp-feedback-register": {"allOf": [{"$ref": "#/$defs/base"}], "type": "object", "required": ["blueprint_sha256", "response_mode", "questions"], "properties": {"document_type": {"const": "bp-feedback-register"}, "questions": {"type": "array"}}},
+    "engineering-decision-log": {"allOf": [{"$ref": "#/$defs/base"}], "type": "object", "required": ["blueprint_sha256", "decisions"], "properties": {"document_type": {"const": "engineering-decision-log"}, "decisions": {"type": "array"}}},
+    "traceability-impact-graph": {
+      "allOf": [{"$ref": "#/$defs/base"}],
+      "type": "object",
+      "required": ["blueprint_sha256", "nodes", "edges"],
+      "properties": {
+        "document_type": {"const": "traceability-impact-graph"},
+        "blueprint_sha256": {"$ref": "#/$defs/sha256"},
+        "nodes": {"type": "array", "items": {"type": "object", "required": ["id", "coordinate_state"], "properties": {"coordinate_state": {"enum": ["planned", "discovered", "verified", "stale", "missing"]}}}},
+        "edges": {"type": "array", "items": {"type": "object", "required": ["id", "source_id", "relation", "target_id", "evidence_state"], "properties": {"relation": {"enum": ["renders", "imports", "invokes", "reads", "writes", "guards", "transforms", "verified_by"]}, "evidence_state": {"enum": ["direct-verified", "transitive-candidate", "unknown"]}}}}
+      }
+    },
+    "frontend-readiness-audit": {"allOf": [{"$ref": "#/$defs/base"}], "type": "object", "required": ["blueprint_sha256", "modules", "exceptions"], "properties": {"document_type": {"const": "frontend-readiness-audit"}, "modules": {"type": "array"}, "exceptions": {"type": "array"}}},
+    "uiux-functional-spec": {"allOf": [{"$ref": "#/$defs/base"}], "type": "object", "required": ["blueprint_sha256", "page_contracts", "acceptance_scenarios"], "properties": {"document_type": {"const": "uiux-functional-spec"}}},
+    "backend-capability-api-proposal": {"allOf": [{"$ref": "#/$defs/base"}], "type": "object", "required": ["blueprint_sha256", "capabilities", "operations"], "properties": {"document_type": {"const": "backend-capability-api-proposal"}, "capabilities": {"type": "array"}, "operations": {"type": "array"}}}
+  }
+}

@@ -48,10 +48,13 @@ def validate_ownership(manifest: dict[str, Any]) -> list[str]:
         component_id = component.get("component_id", "<missing>")
         ownership = component.get("output_ownership", {})
         active = ownership.get("active_roots", [])
+        migration = ownership.get("migration_roots", [])
         reserved = ownership.get("reserved_roots", [])
         if component.get("status") == "placeholder" and active:
             errors.append(f"placeholder {component_id} cannot own active roots")
-        for mode, roots in (("active", active), ("reserved", reserved)):
+        if component.get("status") == "placeholder" and migration:
+            errors.append(f"placeholder {component_id} cannot own migration roots")
+        for mode, roots in (("active", active), ("migration", migration), ("reserved", reserved)):
             for raw in roots:
                 try:
                     claims.append((component_id, mode, normalize_root(raw)))

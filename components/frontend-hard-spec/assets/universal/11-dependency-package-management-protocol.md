@@ -17,10 +17,13 @@ P1。管理包管理器、锁文件、依赖引入、版本、许可证、安全
 ## MUST
 
 - 固定包管理器、锁文件和受信 registry。
+- 固定 runtime 与包管理器版本；仓库只能有一种生效锁文件，CI 使用 frozen/immutable 安装并在 manifest 与锁文件漂移时失败。
 - 引入前检查现有能力、维护状态、许可证、安全、包体和替代方案。
+- 依赖变更必须审查直接与传递依赖、完整性/来源、安装脚本、可执行代码、发布内容和锁文件差异。
 - 正确区分 runtime/dev 并保证可重复安装。
 - 升级审查 breaking changes、测试和回滚。
 - 删除未使用依赖及其配置、适配和文档。
+- 构建插件、CI action、代码生成器和远程脚本按供应链依赖治理；可变引用必须改为不可变版本或受控版本策略。
 
 ## MUST NOT
 
@@ -28,17 +31,21 @@ P1。管理包管理器、锁文件、依赖引入、版本、许可证、安全
 - MUST NOT 并存职责重复的核心库而无批准。
 - MUST NOT 手改或绕过锁文件。
 - MUST NOT 忽略高危漏洞和许可证冲突。
+- MUST NOT 盲目执行依赖安装脚本、远程脚本或自动修复命令而不审查将执行和变更的内容。
+- MUST NOT 只审查 `package.json` 而忽略锁文件、传递依赖和 CI/构建依赖变化。
 
 ## SHOULD
 
 - SHOULD 选择维护活跃、tree-shakable、类型完整的依赖。
 - SHOULD 通过 adapter 隔离高替换成本 API。
+- SHOULD 自动执行依赖差异、安全、许可证和来源审查；发布包时生成可验证 provenance/SBOM，并检查发布内容不含凭据、测试身份或私有 source map。
 
 ## Contract
 
 ```text
 Package, Purpose, AlternativesChecked, RuntimeOrDev,
-VersionPolicy, BundleImpact, License, Security, Owner, RemovalPlan
+VersionPolicy, LockfileImpact, TransitiveDiff, Integrity, Provenance,
+InstallScripts, BundleImpact, License, Security, Owner, RemovalPlan
 ```
 
 ## Checklist
@@ -47,6 +54,7 @@ VersionPolicy, BundleImpact, License, Security, Owner, RemovalPlan
 - [ ] 安全、许可、维护、包体已评估。
 - [ ] 安装可重复。
 - [ ] 有升级和移除策略。
+- [ ] 传递依赖、安装脚本和构建/CI 依赖已审查。
 
 ## Examples
 

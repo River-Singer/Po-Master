@@ -1,119 +1,103 @@
 ---
 name: what-bp-should-do
-description: "专给业务产品(BP)使用：把半成品的业务调研/设计文档（或访谈转写稿/纪要）经 背景建模→证据→原子claim→业务知识→文档视图 管线，整理成专业的、可追溯、可审计的《业务调研与产品蓝图设计文档》（Markdown）。六维状态(含审批/生效)严格区分 已确认/已陈述·待确认/推断/冲突/待核来源/缺失/待审核/阻断；五道质量门(背景/证据/推断/审批/就绪)防幻觉；正文用 [E-xxx] 引用 + 证据目录 + 结论矩阵，支持人工审计。Use when the user wants to turn a draft business blueprint/PRD/design doc, interview transcript, or rough research notes into a structured, professional, traceable business blueprint document with anti-hallucination gates and field-level gap analysis. v0.6 adds per-page 系统详设 output (clean body; default for structured spec inputs). v0.9 upgrades to a two-layer doc (business-blueprint layer + detailed-design layer; process-before-feature), with provenance-type tags, per-role readiness gates, and domain-model-as-candidate. v0.10 adds fragment-level evidence with bidirectional tracing, candidate-vs-baseline separation, global unique IDs, and a three-view split for heavy docs."
+description: "把访谈、纪要、制度、草稿和业务样本编译为可追溯、可审批、可发布的权威业务蓝图。用于业务背景、证据、原子 claim、业务语义、业务缺口、业务决定、批准/生效和变更影响；不产出页面/UI、API transport、代码或物理数据设计。"
 ---
 
-# what-bp-should-do — BP 业务调研文档整理与审计 Skill
+# what-bp-should-do — BP Blueprint v1
 
-把一份**半成品业务调研/设计文档**（或访谈转写稿、纪要、零散材料），整理成专业、可读、**可追溯、可审计、防幻觉**的《业务调研与产品蓝图设计文档》（Markdown）。
+把异构业务材料编译为一个权威、版本化、可审计的业务蓝图。只拥有业务事实与业务决定；把技术实现留给下游工程组件。
 
-> v0.4：在 v0.3（四层管线 + 字段级 DoC + 双向追踪）基础上，补齐 log-02 三大能力——**项目背景建模（搞懂是什么项目）/ 防幻觉五道门（结论能不能下、能不能标通过）/ 证据引用体系（人能不能审计）**。
->
-> v0.5：输出契约收紧为**单文档交付**——新增硬规则 **R0-5**（最终只交付一份 Markdown、开头必有目录索引、附录全部并入同一文档、中间/分模块文件须合并删除）；附录由 A~I 扩展为可续 **J 模块验收清单 / K 骨架模块验收 / L 业务确认表**（大型项目，均为同文档子节）；固化验收清单统计口径（主状态互斥求和、阻断为并集·重叠维度）。
->
-> v0.6：新增**文档类型**分流——结构化规格输入（OpenSpec spec.md 等）默认产出 **系统详设 per-page**（逐页面×5 节 + 数据字典，正文干净）；访谈/草稿输入仍走业务蓝图（审计型）。新增硬规则 **R0-6**（正文只放已确认/源断言，未确认移末尾附录；正文零证据码零标签）+ **spec-source 信任层**（设计类内容放行进正文，高风险类仍受 R0-1 管）。
->
-> v0.7：per-page 系统详设新增**提交前审核清单**（`document-structure.md`）——逐页自检 ①功能清单 ②交互效果(触发→页面变化) ③数据字典属性(含多语言齐备) ④公式清单与字段映射(计算密集域) ⑤概要原型(Mermaid/结构化文字+附录溯源) ⑥报表字段清单 ⑦高风险不越权；任一不过**返工该页**、未过不得提交。7 问为通用检查、过滤项目 specifics。
->
-> v0.8：提交前审核清单扩为 **9 问**——新增 ⑧**涉外部系统时必出 Mermaid 集成泳道图**（BP 明确不涉则放过）、⑨**数据表归纳**（AI 据各页数据字典与功能主动归纳实体/表结构，单列「§数据设计」、标注待业务确认，勿等 BP 提供）。文档骨架新增 §5 数据设计。
->
-> v0.9：系统详设升级为**两段式**（业务蓝图层 + 产品功能详设层）——**流程在前功能在后**。新增 **R0-9**（模块详设前须先建业务蓝图层：调研结论/上下文角色/AS-IS/TO-BE 端到端流程与场景/流程—功能映射；菜单归信息架构、通用能力后置、模块按业务能力分组如变更评估合并）；补 **R0-7** 文档身份与按角色就绪门禁（草案/研发未就绪/UIUX·Frontend·Backend Ready）、**R0-8** 领域候选非物理（台账拆实体、物理表移技术附录）、**R0-6 出处类型**（业务原文/AI归纳/产品建议/经验补充）、**R0-5 单一交付集**。骨架见 `document-structure.md` 末尾。
->
-> v0.10：减负 + 证据细化 + 候选/基线分离 + 变更闭环。新增 **R0-10（证据片段级 + 双向追踪 + 附录 I 反向映射）**、**R0-11（候选 vs 基线章节级分离 + 全局唯一 ID）**；R0-3 强化（Background Card 前移§1 后作强制门禁）；R0-6 出处类型"业务原文"→"**源材料记载**"+证据状态 4 级（源材料记载/多源一致/业务已确认/已批准生效）；**三视图交付**（主文档过载时拆 业务蓝图书 / 功能设计说明书 / 证据与缺口审计册）；业务确认记录完整字段 + 变更影响矩阵闭环。
+## 硬边界
 
-## 核心原则（不可妥协）
+必须：
 
-> AI 负责**抽取、整理、结构化、发现缺口、提问**；**事实/规则/决策/审批由人工**；**需求价值与产品边界由产品判断**。**绝不虚构；绝不把"材料里有"当"已确认"；绝不自补公式/审批；绝不用外部联网补项目事实。**
+- 先建立 Background Card，再抽取证据和原子 claim。
+- 为每个 claim 与业务对象维护六维状态：`coverage_status`、`evidence_status`、`applicability`、`maturity`、`approval_state`、`effective_state`。
+- 分离已确认基线、候选和待裁决内容。
+- 保留片段级证据、稳定 ID、双向追踪、业务缺口、批准/生效记录和变更影响。
+- 只判定业务完整性与业务就绪；缺少正式业务决定时 fail closed。
 
-## 何时使用
+禁止：
 
-- 用户给了（半成品）业务调研/设计文档、业务蓝图/PRD 草稿、访谈纪要或转写稿，想产出专业结构化文档。
-- **前提**：输入已是文字（草稿/纪要/转写稿）。非文本（pdf/pptx/xlsx/图片）解析见 `BACKLOG.md`，暂需转文本或人工补录。
+- 设计页面、路由、菜单、布局、组件、视觉、交互或 UI 状态。
+- 定义 HTTP method/path、request/response schema、错误码、重试、幂等或其他 API transport 契约。
+- 设计代码坐标、模块结构、物理表、索引、缓存、消息队列、部署或测试实现。
+- 宣布 UIUX、Frontend、Backend 或 Test readiness。
+- 把原始聊天、批量答复、AI 推断或外部知识直接提升为业务事实。
 
-## 工作流（Phase 0~6，7 相位 + 5 道横切质量门）
+BP 可以记录下游必须保留的业务约束：参与者、目标、触发、上下文、业务对象/动作、前置条件、规则、业务状态、权责、失败、权限语义、审计要求、业务量、业务验收、流程、能力范围、工作环境约束和逻辑外部系统期望。不得替下游选择实现形式。
 
+## 唯一输出契约
+
+维护模块化、JSON-compatible 的机器事实源；确定性编译一份自包含的人类交付。Markdown 不是第二事实源。
+
+```text
+outputs/bp/
+├─ 00_input/
+│  ├─ source-register.yaml
+│  └─ normalized-evidence/
+├─ 10_working/
+│  ├─ 01_background-card.yaml
+│  ├─ 02_claim-register.yaml
+│  ├─ 03_business-semantic-model.yaml
+│  ├─ 04_gap-conflict-register.yaml
+│  ├─ 05_decision-register.yaml
+│  ├─ 06_traceability-graph.yaml
+│  └─ 07_business-readiness.yaml
+├─ 30_publish/
+│  ├─ bp-blueprint.yaml
+│  ├─ decision-deltas/
+│  │  └─ <delta-id>.yaml
+│  └─ bp-maintenance-receipt.yaml
+├─ BP-BLUEPRINT.md
+└─ 90_archive/
 ```
-Phase 0  Background   定项目背景       → background-discovery.md（预读→画像→最小15问→Background Card→B0~B4 门禁）
-Phase 1  Evidence     取材             → intake-and-mapping.md（文本提取；非文本→待办）
-Phase 2  Claims       原子抽取+六维状态 → atomic-claims.md + status-model.md（34类；coverage/evidence/applicability/maturity/approval/effective）
-Phase 3  Knowledge    映射+构建对象    → mapping-rules.md（决策表多映射；来源权威裁决）
-Phase 4  Views        生成正文+附录    → document-structure.md + labels-and-marking.md + traceability.md（[E-xxx]引用+附录 A~L：核心 A~I，大型项目续 J/K/L）
-Phase 5  Audit        字段级完成度+就绪 → definition-of-complete.md + gap-checklist.md + gap-taxonomy.md + dev-readiness.md
-Phase 6  Iterate      迭代闭环         → iteration-loop.md（答复→更新→影响分析→新版本）
 
-横切五道门（贯穿各相位，见各门 reference）：
-  Background Gate(Phase0) · Evidence Gate(Phase2-4) · Inference Gate(Phase2-4)
-  · Approval Gate(Phase4-6) · Readiness Gate(Phase5)
-全程硬门禁：hard-rules.md（最高规则 R0-1~R0-6 + 14 条）
-```
+- `outputs/bp/BP-BLUEPRINT.md` 是唯一人类 handoff。必须自包含目录、业务正文、证据摘要、缺口、决定、状态和追踪索引。
+- `outputs/bp/10_working/**` 是维护源，不作为额外人类交付。
+- `outputs/bp/30_publish/bp-blueprint.yaml` 是下游唯一完整业务输入。
+- `decision-deltas/<delta-id>.yaml` 只能由 BP 权威流程发布。消费方的 acceptance receipt 由对应 Frontend/Backend 输入目录拥有，BP 不生成或回写。
+- `bp-maintenance-receipt.yaml` 记录本轮输入版本、输出 hash、校验结果和影响范围。
+- 不在 `outputs/bp/**` 生成其他 Markdown。
 
-### 各相位要点
+执行机器发布、delta 校验和维护回执前，读取 `references/bp-machine-contract-v1.md`。使用 `scripts/compile_bp_blueprint.py`、`scripts/validate_bp_decision_delta.py` 与 `scripts/emit_bp_maintenance_receipt.py`；默认 dry-run，只有显式 `--confirm` 才写入。
 
-**Phase 0 — Background Discovery** ★：先预读形成项目画像（附证据+置信度），只对关键未知问最小 15 问，人类确认后生成 **Project Background Card**（业务域/子域/产品形态/网络环境/用户/流程边界/阶段/裁决人等 14 节）。按背景成熟度 **B0~B4** 决定能做到哪步（未达 B2 不映射、未达 B3 不出正式正文）。→ `background-discovery.md`
+## 执行顺序
 
-**Phase 1 — Evidence**：读取材料（docx/md/txt），保留层级与表格，编号来源 `INT-/DOC-/IMG-`。→ `intake-and-mapping.md`
+1. **Background**：预读材料，形成带证据和置信度的项目画像；只追问关键未知；确认 Background Card。见 `references/background-discovery.md`。
+2. **Evidence**：登记来源，切分片段级证据，保留定位和原文。见 `references/intake-and-mapping.md`、`references/evidence-gate.md`。
+3. **Claims**：拆成原子 claim，分配稳定 ID 和六维状态；禁止按段落粗分类。见 `references/atomic-claims.md`、`references/status-model.md`。
+4. **Business model**：把 claim 映射为业务语义、流程、规则、状态、权责、约束和业务验收；分离候选与基线。见 `references/mapping-rules.md`。
+5. **Gaps and decisions**：登记缺失、模糊、冲突、无证据、过期、范围和依赖问题；只由有权业务角色裁决。见 `references/gap-taxonomy.md`、`references/approval-and-effectiveness.md`。
+6. **Business readiness**：检查范围、语义、规则、状态、权责、例外、业务验收与关键决定是否足以发布；只输出 business-ready / blocked 结论及原因。见 `references/definition-of-complete.md`、`references/dev-readiness.md`。
+7. **Trace and publish**：验证每个发布结论有来源、每个输入片段有归宿；生成机器蓝图和唯一 Markdown handoff。见 `references/traceability.md`、`references/document-structure.md`。
+8. **Iterate**：业务答复先进入决定记录，再传播到 claim、语义模型、缺口、追踪和版本；生成新蓝图或正式 delta。见 `references/iteration-loop.md`。
 
-**Phase 2 — Claims** ★：以**原子 claim**（非段落）按 34 类拆分，填 claim schema（含 `evidence_refs[E-xxx]`）；打**六维状态**。`【已确认】` 仅当 evidence=confirmed（高风险另需 approval+effective）。→ `atomic-claims.md`、`status-model.md`
+## 发布门禁
 
-**Phase 3 — Knowledge**：按映射决策表落章节与对象，允许多映射；冲突按权威(A>B>C>D)裁决。→ `mapping-rules.md`
+仅当以下条件全部满足，才发布 `bp-blueprint.yaml`：
 
-**Phase 4 — Views**：先出覆盖度报告交确认，再生成**正文**（标签克制，关键结论用 `[E-xxx｜状态]` 引用）+ **附录 A~L**（核心 A~I；大型/多模块项目续 J 模块验收清单 / K 骨架模块验收 / L 业务确认表，见 `hard-rules.md` R0-5）。→ `document-structure.md`、`labels-and-marking.md`、`traceability.md`
+- 有 blueprint ID、version、hash、authority、issuer、issued_at、approval/effective 状态和非空 `scope_ids`。
+- scope 内每个稳定语义 ID 都有六维状态。
+- `semantic_model` 非空，且只包含业务拥有的集合。
+- 每个 baseline 结论可追溯到证据或正式决定。
+- 冲突、缺口、候选和阻断未被伪装成 confirmed/effective。
+- 未出现前端、UI/UX、API transport、代码或物理数据设计字段。
 
-**Phase 5 — Audit** ★：六层粗查 + 字段级 DoC（partial 列缺字段）+ **研发就绪**（每功能 readiness，可 `blocked`）+ Golden Sample。缺口按 ~14 类分型进附录。→ `definition-of-complete.md`、`gap-checklist.md`、`gap-taxonomy.md`、`dev-readiness.md`
+正式 delta 必须绑定 base blueprint version/hash、delta version、authority、accountable owner、approval reference/time、affected IDs、changes、exceptions、supersedes 和 resolution refs。普通答复只能成为 BP 整理输入，不能直接成为 delta。
 
-**Phase 6 — Iterate**：业务答复→更新 claim/关 ISSUE→影响分析→更新流程/规则/功能/验收→重跑审计→新版本。→ `iteration-loop.md`
+## Reference routing
 
-### 五道门（防幻觉，详见各 reference）
-
-- **Background Gate**：无 Background Card 不准正式映射（`background-discovery.md`）。
-- **Evidence Gate**：每类内容最低证据；高风险对象(公式/口径/权限/审批/接口/验收) `generation_permission`，无证据只出骨架/待确认（`evidence-gate.md`）。
-- **Inference Gate**：禁止推断矩阵 + AI 输出权限表（`inference-matrix.md`）。
-- **Approval Gate**：AI 不能 待确认→已确认/待审核→已批准/待验收→已通过；审批须 APR 记录（`approval-and-effectiveness.md`）。
-- **Readiness Gate**：每功能就绪级 + Golden Sample，可阻断（`dev-readiness.md`）。
-- 外部知识：默认禁联网补事实（`external-knowledge-policy.md`）。
-
-## 输出契约（v0.6，单文档交付 · 见 `hard-rules.md` R0-5/R0-6）
-
-- **先选文档类型**（见 `document-structure.md`、`background-discovery.md` §六）：输入为结构化规格（OpenSpec spec.md 等）→ **系统详设 两段式**（业务蓝图层 + 产品功能详设层；流程在前功能在后 R0-9；正文干净 + 出处类型 R0-6）；输入为访谈/草稿 → 业务蓝图（25 章，审计型）。**选错类型 = 结构错**。
-- **最终交付 = 且仅 = 一份 Markdown**：`业务调研与产品蓝图设计文档_<主题>.md`。输出目录最终**只含这一份文件**，不得散落多个 `.md`。
-- **开头目录索引**：封面之后、正文之前，自动生成锚点目录（覆盖主要章节 H1–H3 与全部附录），便于导航与审计定位。
-- **结构** = 封面 + **目录索引** + 文档治理(0章) + 正文(1~25 章) + AI 分析附录。
-- **附录全部并入同一文档**（不拆独立文件）：核心 **A~I**（见 `labels-and-marking.md`）；大型/多模块项目可续：
-  - **J 模块验收清单**（字段/规则级验收项 + 状态 + 证据；待确认/缺失项验收标准写「待业务定义」）
-  - **K 骨架/半骨架模块验收**（缺失项一律=「精确业务提问」，**禁编**字段/算法/布局）
-  - **L 业务确认表**（冲突裁决 / 待确认 / 阻断缺口，可打印逐条勾，供业务填回，驱动 Phase 6 迭代）
-- **正文关键结论带 `[E-xxx｜状态]`**；文末证据目录 + 结论—证据矩阵 + 审计视图。
-- **流程图**：简单 Mermaid；复杂流程先 Process IR 过门禁再渲染。
-- **附录开头放"整体完整度打分表"**（含 readiness blocked 计数）。**验收清单统计口径**：主状态四态（ready/待确认/缺失/冲突）互斥、其和=合计；**阻断为并集·重叠维度**（凡阻断开发项均计入"其中·阻断"，可与缺失/待确认/冲突重叠，不入合计求和）——多份子节口径须一致、可横向比较。
-- **合并与清理**（大型项目分模块/分阶段起草时）：交付前必须把所有分模块/中间草稿文件合并入主文档（去重首行标题、标题降级后嵌入对应附录子节），**删除中间文件**，确保输出目录最终只剩唯一一份蓝图 `.md`。
-
-## 确定性边界与待办
-
-- 本 skill 把规则精确到 schema/决策表/字段清单/权限表/状态机，使 AI **高度确定**执行；真正机器校验需代码 → `BACKLOG.md`。
-- v0.4 仅产 Markdown（Word 导出/非文本解析/校验器见 BACKLOG）。
-
-## 参考文件索引
-
-| 文件 | 用途 |
-| --- | --- |
-| `references/background-discovery.md` | Phase 0：Background Card、最小15问+分层库、B0~B4、阶段/文档配置/适用性 |
-| `references/intake-and-mapping.md` | Phase 1：取材、原子 claim、覆盖度报告 |
-| `references/atomic-claims.md` | Phase 2：原子 claim、34 类、六维状态字段 |
-| `references/status-model.md` | Phase 2：六维状态、`【已确认】`条件、状态跃迁规则 |
-| `references/mapping-rules.md` | Phase 3：映射决策表、字段/规则去向、权威裁决 |
-| `references/document-structure.md` | Phase 4：文档类型（业务蓝图 / 系统详设两段式）+ 25 章结构 + per-page 5 节模板 + **两段式骨架（v0.9）** + **三视图/TO-BE分节/AS-IS待验证/全局ID（v0.10）** + 模块模板 + 编号 |
-| `references/labels-and-marking.md` | Phase 4：12 标签、P0-P3、状态链、引用语法、附录 A~L（核心 A~I + 可选 J/K/L） |
-| `references/traceability.md` | Phase 4：citation 体系、证据目录、结论矩阵、审计视图 |
-| `references/evidence-gate.md` | 门：内容最低证据、高风险对象 generation_permission |
-| `references/inference-matrix.md` | 门：禁止推断矩阵、AI 输出权限表 |
-| `references/approval-and-effectiveness.md` | 门：approval/effective 状态机、AI 不跃迁、APR |
-| `references/dev-readiness.md` | 门：每功能就绪、Golden Sample、阻断 |
-| `references/external-knowledge-policy.md` | 门：默认禁联网补事实 |
-| `references/definition-of-complete.md` | Phase 5：各类对象字段级 DoC |
-| `references/gap-checklist.md` | Phase 5：六层粗查 + DoC + 就绪 + 打分表 |
-| `references/gap-taxonomy.md` | Phase 5：~14 种缺口类型 |
-| `references/flowcharts.md` | 流程图：Mermaid/PlantUML、复杂流程强制 IR |
-| `references/deep-dive-guide.md` | 6 类深挖信号 + 优化建议维度 |
-| `references/hard-rules.md` | 最高规则 R0-1~R0-11（R0-5 单一交付集 / R0-6 正文干净+出处类型+证据状态4级 / R0-7 身份与按角色就绪门禁 / R0-8 领域候选非物理 / R0-9 流程在前 / R0-10 证据片段级+双向追踪 / R0-11 候选vs基线+全局唯一ID）+ 14 条硬规则 + 自检 |
-| `references/iteration-loop.md` | Phase 6：答复→更新→影响分析→新版本 |
-| `BACKLOG.md` | 待办：非文本解析/大文档分片/校验器/Word 导出 |
+- 背景：`background-discovery.md`
+- 证据与外部知识：`intake-and-mapping.md`、`evidence-gate.md`、`external-knowledge-policy.md`
+- 原子事实与状态：`atomic-claims.md`、`status-model.md`
+- 映射与推断：`mapping-rules.md`、`inference-matrix.md`
+- 批准与生效：`approval-and-effectiveness.md`
+- 业务结构与完整性：`document-structure.md`、`definition-of-complete.md`、`dev-readiness.md`
+- 缺口：`gap-checklist.md`、`gap-taxonomy.md`
+- 追踪与标记：`traceability.md`、`labels-and-marking.md`
+- 业务流程表达：`flowcharts.md`
+- 深挖与迭代：`deep-dive-guide.md`、`iteration-loop.md`
+- 总规则：`hard-rules.md`
+- 机器契约与 CLI：`bp-machine-contract-v1.md`
+- 后续增强：`BACKLOG.md`

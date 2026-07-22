@@ -1,54 +1,19 @@
-# 迭代闭环（生成之后）
+# Business Decision and Change Loop
 
-> 解决"流程停在生成文档，第一轮整理出的问题无法回流进下一版基线"的问题。文档不是一次性产物，业务答复后要能持续收敛。
+任何答复先成为待规范化输入。只有 BP authority 发布的新蓝图或正式 decision delta 才能改变业务基线。
 
-> **v0.10 变更影响矩阵（闭环必步）**：任一待确认/冲突/缺口关闭（业务裁决或 spec 补充）后，必做**变更影响分析**——矩阵 `决策 → 影响流程 / 影响模块 / 影响字段 / 影响接口 / 影响验收 / 影响迁移`，据此更新对应章节并重跑就绪门禁。这让文档从"一次性审计报告"升级为可持续维护的需求基线（业务确认表字段见 `approval-and-effectiveness.md`）。
+## Loop
 
-## 一、闭环步骤
+1. 登记答复原文、来源、owner 和关联 gap/feedback ID。
+2. 生成或更新 `DEC-`；校验决定权限、对象版本、范围、条件和批准。
+3. 更新关联 claim，保留旧值和 supersedes。
+4. 计算业务影响闭包：scope、流程、规则、状态、权责、对象、业务验收、gap 和 traceability。
+5. 将受影响的旧派生结论标为 stale/superseded，重新计算业务完整性。
+6. dry-run 新完整蓝图或 delta；验证 base version/hash 和 affected IDs。
+7. confirm 后发布 delta 并生成 BP maintenance receipt；下游接入后在其所有权根生成 consumer acceptance receipt。
 
-```
-业务答复待确认事项（附录 A）
-  → 更新对应 claim（补来源/改 evidence_status）
-  → 关闭 ISSUE（ISSUE-xxx → resolved）
-  → 影响分析（波及哪些章节/对象/DoC 字段）
-  → 更新流程/规则/功能/状态/验收
-  → 重跑 Phase 5 完整性审计（DoC + 双向追踪 + 附录 I）
-  → 生成新版本（version++）
-  → 记录变更（CHANGELOG）
-```
+## Delta rules
 
-## 二、答复 → claim 更新规则
+delta 必须包含 authority、base blueprint version/hash、delta ID/version、owner、approval ref/time、affected IDs、changes、exceptions、supersedes、scope 和 resolution refs。重复、冲突、未知 ID、过期 base 或无批准的 delta 必须拒绝。
 
-| 业务答复类型 | claim 更新 |
-| --- | --- |
-| 明确确认 | `evidence_status: reported → confirmed`（附确认人/日期）→ 正文升 `【已确认】` |
-| 给出补充信息 | 新增 claim，补字段，`coverage: partial → complete` |
-| 否定/推翻 | 原 claim `approval_state` 标 `superseded`（evidence 维持）；冲突裁决记录；正文删除或改写 |
-| 改范围 | `applicability` 调整（in/out/deferred） |
-| 仍无法定 | 保留 ISSUE，升级优先级或标依赖阻断 |
-
-## 三、影响分析（必须做，避免改一处漏一处）
-
-每条答复先做影响分析再改正文：
-- 该 claim 映射在哪些章节？（`related_sections`）
-- 聚合到哪些对象？（PROC/RULE/STATE/MOD/API/AC）
-- 这些对象的其他 DoC 字段是否需联动？
-- 附录 H 追踪矩阵相应行是否需更新？
-- 流程图（Process IR）是否需重画？
-
-> 不做影响分析就直接改正文，是产生"前后矛盾"的主要来源。
-
-## 四、版本与基线
-
-- 每次闭环产出新版本：`v0.x`；重大范围/状态变更 +1：`v1.0`。
-- 文档头部 `0.7 版本记录` 必须追加一行（版本/日期/变更摘要/编制人）。
-- 保留历史附录 I（未映射）与附录 A（待确认）的收敛轨迹，证明"问题在减少"。
-- 当附录 A/B/I 全部清零（或仅剩明确 deferred）→ 达到该阶段基线（baseline），可进入下一阶段。
-
-## 五、与四层架构的关系
-
-迭代主要发生在 **Claims 层 ↔ Knowledge 层 ↔ Views 层**：
-- 答复先改 claim（Evidence/Claims 层）；
-- 再传播到 Knowledge 对象（DoC 状态变化）；
-- 最后重生成 Views（正文 + 附录）。
-> 这种分层让"局部答复"的传播可控，而不是整篇重写。
+变更影响只描述业务语义及业务后果。下游根据新版本自行重新进行技术分析；BP 不改写下游设计。

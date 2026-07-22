@@ -1,0 +1,18 @@
+{
+  "template_version": 1,
+  "generated_marker": "<!-- POMASTER-GENERATED: role-delivery-view-v2; direct-edit: forbidden -->",
+  "views": [
+    {"id": "delivery-index", "file": "00_delivery-index.md", "title": "前端交付导航"},
+    {"id": "frontend-product-anatomy", "file": "01_frontend-product-anatomy.md", "title": "前端产品解剖"},
+    {"id": "uiux-spec", "file": "02_uiux-spec.md", "title": "UI/UX 功能规格"},
+    {"id": "frontend-engineering-spec", "file": "03_frontend-engineering-spec.md", "title": "前端工程设计"},
+    {"id": "backend-capability-api-proposal", "file": "04_backend-capability-and-api-proposal.md", "title": "后端能力与 API 候选契约"},
+    {"id": "code-map-impact-matrix", "file": "05_code-map-and-impact-matrix.md", "title": "代码坐标与影响矩阵"},
+    {"id": "technical-feedback-readiness", "file": "06_technical-feedback-and-readiness.md", "title": "技术反馈与就绪结论"}
+  ],
+  "light_consolidation": {
+    "01_frontend-product-anatomy.md": ["frontend-product-anatomy", "uiux-spec"],
+    "03_frontend-engineering-spec.md": ["frontend-engineering-spec", "backend-capability-api-proposal", "code-map-impact-matrix"],
+    "06_technical-feedback-and-readiness.md": ["technical-feedback-readiness"]
+  }
+}

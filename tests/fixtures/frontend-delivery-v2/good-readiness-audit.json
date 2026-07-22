@@ -1,0 +1,14 @@
+{
+  "schema_version": 2,
+  "document_type": "frontend-readiness-audit",
+  "blueprint_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "modules": [
+    {
+      "id": "MODULE-ORDER",
+      "gates": [
+        {"id": "GATE-ORDER-FE", "role": "frontend", "readiness": "fully-ready", "state": "ready"}
+      ]
+    }
+  ],
+  "exceptions": []
+}

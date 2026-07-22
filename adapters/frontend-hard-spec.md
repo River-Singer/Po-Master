@@ -1,13 +1,15 @@
 # frontend-hard-spec adapter
 
-Use this adapter only for `bootstrap` or `governance-sync` of the frontend baseline.
+Use this adapter for `bootstrap`, `governance-sync`, or the frontend implementation gate.
 
 1. Run `python scripts/verify_directory_lock.py` and stop on any immutable-content drift.
 2. Read the complete `components/frontend-hard-spec/SKILL.md` before applying this adapter; this adapter never substitutes for that entry.
 3. Preserve the original skill workflow by using the outer `scripts/governance_sync.py` entry. It executes the vendored `scripts/inject.py` against staging, defaults to dry-run, and requires explicit `--confirm` before project writes. Never invoke `inject.py --confirm` directly against an existing project baseline.
-4. Limit ownership to the original universal baseline file set under `.trellis/spec/frontend/`. Never inject `master` and never overwrite `.trellis/spec/frontend-project/**`.
+4. Limit ownership to the original universal baseline file set under `.trellis/spec/frontend/`. Treat that managed baseline as read-only project dependency. Never inject project-specific rules and never overwrite `.trellis/spec/frontend-project/**`.
 5. The helper records last-installed per-file hashes at `.trellis/spec/frontend/.pomaster-baseline.json`. Before replacing an installed baseline file, it compares last-installed, current project, and incoming hashes. It replaces only when current equals last-installed; otherwise it fails closed and reports all three values.
 
 Run `python scripts/governance_sync.py --project-root <project>` to preview and add `--confirm` only after reviewing the plan. The helper preserves unrelated files in the baseline directory and never reads or writes `.trellis/spec/frontend-project/**`.
 
-Record applicable protocol semantic IDs in the Trellis task. Daily project learning belongs to native `trellis-update-spec`, not this adapter.
+At the implementation gate, read the installed `.trellis/spec/frontend/index.md`, take the union of its default baseline and task-matched semantic IDs, and use the vendored provider's `scripts/inject.py --curate-task <task-dir> --protocol <semantic-id> ...` in dry-run then confirm mode. This delegates to the project's native `.trellis/scripts/task.py add-context` for `implement` and `check`; do not use `spec-manifest.jsonl` as the standard Trellis loading path and do not add hooks.
+
+Record applicable protocol semantic IDs and reasons in the Trellis task. Native `trellis-update-spec` may maintain only project-learned rules under `.trellis/spec/frontend-project/**`; it must never edit the managed `.trellis/spec/frontend/*.md` baseline. A reusable cross-project rule is proposed upstream to frontend-hard-spec and reaches projects only through a reviewed governance-sync.

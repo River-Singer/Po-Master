@@ -4,10 +4,31 @@
 
 ## 目录结构硬约束
 
-- 本目录固定包含 `01`–`41` 共 41 个编号协议，另有一个不计入协议数的 `index.md`。
-- 编号按重要性和阅读顺序排列：P0 -> P1 -> P2；同级内先治理与契约，后实现与交付。
-- 文档 ID 是稳定身份，编号和文件名是可调整的排序表现。内部引用 MUST 使用 `universal:<semantic-id>`，不得只引用数字。
-- 新增、删除、合并、拆分或重编号属于协议架构变更，必须更新索引和注入矩阵。
+- 本目录当前包含 `01`–`45` 共 45 个编号协议，另有一个不计入协议数的 `index.md`。
+- 优先级由协议地图中的 P0/P1/P2 决定，不由编号推断。已发布编号与文件名 append-only；新增协议追加新编号，不重排既有文件。
+- 文档 ID 是稳定身份。内部引用 MUST 使用 `universal:<semantic-id>`，不得只引用数字。
+- 新增、废弃、合并或拆分属于协议架构变更，必须更新索引、注入矩阵、职责边界和目录验证；已发布文件先废弃和迁移，不得静默删除或复用其 ID。
+
+## 通用规则准入与维护来源
+
+规则进入 universal 前必须同时满足：
+
+1. 适用于多个无关业务或来自正式 Web 标准/一手实现规范，而不是单个项目事故的临时补丁。
+2. 不绑定产品字段、页面、接口、目录、框架、组件库、供应商或组织流程。
+3. 可以通过审查、自动化、测试或明确证据验证。
+4. 与现有协议完成 Scope/Non-Scope 和重复职责审计，避免同一事实多处维护。
+5. 使用官方标准、官方文档或一手仓库作为规则依据；二手文章只能提供检索线索。
+6. 项目阈值和选型下沉到项目 spec；universal 只规定必须存在的决策、边界和证据。
+
+首选维护来源包括：
+
+- 安全：[OWASP Cheat Sheet Series](https://cheatsheetseries.owasp.org/) 与 [W3C Web Application Security](https://www.w3.org/TR/?tag=security)。
+- 可访问性：[WCAG 2.2](https://www.w3.org/TR/WCAG22/) 与 [WAI-ARIA Authoring Practices](https://www.w3.org/WAI/ARIA/apg/)。
+- Web 平台与生命周期：[WHATWG HTML](https://html.spec.whatwg.org/) 与 [MDN Web Docs](https://developer.mozilla.org/)。
+- 性能：[web.dev Web Vitals](https://web.dev/articles/vitals) 与 W3C Web Performance 规范。
+- 隐私：[W3C Privacy Principles](https://www.w3.org/TR/privacy-principles/)。
+- 时间语义：[ECMAScript Temporal](https://tc39.es/proposal-temporal/)。
+- 工具和供应链：对应 runtime、包管理器、CI 平台和测试工具的官方文档或一手仓库。
 
 ## 使用方式
 
@@ -17,6 +38,15 @@
 2. 已确认规则写成 MUST / MUST NOT / SHOULD 和具体 Contract。
 3. 暂未决策项保留 `TODO_CONFIRM`，AI 不得在代码中临场发明。
 4. 开发结束按验收门禁提供证据，而不是只声明“已完成”。
+
+## Pre-Development Checklist
+
+- [ ] 确认 `.trellis/spec/frontend/` 已安装并通过本目录的双向索引校验；项目事实和项目选型写入独立项目 overlay，不修改 universal 文件。
+- [ ] 读取「默认注入基线」，再按「按任务追加注入」选择本次命中的协议；多行命中取并集。
+- [ ] 使用 semantic ID 记录选择理由，不用编号代替协议身份。
+- [ ] 在 Trellis Phase 1.3 使用原生 `task.py add-context`，把所选文件分别加入当前 task 的 `implement.jsonl` 和 `check.jsonl`；不得修改 Trellis 脚本、hook 或配置来实现自动加载。
+- [ ] 开发前声明本次命中的 MUST/MUST NOT、需要项目确认的阈值/选型和验证方式。
+- [ ] 若 universal 与项目 overlay 冲突，按「协议冲突优先级」停止并记录裁决，不在代码中临场发明。
 
 ## Spec 生命周期
 
@@ -142,6 +172,10 @@ P2 表示默认注入优先级较低，不表示协议中的 MUST 可以忽略�
 | 39 | P2 | `universal:copywriting-protocol` | `39-copywriting-protocol.md` | 按钮、确认、错误、空态和风险文案 |
 | 40 | P2 | `universal:analytics-protocol` | `40-analytics-protocol.md` | 行为事件、字段、时机、去重和隐私 |
 | 41 | P2 | `universal:design-handoff-protocol` | `41-design-handoff-protocol.md` | 设计状态、组件来源、视口和验收交付 |
+| 42 | P1 | `universal:browser-runtime-lifecycle-protocol` | `42-browser-runtime-lifecycle-protocol.md` | 监听、请求、Worker、长连接和页面生命周期资源释放 |
+| 43 | P1 | `universal:time-temporal-protocol` | `43-time-temporal-protocol.md` | 时间点、日期、时区、持续时长和 Clock 语义 |
+| 44 | P0 | `universal:privacy-data-lifecycle-protocol` | `44-privacy-data-lifecycle-protocol.md` | 数据最小化、目的、用户控制、保留和清理 |
+| 45 | P1 | `universal:browser-storage-protocol` | `45-browser-storage-protocol.md` | 客户端存储选择、隔离、迁移、配额和清理 |
 
 ## 默认注入基线
 
@@ -157,6 +191,7 @@ universal:change-governance-protocol
 universal:role-responsibility-protocol
 universal:module-boundary-protocol
 universal:engineering-tooling-protocol
+universal:privacy-data-lifecycle-protocol
 ```
 
 环境、API 或运行行为相关任务追加 `universal:environment-configuration-protocol` 和 `universal:frontend-backend-communication-protocol`。
@@ -167,15 +202,19 @@ universal:engineering-tooling-protocol
 |---|---|
 | 新增/升级/删除依赖 | 11、20、33 |
 | 业务规则、状态流转 | 12、14、16、17、20 |
-| 金额、成本、比例、报表 | 12、13、14、20 |
-| API、联调、认证、错误 | 05、07、14–19、35 |
-| 新建/修改页面 | 21–29、31、37–39、41 |
-| 新建/修改组件 | 21–24、26–28、31、41 |
+| 金额、比例、报表 | 12、13、14、20、43 |
+| API、联调、认证、错误 | 05、07、14–19、35、42 |
+| 新建/修改页面 | 21–29、31、37–39、41、42 |
+| 新建/修改组件 | 21–24、26–28、31、41、42 |
 | 宽表、报表、列宽 | 19、20、23、26、27、30、31 |
 | 表单和编辑流程 | 12–19、23、28 |
-| 导入导出和异步任务 | 04、07、16、17、19、20、31、32、34、35 |
+| 导入导出和异步任务 | 04、07、16、17、19、20、31、32、34、35、42、45 |
 | 发布、灰度、回滚 | 03–06、20、33、34、36 |
-| 埋点和用户行为 | 04、08、34、40 |
+| 埋点和用户行为 | 04、08、34、40、44 |
+| 日期、时间、时区、日程 | 07、14、20、28、38、43 |
+| 定时器、监听、订阅、实时连接、Worker | 15、18、20、31、34、42 |
+| Cookie、Web Storage、IndexedDB、离线缓存 | 04、18、19、20、44、45 |
+| 个人信息、敏感权限、第三方 SDK | 04、08、20、34、40、44、45 |
 
 同一任务命中多行时取并集；数字用于查表，实际注入必须使用文档 ID。
 
@@ -189,3 +228,7 @@ universal:engineering-tooling-protocol
 - 页面结构定义区域；样式布局定义尺寸与溢出；组件协议定义局部 API。
 - 测试协议定义怎么验证；验收门禁定义证据是否足以放行。
 - Mock 只能实现正式契约场景，不能反向定义契约。
+- 运行时资源生命周期定义资源如何取得、暂停和释放；性能协议定义预算，状态协议定义数据归属。
+- 时间协议定义日期、时间点和时区的机器语义；国际化协议定义面向用户的本地化显示。
+- 隐私协议定义数据是否必要、用于何种目的及何时清理；安全协议定义如何防止未授权访问和攻击。
+- 浏览器存储协议定义介质、迁移、配额和隔离；缓存协议定义远端数据的新鲜度和失效。

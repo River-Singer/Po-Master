@@ -1,0 +1,4 @@
+interface:
+  display_name: "What BP Should Do"
+  short_description: "Compile evidence into an authoritative business blueprint"
+  default_prompt: "Use $what-bp-should-do to normalize the supplied business materials, expose uncertainty and missing business logic, and publish a traceable business-only blueprint without downstream technical design."

@@ -1,12 +1,23 @@
 # what-frontend-coding-should-do adapter
 
-Use for enterprise Web implementation, existing-feature maintenance, frontend anatomy review, or frontend-to-backend handoff work.
+Use for enterprise Web frontend preparation, implementation handoff, existing-feature maintenance, code-anatomy review, or frontend-to-backend contract work.
 
 1. Read the complete `components/what-frontend-coding-should-do/SKILL.md` before applying this adapter.
 2. Consume normative frontend protocol semantic IDs from the selected Governance Provider; never copy protocol正文 into the component or its project outputs.
-3. Keep Design Providers optional and provider-neutral. Missing `ui-ux-pro-max` does not block repository facts, anatomy maintenance, handoff proposals, or work that does not require a new design decision.
-4. Restrict project writes to `outputs/FRONTEND-ANATOMY.md`, `outputs/frontend-anatomy/**`, `outputs/handoffs/frontend-to-backend/**`, and task-local receipt/evidence paths assigned by PoMaster.
-5. Treat sidecar YAML and narrative fragments as the only editable anatomy source. Treat `FRONTEND-ANATOMY.md` as a deterministic generated handoff, not a normative spec or direct edit target.
-6. Return a component receipt using `load_state: loaded` and one of `changed`, `already_current`, `no_relevant_impact`, or `blocked`.
+3. Accept BP business semantics without requiring pages, routes, layout, or UI states. Generate Frontend-owned planned page candidates and provider-neutral UI/UX proposals from business tasks and constraints. Reject page-rich BP by default; explicit legacy compatibility never promotes those hints above non-authoritative `proposed`.
+4. Keep Design Providers optional and provider-neutral. `08_uiux-functional-spec.yaml` is always required; missing `ui-ux-pro-max` only leaves unsupported visual decisions as gaps and does not remove the provider-neutral functional baseline.
+5. Restrict v3 project writes to `outputs/frontend/**`, `outputs/FRONTEND-ANATOMY.md`, `outputs/handoffs/frontend-to-bp/**`, and `outputs/handoffs/frontend-to-backend/**`. Custom writer outputs must be project-relative and pass the shared output-path policy. Treat v1/v2 roots as migration-only content.
+6. Maintain v3 handoff source through `manage_frontend_backend_source.py`; compile the proposal contract, candidate OpenAPI 3.1 document, Markdown, and receipt from the shared normalized model. Ordinary safe YAML is accepted, while generated machine documents remain canonical JSON-compatible YAML.
+7. Keep architecture dimensions independent and project-scoped. Repository observation is evidence, never an automatic FSD/BFF/REST/GraphQL or other architecture bundle.
+6. Route explicitly: `prepare` consumes only the authoritative BP blueprint/delta and writes planned machine sources plus `FRONTEND-IMPLEMENTATION-BRIEF.md`; `maintain` consumes the task/diff and real repository, API, test, and runtime evidence and may then update verified sources plus `FRONTEND-ANATOMY.md`.
+7. Never generate a final Anatomy from planned sources, generated Markdown, filenames alone, or chat memory. Static discovery remains `DISCOVERED`; only reviewable evidence may promote a coordinate to `VERIFIED`. `FRONTEND-ANATOMY.md` is a deterministic compiled view, never a direct edit target.
+8. Keep the backend handoff as an independent parallel lane. A current proposal permits `contract-first-parallel` frontend implementation; missing backend baseline or integration evidence blocks P6 integration/release, but does not erase P3 frontend code completion. Every frontend closeout must still produce a same-task/same-review-range handoff receipt, including `no_relevant_impact`.
+9. Preserve the v3 gates P0–P7. P4 handoff current and P5 Anatomy current are required for P7 documentation closeout; P6 integration/release readiness remains orthogonal. Bind authorization and maintenance to blueprint hash, task ID, review range, and source digests.
+10. Load frontend-hard-spec only at governance sync or implementation. It owns universal code rules; this component must not reproduce code conventions or directory conventions in product/anatomy output.
+11. Return a component receipt using `load_state: loaded` and one of `changed`, `already_current`, `no_relevant_impact`, or `blocked`.
+12. Treat `10_action-responsibility-matrix.yaml` as the page/scene/action/acceptance denominator, not modules or handoff index. A backend handoff and P2 require exact current matrix bindings.
+13. Scan production-reachable React JSX/TSX content with the versioned tree-sitter adapter into `07_ui-content-truth-map.yaml`; missing adapters and dynamic render boundaries fail closed.
+14. Generate the independent machine/Markdown predevelopment confirmation and bind P2 to its semantic hash and exact bytes. Later mark/reconcile/closeout must revalidate the receipt.
+15. Prefer root `scripts/pomaster.py prepare|maintain|closeout|status|recover` for one dry-run/confirm boundary and the current-state projection. It may orchestrate Frontend/PoMaster outputs only.
 
-Do not write `.trellis/spec/**`, backend-to-frontend handoff content, Trellis lifecycle files, or another component's directory. Native `trellis-update-spec` owns project code-spec review.
+Do not write `.trellis/spec/**`, backend-to-frontend response content, Trellis lifecycle files, or another component's directory. Read a receiver response only to report effective readiness; never mutate or mirror it into frontend-owned source. Native `trellis-update-spec` owns project code-spec review.

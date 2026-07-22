@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "structure_version": 2,
+  "structure_version": 4,
   "package_name": "pomaster",
   "tree_hash_algorithm": "sha256(concat(sort(relative-posix-path + ':' + file-sha256 + LF)))",
   "authoritative_source": "pomaster",
@@ -13,12 +13,13 @@
     "what-backend-coding-should-do"
   ],
   "structure": {
-    "canonical_tree_sha256": "c2eebd2cd876d0b8f809221affbf0cebd04cf41829a557176dd394e5e4fcc251",
+    "canonical_tree_sha256": "e35ffbc75a0fb38a9565a3845c530f778f46c0d0053c3947d6cb65b2bd6d97c2",
     "controlled_children": [
       {
         "path": ".",
         "allowed": [
           ".gitattributes",
+          "requirements.txt",
           "SKILL.md",
           "agents",
           "manifests",
@@ -30,6 +31,7 @@
         ],
         "required": [
           ".gitattributes",
+          "requirements.txt",
           "SKILL.md",
           "agents",
           "manifests",
@@ -105,7 +107,9 @@
           "governance_sync.py",
           "publish_skill.py",
           "aggregate_maintenance_receipts.py",
-          "validate_output_ownership.py"
+          "validate_output_ownership.py",
+          "pomaster.py",
+          "pomaster_transaction.py"
         ],
         "required": [
           "verify_directory_lock.py",
@@ -114,7 +118,9 @@
           "governance_sync.py",
           "publish_skill.py",
           "aggregate_maintenance_receipts.py",
-          "validate_output_ownership.py"
+          "validate_output_ownership.py",
+          "pomaster.py",
+          "pomaster_transaction.py"
         ]
       },
       {
@@ -183,6 +189,107 @@
         ]
       },
       {
+        "path": "components/what-bp-should-do/original",
+        "allowed": [
+          "SKILL.md",
+          "BACKLOG.md",
+          "agents",
+          "references",
+          "scripts",
+          "tests"
+        ],
+        "required": [
+          "SKILL.md",
+          "BACKLOG.md",
+          "agents",
+          "references",
+          "scripts",
+          "tests"
+        ]
+      },
+      {
+        "path": "components/what-bp-should-do/original/agents",
+        "allowed": [
+          "openai.yaml"
+        ],
+        "required": [
+          "openai.yaml"
+        ]
+      },
+      {
+        "path": "components/what-bp-should-do/original/references",
+        "allowed": [
+          "approval-and-effectiveness.md",
+          "atomic-claims.md",
+          "background-discovery.md",
+          "bp-machine-contract-v1.md",
+          "deep-dive-guide.md",
+          "definition-of-complete.md",
+          "dev-readiness.md",
+          "document-structure.md",
+          "evidence-gate.md",
+          "external-knowledge-policy.md",
+          "flowcharts.md",
+          "gap-checklist.md",
+          "gap-taxonomy.md",
+          "hard-rules.md",
+          "inference-matrix.md",
+          "intake-and-mapping.md",
+          "iteration-loop.md",
+          "labels-and-marking.md",
+          "mapping-rules.md",
+          "status-model.md",
+          "traceability.md"
+        ],
+        "required": [
+          "approval-and-effectiveness.md",
+          "atomic-claims.md",
+          "background-discovery.md",
+          "bp-machine-contract-v1.md",
+          "deep-dive-guide.md",
+          "definition-of-complete.md",
+          "dev-readiness.md",
+          "document-structure.md",
+          "evidence-gate.md",
+          "external-knowledge-policy.md",
+          "flowcharts.md",
+          "gap-checklist.md",
+          "gap-taxonomy.md",
+          "hard-rules.md",
+          "inference-matrix.md",
+          "intake-and-mapping.md",
+          "iteration-loop.md",
+          "labels-and-marking.md",
+          "mapping-rules.md",
+          "status-model.md",
+          "traceability.md"
+        ]
+      },
+      {
+        "path": "components/what-bp-should-do/original/scripts",
+        "allowed": [
+          "bp_contract.py",
+          "compile_bp_blueprint.py",
+          "emit_bp_maintenance_receipt.py",
+          "validate_bp_decision_delta.py"
+        ],
+        "required": [
+          "bp_contract.py",
+          "compile_bp_blueprint.py",
+          "emit_bp_maintenance_receipt.py",
+          "validate_bp_decision_delta.py"
+        ]
+      },
+      {
+        "path": "components/what-bp-should-do/original/tests",
+        "allowed": [
+          "test_bp_machine_contract.py"
+        ],
+        "required": [
+          "test_bp_machine_contract.py"
+        ]
+      },
+      {
         "path": "components/what-frontend-coding-should-do",
         "allowed": [
           "SKILL.md",
@@ -200,12 +307,181 @@
         ]
       },
       {
-        "path": "components/what-backend-coding-should-do",
+        "path": "components/what-frontend-coding-should-do/references",
         "allowed": [
-          "SKILL.md"
+          "anatomy-manual-contract.md",
+          "backend-candidate-contract-v2.md",
+          "backend-handoff-contract.md",
+          "backend-parallel-handoff-v3.md",
+          "blueprint-feedback-loop.md",
+          "code-impact-graph-v2.md",
+          "design-provider-contract.md",
+          "evidence-model.md",
+          "frontend-artifact-pipeline-v3.md",
+          "frontend-delivery-v2-contract.md",
+          "maintenance-validation.md",
+          "optional-uiux-pro-max-adapter.md",
+          "output-path-policy.md",
+          "post-development-code-anatomy-contract.md",
+          "product-engineering-compiler-contract.md",
+          "role-delivery-views-contract.md",
+          "schemas",
+          "workflow.md"
         ],
         "required": [
-          "SKILL.md"
+          "anatomy-manual-contract.md",
+          "backend-candidate-contract-v2.md",
+          "backend-handoff-contract.md",
+          "backend-parallel-handoff-v3.md",
+          "blueprint-feedback-loop.md",
+          "code-impact-graph-v2.md",
+          "design-provider-contract.md",
+          "evidence-model.md",
+          "frontend-artifact-pipeline-v3.md",
+          "frontend-delivery-v2-contract.md",
+          "maintenance-validation.md",
+          "optional-uiux-pro-max-adapter.md",
+          "output-path-policy.md",
+          "post-development-code-anatomy-contract.md",
+          "product-engineering-compiler-contract.md",
+          "role-delivery-views-contract.md",
+          "schemas",
+          "workflow.md"
+        ]
+      },
+      {
+        "path": "components/what-frontend-coding-should-do/references/schemas",
+        "allowed": [
+          "v2",
+          "v3"
+        ],
+        "required": [
+          "v2",
+          "v3"
+        ]
+      },
+      {
+        "path": "components/what-frontend-coding-should-do/references/schemas/v2",
+        "allowed": [
+          "contract-index.json",
+          "document-contracts.json",
+          "frontend-delivery-v2.schema.json"
+        ],
+        "required": [
+          "contract-index.json",
+          "document-contracts.json",
+          "frontend-delivery-v2.schema.json"
+        ]
+      },
+      {
+        "path": "components/what-frontend-coding-should-do/references/schemas/v3",
+        "allowed": [
+          "contract-index.json",
+          "document-contracts.json",
+          "frontend-delivery-v3.schema.json"
+        ],
+        "required": [
+          "contract-index.json",
+          "document-contracts.json",
+          "frontend-delivery-v3.schema.json"
+        ]
+      },
+      {
+        "path": "components/what-frontend-coding-should-do/scripts",
+        "allowed": [
+          "compile_backend_candidate_contract.py",
+          "compile_frontend_anatomy_v2.py",
+          "compile_frontend_anatomy_v3.py",
+          "compile_frontend_backend_handoff.py",
+          "compile_predevelopment_confirmation.py",
+          "delivery_truth_contract.py",
+          "frontend_backend_contract.py",
+          "compile_frontend_preimplementation.py",
+          "compile_frontend_product_engineering.py",
+          "compile_frontend_technical_audit.py",
+          "compile_uiux_functional_spec.py",
+          "manage_blueprint_feedback.py",
+          "manage_frontend_lifecycle.py",
+          "manage_frontend_action_responsibility.py",
+          "manage_frontend_backend_source.py",
+          "migrate_frontend_anatomy_v1.py",
+          "migrate_frontend_delivery_v2_to_v3.py",
+          "output_path_policy.py",
+          "reconcile_frontend_verification.py",
+          "render_frontend_anatomy.py",
+          "render_frontend_delivery_views.py",
+          "scan_frontend_facts.py",
+          "scan_frontend_implementation.py",
+          "scan_ui_content_truth.py",
+          "scan_repository_impact.py",
+          "react_content_adapter.py",
+          "update_anatomy_sources.py",
+          "validate_frontend_anatomy.py",
+          "validate_frontend_delivery_v2.py",
+          "validate_frontend_delivery_v3.py"
+        ],
+        "required": [
+          "compile_backend_candidate_contract.py",
+          "compile_frontend_anatomy_v2.py",
+          "compile_frontend_anatomy_v3.py",
+          "compile_frontend_backend_handoff.py",
+          "compile_predevelopment_confirmation.py",
+          "delivery_truth_contract.py",
+          "frontend_backend_contract.py",
+          "compile_frontend_preimplementation.py",
+          "compile_frontend_product_engineering.py",
+          "compile_frontend_technical_audit.py",
+          "compile_uiux_functional_spec.py",
+          "manage_blueprint_feedback.py",
+          "manage_frontend_lifecycle.py",
+          "manage_frontend_action_responsibility.py",
+          "manage_frontend_backend_source.py",
+          "migrate_frontend_anatomy_v1.py",
+          "migrate_frontend_delivery_v2_to_v3.py",
+          "output_path_policy.py",
+          "reconcile_frontend_verification.py",
+          "render_frontend_anatomy.py",
+          "render_frontend_delivery_views.py",
+          "scan_frontend_facts.py",
+          "scan_frontend_implementation.py",
+          "scan_ui_content_truth.py",
+          "scan_repository_impact.py",
+          "react_content_adapter.py",
+          "update_anatomy_sources.py",
+          "validate_frontend_anatomy.py",
+          "validate_frontend_delivery_v2.py",
+          "validate_frontend_delivery_v3.py"
+        ]
+      },
+      {
+        "path": "components/what-backend-coding-should-do",
+        "allowed": [
+          "SKILL.md",
+          "references",
+          "scripts"
+        ],
+        "required": [
+          "SKILL.md",
+          "references",
+          "scripts"
+        ]
+      },
+      {
+        "path": "components/what-backend-coding-should-do/references",
+        "allowed": [
+          "backend-response-contract.md"
+        ],
+        "required": [
+          "backend-response-contract.md"
+        ]
+      },
+      {
+        "path": "components/what-backend-coding-should-do/scripts",
+        "allowed": [
+          "manage_backend_contract_response.py"
+        ],
+        "required": [
+          "manage_backend_contract_response.py"
         ]
       }
     ]
@@ -216,6 +492,7 @@
       "outputs/DECISION-INDEX.md",
       "outputs/traceability/index.yaml",
       "outputs/handoffs/index.yaml",
+      "outputs/.pomaster",
       ".trellis/tasks/<task>/delivery/pomaster"
     ]
   },
@@ -223,7 +500,7 @@
     {
       "component_id": "frontend-hard-spec",
       "status": "vendored",
-      "component_version": "snapshot-1",
+      "component_version": "snapshot-2",
       "path": "components/frontend-hard-spec",
       "entry": "components/frontend-hard-spec/SKILL.md",
       "adapter": "adapters/frontend-hard-spec.md",
@@ -246,20 +523,20 @@
             "provenance_path": "D:\\Vscode Documents\\po-master\\doc\\frontend-hard-spec-main",
             "runtime_dependency": false
           },
-          "source_revision": "sha256-tree:6b2bfd8ba61fa76f4cc6b2b2f729857c988d4b390889c59831602548e8c1dab5",
-          "file_count": 45,
-          "byte_count": 116963,
-          "tree_sha256": "6b2bfd8ba61fa76f4cc6b2b2f729857c988d4b390889c59831602548e8c1dab5",
+          "source_revision": "sha256-tree:688e4cffe5fdcb0dcd29bea6213f6c8febf310599021d6168baf7213491e4241",
+          "file_count": 49,
+          "byte_count": 154066,
+          "tree_sha256": "688e4cffe5fdcb0dcd29bea6213f6c8febf310599021d6168baf7213491e4241",
           "files": [
             {
               "path": "README.md",
-              "sha256": "1b73ef2fb772b1ea9fdd3a92299e7bb7a0ed4f2fe5aca03b42304a652855c0b0",
-              "size": 7642
+              "sha256": "d1e3c60f1a5922221f30583fa7294986a43c39947661e182398c2c609ab97f5a",
+              "size": 5813
             },
             {
               "path": "SKILL.md",
-              "sha256": "a8c132d8e49442d720f843a4ff1b74af0cd629fdf3efaa58ebdad96dac20d0a1",
-              "size": 2898
+              "sha256": "421b2dad8233ba01cca3428bb564637d3b2673145c77d87fc2f421266b587fec",
+              "size": 5048
             },
             {
               "path": "assets/universal/01-development-checklist-protocol.md",
@@ -278,8 +555,8 @@
             },
             {
               "path": "assets/universal/04-security-protocol.md",
-              "sha256": "5ed1637ad242853b7e1a5b64f6e96fad8256d883881d53eec14833bb8b9f336e",
-              "size": 2047
+              "sha256": "326c626758289996c22a13bc71c50d69a8575f79316646151d1748a9ed4acb25",
+              "size": 4055
             },
             {
               "path": "assets/universal/05-environment-configuration-protocol.md",
@@ -308,13 +585,13 @@
             },
             {
               "path": "assets/universal/10-engineering-tooling-protocol.md",
-              "sha256": "9926b4b48424960cbd4b6b963f41d9e300901dd76c165a378f45a9ef10c83ffc",
-              "size": 1921
+              "sha256": "c628d47dcae1ddd58ea3651eeae9dd84ff5157365a3892a367bd7b5bf0af2b9d",
+              "size": 2782
             },
             {
               "path": "assets/universal/11-dependency-package-management-protocol.md",
-              "sha256": "23162332efde9a670b6d51686188b056b9e4f5c385cb11430a790ed85ebe7708",
-              "size": 1916
+              "sha256": "a0cc135edaf0dfd1f5122d2ff7298866143ef3a273ad4d45f5e1eff763691867",
+              "size": 2906
             },
             {
               "path": "assets/universal/12-business-rules-protocol.md",
@@ -328,13 +605,13 @@
             },
             {
               "path": "assets/universal/14-data-model-protocol.md",
-              "sha256": "07e0c538ad2002d983483b41fee2ef764bd3ff0c58cece60633f8fba6a1b7279",
-              "size": 1823
+              "sha256": "7d4e31ef04a1f57d88e982c01dabc22c421bafc850b7295a73d084ec3c6fc838",
+              "size": 2444
             },
             {
               "path": "assets/universal/15-request-api-protocol.md",
-              "sha256": "50f29b15143b23fd9564fc821f1b8301b38654ef7e7aaa4ca9c56e0437f645c6",
-              "size": 1875
+              "sha256": "b9489d69e35a19b8d5ba2442108190e7b99989ef471c8cf413d9e4e408ca2969",
+              "size": 2666
             },
             {
               "path": "assets/universal/16-error-handling-protocol.md",
@@ -348,8 +625,8 @@
             },
             {
               "path": "assets/universal/18-state-management-protocol.md",
-              "sha256": "3ef9b3a9a0a469d7e182584961a1ca14448451c6550d5203d08893c75f85623e",
-              "size": 1884
+              "sha256": "72445fcd0ac7e21ebea38a5f72849543f936c7a96eee54eb99330226acaaf400",
+              "size": 2720
             },
             {
               "path": "assets/universal/19-cache-protocol.md",
@@ -358,8 +635,8 @@
             },
             {
               "path": "assets/universal/20-testing-protocol.md",
-              "sha256": "abe75a90fb1df0b20e952eb7609b5f0d17a5bc229454935bed473b5fb527529f",
-              "size": 1847
+              "sha256": "477dc049d1e1ec72898a07615655ee374924c7796a0210741e8c97474644a4d6",
+              "size": 2831
             },
             {
               "path": "assets/universal/21-design-system-protocol.md",
@@ -373,8 +650,8 @@
             },
             {
               "path": "assets/universal/23-accessibility-protocol.md",
-              "sha256": "29717b225d28b354fb0415f1b0409afdb7a3d09a92f6a5a485fde8a7f033988f",
-              "size": 1829
+              "sha256": "542b8843ef53ae6446c84be72f6f76a402d22afc9e55d405a4f1de4c0add0d41",
+              "size": 2804
             },
             {
               "path": "assets/universal/24-component-protocol.md",
@@ -398,8 +675,8 @@
             },
             {
               "path": "assets/universal/28-form-protocol.md",
-              "sha256": "3175e670c1cf8b70354eb9086c021553207f8b20052d18a146f8157966e69b4b",
-              "size": 1765
+              "sha256": "1359f0b753ece0f633b1aadea11e4ffd03dfc38f5b1f59e8cd869eba502e4807",
+              "size": 2649
             },
             {
               "path": "assets/universal/29-routing-url-protocol.md",
@@ -413,8 +690,8 @@
             },
             {
               "path": "assets/universal/31-performance-protocol.md",
-              "sha256": "0b1cb2f0f1e1c68e4213b9c308fdd7bfc612c8f5e440edcb0f34fffe5d3f02ba",
-              "size": 1775
+              "sha256": "411164937d0f1495a55dce1ffb177bbf58f2d1cc501c01b6f55765a521eaafb1",
+              "size": 2653
             },
             {
               "path": "assets/universal/32-file-import-export-protocol.md",
@@ -428,8 +705,8 @@
             },
             {
               "path": "assets/universal/34-monitoring-logging-protocol.md",
-              "sha256": "cfe9d5def6eea04d1321fa7ccb707d6e8137d660041614778478ea9dc1c9b0b5",
-              "size": 1803
+              "sha256": "560b67216954ae48d44d469dfd5aaa921c687512f2ae1dd4ac89b479dad344a8",
+              "size": 2496
             },
             {
               "path": "assets/universal/35-mock-protocol.md",
@@ -443,8 +720,8 @@
             },
             {
               "path": "assets/universal/37-browser-device-compatibility-protocol.md",
-              "sha256": "239fc99689cea87f560c4d9c3c418af673ae306ed9dff2a7984415d04974ea00",
-              "size": 1782
+              "sha256": "81c0d4bf8996f6cf6b38d1c8514385065785728011222b524d73d8135703a3b3",
+              "size": 2337
             },
             {
               "path": "assets/universal/38-internationalization-protocol.md",
@@ -458,8 +735,8 @@
             },
             {
               "path": "assets/universal/40-analytics-protocol.md",
-              "sha256": "0ae1ffaf5b9d5a8d2d1040c49e18925484df3bb1f859420fe5904fa767dd1b65",
-              "size": 1810
+              "sha256": "8ae427deabcb4c1b544a5ccca9301c5537fe031decc2db3adbb27c2e276d0c7c",
+              "size": 2357
             },
             {
               "path": "assets/universal/41-design-handoff-protocol.md",
@@ -467,14 +744,34 @@
               "size": 2048
             },
             {
+              "path": "assets/universal/42-browser-runtime-lifecycle-protocol.md",
+              "sha256": "b328c8b3bab2006254587143c634e17ff554d2f0103056d07edba5ffaba29fe1",
+              "size": 3824
+            },
+            {
+              "path": "assets/universal/43-time-temporal-protocol.md",
+              "sha256": "4669cc3d927289f99bbd66c3e906f97d548f0cf8ea9e94b66e8b21cb24d00afb",
+              "size": 3600
+            },
+            {
+              "path": "assets/universal/44-privacy-data-lifecycle-protocol.md",
+              "sha256": "5b3472bba296c1bb437c3ce41e1c937b636605e39b78cf06747d1010e46ba08e",
+              "size": 3989
+            },
+            {
+              "path": "assets/universal/45-browser-storage-protocol.md",
+              "sha256": "01d0d3cb618519c94c939658526a97ad1df851a8f820a22a9b4595bef03cc2cb",
+              "size": 3816
+            },
+            {
               "path": "assets/universal/index.md",
-              "sha256": "23041af9c546ce56f3854b6df73953837af0660404d612cc9571c1a3f4560ace",
-              "size": 12996
+              "sha256": "0d5b14f7d28bcad80dc67950415d304e7373644b54041dbc9a9fef160a14169c",
+              "size": 16999
             },
             {
               "path": "scripts/inject.py",
-              "sha256": "85e2b0098a8157c7fa69eb3e89cc7e69db1cd791035574bc9a437545a827f32c",
-              "size": 7837
+              "sha256": "1e8bf77d73f12bebabf03def398d57e95f2e1b2374b6af8f3b510fcd1cd09b9e",
+              "size": 13764
             }
           ]
         }
@@ -499,7 +796,7 @@
     {
       "component_id": "what-bp-should-do",
       "status": "vendored",
-      "component_version": "snapshot-1",
+      "component_version": "1.0.0",
       "path": "components/what-bp-should-do",
       "entry": "components/what-bp-should-do/original/SKILL.md",
       "adapter": "adapters/what-bp-should-do.md",
@@ -519,120 +816,155 @@
             "provenance_path": "D:\\Vscode Documents\\what-bp-should-do\\core\\what-bp-should-do",
             "runtime_dependency": false
           },
-          "source_revision": "sha256-tree:d67fbd170c5fd77fc60d92f768ef20a4e24e5088fb44421fe81a03160b6719f1",
-          "file_count": 22,
-          "byte_count": 157061,
-          "tree_sha256": "d67fbd170c5fd77fc60d92f768ef20a4e24e5088fb44421fe81a03160b6719f1",
+          "source_revision": "sha256-tree:d16926677b93c5b003e57ccae8a9766e75b6509f1a58ee488f855e5cdc7dc923",
+          "file_count": 29,
+          "byte_count": 112953,
+          "tree_sha256": "d16926677b93c5b003e57ccae8a9766e75b6509f1a58ee488f855e5cdc7dc923",
           "files": [
             {
               "path": "BACKLOG.md",
-              "sha256": "f0a1931b20fcfe42241e605b7b524679c838b035c1b326885227befd654374e5",
-              "size": 4122
+              "sha256": "09b005f67af511d57c66924b64314b32609bef8d3a2b09656a3cb400d0814752",
+              "size": 2600
             },
             {
               "path": "SKILL.md",
-              "sha256": "d7d47523086a79177caa17dca3d46e3e0b003b8fc8b5cd4a1c71ff9d0b6b8467",
-              "size": 14453
+              "sha256": "1efcb999a2b228c91f8a6abbdcb603e16a36d5908413a347173f14f739e499ee",
+              "size": 6720
+            },
+            {
+              "path": "agents/openai.yaml",
+              "sha256": "5552170a9a7e1887f0f3a0083b5d88a069bddccf9c2c553a08ffb021f8914f67",
+              "size": 349
             },
             {
               "path": "references/approval-and-effectiveness.md",
-              "sha256": "8c0caa19fe92b2496d90777f7b522a786b95a054c7ae98d5eee0b76028f11667",
-              "size": 6416
+              "sha256": "22265dad1adabd0e2dd6561572f3a08d1171a049647f85daee12f55dde3ccc59",
+              "size": 1743
             },
             {
               "path": "references/atomic-claims.md",
-              "sha256": "eb267f30aa6ea788ce0e91861d9773e8b4a8d523f054f5f075c7009edbfd8b16",
-              "size": 5501
+              "sha256": "1f178d97c6e114c16986edba5b57f5af53eae78905aead0ff5d9e728793d1bf1",
+              "size": 2057
             },
             {
               "path": "references/background-discovery.md",
-              "sha256": "0ab61dcbee5549b883e630b420335ce16655ee4faf6c09ae0733db90fb94cd05",
-              "size": 11492
+              "sha256": "ce54e0a7dd5ea75f4bb386e0b6081df743a2138f24c811c998f2959b72066b14",
+              "size": 2598
+            },
+            {
+              "path": "references/bp-machine-contract-v1.md",
+              "sha256": "419cb1cd787559a8b4dcc9f1289db24fba5045729c561516d82f46a7378e1a52",
+              "size": 5777
             },
             {
               "path": "references/deep-dive-guide.md",
-              "sha256": "46ec1c7ce5a048dbc7396a7efe51ade4fc2bb4665f167706fde3d9ddcc42d271",
-              "size": 3578
+              "sha256": "f95c3c61fde9419f2856f26d2b2fd428bb6de1d431718817227d5e6ecd48c3db",
+              "size": 952
             },
             {
               "path": "references/definition-of-complete.md",
-              "sha256": "999c6be77244900df41210deaf2f5c1c9ce668b0e87c5ccd74c13b9b9ee7f072",
-              "size": 3973
+              "sha256": "793979b823fc7ea7f34d7b599280479294d8c42e4a88bd1755fdcfc7ae287fb9",
+              "size": 1806
             },
             {
               "path": "references/dev-readiness.md",
-              "sha256": "40bd731ab0163f2d2219181d52d927f1db30002653a8e55e36dcd8addc673ad7",
-              "size": 3135
+              "sha256": "96680b5d9c52dfc5dea6a6b114c4e6ec46754c931858361fb533e3d605e9857d",
+              "size": 1178
             },
             {
               "path": "references/document-structure.md",
-              "sha256": "cf963f767220df697040e31bb641234f0985ff857d8d5031ff0afff51904ac99",
-              "size": 29191
+              "sha256": "f7790ed4b47471986f0ebc4968a22b4e75e2007dee68dc62e63531edb570c4a4",
+              "size": 3605
             },
             {
               "path": "references/evidence-gate.md",
-              "sha256": "85f1dd3026cbe2847610883099a604c8627038c03fdee3f2d65f30dbeada48b5",
-              "size": 4807
+              "sha256": "1c25fb943e9a7b3471643dbae09b864c063602b952bfbcb550407006ba324431",
+              "size": 1654
             },
             {
               "path": "references/external-knowledge-policy.md",
-              "sha256": "770440ab651d7dbb06603ab80a0c1bfeb7c9d388a567fc444afbfffca84251c3",
-              "size": 2697
+              "sha256": "13609417608485a880ebe3dbb0ba6f15dbbc09f423adb0776484ef70c903d78f",
+              "size": 811
             },
             {
               "path": "references/flowcharts.md",
-              "sha256": "6b3cb5953d75ed951dd62f69a08c609caeacbe269819a120e470e2c68c3c5b44",
-              "size": 5135
+              "sha256": "7c094f3e3960ec7d8bc517e2439f02c55f4e48b7760d3d05fb6f99c1e62fe344",
+              "size": 1049
             },
             {
               "path": "references/gap-checklist.md",
-              "sha256": "cdf9df1b3df3e2083dbabbfda9201656d0b6666965f318522ca8d43a199ae308",
-              "size": 3894
+              "sha256": "0f9836513ca877c587c86e0986f7b6cc509d63a764920e230fd2a8bbb9898801",
+              "size": 1124
             },
             {
               "path": "references/gap-taxonomy.md",
-              "sha256": "5ec5ea2df8e8caa4cd0a716c54b03b031907828faa5c2d2e6ab6d10393dc9726",
-              "size": 2667
+              "sha256": "f4ba62ba1a3844d388ebe30c4908e5db4c76e42b9cb61ed78dc49c8c1b061c2c",
+              "size": 1226
             },
             {
               "path": "references/hard-rules.md",
-              "sha256": "47ae5a7bfe84e0254a8b02d2ffb4db6574f899fdbe35d3693015b2b9d4725840",
-              "size": 11735
+              "sha256": "10c9999e8696703c41ea22496a35ae5bf088f17b5a47cfd1b49ff7701ed6fc77",
+              "size": 2261
             },
             {
               "path": "references/inference-matrix.md",
-              "sha256": "437905c6d3770955f537048a3bb746a12b240fa7ec25a679f3c28ee5d851b5e3",
-              "size": 3397
+              "sha256": "a6b631ad271cc1bc4e18c0d8713beed58060ffc6b032685196c13662dce713ec",
+              "size": 770
             },
             {
               "path": "references/intake-and-mapping.md",
-              "sha256": "38522ab9bc21b79d641ddf8e0038fcde7aa2a3af9de971a5d7271f9a63db3527",
-              "size": 5532
+              "sha256": "b87f1cb744e9d8df8bf31a6cfd5bd8dfb9a4a1f348f77d3f2dbddac5c3e2df12",
+              "size": 1236
             },
             {
               "path": "references/iteration-loop.md",
-              "sha256": "0b35eac54f128fe5faec7c783d49ab810b448acc93e83ac5b0e4fc3edafa9227",
-              "size": 2897
+              "sha256": "0aa5979c28f64d7e55061609426bbc468d7d0eccb7d6f97cb702364131f843af",
+              "size": 1240
             },
             {
               "path": "references/labels-and-marking.md",
-              "sha256": "3ad5a1180f9ecac663450413c6d953fd6280c6b5976f7768483f17b1731290cd",
-              "size": 9810
+              "sha256": "ef486805cdfb91f0f46b77322a0d98011a66d311af090b3012482d50eb797278",
+              "size": 1522
             },
             {
               "path": "references/mapping-rules.md",
-              "sha256": "d28d34ca9e2c7869a5b78b2cc81d13591c1875ac9658ca7f643684ecf8907ed1",
-              "size": 7340
+              "sha256": "aceed6fbd66fc7f0d43444714b730aa9e06bba77213b70152a7b8b447cb9d44e",
+              "size": 1946
             },
             {
               "path": "references/status-model.md",
-              "sha256": "2f32ddde739764e820d142832e78e0cae38570c2d0d8d286993a7830aa66ead3",
-              "size": 8079
+              "sha256": "e371b36e54666b235a51f76a1cd6cbd3be944951612c02dc6d76f7e2c92153e8",
+              "size": 2396
             },
             {
               "path": "references/traceability.md",
-              "sha256": "0331240ac4075679132ba45b4ac2f4e7bb381cf793d5d9a9e65579487412e361",
-              "size": 7210
+              "sha256": "e3e023259ff93033a6f20b340ead3baadcc7dba147f72c973429498eee7d8a89",
+              "size": 1243
+            },
+            {
+              "path": "scripts/bp_contract.py",
+              "sha256": "76b199c40af320c2d664b83380e1602bb8a212c60dfef54f28ac15d19b4aeba9",
+              "size": 39460
+            },
+            {
+              "path": "scripts/compile_bp_blueprint.py",
+              "sha256": "92546ee869e4fe053d2d2c51ca829aa9ae3c2f9841b828824f7bebab99b032eb",
+              "size": 1982
+            },
+            {
+              "path": "scripts/emit_bp_maintenance_receipt.py",
+              "sha256": "f6c330cc9820524736d3912736badc7962920f2fdd10f19d13363593605ee1eb",
+              "size": 2926
+            },
+            {
+              "path": "scripts/validate_bp_decision_delta.py",
+              "sha256": "4d3bcdf6e1d38be779d1c36f9dbd9e09597d004f41c83a55bb0110906f5466fc",
+              "size": 2050
+            },
+            {
+              "path": "tests/test_bp_machine_contract.py",
+              "sha256": "5d72c465f53473c437bf0efe05799b0de3a0937ee8346d5ac9080e5d90d7cfd3",
+              "size": 18672
             }
           ]
         },
@@ -662,7 +994,7 @@
     {
       "component_id": "what-frontend-coding-should-do",
       "status": "active",
-      "component_version": "1.0.0",
+      "component_version": "3.0.0",
       "path": "components/what-frontend-coding-should-do",
       "entry": "components/what-frontend-coding-should-do/SKILL.md",
       "adapter": "adapters/what-frontend-coding-should-do.md",
@@ -670,8 +1002,12 @@
       "output_ownership": {
         "active_roots": [
           "outputs/FRONTEND-ANATOMY.md",
-          "outputs/frontend-anatomy",
+          "outputs/frontend",
+          "outputs/handoffs/frontend-to-bp",
           "outputs/handoffs/frontend-to-backend"
+        ],
+        "migration_roots": [
+          "outputs/frontend-anatomy"
         ],
         "reserved_roots": []
       },
@@ -679,18 +1015,19 @@
     },
     {
       "component_id": "what-backend-coding-should-do",
-      "status": "placeholder",
-      "component_version": "0-placeholder",
+      "status": "active",
+      "component_version": "1.0.0-receiver",
       "path": "components/what-backend-coding-should-do",
       "entry": "components/what-backend-coding-should-do/SKILL.md",
       "adapter": "adapters/what-backend-coding-should-do.md",
-      "sync_policy": "none-placeholder",
+      "sync_policy": "authoritative-package-source",
       "output_ownership": {
-        "active_roots": [],
+        "active_roots": [
+          "outputs/handoffs/backend-to-frontend"
+        ],
         "reserved_roots": [
           "outputs/BACKEND-ANATOMY.md",
-          "outputs/backend-anatomy",
-          "outputs/handoffs/backend-to-frontend"
+          "outputs/backend-anatomy"
         ]
       },
       "content_locks": []

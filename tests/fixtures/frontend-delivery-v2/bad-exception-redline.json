@@ -1,0 +1,21 @@
+{
+  "schema_version": 2,
+  "document_type": "frontend-readiness-audit",
+  "blueprint_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "modules": [],
+  "exceptions": [
+    {
+      "id": "EXCEPTION-AUTH-001",
+      "status": "approved",
+      "risk_domain": "authorization",
+      "waivable": false,
+      "owner": "PRODUCT-OWNER-001",
+      "scope_ids": ["MODULE-ORDER"],
+      "business_consequence": "用户可能越权读取订单。",
+      "compensation": "无。",
+      "expires_at": "2026-08-01T00:00:00+08:00",
+      "invalidation_conditions": ["权限模型变化"],
+      "approval_ref": "APR-001"
+    }
+  ]
+}

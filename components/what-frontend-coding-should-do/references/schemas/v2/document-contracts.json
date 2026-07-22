@@ -1,0 +1,103 @@
+{
+  "contract_id": "POMASTER-FRONTEND-DOCUMENTS-V2",
+  "schema_version": 1,
+  "consumer_model_version": 2,
+  "document_types": {
+    "blueprint-baseline": {
+      "required_paths": ["schema_version", "document_type", "blueprint.id", "blueprint.version", "blueprint.sha256", "blueprint.source_ref", "blueprint.issued_by", "blueprint.issued_at", "blueprint.approval_state", "blueprint.effective_state", "intake.source_kind", "intake.authority", "scope_ids", "inherited_statuses", "semantic_model"],
+      "enum_paths": {
+        "blueprint.approval_state": ["draft", "pending_review", "reviewed", "approved", "rejected", "superseded"],
+        "blueprint.effective_state": ["not_effective", "effective", "expired", "withdrawn"],
+        "intake.source_kind": ["bp-blueprint"],
+        "intake.authority": ["bp-owner"]
+      }
+    },
+    "blueprint-decision-delta": {
+      "required_paths": ["schema_version", "document_type", "authority", "delta.id", "delta.version", "delta.base_blueprint_version", "delta.base_blueprint_sha256", "delta.owner", "delta.approved_at", "delta.approval_state", "delta.approval_ref", "delta.affected_ids", "delta.changes", "delta.exceptions", "delta.supersedes"],
+      "enum_paths": {"delta.approval_state": ["approved"]}
+    },
+    "blueprint-delta-acceptance-receipt": {
+      "required_paths": ["schema_version", "document_type", "delta_id", "delta_version", "delta_sha256", "base_blueprint_sha256", "authority", "owner", "approval_ref", "approved_at", "affected_ids", "resolved_feedback_ids", "supersedes"],
+      "enum_paths": {"authority": ["bp-owner"]}
+    },
+    "working-status": {
+      "required_paths": ["schema_version", "document_type", "phase", "blueprint_sha256", "scope_ids", "profile_confirmation.state", "profile_confirmation.recommended_profile", "profile_confirmation.selected_profile", "compile_authorized", "implementation_authorization.state", "verification_reconciliation.state"],
+      "enum_paths": {
+        "phase": ["blueprint-intake", "technical-audit", "bp-feedback", "product-engineering-compile", "readiness", "trellis-implementation", "verification-reconciliation", "pomaster-maintain"],
+        "profile_confirmation.state": ["recommended", "confirmed", "overridden", "stale"],
+        "profile_confirmation.recommended_profile": ["light", "full", "multi-module"],
+        "profile_confirmation.selected_profile": ["light", "full", "multi-module"],
+        "implementation_authorization.state": ["not-authorized", "authorized", "expired", "invalidated"],
+        "verification_reconciliation.state": ["not-started", "pending", "verified", "failed", "stale"]
+      }
+    },
+    "frontend-domain-projection": {"required_paths": ["schema_version", "document_type", "blueprint_sha256", "projections"], "enum_paths": {}},
+    "process-task-interface-model": {"required_paths": ["schema_version", "document_type", "blueprint_sha256", "processes", "tasks", "pages", "states", "scenes"], "enum_paths": {}},
+    "technical-assessment": {
+      "required_paths": ["schema_version", "document_type", "blueprint_sha256", "audit_complete", "coverage_receipt.compiler", "coverage_receipt.scope_ids", "coverage_receipt.dimensions", "coverage_receipt.coverage_units", "coverage_receipt.digest", "assessments", "assessments[].dimension", "assessments[].scope_ids", "assessments[].current_evidence", "assessments[].technical_conflict", "assessments[].business_consequence", "assessments[].why_bp_needed", "assessments[].options", "assessments[].recommended_option_id", "assessments[].recommendation", "assessments[].blocking_role", "assessments[].priority", "assessments[].dependency_ids"],
+      "enum_paths": {
+        "assessments[].disposition": ["engineering-decision", "bp-feedback", "no-action"],
+        "assessments[].dimension": ["background", "actor", "object", "process", "rule-state", "page-ui", "engineering", "backend", "acceptance-nfr"],
+        "assessments[].blocking_role": ["bp", "uiux", "frontend", "backend", "test", "none"],
+        "assessments[].priority": ["blocker", "high", "medium", "low"]
+      }
+    },
+    "bp-feedback-register": {
+      "required_paths": ["schema_version", "document_type", "blueprint_sha256", "response_mode", "questions"],
+      "enum_paths": {
+        "response_mode": ["unselected", "dialog", "batch"],
+        "questions[].status": ["open", "awaiting-response", "answered-pending-normalization", "resolved", "accepted-risk", "deferred", "superseded", "stale", "conflict"],
+        "questions[].priority": ["blocker", "high", "medium", "low"]
+      }
+    },
+    "engineering-decision-log": {
+      "required_paths": ["schema_version", "document_type", "blueprint_sha256", "decisions"],
+      "enum_paths": {"decisions[].status": ["proposed", "accepted", "superseded", "stale"]}
+    },
+    "traceability-impact-graph": {
+      "required_paths": ["schema_version", "document_type", "blueprint_sha256", "nodes", "edges"],
+      "enum_paths": {
+        "nodes[].coordinate_state": ["planned", "discovered", "verified", "stale", "missing"],
+        "edges[].relation": ["renders", "imports", "invokes", "reads", "writes", "guards", "transforms", "verified_by"],
+        "edges[].evidence_state": ["direct-verified", "transitive-candidate", "unknown"]
+      }
+    },
+    "frontend-readiness-audit": {
+      "required_paths": ["schema_version", "document_type", "blueprint_sha256", "modules", "exceptions"],
+      "enum_paths": {
+        "modules[].gates[].role": ["uiux", "frontend", "backend-dependency", "test"],
+        "modules[].gates[].readiness": ["fully-ready", "conditionally-ready", "partially-ready", "not-ready"],
+        "modules[].gates[].state": ["ready", "conditional-ready", "blocked", "stale"],
+        "exceptions[].status": ["proposed", "approved", "expired", "invalidated", "revoked"],
+        "exceptions[].risk_domain": ["security", "authorization", "compliance", "data-integrity", "performance", "compatibility", "usability", "cost", "schedule", "operability"]
+      }
+    },
+    "uiux-functional-spec": {
+      "required_paths": ["schema_version", "document_type", "blueprint_sha256", "provider_neutral", "page_contracts", "page_contracts[].information_architecture", "page_contracts[].work_context", "page_contracts[].layout_regions", "page_contracts[].visual_hierarchy", "page_contracts[].field_groups", "page_contracts[].business_states", "page_contracts[].request_states", "page_contracts[].edit_states", "page_contracts[].mode_states", "page_contracts[].forms", "page_contracts[].tables", "page_contracts[].batch_operations", "page_contracts[].dangerous_actions", "page_contracts[].feedback_recovery", "page_contracts[].permissions", "page_contracts[].responsive_behavior", "page_contracts[].keyboard_accessibility", "page_contracts[].acceptance", "acceptance_scenarios", "provider_overlay.required", "provider_overlay.present", "provider_overlay.authority"],
+      "enum_paths": {
+        "page_contracts[].information_architecture.status": ["confirmed", "proposed", "gap"],
+        "page_contracts[].work_context.status": ["confirmed", "proposed", "gap"],
+        "page_contracts[].layout_regions.status": ["confirmed", "proposed", "gap"],
+        "page_contracts[].visual_hierarchy.status": ["confirmed", "proposed", "gap"],
+        "page_contracts[].field_groups.status": ["confirmed", "proposed", "gap"],
+        "page_contracts[].business_states.status": ["confirmed", "proposed", "gap"],
+        "page_contracts[].request_states.status": ["confirmed", "proposed", "gap"],
+        "page_contracts[].edit_states.status": ["confirmed", "proposed", "gap"],
+        "page_contracts[].mode_states.status": ["confirmed", "proposed", "gap"],
+        "page_contracts[].forms.status": ["confirmed", "proposed", "gap"],
+        "page_contracts[].tables.status": ["confirmed", "proposed", "gap"],
+        "page_contracts[].batch_operations.status": ["confirmed", "proposed", "gap"],
+        "page_contracts[].dangerous_actions.status": ["confirmed", "proposed", "gap"],
+        "page_contracts[].feedback_recovery.status": ["confirmed", "proposed", "gap"],
+        "page_contracts[].permissions.status": ["confirmed", "proposed", "gap"],
+        "page_contracts[].responsive_behavior.status": ["confirmed", "proposed", "gap"],
+        "page_contracts[].keyboard_accessibility.status": ["confirmed", "proposed", "gap"],
+        "page_contracts[].acceptance.status": ["confirmed", "proposed", "gap"]
+      }
+    },
+    "backend-capability-api-proposal": {
+      "required_paths": ["schema_version", "document_type", "blueprint_sha256", "capabilities", "operations"],
+      "enum_paths": {"operations[].status": ["proposal", "confirmed", "baseline", "changed"]}
+    }
+  }
+}

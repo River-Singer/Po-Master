@@ -2,7 +2,7 @@
 
 ## Provider-neutral input
 
-Give the selected provider only approved facts: platform `enterprise-web`, stack, roles, jobs, included/excluded pages, page type and regions, representative data density, required states, actions, permissions, approved copy, browsers, viewports, zoom levels, accessibility target, immutable brand assets, acceptance IDs, and open questions.
+Give the selected provider approved business facts plus Frontend-owned representation candidates: platform `enterprise-web`, stack, roles, jobs, proposed page scope/type/regions, representative data density, required business constraints, actions, permissions, approved copy, browsers, viewports, zoom levels, accessibility target, immutable brand assets, acceptance IDs, and open questions. BP never has to provide pages, routes, layout, or UI states; identify the Frontend source and proposal status for every representation field.
 
 Explicitly prohibit invention of fields, business states, permissions, routes, endpoints, or product copy.
 
@@ -26,4 +26,3 @@ Provider output is a candidate until reconciled with approved product facts, the
 ## Missing provider
 
 Prefer approved project design assets, then human design input, then an available design skill. A provider is optional. Mark only the affected design slice as pending when no authority exists; continue facts, code mapping, handoff preparation, and non-design maintenance.
-

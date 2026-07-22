@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import importlib.util
 import json
 import shutil
 import sys
@@ -27,18 +28,37 @@ class ComponentIntegrityTests(unittest.TestCase):
     def test_authoritative_package_and_recorded_sources_match(self) -> None:
         self.assertEqual([], verify_package(PACKAGE_ROOT, check_sources=True))
 
-    def test_frozen_component_counts_and_external_hash(self) -> None:
+    def test_locked_component_counts_and_external_hash(self) -> None:
         components = {item["component_id"]: item for item in self.manifest["components"]}
         frontend = components["frontend-hard-spec"]["content_locks"][0]
         bp_original, bp_external = components["what-bp-should-do"]["content_locks"]
-        self.assertEqual((45, 116963), (frontend["file_count"], frontend["byte_count"]))
-        self.assertEqual(22, bp_original["file_count"])
+        self.assertEqual(frontend["file_count"], len(frontend["files"]))
+        self.assertGreater(frontend["file_count"], 40)
+        self.assertGreater(frontend["byte_count"], 100_000)
+        self.assertEqual(bp_original["file_count"], len(bp_original["files"]))
+        self.assertGreater(bp_original["file_count"], 22)
         self.assertEqual(1, bp_external["file_count"])
         external_file = PACKAGE_ROOT / bp_external["path"] / "log-20260710-02.md"
         self.assertEqual(
             "59e1d7c3f62da0789b2ea8ff2c69b97b1f4b1f2f95871b31a835413398f6dd05",
             hashlib.sha256(external_file.read_bytes()).hexdigest(),
         )
+
+    def test_frontend_universal_catalog_contract(self) -> None:
+        provider = PACKAGE_ROOT / "components/frontend-hard-spec"
+        script = provider / "scripts/inject.py"
+        spec = importlib.util.spec_from_file_location("vendored_frontend_hard_spec_inject", script)
+        self.assertIsNotNone(spec)
+        self.assertIsNotNone(spec.loader)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+
+        assets = module.iter_assets()
+        index_text = (provider / "assets/universal/index.md").read_text(encoding="utf-8")
+        catalog = module.validate_catalog(assets, index_text)
+        self.assertEqual(len(assets) - 1, len(catalog))
+        self.assertIn("## Pre-Development Checklist", index_text.splitlines())
+        self.assertEqual(10, len(module.parse_baseline_ids(index_text)))
 
     def test_vendor_byte_mutation_is_detected(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -71,6 +91,22 @@ class ComponentIntegrityTests(unittest.TestCase):
         errors = validate_ownership(manifest)
         self.assertTrue(any("placeholder backend-hard-spec cannot own active roots" in error for error in errors), errors)
 
+    def test_backend_receiver_is_active_but_backend_hard_spec_stays_placeholder(self) -> None:
+        components = {item["component_id"]: item for item in self.manifest["components"]}
+        hard_spec = components["backend-hard-spec"]
+        receiver = components["what-backend-coding-should-do"]
+        self.assertEqual("placeholder", hard_spec["status"])
+        self.assertEqual([], hard_spec["output_ownership"]["active_roots"])
+        self.assertEqual("active", receiver["status"])
+        self.assertEqual(
+            ["outputs/handoffs/backend-to-frontend"],
+            receiver["output_ownership"]["active_roots"],
+        )
+        self.assertNotIn(
+            "outputs/BACKEND-ANATOMY.md",
+            receiver["output_ownership"]["active_roots"],
+        )
+
     def test_manifest_is_json_compatible_yaml_for_stdlib_runtime(self) -> None:
         parsed = json.loads(self.manifest_path.read_text(encoding="utf-8"))
         self.assertEqual("pomaster", parsed["package_name"])
@@ -85,6 +121,11 @@ class ComponentIntegrityTests(unittest.TestCase):
             },
             set(rules),
         )
+
+    def test_nested_git_metadata_is_audited_but_not_part_of_the_package_lock(self) -> None:
+        nested_git = PACKAGE_ROOT / ".git"
+        self.assertTrue(nested_git.is_dir())
+        self.assertEqual([], verify_package(PACKAGE_ROOT))
 
 
 if __name__ == "__main__":

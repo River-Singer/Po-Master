@@ -13,6 +13,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -35,6 +36,7 @@ BASELINE_STATE_NAME = ".pomaster-baseline.json"
 FRONTEND_RELATIVE = Path(".trellis") / "spec" / "frontend"
 OVERLAY_RELATIVE = Path(".trellis") / "spec" / "frontend-project"
 MANIFEST_RELATIVE = Path(".trellis") / "spec" / "spec-manifest.jsonl"
+PROTOCOL_FILE_RE = re.compile(r"^\d{2,3}-[a-z0-9-]+-protocol\.md$")
 
 
 class GovernanceSyncError(RuntimeError):
@@ -101,6 +103,20 @@ def _managed_hashes(frontend_root: Path) -> dict[str, str]:
         for path in sorted(frontend_root.glob("*.md"), key=lambda item: item.name)
         if path.is_file()
     }
+
+
+def _validate_incoming_baseline(incoming: dict[str, str]) -> None:
+    """Validate the provider shape without freezing a protocol count."""
+    if "index.md" not in incoming:
+        raise GovernanceSyncError("incoming universal baseline is missing index.md")
+    protocol_names = sorted(name for name in incoming if name != "index.md")
+    if not protocol_names:
+        raise GovernanceSyncError("incoming universal baseline contains no protocols")
+    invalid = [name for name in protocol_names if not PROTOCOL_FILE_RE.fullmatch(name)]
+    if invalid:
+        raise GovernanceSyncError(
+            "incoming universal baseline contains unexpected markdown files: " + ", ".join(invalid)
+        )
 
 
 def _check_drift(
@@ -225,10 +241,7 @@ def governance_sync(
             inject_script, staging_project, runner
         )
         incoming = _managed_hashes(staged_frontend)
-        if len(incoming) != 42 or "index.md" not in incoming:
-            raise GovernanceSyncError(
-                f"incoming universal baseline must contain index + 41 protocols; found {len(incoming)} files"
-            )
+        _validate_incoming_baseline(incoming)
         conflicts = _check_drift(target, state, incoming)
         if conflicts:
             return {

@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "document": {
-    "title": "Frontend Anatomy",
-    "product_name": "Unconfirmed product",
+    "title": "前端产品解剖手册",
+    "product_name": "待确认产品",
     "applies_to": "UNVERIFIED",
     "source_root": "outputs/frontend-anatomy",
     "output": "outputs/FRONTEND-ANATOMY.md"

@@ -1,52 +1,44 @@
-# Frontend anatomy manual contract
+# Frontend Anatomy v3 contract
 
-## Source and product
+`outputs/FRONTEND-ANATOMY.md` is a deterministic, single-file, self-contained frontend product operation and code dissection manual. It is compiled only after real implementation exists and same-scope verification succeeds. It is never a fact source or direct edit target.
 
-`outputs/frontend-anatomy/**/*.yaml` and `outputs/frontend-anatomy/narratives/**/*.md` are the only editable sources. YAML files are JSON-compatible so the standard-library tools can parse them. `outputs/FRONTEND-ANATOMY.md` is a generated, read-only, self-contained view for a developer who has never seen the project.
+## Source boundary
 
-Use structured files for verifiable facts and Markdown narratives for durable human explanation. Do not hide required understanding behind links to sidecars.
+The compiler may read:
 
-## Fixed chapter order
+- the authoritative BP baseline/delta receipts under `00_input`;
+- the current frontend plan under `10_planned` for intent and unresolved work;
+- verified code/API/test/runtime sidecars under `20_verified` for current implementation;
+- the machine backend contract for current dependency state.
 
-0. Document snapshot and trust boundary
-1. Product overview
-2. Five-minute navigation and local startup
-3. Application shell, navigation, and routes
-4. Roles, permissions, and visibility
-5. Feature catalog and anatomy
-6. Shared frontend capabilities
-7. Data, state, and event flows
-8. APIs and external dependencies
-9. Codebase map
-10. Tests, quality, and observability entry points
-11. Build, release, and runtime diagnostics
-12. Change impact and maintenance state
-13. Appendix and traceability
+It must never read a generated Markdown view, chat memory, unreviewed scan output as verified truth, frontend-hard-spec正文, or absolute workstation paths. No code or insufficient evidence means no formal Anatomy write.
 
-The renderer fixes chapter order, ID sorting, anchors, UTF-8, and LF newlines. It includes no random timestamp, scan order, or machine-absolute path. `last_verified_at` changes only when a fact is actually re-verified.
+## Required manual meaning
 
-## Required meaning
+In a stable order, the manual explains:
 
-The manual distinguishes current implementation, intended behavior, gaps, conflicts, and deprecated paths. It records actual routes, commands, existing paths, export symbols, APIs, and tests as current coordinates, never as future placement rules.
+1. snapshot, scope, repository revision, review range, authority, and evidence freshness;
+2. product purpose, actors, goals, business objects, and essential vocabulary;
+3. end-to-end user operations, success outcomes, and recovery paths;
+4. pages, entry points, navigation, modes, and information architecture;
+5. business/request/edit/permission states, visibility, dangerous actions, errors, and recovery;
+6. actual state/data flow and runtime/build entry points;
+7. backend capabilities and the contract state actually consumed by Frontend;
+8. exact project-relative files, stable symbols, API/schema coordinates, tests, and commands;
+9. BP-to-code and code-to-impact traceability;
+10. verification and acceptance paths;
+11. planned-but-unimplemented work, drift, risks, exceptions, and blockers;
+12. engineering decisions needed to understand the current implementation;
+13. how to locate, change, verify, and safely hand over each maintained module.
 
-Do not include coding style, naming rules, directory placement rules, generic test strategy, `MUST`/`SHOULD`, or general best practices. Link the reader to governance context only when rules are needed.
+Use Chinese for human-readable prose. Preserve machine IDs, enums, paths, symbols, commands, versions, digests, and markers. Current paths are descriptive coordinates, not directory conventions.
 
-## Editing and compilation
+## Integrity
 
-Edit narrative text in `narratives/**/*.md`. Edit facts in the corresponding YAML and cite a source. Preserve stable IDs across moves or renames. Mark supersession rather than silently reusing an ID for a different meaning.
+The document records the canonical source digest, body hash, blueprint hash, task/review scope, and repository revision. Ordering, anchors, UTF-8, and LF are fixed. Identical sources produce identical bytes and mtime; generation failure preserves the previous valid manual.
 
-The generated header names the editable source and embeds a source digest and body digest. Validation detects both stale generation and direct edits. Rendering validates staged bytes before atomic replacement; a failure leaves the prior manual unchanged. If candidate bytes equal the current file, do not rewrite it.
+Reject direct edits, source-digest mismatch, missing required evidence classes, generated-Markdown input, normative engineering prose, secrets, and machine-absolute paths.
 
-## Human handoff gates
+## Legacy migration
 
-A new developer should be able to:
-
-- explain the product, roles, and key journeys;
-- start or accurately diagnose the project using documented commands and safe environment-variable names;
-- locate a feature from route to exported symbol, API, and test;
-- trace a user action through state and data flow;
-- plan a small change and identify affected permissions, shared capabilities, contracts, and regression paths;
-- recognize intended, unknown, conflicting, and deprecated facts.
-
-If the project cannot support a gate, render the explicit gap, owner, and next step.
-
+v1/v2 outputs are migration-only. Archive their sources under `outputs/frontend/90_archive/v2/**`. Planned-only legacy Anatomy becomes stale and cannot remain the formal manual. Legacy VERIFIED evidence remains an untrusted migration candidate and must never be transformed directly into v3 verified sidecars. Fresh v3 scan, explicit reconcile evidence, and maintain are required before recompilation; never maintain old and new pipelines in parallel.

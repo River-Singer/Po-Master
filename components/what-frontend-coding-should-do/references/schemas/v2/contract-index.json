@@ -1,0 +1,128 @@
+{
+  "contract_id": "POMASTER-FRONTEND-DELIVERY-V2",
+  "schema_version": 1,
+  "consumer_model_version": 2,
+  "schema_bundle": "frontend-delivery-v2.schema.json",
+  "machine_source_paths": [
+    {"path": "outputs/frontend/00_input/blueprint-baseline.yaml", "document_type": "blueprint-baseline"},
+    {"path": "outputs/frontend/00_input/decision-deltas/<delta-id>.yaml", "document_type": "blueprint-decision-delta"},
+    {"path": "outputs/frontend/00_input/decision-deltas/<delta-id>.accepted-receipt.yaml", "document_type": "blueprint-delta-acceptance-receipt"},
+    {"path": "outputs/frontend/10_working/00_working-status.yaml", "document_type": "working-status"},
+    {"path": "outputs/frontend/10_working/01_frontend-domain-projection.yaml", "document_type": "frontend-domain-projection"},
+    {"path": "outputs/frontend/10_working/02_process-task-interface-model.yaml", "document_type": "process-task-interface-model"},
+    {"path": "outputs/frontend/10_working/03_technical-assessment.yaml", "document_type": "technical-assessment"},
+    {"path": "outputs/frontend/10_working/04_bp-feedback-register.yaml", "document_type": "bp-feedback-register"},
+    {"path": "outputs/frontend/10_working/05_engineering-decision-log.yaml", "document_type": "engineering-decision-log"},
+    {"path": "outputs/frontend/10_working/06_traceability-impact-graph.yaml", "document_type": "traceability-impact-graph"},
+    {"path": "outputs/frontend/10_working/07_frontend-readiness-audit.yaml", "document_type": "frontend-readiness-audit"},
+    {"path": "outputs/frontend/10_working/08_uiux-functional-spec.yaml", "document_type": "uiux-functional-spec"}
+  ],
+  "compiled_paths": [
+    "outputs/frontend/10_working/feedback-list.md",
+    "outputs/frontend/10_working/bp-response-template.md",
+    "outputs/frontend/20_delivery/00_delivery-index.md",
+    "outputs/frontend/20_delivery/01_frontend-product-anatomy.md",
+    "outputs/frontend/20_delivery/02_uiux-spec.md",
+    "outputs/frontend/20_delivery/03_frontend-engineering-spec.md",
+    "outputs/frontend/20_delivery/04_backend-capability-and-api-proposal.md",
+    "outputs/frontend/20_delivery/05_code-map-and-impact-matrix.md",
+    "outputs/frontend/20_delivery/06_technical-feedback-and-readiness.md",
+    "outputs/FRONTEND-ANATOMY.md"
+  ],
+  "directory_paths": [
+    "outputs/frontend/00_input/decision-deltas",
+    "outputs/frontend/10_working",
+    "outputs/frontend/20_delivery",
+    "outputs/frontend/20_delivery/shared",
+    "outputs/frontend/20_delivery/modules",
+    "outputs/frontend/90_archive/anatomy-v1",
+    "outputs/handoffs/frontend-to-bp",
+    "outputs/handoffs/frontend-to-backend"
+  ],
+  "logical_working_models": [
+    "blueprint-intake",
+    "frontend-domain-projection",
+    "process-task-interface",
+    "technical-assessment",
+    "bp-feedback",
+    "engineering-decision",
+    "traceability-impact",
+    "frontend-readiness"
+  ],
+  "logical_delivery_views": [
+    "delivery-index",
+    "frontend-product-anatomy",
+    "uiux-spec",
+    "frontend-engineering-spec",
+    "backend-capability-api-proposal",
+    "code-map-impact-matrix",
+    "technical-feedback-readiness"
+  ],
+  "ownership": {
+    "component_id": "what-frontend-coding-should-do",
+    "active_roots": [
+      "outputs/FRONTEND-ANATOMY.md",
+      "outputs/frontend",
+      "outputs/handoffs/frontend-to-bp",
+      "outputs/handoffs/frontend-to-backend"
+    ],
+    "migration_roots": ["outputs/frontend-anatomy"],
+    "forbidden_roots": [
+      ".trellis/spec",
+      "outputs/bp",
+      "outputs/backend-anatomy",
+      "outputs/handoffs/backend-to-frontend"
+    ],
+    "authority_rules": {
+      "blueprint_product_truth": "bp-owner",
+      "frontend_derived_models": "what-frontend-coding-should-do",
+      "frontend_to_bp_feedback": "what-frontend-coding-should-do",
+      "bp_decision": "bp-owner",
+      "backend_transport_proposal": "what-frontend-coding-should-do",
+      "backend_contract_baseline": "backend-api-owner",
+      "frontend_anatomy": "generated-no-independent-authority"
+    }
+  },
+  "profiles": {
+    "light": {
+      "logical_working_models": ["blueprint-intake", "frontend-domain-projection", "process-task-interface", "technical-assessment", "bp-feedback", "engineering-decision", "traceability-impact", "frontend-readiness"],
+      "logical_delivery_views": ["delivery-index", "frontend-product-anatomy", "uiux-spec", "frontend-engineering-spec", "backend-capability-api-proposal", "code-map-impact-matrix", "technical-feedback-readiness"],
+      "required_physical_files": [
+        "outputs/frontend/20_delivery/00_delivery-index.md",
+        "outputs/frontend/20_delivery/01_frontend-product-anatomy.md",
+        "outputs/frontend/20_delivery/03_frontend-engineering-spec.md",
+        "outputs/frontend/20_delivery/06_technical-feedback-and-readiness.md",
+        "outputs/FRONTEND-ANATOMY.md"
+      ],
+      "consolidates_omitted_views": true
+    },
+    "full": {
+      "logical_working_models": ["blueprint-intake", "frontend-domain-projection", "process-task-interface", "technical-assessment", "bp-feedback", "engineering-decision", "traceability-impact", "frontend-readiness"],
+      "logical_delivery_views": ["delivery-index", "frontend-product-anatomy", "uiux-spec", "frontend-engineering-spec", "backend-capability-api-proposal", "code-map-impact-matrix", "technical-feedback-readiness"],
+      "required_physical_files": [
+        "outputs/frontend/20_delivery/00_delivery-index.md",
+        "outputs/frontend/20_delivery/01_frontend-product-anatomy.md",
+        "outputs/frontend/20_delivery/02_uiux-spec.md",
+        "outputs/frontend/20_delivery/03_frontend-engineering-spec.md",
+        "outputs/frontend/20_delivery/04_backend-capability-and-api-proposal.md",
+        "outputs/frontend/20_delivery/05_code-map-and-impact-matrix.md",
+        "outputs/frontend/20_delivery/06_technical-feedback-and-readiness.md",
+        "outputs/FRONTEND-ANATOMY.md"
+      ],
+      "consolidates_omitted_views": false
+    },
+    "multi-module": {
+      "logical_working_models": ["blueprint-intake", "frontend-domain-projection", "process-task-interface", "technical-assessment", "bp-feedback", "engineering-decision", "traceability-impact", "frontend-readiness"],
+      "logical_delivery_views": ["delivery-index", "frontend-product-anatomy", "uiux-spec", "frontend-engineering-spec", "backend-capability-api-proposal", "code-map-impact-matrix", "technical-feedback-readiness"],
+      "required_physical_files": [
+        "outputs/frontend/20_delivery/00_delivery-index.md",
+        "outputs/FRONTEND-ANATOMY.md"
+      ],
+      "required_directory_patterns": [
+        "outputs/frontend/20_delivery/shared",
+        "outputs/frontend/20_delivery/modules/<module-id>"
+      ],
+      "consolidates_omitted_views": false
+    }
+  }
+}

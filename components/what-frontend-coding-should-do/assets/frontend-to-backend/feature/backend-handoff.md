@@ -5,20 +5,20 @@ version: 0.1.0
 accountable_owner: TODO_CONFIRM
 ---
 
-# Frontend-to-backend handoff
+# 前端到后端交接（schema-v1 迁移兼容，禁止作为 v3 正式输入）
 
-## Business context
+## 业务背景
 
-State the approved user goal, actors, trigger, observable success, and included slice.
+说明已批准的用户目标、参与角色、触发条件、可观察的成功结果与本次包含的功能切片。
 
-## Frontend states
+## 前端状态
 
-List only product states supported by evidence and mark unknowns.
+仅列出有证据支持的产品状态，并明确标注未知项。
 
-## Backend capabilities needed
+## 所需后端能力
 
-Describe capabilities before proposing endpoints.
+先说明所需能力，再提出接口建议。
 
-## Authority boundaries and blockers
+## 权威边界与阻塞项
 
-Record product, API, frontend, security, and QA ownership. Link confirmations rather than inventing unresolved contracts.
+记录产品、接口、前端、安全与质量保障的责任归属。对未解决的契约应关联确认依据，不得自行编造。

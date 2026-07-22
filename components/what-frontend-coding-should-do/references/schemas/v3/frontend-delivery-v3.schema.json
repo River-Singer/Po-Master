@@ -1,0 +1,150 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/frontend-delivery-v3.schema.json",
+  "title": "PoMaster Frontend Delivery v3 machine documents",
+  "oneOf": [
+    {"$ref": "#/$defs/blueprint-input"},
+    {"$ref": "#/$defs/frontend-lifecycle"},
+    {"$ref": "#/$defs/frontend-domain-projection"},
+    {"$ref": "#/$defs/process-task-interface-model"},
+    {"$ref": "#/$defs/technical-assessment"},
+    {"$ref": "#/$defs/bp-feedback-register"},
+    {"$ref": "#/$defs/engineering-decision-log"},
+    {"$ref": "#/$defs/traceability-plan"},
+    {"$ref": "#/$defs/frontend-readiness-audit"},
+    {"$ref": "#/$defs/uiux-functional-spec"},
+    {"$ref": "#/$defs/frontend-implementation-plan"},
+    {"$ref": "#/$defs/frontend-action-responsibility-matrix"},
+    {"$ref": "#/$defs/frontend-predevelopment-confirmation"},
+    {"$ref": "#/$defs/frontend-p2-authorization-receipt"},
+    {"$ref": "#/$defs/frontend-verification-snapshot"},
+    {"$ref": "#/$defs/code-anatomy"},
+    {"$ref": "#/$defs/runtime-build-map"},
+    {"$ref": "#/$defs/api-integration-map"},
+    {"$ref": "#/$defs/test-acceptance-map"},
+    {"$ref": "#/$defs/traceability-impact-graph"},
+    {"$ref": "#/$defs/drift-register"},
+    {"$ref": "#/$defs/ui-content-truth-map"},
+    {"$ref": "#/$defs/frontend-current-state"},
+    {"$ref": "#/$defs/frontend-anatomy-sync-receipt"},
+    {"$ref": "#/$defs/frontend-maintenance-receipt"},
+    {"$ref": "#/$defs/frontend-backend-handoff-index"},
+    {"$ref": "#/$defs/frontend-backend-feature-source"},
+    {"$ref": "#/$defs/frontend-backend-contract"},
+    {"$ref": "#/$defs/frontend-backend-sync-receipt"}
+  ],
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "stable-id": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+$"},
+    "hard-spec-id": {"type": "string", "pattern": "^universal:[a-z0-9]+(?:-[a-z0-9]+)*$"},
+    "nonempty-string": {"type": "string", "minLength": 1},
+    "relative-path": {"type": "string", "minLength": 1, "not": {"pattern": "^(?:[A-Za-z]:|/|.*(?:^|/)\\.\\.(?:/|$))"}},
+    "decision": {"enum": ["changed", "already_current", "no_relevant_impact", "blocked"]},
+    "authority-state": {"enum": ["proposal", "confirmed", "baseline", "changed"]},
+    "implementation-state": {"enum": ["planned", "discovered", "verified", "stale", "missing"]},
+    "track": {
+      "type": "object",
+      "required": ["state"],
+      "properties": {
+        "state": {"type": "string"},
+        "updated_at": {"type": ["string", "null"]},
+        "evidence_refs": {"type": "array", "items": {"type": "string"}},
+        "blockers": {"type": "array"}
+      },
+      "additionalProperties": true
+    },
+    "gate": {
+      "type": "object",
+      "required": ["state"],
+      "properties": {
+        "state": {"enum": ["pending", "passed", "blocked", "not-applicable"]},
+        "evidence_refs": {"type": "array", "items": {"type": "string"}},
+        "blockers": {"type": "array"}
+      },
+      "additionalProperties": true
+    },
+    "v3-base": {
+      "type": "object",
+      "required": ["schema_version", "document_type", "blueprint_sha256"],
+      "properties": {"schema_version": {"const": 3}, "blueprint_sha256": {"$ref": "#/$defs/sha256"}},
+      "additionalProperties": true
+    },
+    "blueprint-input": {
+      "type": "object",
+      "required": ["schema_version", "document_type"],
+      "properties": {
+        "schema_version": {"const": 2},
+        "document_type": {"enum": ["blueprint-baseline", "blueprint-decision-delta", "blueprint-delta-acceptance-receipt"]}
+      },
+      "additionalProperties": true
+    },
+    "frontend-lifecycle": {
+      "allOf": [{"$ref": "#/$defs/v3-base"}],
+      "required": ["implementation_mode", "tracks", "gates"],
+      "properties": {
+        "document_type": {"const": "frontend-lifecycle"},
+        "implementation_mode": {"enum": ["undecided", "integrated", "contract-first-parallel"]},
+        "tracks": {
+          "type": "object",
+          "required": ["planning", "implementation", "backend_contract", "anatomy"],
+          "properties": {
+            "planning": {"allOf": [{"$ref": "#/$defs/track"}, {"properties": {"state": {"enum": ["intake", "assessing", "needs-bp", "plan-ready", "implementation-authorized"]}}}]},
+            "implementation": {"allOf": [{"$ref": "#/$defs/track"}, {"properties": {"state": {"enum": ["not-started", "in-progress", "frontend-code-complete", "verified", "failed"]}}}]},
+            "backend_contract": {"allOf": [{"$ref": "#/$defs/track"}, {"properties": {"state": {"enum": ["not-applicable", "proposal-drafting", "proposal-synced", "confirmed", "baseline", "controlled-change", "integration-verified", "drifted"]}}}]},
+            "anatomy": {"allOf": [{"$ref": "#/$defs/track"}, {"properties": {"state": {"enum": ["absent", "current", "stale", "reconciling", "blocked"]}}}]}
+          }
+        },
+        "gates": {
+          "type": "object",
+          "required": ["P0", "P1", "P2", "P3", "P4", "P5", "P6", "P7"],
+          "properties": {"P0": {"$ref": "#/$defs/gate"}, "P1": {"$ref": "#/$defs/gate"}, "P2": {"$ref": "#/$defs/gate"}, "P3": {"$ref": "#/$defs/gate"}, "P4": {"$ref": "#/$defs/gate"}, "P5": {"$ref": "#/$defs/gate"}, "P6": {"$ref": "#/$defs/gate"}, "P7": {"$ref": "#/$defs/gate"}}
+        }
+      }
+    },
+    "frontend-domain-projection": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["projections"], "properties": {"document_type": {"const": "frontend-domain-projection"}, "projections": {"type": "array"}}},
+    "process-task-interface-model": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["processes", "tasks", "pages", "states", "scenes"], "properties": {"document_type": {"const": "process-task-interface-model"}}},
+    "technical-assessment": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["audit_complete", "coverage_receipt", "assessments"], "properties": {"document_type": {"const": "technical-assessment"}, "audit_complete": {"const": true}, "assessments": {"type": "array"}}},
+    "bp-feedback-register": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["response_mode", "questions"], "properties": {"document_type": {"const": "bp-feedback-register"}, "response_mode": {"enum": ["unselected", "dialog", "batch"]}, "questions": {"type": "array"}}},
+    "engineering-decision-log": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["decisions"], "properties": {"document_type": {"const": "engineering-decision-log"}, "decisions": {"type": "array"}}},
+    "traceability-plan": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["nodes", "edges"], "properties": {"document_type": {"const": "traceability-plan"}, "nodes": {"type": "array"}, "edges": {"type": "array"}}},
+    "frontend-readiness-audit": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["modules", "exceptions"], "properties": {"document_type": {"const": "frontend-readiness-audit"}, "modules": {"type": "array"}, "exceptions": {"type": "array"}}},
+    "uiux-functional-spec": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["provider_neutral", "page_contracts", "acceptance_scenarios", "provider_overlay"], "properties": {"document_type": {"const": "uiux-functional-spec"}, "provider_neutral": {"const": true}, "page_contracts": {"type": "array"}, "acceptance_scenarios": {"type": "array"}}},
+    "frontend-implementation-plan": {
+      "allOf": [{"$ref": "#/$defs/v3-base"}],
+      "required": ["implementation_mode", "scope_ids", "slices", "acceptance_plan", "hard_spec_semantic_ids", "blockers"],
+      "properties": {
+        "document_type": {"const": "frontend-implementation-plan"},
+        "implementation_mode": {"enum": ["undecided", "integrated", "contract-first-parallel"]},
+        "scope_ids": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/stable-id"}},
+        "slices": {"type": "array", "items": {"type": "object", "required": ["id", "scope_ids", "goal", "page_ids", "state_ids", "dependency_ids", "acceptance_ids", "status"], "properties": {"status": {"enum": ["planned", "authorized", "in-progress", "complete", "blocked"]}}}},
+        "acceptance_plan": {"type": "array"},
+        "hard_spec_semantic_ids": {"type": "array", "items": {"$ref": "#/$defs/hard-spec-id"}},
+        "blockers": {"type": "array"}
+      }
+    },
+    "frontend-action-responsibility-matrix": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["matrix_id", "matrix_version", "source_bindings", "denominator_sha256", "rows", "coverage", "matrix_semantic_sha256"], "properties": {"document_type": {"const": "frontend-action-responsibility-matrix"}, "matrix_id": {"$ref": "#/$defs/stable-id"}, "matrix_version": {"type": "string", "minLength": 1}, "denominator_sha256": {"$ref": "#/$defs/sha256"}, "rows": {"type": "array", "minItems": 1}, "coverage": {"type": "object", "required": ["state"], "properties": {"state": {"enum": ["complete", "blocked"]}}}, "matrix_semantic_sha256": {"$ref": "#/$defs/sha256"}}},
+    "frontend-predevelopment-confirmation": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["confirmation_id", "confirmation_version", "source_bindings", "pages", "responsibilities", "copy_samples", "unimplemented_or_deferred", "active_decisions", "superseded_decisions", "fine_grained_scope", "semantic_sha256"], "properties": {"document_type": {"const": "frontend-predevelopment-confirmation"}, "confirmation_id": {"$ref": "#/$defs/stable-id"}, "confirmation_version": {"type": "string", "minLength": 1}, "semantic_sha256": {"$ref": "#/$defs/sha256"}, "pages": {"type": "array", "minItems": 1}, "responsibilities": {"type": "array", "minItems": 1}, "fine_grained_scope": {"type": "object"}}},
+    "frontend-p2-authorization-receipt": {"type": "object", "required": ["schema_version", "document_type", "task_id", "actor", "authorized_at", "expires_at", "confirmation_binding", "responsibility_binding", "fine_grained_scope", "hard_spec_context", "authorization_semantic_sha256"], "properties": {"schema_version": {"const": 3}, "document_type": {"const": "frontend-p2-authorization-receipt"}, "task_id": {"type": "string", "minLength": 1}, "actor": {"type": "string", "minLength": 1}, "confirmation_binding": {"type": "object", "required": ["path", "id", "version", "semantic_sha256", "artifact_sha256", "markdown_path", "markdown_sha256"]}, "responsibility_binding": {"type": "object", "required": ["matrix_id", "matrix_version", "matrix_semantic_sha256", "denominator_sha256", "artifact_sha256"]}, "fine_grained_scope": {"type": "object", "required": ["page_ids", "scene_ids", "action_ids", "acceptance_ids", "capability_ids", "responsibility_ids", "module_ids"]}, "authorization_semantic_sha256": {"$ref": "#/$defs/sha256"}}, "additionalProperties": true},
+    "frontend-verification-snapshot": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["task_id", "review_range", "repository_revision", "source_digest", "evidence_state", "verified_at"], "properties": {"document_type": {"const": "frontend-verification-snapshot"}, "source_digest": {"$ref": "#/$defs/sha256"}, "evidence_state": {"enum": ["discovered", "verified", "failed", "stale"]}}},
+    "code-anatomy": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["task_id", "review_range", "modules"], "properties": {"document_type": {"const": "code-anatomy"}, "modules": {"type": "array"}}},
+    "runtime-build-map": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["task_id", "review_range", "entries"], "properties": {"document_type": {"const": "runtime-build-map"}, "entries": {"type": "array"}}},
+    "api-integration-map": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["task_id", "review_range", "operations"], "properties": {"document_type": {"const": "api-integration-map"}, "operations": {"type": "array"}}},
+    "test-acceptance-map": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["task_id", "review_range", "acceptances"], "properties": {"document_type": {"const": "test-acceptance-map"}, "acceptances": {"type": "array"}}},
+    "traceability-impact-graph": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["task_id", "review_range", "nodes", "edges"], "properties": {"document_type": {"const": "traceability-impact-graph"}, "nodes": {"type": "array"}, "edges": {"type": "array"}}},
+    "drift-register": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["task_id", "review_range", "items"], "properties": {"document_type": {"const": "drift-register"}, "items": {"type": "array"}}},
+    "ui-content-truth-map": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["task_id", "review_range", "repository_revision", "extractor_profile", "coverage", "items", "blockers", "evidence_state", "source_digest"], "properties": {"document_type": {"const": "ui-content-truth-map"}, "extractor_profile": {"type": "object", "required": ["id", "version", "adapter_sha256"]}, "coverage": {"type": "object", "required": ["coverage_state"], "properties": {"coverage_state": {"enum": ["complete", "blocked"]}}}, "items": {"type": "array"}, "evidence_state": {"enum": ["discovered", "verified", "failed", "stale"]}, "source_digest": {"$ref": "#/$defs/sha256"}}},
+    "frontend-current-state": {"type": "object", "required": ["schema_version", "document_type", "task_id", "review_range", "observed_generation_sha256", "delivery_state", "execution_ok", "summary", "missing_count", "conditions"], "properties": {"schema_version": {"const": 3}, "document_type": {"const": "frontend-current-state"}, "observed_generation_sha256": {"$ref": "#/$defs/sha256"}, "delivery_state": {"enum": ["complete", "blocked"]}, "execution_ok": {"type": "boolean"}, "summary": {"type": "string", "minLength": 1}, "missing_count": {"type": "integer", "minimum": 0}, "conditions": {"type": "array", "minItems": 7, "maxItems": 7}}, "additionalProperties": true},
+    "frontend-anatomy-sync-receipt": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["task_id", "review_range", "lane", "state", "decision", "source_digest", "anatomy_sha256", "repository_revision", "verified_at", "affected_stable_ids", "changed_outputs", "validations", "evidence", "blockers"], "properties": {"document_type": {"const": "frontend-anatomy-sync-receipt"}, "lane": {"const": "anatomy"}, "state": {"const": "current"}, "decision": {"$ref": "#/$defs/decision"}, "source_digest": {"$ref": "#/$defs/sha256"}, "anatomy_sha256": {"$ref": "#/$defs/sha256"}, "changed_outputs": {"type": "array", "items": {"$ref": "#/$defs/relative-path"}}}},
+    "frontend-maintenance-receipt": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["task_id", "review_range", "decision", "closeout_basis_sha256", "source_digest", "reviewed_paths", "affected_ids", "changed_outputs", "metadata_outputs", "anatomy_lane", "handoff_lane", "blockers"], "properties": {"document_type": {"const": "frontend-maintenance-receipt"}, "decision": {"$ref": "#/$defs/decision"}, "closeout_basis_sha256": {"$ref": "#/$defs/sha256"}, "source_digest": {"$ref": "#/$defs/sha256"}, "changed_outputs": {"type": "array", "items": {"$ref": "#/$defs/relative-path"}}, "metadata_outputs": {"type": "array", "items": {"$ref": "#/$defs/relative-path"}}}},
+    "handoff-field": {"type": "object", "additionalProperties": true, "required": ["id", "name", "semantic", "type", "nullable"], "properties": {"id": {"$ref": "#/$defs/stable-id"}, "name": {"type": "string", "minLength": 1}, "semantic": {"type": "string", "minLength": 1}, "type": {"type": "string", "minLength": 1}, "nullable": {"type": "boolean"}, "enum_ref": {"$ref": "#/$defs/stable-id"}, "precision": {"type": ["integer", "null"]}, "scale": {"type": ["integer", "null"]}}},
+    "handoff-applicability": {"type": "object", "additionalProperties": true, "required": ["applicability", "reason"], "properties": {"applicability": {"enum": ["unknown", "applicable", "not_applicable"]}, "reason": {"type": "string", "minLength": 1}}},
+    "handoff-enum": {"type": "object", "additionalProperties": true, "required": ["id", "name", "values"], "properties": {"id": {"$ref": "#/$defs/stable-id"}, "name": {"type": "string", "minLength": 1}, "values": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}}}},
+    "handoff-error": {"type": "object", "additionalProperties": true, "required": ["id", "code", "http_status", "meaning", "frontend_recovery"], "properties": {"id": {"$ref": "#/$defs/stable-id"}, "code": {"type": "string", "minLength": 1}, "http_status": {"type": "integer", "minimum": 100, "maximum": 599}, "meaning": {"type": "string", "minLength": 1}, "frontend_recovery": {"type": "string", "minLength": 1}, "retryable": {"type": "boolean"}}},
+    "handoff-operation": {"type": "object", "additionalProperties": true, "required": ["id", "summary", "method", "path", "request_fields", "response_fields", "enums", "errors", "auth", "permission", "idempotency", "concurrency"], "properties": {"id": {"$ref": "#/$defs/stable-id"}, "summary": {"type": "string", "minLength": 1}, "scope": {"enum": ["current", "future", "deferred"]}, "method": {"enum": ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]}, "path": {"type": "string", "pattern": "^/"}, "request_fields": {"type": "array", "items": {"$ref": "#/$defs/handoff-field"}}, "response_fields": {"type": "array", "items": {"$ref": "#/$defs/handoff-field"}}, "enums": {"type": "array", "items": {"$ref": "#/$defs/handoff-enum"}}, "errors": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/handoff-error"}}, "auth": {"type": "object", "required": ["policy"]}, "permission": {"type": "object", "required": ["policy"]}, "idempotency": {"type": "object", "required": ["strategy"]}, "concurrency": {"type": "object", "required": ["strategy"]}, "transaction": {"$ref": "#/$defs/handoff-applicability"}, "partial_success": {"$ref": "#/$defs/handoff-applicability"}, "file_transfer": {"$ref": "#/$defs/handoff-applicability"}, "async_processing": {"$ref": "#/$defs/handoff-applicability"}, "examples": {"type": "array"}, "acceptance_scenarios": {"type": "array"}}},
+    "architecture-decision": {"type": "object", "additionalProperties": true, "required": ["id", "dimension", "scope", "applicability", "current_observed_state", "options", "decision_state", "rationale", "evidence_refs", "accountable_owner", "reassessment_trigger"], "properties": {"id": {"$ref": "#/$defs/stable-id"}, "dimension": {"enum": ["code_organization", "rendering", "state_ownership", "ui_composition", "deployment_topology", "repository_topology", "client_backend_adaptation", "transport_protocol", "realtime_async", "domain_rule_placement"]}, "scope": {"type": "string", "minLength": 1}, "applicability": {"enum": ["unknown", "applicable", "not_applicable"]}, "current_observed_state": {"type": "string", "minLength": 1}, "options": {"type": "array", "items": {"type": "string", "minLength": 1}}, "selected_value": {"type": ["string", "null"]}, "decision_state": {"enum": ["unknown", "proposed", "accepted", "rejected", "superseded", "not_applicable"]}, "rationale": {"type": "string", "minLength": 1}, "evidence_refs": {"type": "array", "items": {"type": "string", "minLength": 1}}, "accountable_owner": {"type": "string", "minLength": 1}, "decision_ref": {"type": ["string", "null"]}, "reassessment_trigger": {"type": "string", "minLength": 1}}, "allOf": [{"if": {"properties": {"decision_state": {"enum": ["accepted", "superseded", "not_applicable"]}}}, "then": {"required": ["selected_value"], "properties": {"selected_value": {"type": "string"}}}}, {"if": {"properties": {"decision_state": {"enum": ["accepted", "superseded"]}}}, "then": {"required": ["decision_ref"], "properties": {"decision_ref": {"type": "string", "minLength": 1}}}}]},
+    "frontend-backend-handoff-index": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["feature_ids", "source_digest"], "properties": {"document_type": {"const": "frontend-backend-handoff-index"}, "contract_id": {"$ref": "#/$defs/stable-id"}, "proposal_version": {"type": "string", "minLength": 1}, "feature_ids": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/stable-id"}}, "source_digest": {"$ref": "#/$defs/sha256"}}},
+    "frontend-backend-feature-source": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["feature_id", "capability", "authority_state", "implementation_state", "transport", "frontend_usage", "backend_authority_ref", "integration_evidence", "drift"], "properties": {"document_type": {"const": "frontend-backend-feature-source"}, "feature_id": {"$ref": "#/$defs/stable-id"}, "capability": {"type": "object", "required": ["id", "summary", "requested_owner", "business_task_ids", "page_scene_ids", "acceptance_ids"]}, "authority_state": {"$ref": "#/$defs/authority-state"}, "implementation_state": {"$ref": "#/$defs/implementation-state"}, "transport": {"type": "object", "required": ["operations"], "properties": {"protocol": {"enum": ["http-openapi-3.1", "graphql", "rpc", "event", "other"]}, "operations": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/handoff-operation"}}}}, "architecture_decisions": {"type": "array", "items": {"$ref": "#/$defs/architecture-decision"}}, "responsibility_bindings": {"type": "array"}}},
+    "frontend-backend-contract": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["producer_role", "source_digest", "contract_id", "proposal_version", "proposal_binding", "responsibility_binding", "candidate_openapi", "compiled_context", "readiness", "feature_ids", "features", "authority_state", "implementation_state"], "properties": {"document_type": {"const": "frontend-backend-contract"}, "producer_role": {"const": "frontend"}, "source_digest": {"$ref": "#/$defs/sha256"}, "contract_id": {"$ref": "#/$defs/stable-id"}, "proposal_version": {"type": "string", "minLength": 1}, "proposal_binding": {"type": "object", "required": ["contract_id", "version", "sha256"], "properties": {"contract_id": {"$ref": "#/$defs/stable-id"}, "version": {"type": "string", "minLength": 1}, "sha256": {"$ref": "#/$defs/sha256"}}}, "responsibility_binding": {"type": "object", "required": ["matrix_id", "matrix_version", "matrix_semantic_sha256", "denominator_sha256", "responsibility_ids", "path", "artifact_sha256"]}, "candidate_openapi": {"type": "object", "required": ["path", "sha256", "state"], "properties": {"path": {"const": "outputs/handoffs/frontend-to-backend/candidate-openapi.yaml"}, "sha256": {"$ref": "#/$defs/sha256"}, "state": {"const": "proposal"}}}, "compiled_context": {"type": "object", "required": ["task_id", "review_range"], "properties": {"task_id": {"type": "string", "minLength": 1}, "review_range": {"type": "string", "minLength": 1}}}, "readiness": {"type": "object"}, "feature_ids": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/stable-id"}}, "features": {"type": "array", "items": {"$ref": "#/$defs/frontend-backend-feature-source"}}, "authority_state": {"$ref": "#/$defs/authority-state"}, "implementation_state": {"$ref": "#/$defs/implementation-state"}}},
+    "frontend-backend-sync-receipt": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["task_id", "review_range", "lane", "state", "decision", "source_digest", "affected_stable_ids", "changed_outputs", "validations", "evidence", "blockers", "compiled_hashes", "responsibility_binding"], "properties": {"document_type": {"const": "frontend-backend-sync-receipt"}, "lane": {"const": "backend-handoff"}, "state": {"enum": ["not-applicable", "proposal-synced", "confirmed", "baseline", "controlled-change", "integration-verified", "drifted"]}, "decision": {"$ref": "#/$defs/decision"}, "source_digest": {"$ref": "#/$defs/sha256"}, "affected_stable_ids": {"type": "array", "items": {"$ref": "#/$defs/stable-id"}}, "changed_outputs": {"type": "array", "items": {"$ref": "#/$defs/relative-path"}}, "validations": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}, "evidence": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}, "blockers": {"type": "array"}, "responsibility_binding": {"type": "object", "required": ["matrix_id", "matrix_version", "matrix_semantic_sha256", "denominator_sha256", "responsibility_ids", "path", "artifact_sha256"]}, "compiled_hashes": {"type": "object", "required": ["contract_sha256", "candidate_openapi_sha256", "markdown_sha256"], "properties": {"contract_sha256": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"}, "candidate_openapi_sha256": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"}, "markdown_sha256": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"}}}}}
+  }
+}

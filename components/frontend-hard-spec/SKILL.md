@@ -1,52 +1,95 @@
 ---
 name: frontend-hard-spec
-description: 把内置的通用前端硬约束协议（universal：01-41 + index，框架无关）注入到当前项目的 .trellis/spec/frontend/，并按 universal/index.md 解析出的「默认注入基线」补齐 .trellis/spec/spec-manifest.jsonl（仅追加缺失行）。适用于为新项目安装前端工程规范基线或刷新 universal 升级。不改 Trellis 源码、不注入 master（项目专用版）、不删既有 manifest 行。默认 --dry-run，--confirm 才写入。
+description: 将自包含、框架无关且跨项目通用的前端硬约束协议库安装到目标项目的 .trellis/spec/frontend/，并在开发前按任务选择 semantic ID，通过 Trellis 原生 task.py add-context 编排 implement/check 上下文。适用于新项目建立通用基线、已有项目安全升级基线，以及持续追加新的通用协议；不生成项目事实、不维护项目专用规范、不修改 Trellis 本体。默认 dry-run，显式 --confirm 才写入。
 ---
 
-# 通用前端硬约束注入
+# 通用前端硬约束
 
-把本 Skill 内置的 universal 前端协议（41 个编号协议 + index，框架无关）安装到 `<项目根>/.trellis/spec/frontend/`，并补齐 `.trellis/spec/spec-manifest.jsonl` 的默认注入基线，让 Trellis 原生机制（seed_spec_context → inject-subagent-context）能加载它们。
+本 Skill 内置 `assets/universal/` 协议目录。当前目录由 `index.md` 与 45 个 append-only 编号协议组成；数量不是运行时常量，脚本始终从索引和实际文件校验目录。
 
 ## 职责边界
 
-本 Skill 负责：
+负责：
 
-- 把内置 `assets/universal/*.md` 复制到 `.trellis/spec/frontend/`。
-- 解析 `assets/universal/index.md` 的「默认注入基线」，向 `spec-manifest.jsonl` **追加缺失**的基线条目。
+- 把完整通用协议库安装到 `<project>/.trellis/spec/frontend/`。
+- 从 `index.md` 解析默认基线、任务追加矩阵与 semantic ID。
+- 使用 Trellis 原生 `task.py add-context`，把默认基线和本次任务命中的协议加入当前 task 的 `implement.jsonl`、`check.jsonl`。
+- 安装和上下文编排均先 dry-run；只有 `--confirm` 才写入。
+- 安装前校验索引、编号、文件名、UTF-8/LF、固定 12 章节和默认基线引用，发现漂移即拒绝继续。
 
-本 Skill 不负责：
+不负责：
 
-- 不修改 Trellis 脚本、钩子或配置。
-- 不删除 `spec-manifest.jsonl` 既有条目（只追加缺失的基线行）。
-- 不注入 master（项目专用版）或其他层规范。
-- 不生成项目事实、字段、接口或替项目选技术栈。
+- 不修改 Trellis 脚本、hook、命令或配置。
+- 不生成或维护项目技术选型、目录、字段、页面、接口、阈值等项目事实；这些进入 `.trellis/spec/frontend-project/**`。
+- 不把特定框架、行业、组织或单一项目规则提升为 universal。
+- 不主动删除、重编号或重命名已发布协议；需要废弃时保留 semantic ID 并提供迁移策略。
 
-## universal vs master（重要）
+## 使用顺序
 
-- **universal**：框架无关的通用前端 hard spec，本 Skill 内置。
-- **master**：项目专用版（位于 `doc/frontend-hard-spec/master`），需手动注入，不在本 Skill 范围。
-- 二者**文件名相同**（01-41 + index）但**内容不同**。在已有 master 内容的项目运行本 Skill，会以 universal 内容**覆盖** `.trellis/spec/frontend/` 下同名文件。manifest 行因文件名相同而仍然有效。
+### 1. 安装或升级通用基线
 
-## 工作流程
+在独立使用本 Skill 时：
 
-1. `--dry-run`（默认）：查看将复制的文件清单、目标目录、将追加的 manifest 基线行。
-2. 确认无误后用 `--confirm` 实际写入。
-3. 报告复制文件数与 manifest 变化。
+```bash
+python <inject.py绝对路径> --project-root <项目绝对路径> --dry-run
+python <inject.py绝对路径> --project-root <项目绝对路径> --confirm
+```
 
-## 脚本调用
+直接安装会用当前 universal 覆盖同名文件。已有项目若由 PoMaster 管理，必须使用 PoMaster 的 `governance_sync.py`，由三方哈希检查保护本地漂移，禁止直接执行本脚本的安装 `--confirm`。
 
-脚本位于本 Skill 的 `scripts/inject.py`，调用前解析为绝对路径（不要凭记忆猜路径）。stdlib 实现，无需第三方依赖。
+### 2. 开发前编排当前 Trellis task
 
-~~~bash
-python <inject.py 绝对路径> --dry-run
-python <inject.py 绝对路径> --confirm
-~~~
+先完整读取已安装的 `.trellis/spec/frontend/index.md`，从“默认注入基线”与“按任务追加注入”取并集，以 semantic ID 记录选择理由，再预演：
 
-默认从 cwd 向上探测项目根（含 `.git` 或 `.trellis` 的目录）；可用 `--project-root <绝对路径>` 显式指定。
+```bash
+python <inject.py绝对路径> \
+  --project-root <项目绝对路径> \
+  --curate-task <Trellis任务目录> \
+  --protocol universal:data-model-protocol \
+  --protocol universal:testing-protocol \
+  --context-mode both \
+  --dry-run
+```
+
+确认清单后把同一命令改为 `--confirm`。脚本调用项目现有的 `.trellis/scripts/task.py add-context` 和 `validate`，不改造 Trellis。
+
+如果只需实现或检查上下文，使用 `--context-mode implement` 或 `--context-mode check`。重复运行必须幂等。
+
+## legacy compatibility catalog
+
+安装时仍会向 `.trellis/spec/spec-manifest.jsonl` 追加缺失的默认基线行，仅为历史项目或自定义 hook 兼容。标准 Trellis 不读取该文件完成任务上下文注入，不能把它当作主加载路径。
+
+## Universal 准入规则
+
+新增规则必须同时满足：
+
+1. 对多数企业 Web 前端成立，且不依赖框架、目录或业务域。
+2. 能写成可审查的 MUST / MUST NOT / SHOULD 和验证证据。
+3. 有浏览器标准、权威安全指南、官方工具文档或跨项目复盘证据支持。
+4. 不适合下沉到单个项目 overlay。
+5. 明确唯一责任协议，避免同一规则在多文件中形成冲突来源。
+
+新增协议只追加新编号、文件名和 semantic ID，并同步 `index.md` 的协议地图、任务矩阵、重复责任边界与必要基线。优先级 P0/P1/P2 与编号无关。
+
+## 固定协议结构
+
+每个编号协议必须按以下顺序保留全部章节：
+
+```text
+Scope · Non-Scope · Terms · MUST · MUST NOT · SHOULD · Contract ·
+Checklist · Examples · Anti-patterns · Ownership · Change Policy
+```
+
+## 冲突与维护
+
+- 通用基线是受管、只读依赖；项目学习只能写入 `.trellis/spec/frontend-project/**`。
+- 项目 overlay 可以收紧或具体化通用规则，不得静默削弱安全、隐私、正确性和可访问性底线。
+- 发现冲突时停止临场实现，记录通用条款、项目事实、影响、Owner 和裁决。
+- `trellis-update-spec` 只更新项目 overlay；升级通用基线走本 Skill 或 PoMaster governance-sync。
 
 ## 安全规则
 
-- 默认 `--dry-run` 不写入；必须显式 `--confirm` 才实际写入。
-- 只写入 `.trellis/spec/frontend/` 和 `.trellis/spec/spec-manifest.jsonl`，不触碰其他路径。
-- 项目根解析到文件系统根目录或本身是符号链接时拒绝执行。
-- `spec-manifest.jsonl` 只追加缺失的基线行，保留所有既有行（含非本 Skill 管理的行）。
+- 默认 dry-run；`--confirm` 与 `--dry-run` 同时出现时仍只有 `--confirm` 产生写入。
+- 安装只写 `.trellis/spec/frontend/` 与兼容 catalog；任务编排只通过 Trellis 原生命令写选定 task 的 implement/check context。
+- 项目根解析到文件系统根、项目根为符号链接、目录结构或编码校验失败时拒绝执行。
+- 不静默覆盖 PoMaster 受管基线，不写 `.trellis/spec/frontend-project/**`。

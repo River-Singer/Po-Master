@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 
-IGNORED_NAMES = {"__pycache__", ".DS_Store"}
+IGNORED_NAMES = {"__pycache__", ".DS_Store", ".git"}
 IGNORED_SUFFIXES = {".pyc", ".pyo"}
 
 

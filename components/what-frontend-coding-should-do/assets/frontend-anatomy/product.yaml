@@ -9,8 +9,8 @@
     "owner": "TODO_CONFIRM"
   },
   "product": {
-    "name": "Unconfirmed product",
-    "goal": "The product goal has not been confirmed.",
+    "name": "待确认产品",
+    "goal": "产品目标尚未确认。",
     "scope": [],
     "out_of_scope": [],
     "domains": []
@@ -18,8 +18,8 @@
   "snapshot": {
     "applies_to": "UNVERIFIED",
     "coverage": [],
-    "not_covered": ["Product and repository facts have not yet been reviewed."],
-    "highest_risks": ["This initialized manual is not ready for engineering handoff."]
+    "not_covered": ["产品事实与仓库事实尚未审查。"],
+    "highest_risks": ["这份初始化手册尚不具备工程交接条件。"]
   },
   "terms": [],
   "capabilities": [],

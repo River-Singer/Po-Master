@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -36,7 +38,10 @@ class GovernanceSyncTests(unittest.TestCase):
             applied = governance_module.governance_sync(PACKAGE_ROOT, project, True)
             self.assertFalse(applied["dry_run"])
             frontend = project / ".trellis/spec/frontend"
-            self.assertEqual(42, len(list(frontend.glob("*.md"))))
+            expected = len(
+                list((PACKAGE_ROOT / "components/frontend-hard-spec/assets/universal").glob("*.md"))
+            )
+            self.assertEqual(expected, len(list(frontend.glob("*.md"))))
             self.assertTrue((frontend / governance_module.BASELINE_STATE_NAME).is_file())
             self.assertEqual(before, overlay.read_bytes())
 
@@ -77,6 +82,54 @@ class GovernanceSyncTests(unittest.TestCase):
             result = governance_module.governance_sync(PACKAGE_ROOT, project, False)
             self.assertFalse(result["ok"])
             self.assertEqual(b"project-specific baseline\n", (frontend / "index.md").read_bytes())
+
+    def test_native_trellis_task_context_curation_is_idempotent(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            project = self.make_project(Path(temporary))
+            shutil.copytree(
+                PACKAGE_ROOT.parent / ".trellis/scripts",
+                project / ".trellis/scripts",
+            )
+            governance_module.governance_sync(PACKAGE_ROOT, project, True)
+            task_dir = project / ".trellis/tasks/07-15-context-test"
+            task_dir.mkdir(parents=True)
+            inject = PACKAGE_ROOT / "components/frontend-hard-spec/scripts/inject.py"
+            command = [
+                sys.executable,
+                str(inject),
+                "--project-root",
+                str(project),
+                "--curate-task",
+                ".trellis/tasks/07-15-context-test",
+                "--protocol",
+                "universal:data-model-protocol",
+                "--context-mode",
+                "both",
+                "--confirm",
+            ]
+
+            first = subprocess.run(command, text=True, encoding="utf-8", capture_output=True)
+            self.assertEqual(0, first.returncode, first.stderr or first.stdout)
+
+            def entries(name: str) -> list[dict[str, str]]:
+                return [
+                    json.loads(line)
+                    for line in (task_dir / name).read_text(encoding="utf-8").splitlines()
+                    if line.strip()
+                ]
+
+            implement_before = entries("implement.jsonl")
+            check_before = entries("check.jsonl")
+            self.assertGreater(len(implement_before), 10)
+            self.assertEqual(implement_before, check_before)
+            self.assertTrue(
+                any(item["file"].endswith("14-data-model-protocol.md") for item in implement_before)
+            )
+
+            second = subprocess.run(command, text=True, encoding="utf-8", capture_output=True)
+            self.assertEqual(0, second.returncode, second.stderr or second.stdout)
+            self.assertEqual(implement_before, entries("implement.jsonl"))
+            self.assertEqual(check_before, entries("check.jsonl"))
 
 
 if __name__ == "__main__":

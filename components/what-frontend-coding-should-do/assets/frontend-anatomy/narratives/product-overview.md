@@ -1,1 +1,1 @@
-The product narrative has not yet been confirmed. Review the BP, product decisions, repository, active API contract, runtime behavior, and tests; then replace this paragraph with a concise explanation for a new developer. Keep unknowns explicit.
+产品说明尚未确认。请审查业务蓝图、产品决策、仓库、当前接口契约、运行时行为和测试，再将本段替换为面向新开发者的简洁说明。所有未知项均需明确标注。

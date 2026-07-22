@@ -1,0 +1,119 @@
+# BP Machine Contract v1
+
+This contract is the deterministic boundary between BP-owned working facts and downstream engineering. All `.yaml` files described here use JSON syntax so the toolchain remains standard-library only.
+
+## Locked inputs
+
+The compiler reads exactly these project-relative files:
+
+```text
+outputs/bp/00_input/source-register.yaml
+outputs/bp/10_working/01_background-card.yaml
+outputs/bp/10_working/02_claim-register.yaml
+outputs/bp/10_working/03_business-semantic-model.yaml
+outputs/bp/10_working/04_gap-conflict-register.yaml
+outputs/bp/10_working/05_decision-register.yaml
+outputs/bp/10_working/06_traceability-graph.yaml
+outputs/bp/10_working/07_business-readiness.yaml
+```
+
+Every source has `schema_version: 1`, its locked `document_type`, and `authority: bp-owner`. Evidence uses stable IDs and fragment-level locators. Claims and every top-level semantic record carry all six status dimensions plus non-empty evidence references.
+
+Trace nodes may resolve to evidence fragments, claims, semantic records, gaps, conflicts, or decisions. Relations use the shared contract vocabulary `supports`, `derived_from`, `constrains`, `precedes`, `governs`, `accepted_by`, `supersedes`, and `blocks`; compatible decision and analysis extensions are `conflicts_with`, `resolves`, `affects`, `depends_on`, and `verifies`.
+
+## Published outputs
+
+`compile_bp_blueprint.py` compiles both outputs as one atomic set:
+
+```text
+outputs/bp/30_publish/bp-blueprint.yaml
+outputs/bp/BP-BLUEPRINT.md
+```
+
+The machine blueprint contains versioned metadata, a canonical payload hash, non-empty scope, inherited six-dimensional statuses, business-only semantics, provenance, gaps, conflicts, decisions, business readiness, and traceability. Markdown is a deterministic self-contained view and has no independent authority.
+
+Run a dry-run by default, write only with `--confirm`, and verify freshness with `--check`:
+
+```powershell
+python <what-bp-should-do>/scripts/compile_bp_blueprint.py --project-root .
+python <what-bp-should-do>/scripts/compile_bp_blueprint.py --project-root . --confirm
+python <what-bp-should-do>/scripts/compile_bp_blueprint.py --project-root . --check
+```
+
+## Business-owned semantic collections
+
+The only allowed `semantic_model` collections are:
+
+```text
+modules, actors, goals, triggers, contexts, objects, actions, preconditions,
+rules, states, authorities, side_effects, failures, permissions, audits,
+volumes, acceptances, processes, capability_scopes, platform_constraints,
+work_environment_constraints, external_system_expectations
+```
+
+These records specify business meaning, outcomes, applicability, evidence, approval, and effectiveness. They do not select an enterprise Web representation.
+
+## Forbidden downstream structures
+
+Validation fails closed on structured page or route design, layout or information architecture, UI/request/edit/mode states, forms or accessibility, Frontend/Backend technical readiness, API endpoints or transport schemas, code/repository coordinates, and physical database tables or columns. Logical business objects, business states, business acceptances, and logical external-system expectations remain allowed.
+
+## Six-dimensional status
+
+Every claim and top-level semantic record carries:
+
+```text
+coverage_status, evidence_status, applicability, maturity,
+approval_state, effective_state, evidence_refs
+```
+
+Allowed values follow `status-model.md`. `conditional` applicability requires its condition. Every evidence reference must resolve to the source register. Published `inherited_statuses` must exactly cover the top-level semantic IDs.
+
+## Formal decision delta
+
+A Frontend response or chat answer never becomes blueprint truth directly. BP publishes only a `schema_version: 2`, `document_type: blueprint-decision-delta`, `authority: bp-owner` document containing:
+
+- delta ID and version;
+- exact base blueprint version and canonical hash;
+- owner, approval reference, timezone-aware approval time, and `approved` state;
+- non-empty affected IDs that exist in the baseline;
+- non-empty changes whose target IDs are affected and whose resolution references identify the feedback being formalized;
+- explicit exceptions and supersedes arrays.
+
+The validator writes only beneath `outputs/bp/30_publish/decision-deltas/`, and the filename must equal the delta ID:
+
+```powershell
+python <what-bp-should-do>/scripts/validate_bp_decision_delta.py `
+  --project-root . `
+  --baseline outputs/bp/30_publish/bp-blueprint.yaml `
+  --delta inputs/approved-delta.json `
+  --output outputs/bp/30_publish/decision-deltas/DELTA-ORDER-1.yaml `
+  --confirm
+```
+
+This command publishes the approved BP delta only. Any consumer acceptance receipt belongs to the consuming Frontend or Backend workflow; BP does not create or claim ownership of that receipt.
+
+## BP maintenance receipt
+
+`emit_bp_maintenance_receipt.py` deterministically writes only:
+
+```text
+outputs/bp/30_publish/bp-maintenance-receipt.yaml
+```
+
+It records the explicit task, review range, review time, decision, reviewed paths, affected stable IDs, changed BP outputs, validations, evidence, reason, and blockers. It rejects Trellis-owned review paths and never modifies `.trellis/**`.
+
+```powershell
+python <what-bp-should-do>/scripts/emit_bp_maintenance_receipt.py `
+  --project-root . `
+  --task-id TASK-BP-ORDER-1 `
+  --review-range BP-ORDER@1.0.0..delta-1 `
+  --reviewed-at 2026-07-15T15:00:00+08:00 `
+  --decision changed `
+  --reviewed-path outputs/bp/10_working/05_decision-register.yaml `
+  --affected-id RULE-ORDER-AUTHORITY `
+  --changed-output outputs/bp/30_publish/bp-blueprint.yaml `
+  --validation bp-machine-contract-valid `
+  --evidence APPROVAL-ORDER-DELTA-1 `
+  --reason "formal BP decision changed the business rule" `
+  --confirm
+```

@@ -1,77 +1,47 @@
-# BACKLOG — 待办（v0.4 未做的可执行项）
+# BACKLOG — BP Blueprint v1 后续机器化
 
-> v0.4 把方法论（含背景建模/防幻觉门禁/证据引用）补全为纯 markdown skill 的"可执行契约"。以下是**需要可执行代码或较大工程量**的项，明确不做，记此待后续认领。每条含：动机 / 粗略方案 / 优先级。
+只记录 BP 业务蓝图编译器的待办。页面/UI、API transport、代码、物理数据设计和技术 readiness 不属于本组件 backlog。
 
-## 1. 非文本输入解析器 ★（用户指定本轮记待办）
+## 已交付：发布契约与 validator
 
-**动机**：当前只提取 `.docx/.md/.txt`。BP 材料常含 PDF、PPT、Excel、流程图截图、Visio、接口 JSON、SQL。
-**方案**：按类型加提取器——
-- PDF：`pypdf` / `pdfplumber`（含表格）
-- PPTX：`python-pptx`（正文 + 备注 + 表格）
-- XLSX/XLSM：`openpyxl`（含数据校验/公式）
-- 图片：OCR（`paddleocr`/`tesseract`）+ 图表区域识别（流程图→转 IR）
-- Visio：导出为 vsdx 解析，或要求提供导出图
-- 接口 JSON / SQL：结构化解析为 DATA/API 对象
-- 关键：图片/表格与正文的**关联**（锚点定位到段落）
-**优先级**：高（直接决定可用材料范围）
+- `scripts/bp_contract.py` 已校验 authority、version/hash、scope、六维状态、稳定 ID、证据/追踪、业务语义集合和禁止字段。
+- `scripts/validate_bp_decision_delta.py` 已校验 base version/hash、authority、owner、approval、affected IDs、changes、exceptions、supersedes 和 resolution refs。
+- `scripts/emit_bp_maintenance_receipt.py` 已实现 BP 维护回执；consumer acceptance receipt 归下游组件所有。
+- validator 已拒绝页面/路由/布局/UI 状态、API transport、代码坐标和物理表字段。
 
-## 2. 大文档分片与合并机制
+## 已交付：确定性编译器
 
-**动机**：几百页/多附件项目会超上下文窗口，出现遗漏与重复。
-**方案**：
-- 分块策略（按章节/按对象边界，保留上下文摘要）
-- 跨块去重（claim 级合并）
-- 跨块冲突发现
-- 二次全局校验（全部分块完成后再跑一遍 DoC + 双向追踪）
-**优先级**：中（小项目可暂不用）
+- `scripts/compile_bp_blueprint.py` 已读取锁定的 8 份 working source，校验引用、状态、禁止字段和双向追踪。
+- 已原子写入 `30_publish/bp-blueprint.yaml` 与唯一人类 handoff `BP-BLUEPRINT.md`。
+- 已实现默认 dry-run、`--confirm`、`--check`、字节幂等和失败回滚。
 
-## 3. Process IR 机器校验器
+## P1：非文本证据提取
 
-**动机**：当前流程图门禁靠 AI"看一遍"，非机器校验。复杂流程强制先出 IR（见 `flowcharts.md`）后，应有校验器。
-**方案**：JSON Schema 定义 IR + Python 校验脚本，检查：
-- 有且仅有开始/结束
-- 每个 gateway 出口有 condition
-- 无孤立/不可达节点
-- 每节点有 lane；角色泳道与系统泳道不混用
-- 节点引用的 REQ/API/RULE ID 存在
-**优先级**：中
+- 支持 PDF、PPTX、XLSX、图片和 Visio 的文本/表格/区域提取。
+- 保留片段定位，不把 OCR 或解析结果自动提升为 confirmed。
+- 结构化技术附件只能作为业务约束证据，不转化为 BP 技术设计。
 
-## 4. 完整性检查器（按 DoC 打分）
+## P1：大材料分片与全局对账
 
-**动机**：把 `definition-of-complete.md` 的字段检查从"AI 自检"升级为"脚本读生成文档打分"。
-**方案**：解析生成的 Markdown（按对象类型），对照 DoC 必填字段，输出 complete/partial/missing 计分表，标出缺字段。
-**优先级**：中（半结构化 Markdown 解析较脆，需先约定正文格式契约）
+- 按来源和业务对象分片，保留 Background Card 固定上下文。
+- 在 claim 层去重、发现跨块冲突并恢复全局稳定 ID。
+- 最终执行输入片段→claim→语义对象→发布结论的双向覆盖检查。
 
-## 5. Word/导出与可视化
+## P1：证据与状态机器校验
 
-**动机**：v0.3 仍只产 Markdown。企业交付常需 .docx/PPT。
-**方案**：`python-docx` 导出（封面/目录/标题/表格/流程图嵌入 PNG）；或 pandoc。
-**优先级**：低（v0.3 明确缓做）
+- 自动聚合片段级证据目录和正反向追踪矩阵。
+- 校验六维状态合法跃迁、APR 权限、有效期和 supersedes。
+- 检测无证据结论、候选混入基线、失效来源继续生效和孤立 claim。
 
-## 6. 片段级证据目录机器化（log-02）
+## P1：业务完整性与变更影响
 
-**动机**：v0.4 的 `[E-xxx]` 引用 + 证据目录 + 结论矩阵目前靠 AI 手工维护。
-**方案**：从 claim 的 `evidence_refs` 自动聚合证据目录(E-xxx)与结论—证据矩阵；电子文档中 `[E-012]` 可点击跳转到访谈时间戳/PDF页/Excel Sheet/截图区域。
-**优先级**：中
+- 按 `definition-of-complete.md` 检查业务对象必填语义。
+- 只计算 business readiness；不得生成跨端技术 readiness。
+- 根据决定和 delta 计算受影响的业务 ID 闭包，标记 stale 并生成新版本计划。
 
-## 7. Golden Sample 自动验算（log-02）
+## P2：人类交付与导出
 
-**动机**：公式/复杂规则须样例验证，目前靠人工。
-**方案**：脚本读"公式 + 输入数据"，跑正常/边界/异常/特殊/历史 5 样例，比对预期。`machine_calculation_passed` 可机器判，但 `final_status` 仍须业务确认（不得自动通过）。
-**优先级**：中
+- 从同一机器源确定性编译 `BP-BLUEPRINT.md`，保证自包含目录、正文、证据摘要、缺口、决定和追踪索引。
+- 可选导出 DOCX/PDF，但不得产生第二套可编辑事实源。
 
-## 8. 输出权限校验器（log-02）
-
-**动机**：`output_permissions` / `generation_permission` 目前是文本契约，无强制。
-**方案**：扫生成文档，检测 AI 是否越权生成了正式公式/口径/审批/权限/接口/验收内容，或擅自把 待确认→已确认。命中即报警。
-**优先级**：中高（直接防幻觉）
-
-## 9. Background Card 表单化（log-02）
-
-**动机**：最小 15 问目前由 AI 在对话中问，体验与一致性可提升。
-**方案**：把 BG-001~015 做成交互表单/CLI，输出标准 `project-background-card.yaml`；条件追问按答案自动触发。
-**优先级**：低
-
----
-
-> 认领任一项时：先在 `core/what-bp-should-do/` 对应 reference 把"文本契约"写到位（本轮已完成大半），再补可执行层，最后 `bash core/publish.sh`。
+认领待办时先更新现有 reference 契约，再实现脚本和测试；不得扩大 BP 输出所有权。

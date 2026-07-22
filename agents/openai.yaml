@@ -1,4 +1,4 @@
 interface:
   display_name: "PoMaster"
-  short_description: "Orchestrate product-to-code delivery and upkeep"
-  default_prompt: "Use $pomaster to coordinate this product delivery task and maintain its project knowledge."
+  short_description: "Orchestrate product delivery and two-party contract handoff"
+  default_prompt: "Use $pomaster to route the current Trellis task through BP, governance, frontend prepare or maintain, exact proposal handoff, receiver-only backend response, and closeout without modifying Trellis."

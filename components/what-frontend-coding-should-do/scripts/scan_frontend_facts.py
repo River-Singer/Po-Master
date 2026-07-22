@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Scan repository facts into a reviewable anatomy patch without asserting product intent."""
+"""将仓库事实扫描为可审查的解剖补丁，不将观察结果断言为产品意图。"""
 
 from __future__ import annotations
 
@@ -10,6 +10,8 @@ import re
 import sys
 from pathlib import Path
 from typing import Any, Iterable
+
+from output_path_policy import OutputPathError, resolve_output_path
 
 
 SOURCE_SUFFIXES = {".ts", ".tsx", ".js", ".jsx", ".vue", ".mjs", ".cjs"}
@@ -132,8 +134,8 @@ def scan(project_root: Path, max_files: int, verified_at: str | None) -> dict[st
                     _fact(
                         _stable_id("CODE", identity),
                         verified_at,
-                        concept="repository export",
-                        kind="export",
+                        concept="仓库导出项",
+                        kind="导出项",
                         path=relative,
                         export=symbol,
                         feature_ids=[],
@@ -146,8 +148,8 @@ def scan(project_root: Path, max_files: int, verified_at: str | None) -> dict[st
                 _fact(
                     _stable_id("CODE", relative),
                     verified_at,
-                    concept="repository module",
-                    kind="module",
+                    concept="仓库模块",
+                    kind="模块",
                     path=relative,
                     export=None,
                     feature_ids=[],
@@ -165,7 +167,7 @@ def scan(project_root: Path, max_files: int, verified_at: str | None) -> dict[st
                     route_id,
                     verified_at,
                     route=route,
-                    page="Repository-discovered route",
+                    page="仓库扫描发现的路由",
                     entry=relative,
                     role_ids=[],
                     feature_ids=[],
@@ -202,7 +204,7 @@ def scan(project_root: Path, max_files: int, verified_at: str | None) -> dict[st
                 _fact(
                     _stable_id("TEST", relative),
                     verified_at,
-                    kind="repository test",
+                    kind="仓库测试",
                     path=relative,
                     case=None,
                     feature_ids=[],
@@ -240,7 +242,7 @@ def scan(project_root: Path, max_files: int, verified_at: str | None) -> dict[st
             "test-map.yaml": {"tests": sorted(tests, key=lambda item: item["id"])},
         },
         "review": {
-            "warning": "Repository scans establish observed current candidates only; review and attach product/API/design authority before promotion.",
+            "warning": "仓库扫描只能建立已观察到的当前候选事实；提升其状态前，请先审查并关联产品、接口或设计权威来源。",
             "files_scanned_limit": max_files,
             "truncated_possible": len(list(_iter_source_files(project_root, max_files + 1))) > max_files,
         },
@@ -252,20 +254,25 @@ def main() -> int:
     parser.add_argument("--project-root", type=Path, default=Path.cwd())
     parser.add_argument("--output", type=Path)
     parser.add_argument("--max-files", type=int, default=500)
-    parser.add_argument("--verified-at", help="Explicit ISO date/time; omit to keep scan candidates unverified")
+    parser.add_argument("--verified-at", help="显式指定 ISO 日期时间；省略时扫描候选项保持未验证状态")
     args = parser.parse_args()
     project_root = args.project_root.resolve()
     if not project_root.is_dir():
-        print(json.dumps({"ok": False, "error": f"project root not found: {project_root}"}), file=sys.stderr)
+        print(json.dumps({"ok": False, "error": f"找不到项目根目录：{project_root}"}, ensure_ascii=False), file=sys.stderr)
         return 1
     document = scan(project_root, max(1, args.max_files), args.verified_at)
     rendered = json.dumps(document, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
-    if args.output:
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(rendered, encoding="utf-8", newline="\n")
-    else:
-        sys.stdout.write(rendered)
-    return 0
+    try:
+        if args.output:
+            target, _ = resolve_output_path(project_root, args.output, allowed_roots=("outputs/frontend/10_working",))
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(rendered, encoding="utf-8", newline="\n")
+        else:
+            sys.stdout.write(rendered)
+        return 0
+    except (OutputPathError, OSError) as exc:
+        print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False), file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

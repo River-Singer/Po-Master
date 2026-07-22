@@ -22,6 +22,10 @@ P1。定义正式契约进入前端后的请求封装、取消、重试、loadin
 - 查询可取消和丢弃过期响应。
 - mutation 明确幂等和重试边界。
 - 错误转换为统一结构。
+- 传输成功与业务成功必须分别判断；HTTP 非成功状态、契约解析失败、取消、超时、离线和业务错误不得混为一类。
+- 重试必须服从幂等性、服务端 `Retry-After` 或受控退避，并能取消；取消或已被替代的请求不得提示为用户错误。
+- 请求结果提交前必须验证身份、租户、权限、参数和请求版本，防止旧上下文结果写回。
+- endpoint、redirect 和 base URL 只能来自受控配置或契约，不得由不可信 URL 参数直接拼接。
 
 ## MUST NOT
 
@@ -29,6 +33,7 @@ P1。定义正式契约进入前端后的请求封装、取消、重试、loadin
 - MUST NOT 多处重复 token、错误码和重试逻辑。
 - MUST NOT 对非幂等 mutation 默认自动重试。
 - MUST NOT 让组件解析原始响应 envelope。
+- MUST NOT 把“网络在线”提示当成请求成功证明，或假设 HTTP 404/500 一定以 Promise rejection 表现。
 
 ## SHOULD
 
@@ -39,7 +44,8 @@ P1。定义正式契约进入前端后的请求封装、取消、重试、loadin
 
 ```text
 FunctionName, InputType, OutputType, ErrorType,
-Cancellation, Retry, Idempotency, Trace
+StatusPolicy, Cancellation, Retry, RetryAfter, Idempotency,
+ContextVersion, LateResultGuard, Trace
 ```
 
 ## Checklist
@@ -48,6 +54,7 @@ Cancellation, Retry, Idempotency, Trace
 - [ ] 类型和错误统一。
 - [ ] 取消、重试、幂等明确。
 - [ ] 无重复 loading/认证逻辑。
+- [ ] 状态判断、旧结果防护和 endpoint 来源明确。
 
 ## Examples
 

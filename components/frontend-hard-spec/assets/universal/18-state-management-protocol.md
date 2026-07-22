@@ -23,6 +23,9 @@ P1。定义 local、page、URL、global、server、form 和 persisted state 的�
 - 全局 store 只保存稳定跨页面状态。
 - 用户、权限或范围切换时清除越权风险状态。
 - 表单区分 initial、current、dirty、errors、submitting 和 conflict。
+- 状态拥有的监听器、计时器、观察器、请求、流、连接、Worker 和对象 URL 必须声明释放时机，并在卸载、身份切换或能力关闭时清理。
+- 第三方 SDK 实例、DOM 节点、连接句柄等不可序列化资源必须保持为不透明运行时引用，不进入持久化、URL 或可序列化全局状态。
+- 持久化状态必须区分用户/租户/环境命名空间，并在登出、权限收缩或版本不兼容时失效或迁移。
 
 ## MUST NOT
 
@@ -30,6 +33,8 @@ P1。定义 local、page、URL、global、server、form 和 persisted state 的�
 - MUST NOT 复制 server state 到全局 store 手动同步。
 - MUST NOT 将敏感或未提交表单写入 URL。
 - MUST NOT 共享未隔离的页面状态。
+- MUST NOT 把认证凭据、敏感表单原值或第三方资源句柄写入通用持久化状态。
+- MUST NOT 让已取消请求、旧订阅或旧身份上下文的迟到结果继续写入当前状态。
 
 ## SHOULD
 
@@ -49,6 +54,8 @@ Persistence, IsolationKey, CleanupTrigger
 - [ ] writer 和生命周期明确。
 - [ ] URL/global 白名单遵守。
 - [ ] 切换身份可安全清理。
+- [ ] 运行时资源有释放时机，迟到结果不会污染新上下文。
+- [ ] 持久化命名空间、版本迁移和失效策略明确。
 
 ## Examples
 
