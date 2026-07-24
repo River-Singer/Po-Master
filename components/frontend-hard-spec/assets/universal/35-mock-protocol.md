@@ -21,6 +21,29 @@ Mock 不定义正式业务规则，不替代接口契约和真实集成测试。
 - Fixture 使用稳定 id、时间和有种子的生成器。
 - Mock 通过统一环境开关启停，生产默认关闭。
 - 真实接口接入后保留测试 Mock 并删除临时错误结构。
+- 内联 mock 必须标记 `TODO(backend-ready)`，指向目标后端端点或正式 contract 章节。
+- 内联的聚合计算（如成本、KPI、金额汇总）必须标注为 mock-only，不得与金额精度协议冲突。
+- 尚未迁移到统一测试目录的内联 mock 允许临时保留，但必须按变更治理协议登记并设定到期复查。
+
+### 场景矩阵
+
+每个核心接口至少提供：
+
+```text
+success, empty, large-data, slow, timeout,
+401, 403, 409, 422, 429, 500, partial-success
+```
+
+异步任务增加 pending、running、success、failed、cancelled；实时消息增加断线、重连、重复、乱序和降级轮询。
+
+SSO/权限 mock 至少包含 login-success、login-failed、session-expired、permission-version-changed、field-denied、export-denied。
+
+### 可重复性
+
+- MUST NOT 在 mock 数据中使用 `Math.random()` 或当前日期。
+- 大数据通过有种子的生成器产生。
+- 大数据 fixture 覆盖宽字段、长标识、空值、极值金额、未知枚举、无权限字段、脱敏字段和导出边界。
+- mutation mock 模拟幂等、版本冲突和字段错误。
 
 ## MUST NOT
 
@@ -28,11 +51,15 @@ Mock 不定义正式业务规则，不替代接口契约和真实集成测试。
 - MUST NOT 用 Mock 推导正式字段和规则。
 - MUST NOT 在业务组件写 Mock 分支。
 - MUST NOT 生产默认启用 Mock。
+- MUST NOT 页面各自启动独立 mock 体系。
+- MUST NOT 用“全权限管理员”作为唯一 mock 用户。
+- MUST NOT 用少量固定数据代表宽表、报表、导入和导出性能。
 
 ## SHOULD
 
 - SHOULD 由契约生成类型和基础场景。
 - SHOULD 模拟幂等、409、429、断线和任务状态。
+- SHOULD 建立统一 `tests/mocks/`、`tests/fixtures/`、`tests/scenarios/` 目录并逐步消除内联 mock。
 
 ## Contract
 
@@ -47,6 +74,8 @@ Delay, Error, FixtureSeed, ContractVersion
 - [ ] 非理想态完整。
 - [ ] 数据稳定可重复。
 - [ ] 生产安全关闭。
+- [ ] 内联 mock 有 `TODO(backend-ready)` 标注。
+- [ ] 聚合计算标注为 mock-only。
 
 ## Examples
 
@@ -57,6 +86,8 @@ Delay, Error, FixtureSeed, ContractVersion
 ## Anti-patterns
 
 页面内写死假数组，字段与后端完全不同，联调时才重写页面。
+
+开发时只用全权限用户和 20 行成功数据，导致上线后普通用户看不到列、导出 403、大表格滚动卡死。
 
 ## Ownership
 
