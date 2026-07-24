@@ -5,7 +5,7 @@ description: Prepare and maintain enterprise Web frontend delivery from one auth
 
 # Frontend preparation and code-anatomy maintenance
 
-Convert BP business meaning into an implementable frontend plan, then keep the real frontend's product-operation and code map current. Do not merge these two times: before code, produce a plan; after code, produce verified anatomy.
+Convert BP business meaning into an implementable frontend plan, then keep the real frontend's product-operation and code map current. Do not merge these two times: before code, produce a plan; after code, produce verified anatomy. UI implementation details and project-specific page contracts belong in the pre-development planned sources (`outputs/frontend/10_planned/08_uiux-functional-spec.yaml` and `FRONTEND-IMPLEMENTATION-BRIEF.md`), not in BP or frontend-hard-spec.
 
 ## Choose one mode
 
