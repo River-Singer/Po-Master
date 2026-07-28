@@ -1,0 +1,146 @@
+{
+  "coverage": {
+    "total": {
+      "lines": 75,
+      "statements": 75,
+      "functions": 65,
+      "branches": 65
+    },
+    "groups": [
+      {
+        "name": "critical",
+        "include": [
+          "src/domains/**/rules/**",
+          "src/domains/**/calculation/**",
+          "src/domains/**/api/**",
+          "src/domains/**/adapters/**",
+          "src/platform/auth/**",
+          "src/platform/permissions/**",
+          "src/api/**"
+        ],
+        "thresholds": {
+          "lines": 90,
+          "statements": 90,
+          "functions": 85,
+          "branches": 85
+        }
+      },
+      {
+        "name": "platform-api-features",
+        "include": [
+          "src/platform/**",
+          "src/features/**"
+        ],
+        "thresholds": {
+          "lines": 80,
+          "statements": 80,
+          "functions": 75,
+          "branches": 75
+        }
+      },
+      {
+        "name": "shared",
+        "include": [
+          "src/shared/**"
+        ],
+        "thresholds": {
+          "lines": 80,
+          "statements": 80,
+          "functions": 70,
+          "branches": 70
+        }
+      },
+      {
+        "name": "app-pages",
+        "include": [
+          "src/app/**",
+          "src/pages/**",
+          "src/domains/**/pages/**"
+        ],
+        "thresholds": {
+          "lines": 65,
+          "statements": 65,
+          "functions": 55,
+          "branches": 55
+        }
+      }
+    ],
+    "exclude": [
+      "src/generated/**",
+      "**/*.d.ts",
+      "**/*.spec.*",
+      "**/*.test.*",
+      "**/__tests__/**",
+      "**/fixtures/**",
+      "**/mocks/**"
+    ]
+  },
+  "architecture": {
+    "sourceRoot": "src",
+    "extensions": [
+      ".ts",
+      ".tsx",
+      ".js",
+      ".jsx",
+      ".vue"
+    ],
+    "alias": {
+      "@/": "src/"
+    },
+    "layers": [
+      "app",
+      "platform",
+      "features",
+      "domains",
+      "shared",
+      "api",
+      "generated"
+    ],
+    "allowedDependencies": {
+      "app": [
+        "app",
+        "platform",
+        "features",
+        "domains",
+        "shared",
+        "api",
+        "generated"
+      ],
+      "platform": [
+        "platform",
+        "shared",
+        "api",
+        "generated"
+      ],
+      "features": [
+        "features",
+        "domains",
+        "shared",
+        "api",
+        "generated"
+      ],
+      "domains": [
+        "domains",
+        "shared",
+        "api",
+        "generated"
+      ],
+      "shared": [
+        "shared"
+      ],
+      "api": [
+        "api",
+        "shared",
+        "generated"
+      ],
+      "generated": [
+        "generated"
+      ]
+    },
+    "publicEntryLayers": [
+      "domains",
+      "features",
+      "shared"
+    ]
+  }
+}

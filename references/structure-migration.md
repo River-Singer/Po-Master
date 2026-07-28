@@ -23,3 +23,34 @@ Rollback to structure v2 requires first quarantining or archiving any backend-to
 Structure v4 adds the root `scripts/pomaster.py` entrypoint and its durable transaction helper, the Frontend action-responsibility, React AST content, predevelopment confirmation, and P2 truth-gate scripts, plus the orchestrator-owned `outputs/.pomaster/**` journal/lock root. The Frontend component still owns its existing output roots; BP and the Backend receiver remain read-only inputs to orchestration. Migration requires regenerating the typed responsibility matrix and confirmation before P2, scanning a current UI content truth map before P5/P7, and writing `08_current-state.yaml` only as the last transaction commit marker. Legacy v3 consumers missing any required gate receive `MIGRATION_REQUIRED`/blocked rather than Ready.
 
 Rollback to v3 first runs `pomaster.py recover --confirm` until no active journal remains, archives v4-only matrix/confirmation/P2/content/current-state artifacts outside active roots, removes only `outputs/.pomaster/**`, restores the v3 manifest/Directory Lock and script set, and republishes from the authoritative package. Rollback must never synthesize a P2 receipt, preserve a stale current-state as authoritative, edit BP truth, or rewrite Backend receiver evidence.
+
+## Structure v4 to v5: role components and intent router
+
+Structure v5 expands `fixed_component_ids` from five to nine by adding four **role components** — `what-architect-should-do`, `what-tester-should-do`, `what-designer-should-do`, `what-documenter-should-do`. Role components are `active` status with `sync_policy: authoritative-package-source`, hold `components/<role>/skills/` sub-skill catalogs, and carry **no `outputs/**` write authority** (`active_roots: []`, no `reserved_roots`). They own the SOP-node-scoped skill collections (`sop-node-map.md`) that would otherwise sit without an authoritative parent. v5 also adds the intent-routing manifest (`references/skill-index.md`, `references/sop-node-map.md`, `references/skill-catalog-contract.md`) and the read-only router at `scripts/router.py`; `references/skills/**` is retained for cross-cutting X-EXT / X-META / X-REF skills that lack a natural role owner (empty in PR-1).
+
+Structural additions:
+
+- Four new role components under `components/<role>/`, each with `SKILL.md` and `skills/` subtree. PR-1 seeds:
+  - `what-architect-should-do/skills/check-project-structure/`
+  - `what-tester-should-do/skills/frontend-quality-architecture-gate/` (含原始 config/references/scripts/templates)
+  - `what-tester-should-do/skills/debug-mode/`
+  - `what-designer-should-do/skills/.gitkeep`（PR-2 起挂 6 个视觉 skill）
+  - `what-documenter-should-do/skills/.gitkeep`（PR-2 起挂 7-8 个交付物 skill）
+- Four new adapters at `adapters/<role>.md`, each narrowing ownership to `no outputs/** authority` and enforcing `manual_invoke_only` on sub-skill scripts.
+- New `references/sop-node-map.md`: nine vertical SOP nodes (N0–N8) plus four cross-cutting streams (X-DBG, X-EXT, X-META, X-REF) with the P-gate hook table and glossary. Nodes are **hooks for intent recommendation only**; P-gate definitions are unchanged.
+- New `references/skill-catalog-contract.md`: catalog rules (read-only, no governance-sync, no auto-invoke, `.zh.md` shadow docs, owner_component semantics).
+- New `references/skill-index.md`: machine-readable per-skill trigger keywords, node membership, `owner_component`, external dependency warnings, and overlaps annotations.
+- New `references/skills/`: retained for cross-cutting X-EXT / X-META / X-REF skills; contains only `.gitkeep` in PR-1.
+- New `scripts/router.py`: read-only thin dispatcher; input `--intent`, output JSON recommendation carrying `execution_hint: manual_invoke_only`. It never writes disk, never invokes a skill, never persists routing state.
+- New `tests/contracts/test_router_contract.py` + `tests/integration/test_router_e2e.py`: contract and end-to-end checks pinned to the three PR-1 pilot skills and asserting the correct `owner_component`.
+
+Contract text changes:
+
+- `references/component-contract.md`: replace the flat "exactly five stable component IDs" text with the two-class model (five core IDs with `outputs/**` authority + N role IDs without).
+- `references/output-ownership.md`: append a role-components row declaring `active_roots: []` and prohibiting write authority.
+
+Migration requires: bump `structure_version` from 4 to 5 in the manifest; extend `fixed_component_ids` from five to nine (five core first, then four roles); extend `structure.controlled_children` with every new path (adapters, references, references/skills, scripts, tests, components/<role>, components/<role>/skills, and each sub-skill directory); add four new component entries to `components[]` with `status: active`, `sync_policy: authoritative-package-source`, `output_ownership.active_roots: []`, `content_locks: []`; rebuild `canonical_tree_sha256` from the updated `SKILL.md` Directory Lock block; update `scripts/verify_directory_lock.py` to accept `structure_version == 5`. All existing `content_locks` byte hashes on core vendored zones must remain untouched.
+
+Rollback to v4 requires removing the four role component directories and their sub-skill contents (with `--confirm` since they contain vendored external skill packages); removing `references/skill-index.md`, `references/sop-node-map.md`, `references/skill-catalog-contract.md`, `references/skills/`, `scripts/router.py`, and the two new test files; reverting `fixed_component_ids` to five and every `controlled_children` entry that was added; restoring the v4 `canonical_tree_sha256`; restoring the v4 `SKILL.md` Directory Lock block and its intro text; reverting `verify_directory_lock.py` to check `structure_version == 4`; restoring the v4 `component-contract.md` and `output-ownership.md` text.
+
+Because role components own no `outputs/**` and no vendored zone was touched, rollback does not require artifact quarantine. The pomaster core components, their vendored zones, and Trellis remain unaffected either way.

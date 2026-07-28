@@ -1,0 +1,156 @@
+{
+  "schemaVersion": "1.1",
+  "project": {
+    "name": "待填写",
+    "path": "待填写",
+    "version": "待填写",
+    "branch": "待填写",
+    "commit": "待填写",
+    "environment": "local"
+  },
+  "execution": {
+    "startedAt": "",
+    "completedAt": "",
+    "tools": [],
+    "limitations": []
+  },
+  "lifecycle": {
+    "phase": "PRE_TEST_ANALYSIS",
+    "scopeVersion": 0,
+    "scopeConfirmation": {
+      "status": "PENDING",
+      "confirmedAt": "",
+      "rawConfirmation": "",
+      "allowedEnvironments": [],
+      "allowLogin": false,
+      "writePolicy": "NONE",
+      "allowedTools": []
+    }
+  },
+  "testScope": {
+    "categories": [
+      {
+        "id": "CODE",
+        "name": "纯代码与工程质量测试",
+        "selected": false,
+        "status": "NOT_RUN",
+        "subScopes": [],
+        "candidate": 0,
+        "confirmed": 0,
+        "executed": 0,
+        "passed": 0,
+        "failed": 0,
+        "blocked": 0,
+        "skipped": 0
+      },
+      {
+        "id": "ARCH",
+        "name": "架构与前后端边界审查",
+        "selected": false,
+        "status": "NOT_RUN",
+        "subScopes": [],
+        "candidate": 0,
+        "confirmed": 0,
+        "executed": 0,
+        "passed": 0,
+        "failed": 0,
+        "blocked": 0,
+        "skipped": 0
+      },
+      {
+        "id": "SMOKE",
+        "name": "冒烟测试",
+        "selected": false,
+        "status": "NOT_RUN",
+        "subScopes": [],
+        "candidate": 0,
+        "confirmed": 0,
+        "executed": 0,
+        "passed": 0,
+        "failed": 0,
+        "blocked": 0,
+        "skipped": 0
+      },
+      {
+        "id": "BUSINESS",
+        "name": "文档驱动业务测试",
+        "selected": false,
+        "status": "NOT_RUN",
+        "subScopes": [],
+        "candidate": 0,
+        "confirmed": 0,
+        "executed": 0,
+        "passed": 0,
+        "failed": 0,
+        "blocked": 0,
+        "skipped": 0
+      },
+      {
+        "id": "NF",
+        "name": "非功能专项测试",
+        "selected": false,
+        "status": "NOT_RUN",
+        "subScopes": [],
+        "candidate": 0,
+        "confirmed": 0,
+        "executed": 0,
+        "passed": 0,
+        "failed": 0,
+        "blocked": 0,
+        "skipped": 0
+      }
+    ],
+    "businessCases": {
+      "candidate": 0,
+      "confirmed": 0,
+      "executed": 0,
+      "passed": 0,
+      "failed": 0,
+      "blocked": 0,
+      "notRun": 0,
+      "excluded": 0
+    }
+  },
+  "decision": {
+    "status": "UNVERIFIED",
+    "releaseStage": "不可放行",
+    "summary": "尚未确认本次测试类别与子范围。"
+  },
+  "counts": {
+    "p0": 0,
+    "p1": 0,
+    "p2": 0,
+    "p3": 0
+  },
+  "gates": [],
+  "coverage": {
+    "lines": null,
+    "statements": null,
+    "functions": null,
+    "branches": null,
+    "changedLines": null,
+    "changedBranches": null
+  },
+  "architecture": {
+    "status": "NOT_RUN",
+    "summary": ""
+  },
+  "apiBoundary": {
+    "status": "NOT_RUN",
+    "summary": ""
+  },
+  "performanceUx": {
+    "status": "NOT_RUN",
+    "summary": ""
+  },
+  "topIssues": [],
+  "unverified": [],
+  "artifacts": {
+    "preTestAnalysis": "planning/pre-test-analysis.md",
+    "testCases": "planning/test-cases.md",
+    "scopeConfirmation": "planning/test-scope-confirmation.md",
+    "resultCheck": "result-check.md",
+    "finalReport": "final-report.html",
+    "evidenceRoot": "evidence/"
+  }
+}

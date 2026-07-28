@@ -1,0 +1,46 @@
+---
+name: what-architect-should-do
+description: "Route architecture-audit and framework-selection sub-skills for enterprise Web delivery. Use when the user requests repo structure review, framework/library selection, ADR authoring, or pre-development technical assessment scoped to architectural boundaries. This role owns no `outputs/**` write authority; it exposes a curated sub-skill catalog for main-agent-mediated invocation."
+---
+
+# What Architect Should Do
+
+架构师 role component。承接**开发前的架构判断类工作**：仓库结构审查、框架/技术栈选型、技术评估、ADR 起草——这些工作发生在 BP 蓝图与前端 Prepare 之间，属于"技术上要不要接、怎么接"的判断层。
+
+本 component **不持有 `outputs/**` 写权限**，也不改 `.trellis/spec/**`。它维护 `skills/` 子目录作为 sub-skill 目录，供主 agent 在意图路由命中时按需读取。
+
+## SOP 节点归属
+
+- **主责节点**：N0（仓库审计 / 需求审查）、N3（前端准备中的架构选型子步）
+- **关联横向切面**：无（不承担 X-DBG / X-EXT / X-META / X-REF）
+
+## Sub-skill 索引
+
+- **`check-project-structure`** — 用"十轴模型"对一个仓库做整体结构合理性审查。适合冷启动或接手陌生仓库时先跑一次。路径：[`skills/check-project-structure/SKILL.md`](skills/check-project-structure/SKILL.md)（中文影子：[`SKILL.zh.md`](skills/check-project-structure/SKILL.zh.md)）
+
+（后续 PR 会挂入 `frontend-architecture-advisor` 覆盖 ADR 与前端架构选型场景。）
+
+## 使用协议
+
+1. 用户描述需求 → 主 agent 跑 `python scripts/router.py --intent "<用户原话>"`
+2. router 若返回 `owner_component: what-architect-should-do`，主 agent 读**本 SKILL.md** 获取 role 上下文
+3. 定位到 `recommended_skills[]` 里的具体 sub-skill，打开该 sub-skill 的 `SKILL.md`（原文）或 `SKILL.zh.md`（中文摘要），按 sub-skill 自己的 workflow 执行
+4. **不主动执行 sub-skill 内 scripts**：与用户确认后由主 agent 显式调用
+
+## 边界
+
+- 不占任何 `outputs/**` 写权限（`active_roots: []`）
+- 不写 `.trellis/spec/**`（那是 `frontend-hard-spec` + native `trellis-update-spec` 的权限）
+- 不生成 BP 蓝图（那是 `what-bp-should-do` 的权限）
+- 不生成前端实施 brief 或 Anatomy（那是 `what-frontend-coding-should-do` 的权限）
+- 与 `frontend-hard-spec` 的关系：本 role 处理"选什么架构、目录怎么摆"；hard-spec 处理"代码怎么写"
+
+## 组件回执
+
+按 pomaster 契约返回 `load_state: loaded` + `decision: no_relevant_impact | changed | already_current | blocked`。本 role 本 PR 无实际写入行为，正常情况下返回 `no_relevant_impact`。
+
+## 参考
+
+- [`../../references/sop-node-map.md`](../../references/sop-node-map.md) — 9 纵向节点 + 4 横向切面定义
+- [`../../references/skill-catalog-contract.md`](../../references/skill-catalog-contract.md) — sub-skill 挂载规范
+- [`../../references/skill-index.md`](../../references/skill-index.md) — 全量 skill 索引（router 数据源）

@@ -1,0 +1,13 @@
+# what-architect-should-do adapter
+
+Use for pre-development architecture judgement: repository structure audits, framework/technology-stack selection, ADR authoring, and pre-frontend-Prepare technical assessment scoped to architectural boundaries.
+
+1. Read the complete `components/what-architect-should-do/SKILL.md` before applying this adapter.
+2. Route via `scripts/router.py`: when an intent maps to this role, main agent reads the role SKILL.md first, then opens a specific sub-skill's `SKILL.md` (upstream) or `SKILL.zh.md` (Chinese shadow).
+3. **Own no `outputs/**` write authority**. `active_roots: []` and no `reserved_roots`. Sub-skill outputs (if any) belong to the invoking user, not to this component; write them to project-relative paths chosen by the user.
+4. **Never write `.trellis/spec/**`** — universal frontend baseline stays under `frontend-hard-spec` + native `trellis-update-spec`.
+5. Sub-skill scripts execute only after main-agent + user explicit confirmation. Router output carries `execution_hint: manual_invoke_only`; adapter never invokes sub-skill scripts autonomously.
+6. Do not synthesize BP truth or backend contract responses. This role reads BP/frontend/backend state as context; it never writes into their owned roots.
+7. Return a component receipt using `load_state: loaded` and one of `changed`, `already_current`, `no_relevant_impact` (default when no sub-skill was invoked), or `blocked`.
+
+Do not modify Trellis workflow, `.trellis/scripts/**`, or any `trellis-*` skill.

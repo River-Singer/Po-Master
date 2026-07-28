@@ -5,15 +5,25 @@ description: "Orchestrate enterprise product delivery across BP blueprint normal
 
 # PoMaster
 
-Route five fixed product-development components as one package without blending their authority. The embedded component files are runtime inputs; external absolute source paths recorded in the manifest are provenance for controlled upgrades only and are never runtime dependencies.
+Route nine fixed product-development components as one package without blending their authority: five core components (BP normalization, universal frontend governance, frontend prepare/maintain, backend contract receiver, plus the backend-hard-spec placeholder) plus four role components that hold SOP-node-scoped sub-skill catalogs without owning any `outputs/**` roots. The embedded component files are runtime inputs; external absolute source paths recorded in the manifest are provenance for controlled upgrades only and are never runtime dependencies.
 
 ## Start from the current task
 
 1. Read the current Trellis task, its selected context, and the relevant diff/review range. Do not load all Trellis documents.
 2. From the authoritative `pomaster/` package, run `python scripts/verify_directory_lock.py` before loading a vendored component.
-3. Classify all five fixed slots as `loaded`, `not_applicable`, `unavailable`, or `placeholder`.
+3. Classify all nine fixed slots as `loaded`, `not_applicable`, `unavailable`, or `placeholder`.
 4. For each loaded component, read its complete `SKILL.md`, then apply its adapter. Never replace an original workflow with an adapter summary.
-5. Keep BP facts, planned frontend artifacts, verified anatomy, handoffs, code rules, and task receipts in their declared owners.
+5. Keep BP facts, planned frontend artifacts, verified anatomy, handoffs, code rules, and task receipts in their declared owners. Role components own no `outputs/**`; their sub-skill invocations write only to paths the invoking user or sub-skill contract chooses.
+
+## 意图路由与 SOP 推荐
+
+PoMaster v5 引入外部 skill 索引与意图路由器。用户描述需求后，主 agent 可以：
+
+1. 运行 `python scripts/router.py --intent "<用户原话>"`，得到候选 SOP 节点（`sop-node-map.md` 定义的 9 纵向 + 4 横向切面之一）与推荐 skill 列表。
+2. 把推荐结果与用户确认；**router 永不自动调用 skill**（`execution_hint: manual_invoke_only`）。
+3. 用户同意后，主 agent 显式打开 `references/skills/<node>/<skill>/SKILL.md` 或 `SKILL.zh.md`，按 skill 自己的 workflow 执行。
+
+`references/skills/**` 是**只读参考镜像**，不改变 `fixed_component_ids` 五槽契约、不进 `output_ownership`、不参与 `governance_sync.py` 流水线（详见 `references/skill-catalog-contract.md`）。skill 目录内附的 scripts 只能由主 agent 显式调用，PoMaster 自身不代跑。
 
 ## Route components
 
@@ -48,6 +58,17 @@ UI/UX providers are optional. BP owns business meaning; Frontend owns technical 
 
 `what-backend-coding-should-do` is an active receiver-only component. Load it only for contract intake/review and accountable needs-change, rejected, confirmed, baseline, or controlled-change responses. It owns only `outputs/handoffs/backend-to-frontend/**`. It must not plan backend code, generate database migrations, scan backend repositories, claim runtime/post-development evidence, or create Backend Anatomy.
 
+### Role components（v5 新增，共 4 个）
+
+Role components 是 v5 新引入的组件类型：**它们没有 `outputs/**` 写权限**，只作为 SOP-节点-scoped 的 sub-skill 目录持有者。当意图路由（`scripts/router.py`）命中某个 role 时，主 agent 先读该 role 的 `SKILL.md` 获得上下文，再打开具体 sub-skill 的 `SKILL.md` 或 `SKILL.zh.md`。
+
+- **`what-architect-should-do`**（N0 + N3）：架构选型、仓库结构审查、技术评估。当前挂载 `check-project-structure`。读 `components/what-architect-should-do/SKILL.md`，然后应用 `adapters/what-architect-should-do.md`。
+- **`what-tester-should-do`**（N5 + X-DBG）：质量门禁、测试计划、调试 SOP。当前挂载 `frontend-quality-architecture-gate`、`debug-mode`。读 `components/what-tester-should-do/SKILL.md`，然后应用 `adapters/what-tester-should-do.md`。
+- **`what-designer-should-do`**（N2）：视觉设计与 handoff。PR-1 骨架，`skills/` 为空。读 `components/what-designer-should-do/SKILL.md`，然后应用 `adapters/what-designer-should-do.md`。
+- **`what-documenter-should-do`**（N7）：文档与交付物。PR-1 骨架，`skills/` 为空。读 `components/what-documenter-should-do/SKILL.md`，然后应用 `adapters/what-documenter-should-do.md`。
+
+Sub-skill 内附的 scripts（例如 `frontend-quality-architecture-gate` 的 4 个 mjs、`debug-mode` 的埋点行为）**只能由主 agent 在与用户显式确认后调用**；pomaster 与 adapter 都不主动触发（详见 `references/skill-catalog-contract.md`）。
+
 ## Maintain before closeout
 
 For PoMaster-orchestrated work, run every relevant loaded component's maintenance before Trellis Phase 3.4. Frontend maintenance is mandatory whenever frontend code, API use, tests, runtime behavior, product navigation, or handoff contracts may have changed.
@@ -77,12 +98,13 @@ Read `references/component-contract.md` for slot states, `references/output-owne
 
 ## Directory Lock
 
-This exact `structure_version: 3` tree is the package contract. Version 3 activates the receiver-only backend response slot without activating backend-hard-spec or Backend Anatomy. Changes require the controlled migration in `references/structure-migration.md`, matching `manifests/components.lock.yaml`, full validation, and republishing. Files hidden below `assets/universal/`, component legacy asset folders, and test fixture folders remain governed by their component/content locks.
+This exact `structure_version: 5` tree is the package contract. Version 5 expands `fixed_component_ids` from five to nine by adding four **role components** — `what-architect-should-do`, `what-tester-should-do`, `what-designer-should-do`, `what-documenter-should-do` — each holding a `skills/` sub-skill catalog with no `outputs/**` write authority. It also adds the intent-routing manifest (`references/skill-index.md`, `references/sop-node-map.md`, `references/skill-catalog-contract.md`) and the read-only router at `scripts/router.py`. `references/skills/**` is retained for cross-cutting X-EXT / X-META / X-REF skills that lack a natural role owner (empty in PR-1). Changes require the controlled migration in `references/structure-migration.md`, matching `manifests/components.lock.yaml`, full validation, and republishing. Files hidden below `assets/universal/`, component legacy asset folders, and test fixture folders remain governed by their component/content locks.
 
 <!-- DIRECTORY_LOCK:START -->
 ```text
 pomaster/
 ├─ .gitattributes
+├─ .gitignore
 ├─ README.md
 ├─ requirements.txt
 ├─ SKILL.md
@@ -95,7 +117,11 @@ pomaster/
 │  ├─ backend-hard-spec.md
 │  ├─ what-bp-should-do.md
 │  ├─ what-frontend-coding-should-do.md
-│  └─ what-backend-coding-should-do.md
+│  ├─ what-backend-coding-should-do.md
+│  ├─ what-architect-should-do.md
+│  ├─ what-tester-should-do.md
+│  ├─ what-designer-should-do.md
+│  └─ what-documenter-should-do.md
 ├─ references/
 │  ├─ component-contract.md
 │  ├─ maintenance-contract.md
@@ -103,7 +129,12 @@ pomaster/
 │  ├─ spec-baseline-and-overlay.md
 │  ├─ publish-contract.md
 │  ├─ upgrade-and-rollback.md
-│  └─ structure-migration.md
+│  ├─ structure-migration.md
+│  ├─ sop-node-map.md
+│  ├─ skill-catalog-contract.md
+│  ├─ skill-index.md
+│  └─ skills/
+│     └─ .gitkeep
 ├─ scripts/
 │  ├─ verify_directory_lock.py
 │  ├─ hash_component_tree.py
@@ -113,7 +144,8 @@ pomaster/
 │  ├─ aggregate_maintenance_receipts.py
 │  ├─ validate_output_ownership.py
 │  ├─ pomaster.py
-│  └─ pomaster_transaction.py
+│  ├─ pomaster_transaction.py
+│  └─ router.py
 ├─ tests/
 │  ├─ contracts/
 │  ├─ integration/
@@ -225,12 +257,40 @@ pomaster/
    │     ├─ validate_frontend_anatomy.py
    │     ├─ validate_frontend_delivery_v2.py
    │     └─ validate_frontend_delivery_v3.py
-   └─ what-backend-coding-should-do/
+   ├─ what-backend-coding-should-do/
+   │  ├─ SKILL.md
+   │  ├─ references/
+   │  │  └─ backend-response-contract.md
+   │  └─ scripts/
+   │     └─ manage_backend_contract_response.py
+   ├─ what-architect-should-do/
+   │  ├─ SKILL.md
+   │  └─ skills/
+   │     └─ check-project-structure/
+   │        ├─ SKILL.md
+   │        └─ SKILL.zh.md
+   ├─ what-tester-should-do/
+   │  ├─ SKILL.md
+   │  └─ skills/
+   │     ├─ frontend-quality-architecture-gate/
+   │     │  ├─ SKILL.md
+   │     │  ├─ SKILL.zh.md
+   │     │  ├─ README.md
+   │     │  ├─ config/
+   │     │  ├─ references/
+   │     │  ├─ scripts/
+   │     │  └─ templates/
+   │     └─ debug-mode/
+   │        ├─ SKILL.md
+   │        └─ SKILL.zh.md
+   ├─ what-designer-should-do/
+   │  ├─ SKILL.md
+   │  └─ skills/
+   │     └─ .gitkeep
+   └─ what-documenter-should-do/
       ├─ SKILL.md
-      ├─ references/
-      │  └─ backend-response-contract.md
-      └─ scripts/
-         └─ manage_backend_contract_response.py
+      └─ skills/
+         └─ .gitkeep
 ```
 <!-- DIRECTORY_LOCK:END -->
 

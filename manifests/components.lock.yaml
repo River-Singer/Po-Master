@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "structure_version": 4,
+  "structure_version": 5,
   "package_name": "pomaster",
   "tree_hash_algorithm": "sha256(concat(sort(relative-posix-path + ':' + file-sha256 + LF)))",
   "authoritative_source": "pomaster",
@@ -10,15 +10,20 @@
     "backend-hard-spec",
     "what-bp-should-do",
     "what-frontend-coding-should-do",
-    "what-backend-coding-should-do"
+    "what-backend-coding-should-do",
+    "what-architect-should-do",
+    "what-tester-should-do",
+    "what-designer-should-do",
+    "what-documenter-should-do"
   ],
   "structure": {
-    "canonical_tree_sha256": "2db19894a3818dc97a811617968de955ee5741858097c2d3b199c0a92ef29ee3",
+    "canonical_tree_sha256": "5af967689ed26efcd183cc32033098e8515dff140b3fd0c3e72ab0f62fa55561",
     "controlled_children": [
       {
         "path": ".",
         "allowed": [
           ".gitattributes",
+          ".gitignore",
           "README.md",
           "requirements.txt",
           "SKILL.md",
@@ -69,14 +74,22 @@
           "backend-hard-spec.md",
           "what-bp-should-do.md",
           "what-frontend-coding-should-do.md",
-          "what-backend-coding-should-do.md"
+          "what-backend-coding-should-do.md",
+          "what-architect-should-do.md",
+          "what-tester-should-do.md",
+          "what-designer-should-do.md",
+          "what-documenter-should-do.md"
         ],
         "required": [
           "frontend-hard-spec.md",
           "backend-hard-spec.md",
           "what-bp-should-do.md",
           "what-frontend-coding-should-do.md",
-          "what-backend-coding-should-do.md"
+          "what-backend-coding-should-do.md",
+          "what-architect-should-do.md",
+          "what-tester-should-do.md",
+          "what-designer-should-do.md",
+          "what-documenter-should-do.md"
         ]
       },
       {
@@ -88,7 +101,11 @@
           "spec-baseline-and-overlay.md",
           "publish-contract.md",
           "upgrade-and-rollback.md",
-          "structure-migration.md"
+          "structure-migration.md",
+          "sop-node-map.md",
+          "skill-catalog-contract.md",
+          "skill-index.md",
+          "skills"
         ],
         "required": [
           "component-contract.md",
@@ -97,7 +114,20 @@
           "spec-baseline-and-overlay.md",
           "publish-contract.md",
           "upgrade-and-rollback.md",
-          "structure-migration.md"
+          "structure-migration.md",
+          "sop-node-map.md",
+          "skill-catalog-contract.md",
+          "skill-index.md",
+          "skills"
+        ]
+      },
+      {
+        "path": "references/skills",
+        "allowed": [
+          ".gitkeep"
+        ],
+        "required": [
+          ".gitkeep"
         ]
       },
       {
@@ -111,7 +141,8 @@
           "aggregate_maintenance_receipts.py",
           "validate_output_ownership.py",
           "pomaster.py",
-          "pomaster_transaction.py"
+          "pomaster_transaction.py",
+          "router.py"
         ],
         "required": [
           "verify_directory_lock.py",
@@ -122,7 +153,8 @@
           "aggregate_maintenance_receipts.py",
           "validate_output_ownership.py",
           "pomaster.py",
-          "pomaster_transaction.py"
+          "pomaster_transaction.py",
+          "router.py"
         ]
       },
       {
@@ -145,14 +177,22 @@
           "backend-hard-spec",
           "what-bp-should-do",
           "what-frontend-coding-should-do",
-          "what-backend-coding-should-do"
+          "what-backend-coding-should-do",
+          "what-architect-should-do",
+          "what-tester-should-do",
+          "what-designer-should-do",
+          "what-documenter-should-do"
         ],
         "required": [
           "frontend-hard-spec",
           "backend-hard-spec",
           "what-bp-should-do",
           "what-frontend-coding-should-do",
-          "what-backend-coding-should-do"
+          "what-backend-coding-should-do",
+          "what-architect-should-do",
+          "what-tester-should-do",
+          "what-designer-should-do",
+          "what-documenter-should-do"
         ]
       },
       {
@@ -484,6 +524,131 @@
         ],
         "required": [
           "manage_backend_contract_response.py"
+        ]
+      },
+      {
+        "path": "components/what-architect-should-do",
+        "allowed": [
+          "SKILL.md",
+          "skills"
+        ],
+        "required": [
+          "SKILL.md",
+          "skills"
+        ]
+      },
+      {
+        "path": "components/what-architect-should-do/skills",
+        "allowed": [
+          "check-project-structure"
+        ],
+        "required": [
+          "check-project-structure"
+        ]
+      },
+      {
+        "path": "components/what-architect-should-do/skills/check-project-structure",
+        "allowed": [
+          "SKILL.md",
+          "SKILL.zh.md"
+        ],
+        "required": [
+          "SKILL.md",
+          "SKILL.zh.md"
+        ]
+      },
+      {
+        "path": "components/what-tester-should-do",
+        "allowed": [
+          "SKILL.md",
+          "skills"
+        ],
+        "required": [
+          "SKILL.md",
+          "skills"
+        ]
+      },
+      {
+        "path": "components/what-tester-should-do/skills",
+        "allowed": [
+          "frontend-quality-architecture-gate",
+          "debug-mode"
+        ],
+        "required": [
+          "frontend-quality-architecture-gate",
+          "debug-mode"
+        ]
+      },
+      {
+        "path": "components/what-tester-should-do/skills/frontend-quality-architecture-gate",
+        "allowed": [
+          "SKILL.md",
+          "SKILL.zh.md",
+          "README.md",
+          "config",
+          "references",
+          "scripts",
+          "templates"
+        ],
+        "required": [
+          "SKILL.md",
+          "SKILL.zh.md",
+          "README.md",
+          "config",
+          "references",
+          "scripts",
+          "templates"
+        ]
+      },
+      {
+        "path": "components/what-tester-should-do/skills/debug-mode",
+        "allowed": [
+          "SKILL.md",
+          "SKILL.zh.md"
+        ],
+        "required": [
+          "SKILL.md",
+          "SKILL.zh.md"
+        ]
+      },
+      {
+        "path": "components/what-designer-should-do",
+        "allowed": [
+          "SKILL.md",
+          "skills"
+        ],
+        "required": [
+          "SKILL.md",
+          "skills"
+        ]
+      },
+      {
+        "path": "components/what-designer-should-do/skills",
+        "allowed": [
+          ".gitkeep"
+        ],
+        "required": [
+          ".gitkeep"
+        ]
+      },
+      {
+        "path": "components/what-documenter-should-do",
+        "allowed": [
+          "SKILL.md",
+          "skills"
+        ],
+        "required": [
+          "SKILL.md",
+          "skills"
+        ]
+      },
+      {
+        "path": "components/what-documenter-should-do/skills",
+        "allowed": [
+          ".gitkeep"
+        ],
+        "required": [
+          ".gitkeep"
         ]
       }
     ]
@@ -1031,6 +1196,62 @@
           "outputs/BACKEND-ANATOMY.md",
           "outputs/backend-anatomy"
         ]
+      },
+      "content_locks": []
+    },
+    {
+      "component_id": "what-architect-should-do",
+      "status": "active",
+      "component_version": "1.0.0-role",
+      "path": "components/what-architect-should-do",
+      "entry": "components/what-architect-should-do/SKILL.md",
+      "adapter": "adapters/what-architect-should-do.md",
+      "sync_policy": "authoritative-package-source",
+      "output_ownership": {
+        "active_roots": [],
+        "reserved_roots": []
+      },
+      "content_locks": []
+    },
+    {
+      "component_id": "what-tester-should-do",
+      "status": "active",
+      "component_version": "1.0.0-role",
+      "path": "components/what-tester-should-do",
+      "entry": "components/what-tester-should-do/SKILL.md",
+      "adapter": "adapters/what-tester-should-do.md",
+      "sync_policy": "authoritative-package-source",
+      "output_ownership": {
+        "active_roots": [],
+        "reserved_roots": []
+      },
+      "content_locks": []
+    },
+    {
+      "component_id": "what-designer-should-do",
+      "status": "active",
+      "component_version": "1.0.0-role",
+      "path": "components/what-designer-should-do",
+      "entry": "components/what-designer-should-do/SKILL.md",
+      "adapter": "adapters/what-designer-should-do.md",
+      "sync_policy": "authoritative-package-source",
+      "output_ownership": {
+        "active_roots": [],
+        "reserved_roots": []
+      },
+      "content_locks": []
+    },
+    {
+      "component_id": "what-documenter-should-do",
+      "status": "active",
+      "component_version": "1.0.0-role",
+      "path": "components/what-documenter-should-do",
+      "entry": "components/what-documenter-should-do/SKILL.md",
+      "adapter": "adapters/what-documenter-should-do.md",
+      "sync_policy": "authoritative-package-source",
+      "output_ownership": {
+        "active_roots": [],
+        "reserved_roots": []
       },
       "content_locks": []
     }
