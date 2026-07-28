@@ -513,3 +513,27 @@ outputs/<YYYYMMDD-HHmmss>-frontend-test-report/
 7. **用户体验问题可能来自架构：请求瀑布、重复状态、过度抽象和客户端重计算都要被测试发现。**
 8. **不能执行就写“未验证”，不能把静态推断写成运行通过。**
 9. **先生成业务测试用例，再由用户确认本轮测试类别和各类别子范围；未确认不得测试，扩类或扩测必须追加确认。**
+
+---
+
+## 11. 输出契约（pomaster 集成）
+
+本 skill 每次调用产出至：
+
+`outputs/skill-invocations/<YYYYMMDD-HHMMSS>-frontend-quality-architecture-gate/`
+
+包含：
+
+- `result-check.md` — **主报告**（承担 `report.md` 角色），按第 9 节要求的 20 项验收结果与失败项字段展开
+- `final-report.html` — **HTML 最终汇报**（承担 `summary.html` 角色），面向人类的可读仪表盘，展示放行结论、五类测试统计、关键发现与证据链接
+- `planning/` — 事前阶段产出：`pre-test-analysis.md`、`test-cases.md`、`test-scope-confirmation.md`
+- `report-data.json` — 机器可读的结构化数据，用于 HTML 渲染与后续机器审计
+- `evidence/{logs,coverage,screenshots,network,artifacts}/` — 事中阶段收集到的证据
+
+**目录生成方式**：由 `scripts/create-report-output.mjs` 自动创建。调用示例：
+
+```bash
+node scripts/create-report-output.mjs --root <项目根> [--timestamp YYYYMMDD-HHmmss]
+```
+
+脚本会生成完整目录、渲染 HTML、并把绝对路径输出到 stdout。**pomaster 不主动调用**——由主 agent 在与用户确认本轮测试范围后显式 `node` 执行。

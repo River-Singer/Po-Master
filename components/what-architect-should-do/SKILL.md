@@ -16,7 +16,7 @@ description: "Route architecture-audit and framework-selection sub-skills for en
 
 ## Sub-skill 索引
 
-- **`check-project-structure`** — 用"十轴模型"对一个仓库做整体结构合理性审查。适合冷启动或接手陌生仓库时先跑一次。路径：[`skills/check-project-structure/SKILL.md`](skills/check-project-structure/SKILL.md)（中文影子：[`SKILL.zh.md`](skills/check-project-structure/SKILL.zh.md)）
+- **`check-project-structure`** — 用"十轴模型"对一个仓库做整体结构合理性审查。适合冷启动或接手陌生仓库时先跑一次。路径：[`skills/check-project-structure/SKILL.md`](skills/check-project-structure/SKILL.md)
 
 （后续 PR 会挂入 `frontend-architecture-advisor` 覆盖 ADR 与前端架构选型场景。）
 
@@ -24,8 +24,9 @@ description: "Route architecture-audit and framework-selection sub-skills for en
 
 1. 用户描述需求 → 主 agent 跑 `python scripts/router.py --intent "<用户原话>"`
 2. router 若返回 `owner_component: what-architect-should-do`，主 agent 读**本 SKILL.md** 获取 role 上下文
-3. 定位到 `recommended_skills[]` 里的具体 sub-skill，打开该 sub-skill 的 `SKILL.md`（原文）或 `SKILL.zh.md`（中文摘要），按 sub-skill 自己的 workflow 执行
+3. 定位到 `recommended_skills[]` 里的具体 sub-skill，打开该 sub-skill 的 `SKILL.md`（中文原生），按 sub-skill 自己的 workflow 执行
 4. **不主动执行 sub-skill 内 scripts**：与用户确认后由主 agent 显式调用
+5. **产出统一落到 `outputs/skill-invocations/<t>-<skill-id>/`**：至少含 `report.md`（主报告）与 `summary.html`（面向人类的最终汇报）。目录规范见 [`references/skill-catalog-contract.md`](../../references/skill-catalog-contract.md)。
 
 ## 边界
 

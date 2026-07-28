@@ -98,7 +98,7 @@ Read `references/component-contract.md` for slot states, `references/output-owne
 
 ## Directory Lock
 
-This exact `structure_version: 5` tree is the package contract. Version 5 expands `fixed_component_ids` from five to nine by adding four **role components** — `what-architect-should-do`, `what-tester-should-do`, `what-designer-should-do`, `what-documenter-should-do` — each holding a `skills/` sub-skill catalog with no `outputs/**` write authority. It also adds the intent-routing manifest (`references/skill-index.md`, `references/sop-node-map.md`, `references/skill-catalog-contract.md`) and the read-only router at `scripts/router.py`. `references/skills/**` is retained for cross-cutting X-EXT / X-META / X-REF skills that lack a natural role owner (empty in PR-1). Changes require the controlled migration in `references/structure-migration.md`, matching `manifests/components.lock.yaml`, full validation, and republishing. Files hidden below `assets/universal/`, component legacy asset folders, and test fixture folders remain governed by their component/content locks.
+This exact `structure_version: 5` tree is the package contract. Version 5 expands `fixed_component_ids` from five to nine by adding four **role components** — `what-architect-should-do`, `what-tester-should-do`, `what-designer-should-do`, `what-documenter-should-do` — each holding a `skills/` sub-skill catalog with no `outputs/**` write authority. Role sub-skills are written in Chinese (upstream translated and verified; no shadow docs). It also adds the intent-routing manifest (`references/skill-index.md`, `references/sop-node-map.md`, `references/skill-catalog-contract.md`) and the read-only router at `scripts/router.py`. Every sub-skill invocation writes its `report.md` + `summary.html` to the orchestrator-owned root `outputs/skill-invocations/<YYYYMMDD-HHMMSS>-<skill-id>/`. `references/skills/**` is retained for cross-cutting X-EXT / X-META / X-REF skills that lack a natural role owner (empty in PR-1). Changes require the controlled migration in `references/structure-migration.md`, matching `manifests/components.lock.yaml`, full validation, and republishing. Files hidden below `assets/universal/`, component legacy asset folders, and test fixture folders remain governed by their component/content locks.
 
 <!-- DIRECTORY_LOCK:START -->
 ```text
@@ -267,22 +267,19 @@ pomaster/
    │  ├─ SKILL.md
    │  └─ skills/
    │     └─ check-project-structure/
-   │        ├─ SKILL.md
-   │        └─ SKILL.zh.md
+   │        └─ SKILL.md
    ├─ what-tester-should-do/
    │  ├─ SKILL.md
    │  └─ skills/
    │     ├─ frontend-quality-architecture-gate/
    │     │  ├─ SKILL.md
-   │     │  ├─ SKILL.zh.md
    │     │  ├─ README.md
    │     │  ├─ config/
    │     │  ├─ references/
    │     │  ├─ scripts/
    │     │  └─ templates/
    │     └─ debug-mode/
-   │        ├─ SKILL.md
-   │        └─ SKILL.zh.md
+   │        └─ SKILL.md
    ├─ what-designer-should-do/
    │  ├─ SKILL.md
    │  └─ skills/

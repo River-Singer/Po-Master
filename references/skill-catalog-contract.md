@@ -1,11 +1,11 @@
 # Skill 目录公约
 
-`pomaster/references/skills/**` 是外部 skill 的**只读参考镜像**，服务于 PoMaster 的意图路由（SOP 节点 → skill 推荐）。它**不是** component，不占 `fixed_component_ids` 名额，不进 `output_ownership` 表。
+`components/<role>/skills/**` 与 `references/skills/**` 是外部 skill 的**只读参考镜像**，服务于 PoMaster 的意图路由（SOP 节点 → skill 推荐）。它们**不是** component，不占 `fixed_component_ids` 名额，不进 `output_ownership` 表。
 
 ## 三条硬性边界
 
 1. **只读参考，不进治理流水线**
-   - `references/skills/**` 下的任何 `SKILL.md` / `scripts/` / `templates/` / `references/` 都**不能**通过 `governance_sync.py` 类流程被写入 `.trellis/spec/**`。`governance_sync.py` 只服务于 `frontend-hard-spec` 一个组件。
+   - sub-skill 目录下的任何 `SKILL.md` / `scripts/` / `templates/` / `references/` 都**不能**通过 `governance_sync.py` 类流程被写入 `.trellis/spec/**`。`governance_sync.py` 只服务于 `frontend-hard-spec` 一个组件。
    - 若某个 skill 内附 `scripts/`，PoMaster **不主动调用**；由主 agent 与用户在推荐阶段显式确认后再执行。`router.py` 输出必带 `execution_hint: manual_invoke_only`。
 
 2. **保持 pomaster 组件契约**
@@ -13,46 +13,52 @@
    - Sub-skill 归属通过两处双写：
      - 物理位置：`components/<role>/skills/<skill-name>/`
      - 索引字段：`references/skill-index.md` 每条 `owner_component: what-<role>-should-do`
-   - `verify_directory_lock.py` 只做 `controlled_children` allowlist 校验；不对 sub-skill 内容做 byte lock（sub-skill 视为可迭代的外部资源，不像 vendored core zone 那样字节锁定）。
+   - `verify_directory_lock.py` 只做 `controlled_children` allowlist 校验；不对 sub-skill 内容做 byte lock（sub-skill 视为可迭代的外部资源，允许 pomaster 侧对其内部路径/输出契约做补丁式修改，不像 vendored core zone 那样字节锁定）。
 
-3. **中英并行，`.zh.md` 是影子**
-   - 每个 skill 目录的原始 `SKILL.md` **保留上游 byte-exact 原文**（可能是英文、中文或其他）；不得直接翻译原文。
-   - 中文翻译与 SOP 节点归属通过并列的 `SKILL.zh.md` 影子文档提供。`.zh.md` 是 PoMaster 侧的产物，可以自由修改；上游 skill 升级时只需替换原 `SKILL.md`，`.zh.md` 独立维护。
+3. **中文即主语言**
+   - 每个 skill 的 `SKILL.md` 内容以**中文**呈现（含中文注释与说明段）。原上游若为英文，pomaster 侧翻译后校验；不再维护并列的 `SKILL.zh.md` 影子文档。
+   - Frontmatter 的 `description` 字段保留英文（供平台 auto-trigger 匹配跨语言意图），正文改中文。
+   - 触发关键字 (`triggers`)、SOP 节点归属、owner_component 等元数据统一在 `references/skill-index.md` 里维护，SKILL.md 正文只做人类可读描述。
 
-## SKILL.zh.md 影子文档规范
+## Skill invocation 输出契约
 
-Frontmatter 4 字段（YAML）：
+每个 skill **每次调用**的完整产出必须落到统一根路径：
 
-```yaml
----
-sop_node: N0        # 主节点 ID：N0-N8 或 X-DBG / X-EXT / X-META / X-REF
-triggers:           # 关键字数组，用于 router.py 命中打分
-  - 仓库审查
-  - 目录结构
-  - repo audit
-owner_component: what-architect-should-do   # 主 owner role component ID；跨切面 skill 若无 role owner 才填 null
-external_dependencies: []                    # 数组：Rust CLI / Chrome for Testing / Playwright / ImageMagick 等
----
+```
+outputs/skill-invocations/<YYYYMMDD-HHMMSS>-<skill-id>/
+├─ report.md            # 主报告（Markdown，人+机器可读）
+├─ summary.html         # 面向人类的最终汇报（HTML 汇总视图）
+└─ artifacts/           # 可选：evidence、日志摘录、截图等辅助产出
 ```
 
-正文内容（自由格式，建议顺序）：
+**目录命名**：
+- `<YYYYMMDD-HHMMSS>` 采用**本地时间**（与 `frontend-quality-architecture-gate` 现有 `create-report-output.mjs` 生成的时间戳格式一致）
+- `<skill-id>` 即 `references/skill-index.md` 里的 skill id（如 `check-project-structure`）
+- 若同一秒内多次调用（罕见），追加 `-02`、`-03` 后缀避免碰撞
 
-1. **一句话中文摘要**（≤ 60 字）
-2. **适用场景**（何时触发）
-3. **产出契约**（输入/输出路径、外部脚本调用方式）
-4. **与 pomaster 组件的边界**（如何避免与 owner component 冲突）
-5. **overlaps_with**（明确同类替代的其他 skill ID，用于 router 去重提示）
-6. **外部依赖警告**（若 `external_dependencies` 非空）
+**至少要有的两份文件**：
+- `report.md` — **主报告**。承载 skill 的完整判断/结论/数据。人类和其他 agent 都能读。skill 内部可以用不同名（例如 quality-gate 用 `result-check.md`），但**必须存在等价物**。
+- `summary.html` — **面向人类的最终汇报**。skill 内部可命名 `final-report.html` 或类似，但**必须以 HTML 形式提供人类可读的总结**。
+
+**skill 自决内容**：
+- 主报告的具体章节结构由 skill 决定
+- HTML 汇总的样式与布局由 skill 决定
+- artifacts 里放什么由 skill 决定
+- 是否额外产出 `planning/`、`evidence/`、`report-data.json` 等辅助文件也由 skill 决定
+
+**pomaster 只约束目录位置与两份必备文件的存在性**，不约束内容格式，让每个 skill 独立管理。
+
+**orchestrator_ownership 声明**：`outputs/skill-invocations/**` 是 orchestrator（pomaster）声明的 active_root（见 `manifests/components.lock.yaml`）。任何 role component 或 sub-skill 都可以往这里写；`what-frontend-coding-should-do` 等 core component 不得侵占。
 
 ## skill 归类
 
 新增 skill 时：
 
 1. 按 `sop-node-map.md` 判定归属节点，找到对应 role component（架构类 → architect，测试/调试类 → tester，视觉类 → designer，文档类 → documenter；跨切面且无自然 role owner 的走 X-EXT / X-META / X-REF）。
-2. **有 role owner 的情况**：sub-skill 放入 `components/<role>/skills/<skill-name>/`，保留原 skill 目录 byte-exact。
-3. **无 role owner 的情况**（X-EXT / X-META / X-REF）：放入 `references/skills/<X-slug>/<skill-name>/`，同样保留 byte-exact。
-4. 新建 `SKILL.zh.md` 影子文档；`owner_component` 字段写对应 role ID 或 `null`。
-5. 在 `references/skill-index.md` 追加条目，`path` 用实际物理路径。
+2. **有 role owner 的情况**：sub-skill 放入 `components/<role>/skills/<skill-name>/`，若原为英文则翻译成中文后放入（不再保留 `.zh.md` 影子文档）。
+3. **无 role owner 的情况**（X-EXT / X-META / X-REF）：放入 `references/skills/<X-slug>/<skill-name>/`，同样翻译成中文。
+4. 在 skill 的 `SKILL.md` 底部追加"输出契约"段，声明 `outputs/skill-invocations/<t>-<skill-id>/` 下的产出结构。若 skill 有脚本，脚本内的输出路径必须落到该目录。
+5. 在 `references/skill-index.md` 追加条目，`path` 用实际物理路径，`owner_component` 用对应 role ID 或 `null`。
 6. 更新 `manifests/components.lock.yaml` 的 `controlled_children`：新增 skill 目录的每一级 allowlist。
 7. 更新 `SKILL.md` 的 `<!-- DIRECTORY_LOCK -->` 树。
 8. 重算 `canonical_tree_sha256`（`hash_component_tree.py` 对涉及子树递归 hash 后手写入）。
@@ -69,6 +75,6 @@ external_dependencies: []                    # 数组：Rust CLI / Chrome for Te
 ## 禁止事项
 
 - 禁止把 skill 提升为 component（除非走 v5→v6 结构迁移，见 `structure-migration.md`）。
-- 禁止在 `.zh.md` 里复写原 `SKILL.md` 全文（那是翻译，不是影子）。
-- 禁止在 skill 目录内新增指向 `.trellis/spec/**` 或 `outputs/**` 的写入路径。
+- 禁止 skill 把产出写到 `outputs/skill-invocations/` 之外的路径（唯一例外：`debug-mode` 的过程日志 `.claude/debug.log` 仍在项目根，因为它是运行时插桩产出）。
+- 禁止 skill 内 SKILL.md 缺失"输出契约"段。
 - 禁止让 `router.py` 触发 skill 执行或写盘（读 skill-index + stdout JSON 输出为止）。

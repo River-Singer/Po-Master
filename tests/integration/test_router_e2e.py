@@ -72,6 +72,38 @@ class RouterEndToEndTests(unittest.TestCase):
         scores = [item["score"] for item in result["recommended_skills"]]
         self.assertEqual(scores, sorted(scores, reverse=True))
 
+    def test_no_shadow_zh_md_files_remain(self) -> None:
+        """v5 shadow-doc cleanup: after dropping the SKILL.zh.md model,
+        no pilot skill directory may still carry a shadow doc."""
+        shadows = list(PACKAGE_ROOT.rglob("SKILL.zh.md"))
+        self.assertEqual(
+            shadows, [], f"unexpected SKILL.zh.md files remaining: {shadows}"
+        )
+
+    def test_every_pilot_skill_md_declares_output_contract(self) -> None:
+        """v5 output contract: each pilot skill's SKILL.md must declare an
+        output-contract section pointing at outputs/skill-invocations/."""
+        pilot_skill_mds = [
+            PACKAGE_ROOT
+            / "components/what-architect-should-do/skills/check-project-structure/SKILL.md",
+            PACKAGE_ROOT
+            / "components/what-tester-should-do/skills/frontend-quality-architecture-gate/SKILL.md",
+            PACKAGE_ROOT / "components/what-tester-should-do/skills/debug-mode/SKILL.md",
+        ]
+        for md_path in pilot_skill_mds:
+            self.assertTrue(md_path.is_file(), f"missing: {md_path}")
+            text = md_path.read_text(encoding="utf-8")
+            self.assertIn(
+                "outputs/skill-invocations/",
+                text,
+                f"{md_path.name} does not declare output contract path",
+            )
+            self.assertIn(
+                "输出契约",
+                text,
+                f"{md_path.name} missing 输出契约 section header",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

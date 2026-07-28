@@ -484,4 +484,22 @@ description: 审查 AI Coding 生成的文件与文件夹结构是否合理。�
 
 ---
 
+## 输出契约（pomaster 集成）
+
+本 skill 每次调用产出至：
+
+`outputs/skill-invocations/<YYYYMMDD-HHMMSS>-check-project-structure/`
+
+包含：
+
+- `report.md` — 主报告（Markdown），承载十轴审查结果、每轴的 ✅/❌ 明细、补齐建议与模板
+- `summary.html` — 面向人类的最终汇报（HTML），把十轴结果渲染为可视化仪表盘或评分表
+- `artifacts/`（可选）— 若在扫描阶段生成了目录树快照、依赖图等辅助资料，放此目录
+
+**说明**：
+- 本 skill 是**纯 prompt**，不带脚本；主 agent 在生成完中文 Markdown 报告后，自行渲染一份 HTML 汇总（可复用简单的样式模板）。
+- 十轴模型的**完整正文**归入 `report.md`；`summary.html` 只做摘要（每轴得分 + 关键发现 + 补齐建议链接回 `report.md`）。
+
+---
+
 > 作者：Paco | 版本：1.0.0 | 创建于 2026-07-13

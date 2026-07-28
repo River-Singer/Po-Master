@@ -3,8 +3,8 @@
 Use for enterprise Web quality gates, test planning, coverage checks, five-category acceptance (CODE / ARCH / SMOKE / BUSINESS / NF), and hypothesis-driven debugging.
 
 1. Read the complete `components/what-tester-should-do/SKILL.md` before applying this adapter.
-2. Route via `scripts/router.py`: when an intent maps to this role, main agent reads the role SKILL.md first, then opens a specific sub-skill's `SKILL.md` (upstream) or `SKILL.zh.md` (Chinese shadow).
-3. **Own no `outputs/**` write authority**. `active_roots: []` and no `reserved_roots`. Sub-skill outputs (quality reports, test plans, debug logs) belong to the invoking user's project, not to this component; write them to project-relative paths chosen by the user or the sub-skill's own contract.
+2. Route via `scripts/router.py`: when an intent maps to this role, main agent reads the role SKILL.md first, then opens a specific sub-skill's `SKILL.md` (Chinese-native under `components/<role>/skills/<skill-id>/`).
+3. **Own no `outputs/**` write authority**. `active_roots: []` and no `reserved_roots`. Sub-skill invocations write their `report.md` + `summary.html` (per `references/skill-catalog-contract.md`) to `outputs/skill-invocations/<t>-<skill-id>/`, which is an orchestrator-owned root, not this component's root. `frontend-quality-architecture-gate/scripts/create-report-output.mjs` already implements this layout.
 4. **Never write `.trellis/spec/**`** — testing conventions belong to `frontend-hard-spec` 20-testing-protocol.
 5. Sub-skill scripts execute only after main-agent + user explicit confirmation. This is enforced by `references/skill-catalog-contract.md`. Specifically:
    - `frontend-quality-architecture-gate/scripts/*.mjs` require Node.js + user confirmation before invocation; no automatic `npm install`

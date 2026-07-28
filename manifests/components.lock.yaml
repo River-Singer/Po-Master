@@ -17,7 +17,7 @@
     "what-documenter-should-do"
   ],
   "structure": {
-    "canonical_tree_sha256": "5af967689ed26efcd183cc32033098e8515dff140b3fd0c3e72ab0f62fa55561",
+    "canonical_tree_sha256": "23ba04ebcb21459d8abf1951ed23b3c07eb6b49ef50d917d92e484e71d052d0a",
     "controlled_children": [
       {
         "path": ".",
@@ -549,12 +549,10 @@
       {
         "path": "components/what-architect-should-do/skills/check-project-structure",
         "allowed": [
-          "SKILL.md",
-          "SKILL.zh.md"
+          "SKILL.md"
         ],
         "required": [
-          "SKILL.md",
-          "SKILL.zh.md"
+          "SKILL.md"
         ]
       },
       {
@@ -583,7 +581,6 @@
         "path": "components/what-tester-should-do/skills/frontend-quality-architecture-gate",
         "allowed": [
           "SKILL.md",
-          "SKILL.zh.md",
           "README.md",
           "config",
           "references",
@@ -592,7 +589,6 @@
         ],
         "required": [
           "SKILL.md",
-          "SKILL.zh.md",
           "README.md",
           "config",
           "references",
@@ -603,12 +599,10 @@
       {
         "path": "components/what-tester-should-do/skills/debug-mode",
         "allowed": [
-          "SKILL.md",
-          "SKILL.zh.md"
+          "SKILL.md"
         ],
         "required": [
-          "SKILL.md",
-          "SKILL.zh.md"
+          "SKILL.md"
         ]
       },
       {
@@ -660,6 +654,7 @@
       "outputs/traceability/index.yaml",
       "outputs/handoffs/index.yaml",
       "outputs/.pomaster",
+      "outputs/skill-invocations",
       ".trellis/tasks/<task>/delivery/pomaster"
     ]
   },

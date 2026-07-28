@@ -44,8 +44,8 @@ if (!/^\d{8}-\d{6}$/.test(timestamp)) {
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url))
 const skillRoot = path.resolve(scriptDir, '..')
-const outputRoot = path.join(root, 'outputs')
-const reportDir = uniqueDirectory(path.join(outputRoot, `${timestamp}-frontend-test-report`))
+const outputRoot = path.join(root, 'outputs', 'skill-invocations')
+const reportDir = uniqueDirectory(path.join(outputRoot, `${timestamp}-frontend-quality-architecture-gate`))
 const evidenceDirs = ['logs', 'coverage', 'screenshots', 'network', 'artifacts']
 
 fs.mkdirSync(reportDir, { recursive: true })
