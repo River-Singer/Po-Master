@@ -17,7 +17,7 @@ PoMaster stable component IDs are partitioned into two classes.
 - `what-designer-should-do` (SOP node N2)
 - `what-documenter-should-do` (SOP node N7)
 
-Adding a role component ID (or a new class) is a controlled structure migration governed by `structure-migration.md`. Once introduced, a component ID is fixed and must never be reused for another domain.
+Adding a role component ID (or a new class) is a controlled structure migration governed by `.trellis/spec/pomaster/structure-migration-policy.md`. Once introduced, a component ID is fixed and must never be reused for another domain.
 
 A run records every ID with one load state:
 

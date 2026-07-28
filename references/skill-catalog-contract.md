@@ -74,7 +74,7 @@ outputs/skill-invocations/<YYYYMMDD-HHMMSS>-<skill-id>/
 
 ## 禁止事项
 
-- 禁止把 skill 提升为 component（除非走 v5→v6 结构迁移，见 `structure-migration.md`）。
+- 禁止把 skill 提升为 component（除非走结构迁移流程，见 `.trellis/spec/pomaster/structure-migration-policy.md`）。
 - 禁止 skill 把产出写到 `outputs/skill-invocations/` 之外的路径（唯一例外：`debug-mode` 的过程日志 `.claude/debug.log` 仍在项目根，因为它是运行时插桩产出）。
 - 禁止 skill 内 SKILL.md 缺失"输出契约"段。
 - 禁止让 `router.py` 触发 skill 执行或写盘（读 skill-index + stdout JSON 输出为止）。

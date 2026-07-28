@@ -66,4 +66,4 @@ PoMaster v5 引入的 **9 个纵向 SOP 节点**与 **4 个横向切面**是"用
 
 - `pomaster/references/skill-index.md` 中每个 skill 条目必须写 `sop_node`（本文件定义的 ID 之一）与 `triggers` 关键字数组。
 - `pomaster/scripts/router.py` 只读 `skill-index.md`，做关键字命中打分；不写盘、不调用 skill；输出附 `execution_hint: manual_invoke_only`。
-- 节点新增或删除属于**结构迁移**（v5 → v6），走 `references/structure-migration.md` 流程；PR-1 之后不允许在此文件外私自扩节点表。
+- 节点新增或删除属于**结构迁移**，走 `.trellis/spec/pomaster/structure-migration-policy.md` 流程；PR-1 之后不允许在此文件外私自扩节点表。

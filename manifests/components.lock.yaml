@@ -17,7 +17,7 @@
     "what-documenter-should-do"
   ],
   "structure": {
-    "canonical_tree_sha256": "23ba04ebcb21459d8abf1951ed23b3c07eb6b49ef50d917d92e484e71d052d0a",
+    "canonical_tree_sha256": "63114a6e944fd492b97b7bc4516765d104e19fec6f41b0dae2b37ac962fb6bd4",
     "controlled_children": [
       {
         "path": ".",
@@ -101,7 +101,6 @@
           "spec-baseline-and-overlay.md",
           "publish-contract.md",
           "upgrade-and-rollback.md",
-          "structure-migration.md",
           "sop-node-map.md",
           "skill-catalog-contract.md",
           "skill-index.md",
@@ -114,7 +113,6 @@
           "spec-baseline-and-overlay.md",
           "publish-contract.md",
           "upgrade-and-rollback.md",
-          "structure-migration.md",
           "sop-node-map.md",
           "skill-catalog-contract.md",
           "skill-index.md",
