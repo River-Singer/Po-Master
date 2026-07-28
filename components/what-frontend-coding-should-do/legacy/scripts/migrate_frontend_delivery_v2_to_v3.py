@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 from manage_frontend_lifecycle import create_lifecycle  # noqa: E402
 
 

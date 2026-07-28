@@ -13,6 +13,12 @@ import tempfile
 from pathlib import Path, PurePosixPath
 from typing import Any, Iterable
 
+_SCRIPT_DIR = Path(__file__).resolve().parent
+_COMPONENT_ROOT = _SCRIPT_DIR.parents[1]
+for _extra in (str(_SCRIPT_DIR), str(_COMPONENT_ROOT / "scripts")):
+    if _extra not in sys.path:
+        sys.path.insert(0, _extra)
+
 from output_path_policy import OutputPathError, resolve_output_path
 
 

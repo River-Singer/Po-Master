@@ -36,7 +36,7 @@ from frontend_backend_contract import (  # noqa: E402
     validate_proposal_binding,
 )
 from output_path_policy import OutputPathError, resolve_output_path  # noqa: E402
-from validate_frontend_delivery_v3 import SCHEMA_ROOT, _load as _load_contract, validate_document  # noqa: E402
+from validate_frontend_delivery import SCHEMA_ROOT, _load as _load_contract, validate_document  # noqa: E402
 
 
 IMPLEMENTATION_MODES = {"undecided", "integrated", "contract-first-parallel"}

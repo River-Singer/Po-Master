@@ -183,7 +183,7 @@ def main() -> int:
 
     project_root = args.project_root.resolve()
     source_root = (args.source_root or project_root / "outputs" / "frontend-anatomy").resolve()
-    template_root = Path(__file__).resolve().parent.parent / "assets" / "frontend-anatomy"
+    template_root = Path(__file__).resolve().parent.parent / "legacy" / "assets" / "v1-anatomy"
     if not template_root.is_dir():
         print(
             json.dumps({"ok": False, "error": f"模板根目录不存在：{template_root}"}, ensure_ascii=False, indent=2),

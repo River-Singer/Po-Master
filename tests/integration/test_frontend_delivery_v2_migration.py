@@ -12,6 +12,7 @@ from pathlib import Path
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(PACKAGE_ROOT / "components/what-frontend-coding-should-do/scripts"))
+sys.path.insert(0, str(PACKAGE_ROOT / "components/what-frontend-coding-should-do/legacy/scripts"))
 
 from migrate_frontend_delivery_v2_to_v3 import MigrationError, migrate  # noqa: E402
 

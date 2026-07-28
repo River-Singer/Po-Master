@@ -26,7 +26,7 @@ from manage_frontend_lifecycle import (  # noqa: E402
     mark_code_complete,
     reconcile,
 )
-from validate_frontend_delivery_v3 import validate_document  # noqa: E402
+from validate_frontend_delivery import validate_document  # noqa: E402
 from delivery_truth_contract import (  # noqa: E402
     build_predevelopment_confirmation,
     pretty_bytes as truth_pretty_bytes,
@@ -465,7 +465,7 @@ class FrontendLifecycleV3Tests(unittest.TestCase):
         contracts = json.loads(
             (
                 PACKAGE_ROOT
-                / "components/what-frontend-coding-should-do/references/schemas/v3/document-contracts.json"
+                / "components/what-frontend-coding-should-do/references/schemas/document-contracts.json"
             ).read_text(encoding="utf-8")
         )
         self.assertEqual([], validate_document("frontend-lifecycle", document, contracts))

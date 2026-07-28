@@ -18,15 +18,15 @@ sys.path.insert(0, str(SCRIPTS))
 sys.dont_write_bytecode = True
 
 from manage_frontend_lifecycle import closeout, create_lifecycle, reconcile as lifecycle_reconcile  # noqa: E402
-import compile_frontend_anatomy_v3 as anatomy_compiler  # noqa: E402
+import compile_frontend_anatomy as anatomy_compiler  # noqa: E402
 import scan_frontend_implementation as implementation_scanner  # noqa: E402
 from delivery_truth_contract import pretty_bytes as truth_pretty_bytes, reconcile_matrix as reconcile_truth_matrix  # noqa: E402
 
 SCAN = SCRIPTS / "scan_frontend_implementation.py"
 RECONCILE = SCRIPTS / "reconcile_frontend_verification.py"
-ANATOMY = SCRIPTS / "compile_frontend_anatomy_v3.py"
+ANATOMY = SCRIPTS / "compile_frontend_anatomy.py"
 BACKEND_HANDOFF = SCRIPTS / "compile_frontend_backend_handoff.py"
-VALIDATE_V3 = SCRIPTS / "validate_frontend_delivery_v3.py"
+VALIDATE_V3 = SCRIPTS / "validate_frontend_delivery.py"
 CONTENT_TRUTH = SCRIPTS / "scan_ui_content_truth.py"
 VERIFIED = Path("outputs/frontend/20_verified")
 

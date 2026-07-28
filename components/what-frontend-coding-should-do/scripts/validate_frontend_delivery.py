@@ -22,7 +22,7 @@ from frontend_backend_contract import (
 )
 
 COMPONENT_ROOT = Path(__file__).resolve().parents[1]
-SCHEMA_ROOT = COMPONENT_ROOT / "references" / "schemas" / "v3"
+SCHEMA_ROOT = COMPONENT_ROOT / "references" / "schemas"
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 TASK_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 PLANNED_TYPES = {
@@ -407,7 +407,7 @@ def main(argv: Iterable[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--contract-index", type=Path, default=SCHEMA_ROOT / "contract-index.json")
     parser.add_argument("--document-contracts", type=Path, default=SCHEMA_ROOT / "document-contracts.json")
-    parser.add_argument("--schema-bundle", type=Path, default=SCHEMA_ROOT / "frontend-delivery-v3.schema.json")
+    parser.add_argument("--schema-bundle", type=Path, default=SCHEMA_ROOT / "frontend-delivery.schema.json")
     parser.add_argument("--document-type")
     parser.add_argument("--document", type=Path)
     parser.add_argument("--project-root", type=Path)

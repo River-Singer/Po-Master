@@ -10,9 +10,9 @@ from pathlib import Path
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 COMPONENT = PACKAGE_ROOT / "components/what-frontend-coding-should-do"
-SCHEMA_ROOT = COMPONENT / "references/schemas/v3"
-VALIDATOR_PATH = COMPONENT / "scripts/validate_frontend_delivery_v3.py"
-SPEC = importlib.util.spec_from_file_location("frontend_delivery_v3_validator", VALIDATOR_PATH)
+SCHEMA_ROOT = COMPONENT / "references/schemas"
+VALIDATOR_PATH = COMPONENT / "scripts/validate_frontend_delivery.py"
+SPEC = importlib.util.spec_from_file_location("frontend_delivery_validator", VALIDATOR_PATH)
 assert SPEC and SPEC.loader
 VALIDATOR = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(VALIDATOR)
@@ -28,7 +28,7 @@ class FrontendDeliveryV3ContractTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.index = json.loads((SCHEMA_ROOT / "contract-index.json").read_text(encoding="utf-8"))
         cls.contracts = json.loads((SCHEMA_ROOT / "document-contracts.json").read_text(encoding="utf-8"))
-        cls.bundle = json.loads((SCHEMA_ROOT / "frontend-delivery-v3.schema.json").read_text(encoding="utf-8"))
+        cls.bundle = json.loads((SCHEMA_ROOT / "frontend-delivery.schema.json").read_text(encoding="utf-8"))
 
     def lifecycle(self) -> dict:
         return {

@@ -87,7 +87,7 @@ outputs/frontend/20_verified/
 
 ## 5. Anatomy 编译门禁
 
-`compile_frontend_anatomy_v3.py --apply` 仅在以下条件全部成立时写正式手册：
+`compile_frontend_anatomy.py --apply` 仅在以下条件全部成立时写正式手册：
 
 - 有真实前端代码记录；
 - snapshot 为 `verified`，其 source digest 与六份 sidecar 一致；
@@ -117,7 +117,7 @@ adoption 使用与正常维护相同的扫描、证据提升和编译门禁。�
 Trellis closeout 需要 Anatomy lane 的机器 receipt。正式编译使用：
 
 ```text
-compile_frontend_anatomy_v3.py --apply \
+compile_frontend_anatomy.py --apply \
   --receipt-output outputs/frontend/20_verified/lane-receipts/anatomy/<task-id>.yaml
 ```
 

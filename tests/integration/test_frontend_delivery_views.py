@@ -10,8 +10,8 @@ from pathlib import Path
 
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = PACKAGE_ROOT / "components/what-frontend-coding-should-do/scripts/render_frontend_delivery_views.py"
-ANATOMY_SCRIPT = PACKAGE_ROOT / "components/what-frontend-coding-should-do/scripts/compile_frontend_anatomy_v2.py"
+SCRIPT = PACKAGE_ROOT / "components/what-frontend-coding-should-do/legacy/scripts/render_frontend_delivery_views.py"
+ANATOMY_SCRIPT = PACKAGE_ROOT / "components/what-frontend-coding-should-do/legacy/scripts/compile_frontend_anatomy_v2.py"
 SHA = "a" * 64
 
 

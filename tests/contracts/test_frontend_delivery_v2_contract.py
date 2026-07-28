@@ -10,10 +10,12 @@ from pathlib import Path
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 COMPONENT = PACKAGE_ROOT / "components" / "what-frontend-coding-should-do"
 SCRIPTS = COMPONENT / "scripts"
-SCHEMAS = COMPONENT / "references" / "schemas" / "v2"
+LEGACY_SCRIPTS = COMPONENT / "legacy" / "scripts"
+SCHEMAS = COMPONENT / "legacy" / "references" / "schemas-v2"
 FIXTURES = PACKAGE_ROOT / "tests" / "fixtures" / "frontend-delivery-v2"
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(SCRIPTS))
+sys.path.insert(0, str(LEGACY_SCRIPTS))
 
 from validate_frontend_delivery_v2 import (  # noqa: E402
     _load_json,

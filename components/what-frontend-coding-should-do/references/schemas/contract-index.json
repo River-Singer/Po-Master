@@ -2,7 +2,7 @@
   "contract_id": "POMASTER-FRONTEND-DELIVERY-V3",
   "schema_version": 1,
   "consumer_model_version": 3,
-  "schema_bundle": "frontend-delivery-v3.schema.json",
+  "schema_bundle": "frontend-delivery.schema.json",
   "machine_source_paths": [
     {"path": "outputs/frontend/00_input/blueprint-baseline.yaml", "document_type": "blueprint-baseline"},
     {"path": "outputs/frontend/00_input/decision-deltas/<delta-id>.yaml", "document_type": "blueprint-decision-delta"},

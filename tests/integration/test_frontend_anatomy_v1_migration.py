@@ -10,7 +10,7 @@ from pathlib import Path
 
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = PACKAGE_ROOT / "components/what-frontend-coding-should-do/scripts/migrate_frontend_anatomy_v1.py"
+SCRIPT = PACKAGE_ROOT / "components/what-frontend-coding-should-do/legacy/scripts/migrate_frontend_anatomy_v1.py"
 SHA = "b" * 64
 
 
@@ -76,6 +76,7 @@ class FrontendAnatomyV1MigrationTests(unittest.TestCase):
         self.assertIn("src/orders.ts", anatomy)
         self.assertNotIn(str(self.root), anatomy)
         sys.path.insert(0, str(PACKAGE_ROOT / "components/what-frontend-coding-should-do/scripts"))
+        sys.path.insert(0, str(PACKAGE_ROOT / "components/what-frontend-coding-should-do/legacy/scripts"))
         from validate_frontend_delivery_v2 import DEFAULT_SCHEMA_ROOT, validate_document
         contracts = json.loads((DEFAULT_SCHEMA_ROOT / "document-contracts.json").read_text(encoding="utf-8"))
         document_paths = {

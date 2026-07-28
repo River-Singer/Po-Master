@@ -11,7 +11,7 @@ from pathlib import Path
 
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = PACKAGE_ROOT / "components" / "what-frontend-coding-should-do" / "scripts" / "validate_frontend_delivery_v2.py"
+SCRIPT = PACKAGE_ROOT / "components" / "what-frontend-coding-should-do" / "legacy" / "scripts" / "validate_frontend_delivery_v2.py"
 FIXTURES = PACKAGE_ROOT / "tests" / "fixtures" / "frontend-delivery-v2"
 
 

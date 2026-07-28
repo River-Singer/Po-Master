@@ -196,66 +196,70 @@ pomaster/
    │  ├─ agents/openai.yaml
    │  ├─ references/
    │  │  ├─ anatomy-manual-contract.md
-   │  │  ├─ backend-candidate-contract-v2.md
    │  │  ├─ backend-handoff-contract.md
-   │  │  ├─ backend-parallel-handoff-v3.md
+   │  │  ├─ backend-parallel-handoff.md
    │  │  ├─ blueprint-feedback-loop.md
-   │  │  ├─ code-impact-graph-v2.md
    │  │  ├─ design-provider-contract.md
    │  │  ├─ evidence-model.md
-   │  │  ├─ frontend-artifact-pipeline-v3.md
-   │  │  ├─ frontend-delivery-v2-contract.md
+   │  │  ├─ frontend-artifact-pipeline.md
    │  │  ├─ maintenance-validation.md
    │  │  ├─ optional-uiux-pro-max-adapter.md
    │  │  ├─ output-path-policy.md
    │  │  ├─ post-development-code-anatomy-contract.md
    │  │  ├─ product-engineering-compiler-contract.md
-   │  │  ├─ role-delivery-views-contract.md
    │  │  ├─ workflow.md
    │  │  └─ schemas/
-   │  │     ├─ v2/
-   │  │     │  ├─ contract-index.json
-   │  │     │  ├─ document-contracts.json
-   │  │     │  └─ frontend-delivery-v2.schema.json
-   │  │     └─ v3/
-   │  │        ├─ contract-index.json
-   │  │        ├─ document-contracts.json
-   │  │        └─ frontend-delivery-v3.schema.json
+   │  │     ├─ contract-index.json
+   │  │     ├─ document-contracts.json
+   │  │     └─ frontend-delivery.schema.json
    │  ├─ assets/
-   │  │  ├─ frontend-anatomy/
-   │  │  ├─ frontend-delivery-v2/
    │  │  └─ frontend-to-backend/
-   │  └─ scripts/
-   │     ├─ compile_backend_candidate_contract.py
-   │     ├─ compile_frontend_anatomy_v2.py
-   │     ├─ compile_frontend_anatomy_v3.py
-   │     ├─ compile_frontend_backend_handoff.py
-   │     ├─ compile_predevelopment_confirmation.py
-   │     ├─ delivery_truth_contract.py
-   │     ├─ frontend_backend_contract.py
-   │     ├─ compile_frontend_preimplementation.py
-   │     ├─ compile_frontend_product_engineering.py
-   │     ├─ compile_frontend_technical_audit.py
-   │     ├─ compile_uiux_functional_spec.py
-   │     ├─ manage_blueprint_feedback.py
-   │     ├─ manage_frontend_lifecycle.py
-   │     ├─ manage_frontend_action_responsibility.py
-   │     ├─ manage_frontend_backend_source.py
-   │     ├─ migrate_frontend_anatomy_v1.py
-   │     ├─ migrate_frontend_delivery_v2_to_v3.py
-   │     ├─ output_path_policy.py
-   │     ├─ reconcile_frontend_verification.py
-   │     ├─ render_frontend_anatomy.py
-   │     ├─ render_frontend_delivery_views.py
-   │     ├─ scan_frontend_facts.py
-   │     ├─ scan_frontend_implementation.py
-   │     ├─ scan_ui_content_truth.py
-   │     ├─ scan_repository_impact.py
-   │     ├─ react_content_adapter.py
-   │     ├─ update_anatomy_sources.py
-   │     ├─ validate_frontend_anatomy.py
-   │     ├─ validate_frontend_delivery_v2.py
-   │     └─ validate_frontend_delivery_v3.py
+   │  ├─ scripts/
+   │  │  ├─ compile_backend_candidate_contract.py
+   │  │  ├─ compile_frontend_anatomy.py
+   │  │  ├─ compile_frontend_backend_handoff.py
+   │  │  ├─ compile_predevelopment_confirmation.py
+   │  │  ├─ delivery_truth_contract.py
+   │  │  ├─ frontend_backend_contract.py
+   │  │  ├─ compile_frontend_preimplementation.py
+   │  │  ├─ compile_frontend_product_engineering.py
+   │  │  ├─ compile_frontend_technical_audit.py
+   │  │  ├─ compile_uiux_functional_spec.py
+   │  │  ├─ manage_blueprint_feedback.py
+   │  │  ├─ manage_frontend_lifecycle.py
+   │  │  ├─ manage_frontend_action_responsibility.py
+   │  │  ├─ manage_frontend_backend_source.py
+   │  │  ├─ output_path_policy.py
+   │  │  ├─ reconcile_frontend_verification.py
+   │  │  ├─ render_frontend_anatomy.py
+   │  │  ├─ scan_frontend_facts.py
+   │  │  ├─ scan_frontend_implementation.py
+   │  │  ├─ scan_ui_content_truth.py
+   │  │  ├─ scan_repository_impact.py
+   │  │  ├─ react_content_adapter.py
+   │  │  ├─ update_anatomy_sources.py
+   │  │  ├─ validate_frontend_anatomy.py
+   │  │  └─ validate_frontend_delivery.py
+   │  └─ legacy/
+   │     ├─ scripts/
+   │     │  ├─ compile_frontend_anatomy_v2.py
+   │     │  ├─ migrate_frontend_anatomy_v1.py
+   │     │  ├─ migrate_frontend_delivery_v2_to_v3.py
+   │     │  ├─ render_frontend_delivery_views.py
+   │     │  └─ validate_frontend_delivery_v2.py
+   │     ├─ references/
+   │     │  ├─ backend-candidate-contract-v2.md
+   │     │  ├─ code-impact-graph-v2.md
+   │     │  ├─ frontend-delivery-v2-contract.md
+   │     │  ├─ role-delivery-views-contract.md
+   │     │  └─ schemas-v2/
+   │     │     ├─ contract-index.json
+   │     │     ├─ document-contracts.json
+   │     │     └─ frontend-delivery-v2.schema.json
+   │     ├─ assets/
+   │     │  ├─ frontend-delivery-v2/
+   │     │  └─ v1-anatomy/
+   │     └─ README.md
    ├─ what-backend-coding-should-do/
    │  ├─ SKILL.md
    │  ├─ references/

@@ -12,13 +12,19 @@ from copy import deepcopy
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+_SCRIPT_DIR = Path(__file__).resolve().parent
+_COMPONENT_ROOT = _SCRIPT_DIR.parents[1]
+for _extra in (str(_SCRIPT_DIR), str(_COMPONENT_ROOT / "scripts")):
+    if _extra not in sys.path:
+        sys.path.insert(0, _extra)
+
 from output_path_policy import ACTIVE_OUTPUT_ROOTS, OutputPathError, resolve_output_path
 from compile_uiux_functional_spec import validate_ready_page_contracts
 
 
-COMPONENT_ROOT = Path(__file__).resolve().parent.parent
+COMPONENT_ROOT = _COMPONENT_ROOT
 PACKAGE_ROOT = COMPONENT_ROOT.parents[1]
-DEFAULT_SCHEMA_ROOT = COMPONENT_ROOT / "references" / "schemas" / "v2"
+DEFAULT_SCHEMA_ROOT = COMPONENT_ROOT / "legacy" / "references" / "schemas-v2"
 EXPECTED_ACTIVE_ROOTS = {
     "outputs/FRONTEND-ANATOMY.md",
     "outputs/frontend",

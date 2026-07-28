@@ -17,7 +17,7 @@
     "what-documenter-should-do"
   ],
   "structure": {
-    "canonical_tree_sha256": "63114a6e944fd492b97b7bc4516765d104e19fec6f41b0dae2b37ac962fb6bd4",
+    "canonical_tree_sha256": "3fd4f833d1b8cbbfff676f81cd2e94c4426fee60b22a59112667eff8c3e0db3f",
     "controlled_children": [
       {
         "path": ".",
@@ -336,55 +336,49 @@
           "agents",
           "references",
           "assets",
-          "scripts"
+          "scripts",
+          "legacy"
         ],
         "required": [
           "SKILL.md",
           "agents",
           "references",
           "assets",
-          "scripts"
+          "scripts",
+          "legacy"
         ]
       },
       {
         "path": "components/what-frontend-coding-should-do/references",
         "allowed": [
           "anatomy-manual-contract.md",
-          "backend-candidate-contract-v2.md",
           "backend-handoff-contract.md",
-          "backend-parallel-handoff-v3.md",
+          "backend-parallel-handoff.md",
           "blueprint-feedback-loop.md",
-          "code-impact-graph-v2.md",
           "design-provider-contract.md",
           "evidence-model.md",
-          "frontend-artifact-pipeline-v3.md",
-          "frontend-delivery-v2-contract.md",
+          "frontend-artifact-pipeline.md",
           "maintenance-validation.md",
           "optional-uiux-pro-max-adapter.md",
           "output-path-policy.md",
           "post-development-code-anatomy-contract.md",
           "product-engineering-compiler-contract.md",
-          "role-delivery-views-contract.md",
           "schemas",
           "workflow.md"
         ],
         "required": [
           "anatomy-manual-contract.md",
-          "backend-candidate-contract-v2.md",
           "backend-handoff-contract.md",
-          "backend-parallel-handoff-v3.md",
+          "backend-parallel-handoff.md",
           "blueprint-feedback-loop.md",
-          "code-impact-graph-v2.md",
           "design-provider-contract.md",
           "evidence-model.md",
-          "frontend-artifact-pipeline-v3.md",
-          "frontend-delivery-v2-contract.md",
+          "frontend-artifact-pipeline.md",
           "maintenance-validation.md",
           "optional-uiux-pro-max-adapter.md",
           "output-path-policy.md",
           "post-development-code-anatomy-contract.md",
           "product-engineering-compiler-contract.md",
-          "role-delivery-views-contract.md",
           "schemas",
           "workflow.md"
         ]
@@ -392,46 +386,30 @@
       {
         "path": "components/what-frontend-coding-should-do/references/schemas",
         "allowed": [
-          "v2",
-          "v3"
+          "contract-index.json",
+          "document-contracts.json",
+          "frontend-delivery.schema.json"
         ],
         "required": [
-          "v2",
-          "v3"
+          "contract-index.json",
+          "document-contracts.json",
+          "frontend-delivery.schema.json"
         ]
       },
       {
-        "path": "components/what-frontend-coding-should-do/references/schemas/v2",
+        "path": "components/what-frontend-coding-should-do/assets",
         "allowed": [
-          "contract-index.json",
-          "document-contracts.json",
-          "frontend-delivery-v2.schema.json"
+          "frontend-to-backend"
         ],
         "required": [
-          "contract-index.json",
-          "document-contracts.json",
-          "frontend-delivery-v2.schema.json"
-        ]
-      },
-      {
-        "path": "components/what-frontend-coding-should-do/references/schemas/v3",
-        "allowed": [
-          "contract-index.json",
-          "document-contracts.json",
-          "frontend-delivery-v3.schema.json"
-        ],
-        "required": [
-          "contract-index.json",
-          "document-contracts.json",
-          "frontend-delivery-v3.schema.json"
+          "frontend-to-backend"
         ]
       },
       {
         "path": "components/what-frontend-coding-should-do/scripts",
         "allowed": [
           "compile_backend_candidate_contract.py",
-          "compile_frontend_anatomy_v2.py",
-          "compile_frontend_anatomy_v3.py",
+          "compile_frontend_anatomy.py",
           "compile_frontend_backend_handoff.py",
           "compile_predevelopment_confirmation.py",
           "delivery_truth_contract.py",
@@ -444,12 +422,9 @@
           "manage_frontend_lifecycle.py",
           "manage_frontend_action_responsibility.py",
           "manage_frontend_backend_source.py",
-          "migrate_frontend_anatomy_v1.py",
-          "migrate_frontend_delivery_v2_to_v3.py",
           "output_path_policy.py",
           "reconcile_frontend_verification.py",
           "render_frontend_anatomy.py",
-          "render_frontend_delivery_views.py",
           "scan_frontend_facts.py",
           "scan_frontend_implementation.py",
           "scan_ui_content_truth.py",
@@ -457,13 +432,11 @@
           "react_content_adapter.py",
           "update_anatomy_sources.py",
           "validate_frontend_anatomy.py",
-          "validate_frontend_delivery_v2.py",
-          "validate_frontend_delivery_v3.py"
+          "validate_frontend_delivery.py"
         ],
         "required": [
           "compile_backend_candidate_contract.py",
-          "compile_frontend_anatomy_v2.py",
-          "compile_frontend_anatomy_v3.py",
+          "compile_frontend_anatomy.py",
           "compile_frontend_backend_handoff.py",
           "compile_predevelopment_confirmation.py",
           "delivery_truth_contract.py",
@@ -476,12 +449,9 @@
           "manage_frontend_lifecycle.py",
           "manage_frontend_action_responsibility.py",
           "manage_frontend_backend_source.py",
-          "migrate_frontend_anatomy_v1.py",
-          "migrate_frontend_delivery_v2_to_v3.py",
           "output_path_policy.py",
           "reconcile_frontend_verification.py",
           "render_frontend_anatomy.py",
-          "render_frontend_delivery_views.py",
           "scan_frontend_facts.py",
           "scan_frontend_implementation.py",
           "scan_ui_content_truth.py",
@@ -489,8 +459,80 @@
           "react_content_adapter.py",
           "update_anatomy_sources.py",
           "validate_frontend_anatomy.py",
-          "validate_frontend_delivery_v2.py",
-          "validate_frontend_delivery_v3.py"
+          "validate_frontend_delivery.py"
+        ]
+      },
+      {
+        "path": "components/what-frontend-coding-should-do/legacy",
+        "allowed": [
+          "README.md",
+          "scripts",
+          "references",
+          "assets"
+        ],
+        "required": [
+          "README.md",
+          "scripts",
+          "references",
+          "assets"
+        ]
+      },
+      {
+        "path": "components/what-frontend-coding-should-do/legacy/scripts",
+        "allowed": [
+          "compile_frontend_anatomy_v2.py",
+          "migrate_frontend_anatomy_v1.py",
+          "migrate_frontend_delivery_v2_to_v3.py",
+          "render_frontend_delivery_views.py",
+          "validate_frontend_delivery_v2.py"
+        ],
+        "required": [
+          "compile_frontend_anatomy_v2.py",
+          "migrate_frontend_anatomy_v1.py",
+          "migrate_frontend_delivery_v2_to_v3.py",
+          "render_frontend_delivery_views.py",
+          "validate_frontend_delivery_v2.py"
+        ]
+      },
+      {
+        "path": "components/what-frontend-coding-should-do/legacy/references",
+        "allowed": [
+          "backend-candidate-contract-v2.md",
+          "code-impact-graph-v2.md",
+          "frontend-delivery-v2-contract.md",
+          "role-delivery-views-contract.md",
+          "schemas-v2"
+        ],
+        "required": [
+          "backend-candidate-contract-v2.md",
+          "code-impact-graph-v2.md",
+          "frontend-delivery-v2-contract.md",
+          "role-delivery-views-contract.md",
+          "schemas-v2"
+        ]
+      },
+      {
+        "path": "components/what-frontend-coding-should-do/legacy/references/schemas-v2",
+        "allowed": [
+          "contract-index.json",
+          "document-contracts.json",
+          "frontend-delivery-v2.schema.json"
+        ],
+        "required": [
+          "contract-index.json",
+          "document-contracts.json",
+          "frontend-delivery-v2.schema.json"
+        ]
+      },
+      {
+        "path": "components/what-frontend-coding-should-do/legacy/assets",
+        "allowed": [
+          "frontend-delivery-v2",
+          "v1-anatomy"
+        ],
+        "required": [
+          "frontend-delivery-v2",
+          "v1-anatomy"
         ]
       },
       {

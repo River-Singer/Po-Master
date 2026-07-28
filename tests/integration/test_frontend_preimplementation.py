@@ -12,7 +12,7 @@ from pathlib import Path
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = PACKAGE_ROOT / "components/what-frontend-coding-should-do/scripts/compile_frontend_preimplementation.py"
-VALIDATOR = PACKAGE_ROOT / "components/what-frontend-coding-should-do/scripts/validate_frontend_delivery_v3.py"
+VALIDATOR = PACKAGE_ROOT / "components/what-frontend-coding-should-do/scripts/validate_frontend_delivery.py"
 SOURCE_MANAGER = PACKAGE_ROOT / "components/what-frontend-coding-should-do/scripts/manage_frontend_backend_source.py"
 HANDOFF_COMPILER = PACKAGE_ROOT / "components/what-frontend-coding-should-do/scripts/compile_frontend_backend_handoff.py"
 sys.path.insert(0, str(SCRIPT.parent))

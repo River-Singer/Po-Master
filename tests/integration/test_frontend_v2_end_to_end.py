@@ -13,6 +13,7 @@ from typing import Any
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = PACKAGE_ROOT / "components" / "what-frontend-coding-should-do" / "scripts"
+LEGACY_SCRIPTS = PACKAGE_ROOT / "components" / "what-frontend-coding-should-do" / "legacy" / "scripts"
 
 BLUEPRINT_FLOW = SCRIPTS / "manage_blueprint_feedback.py"
 TECHNICAL_AUDIT = SCRIPTS / "compile_frontend_technical_audit.py"
@@ -20,10 +21,10 @@ PRODUCT_COMPILER = SCRIPTS / "compile_frontend_product_engineering.py"
 UIUX_COMPILER = SCRIPTS / "compile_uiux_functional_spec.py"
 BACKEND_COMPILER = SCRIPTS / "compile_backend_candidate_contract.py"
 REPOSITORY_SCANNER = SCRIPTS / "scan_repository_impact.py"
-DELIVERY_RENDERER = SCRIPTS / "render_frontend_delivery_views.py"
-ANATOMY_COMPILER = SCRIPTS / "compile_frontend_anatomy_v2.py"
+DELIVERY_RENDERER = LEGACY_SCRIPTS / "render_frontend_delivery_views.py"
+ANATOMY_COMPILER = LEGACY_SCRIPTS / "compile_frontend_anatomy_v2.py"
 LIFECYCLE = SCRIPTS / "manage_frontend_lifecycle.py"
-PROJECT_VALIDATOR = SCRIPTS / "validate_frontend_delivery_v2.py"
+PROJECT_VALIDATOR = LEGACY_SCRIPTS / "validate_frontend_delivery_v2.py"
 
 DIMENSIONS = (
     "background",

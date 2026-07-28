@@ -1,11 +1,35 @@
 #!/usr/bin/env python3
-"""Shared fail-closed policy for project output paths."""
+"""Shared fail-closed policy for project output paths.
+
+Projects may override the default roots by creating ``.pomaster/output-roots.yaml``
+in the project root:
+
+    active_roots:
+      - outputs/FRONTEND-ANATOMY.md
+      - outputs/frontend
+      - outputs/handoffs/frontend-to-bp
+      - outputs/handoffs/frontend-to-backend
+      - outputs/bp
+    forbidden_roots:
+      - .trellis/spec
+      - outputs/backend-anatomy
+      - outputs/handoffs/backend-to-frontend
+
+When the config file is missing or does not define a key, the module defaults are
+used. This lets heterogeneous projects (e.g. MASTer, where BP and frontend outputs
+live under the same repository) relax the frontend component boundary without
+forking the policy module.
+"""
 
 from __future__ import annotations
 
 from pathlib import Path, PurePosixPath
 from typing import Iterable
 
+import yaml
+
+
+OUTPUT_ROOTS_CONFIG_PATH = ".pomaster/output-roots.yaml"
 
 ACTIVE_OUTPUT_ROOTS = (
     "outputs/FRONTEND-ANATOMY.md",
@@ -37,14 +61,50 @@ def _within(path: str, root: str) -> bool:
     return len(candidate) >= len(owner) and candidate[: len(owner)] == owner
 
 
+def _load_config(project_root: Path) -> dict[str, list[str]]:
+    path = project_root / OUTPUT_ROOTS_CONFIG_PATH
+    if not path.is_file():
+        return {}
+    try:
+        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError) as exc:
+        raise OutputPathError(f"无法读取输出路径配置 {OUTPUT_ROOTS_CONFIG_PATH}：{exc}") from exc
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise OutputPathError(f"输出路径配置 {OUTPUT_ROOTS_CONFIG_PATH} 必须是对象")
+    return {
+        key: [str(item) for item in value]
+        for key, value in raw.items()
+        if key in ("active_roots", "forbidden_roots") and isinstance(value, list)
+    }
+
+
+def project_output_roots(project_root: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Return the active and forbidden output roots for *project_root*.
+
+    Reads ``.pomaster/output-roots.yaml`` when present; otherwise falls back to the
+    module defaults. Explicit roots passed to :func:`resolve_output_path` always win.
+    """
+    config = _load_config(project_root)
+    active = tuple(config.get("active_roots", ACTIVE_OUTPUT_ROOTS))
+    forbidden = tuple(config.get("forbidden_roots", FORBIDDEN_OUTPUT_ROOTS))
+    return active, forbidden
+
+
 def resolve_output_path(
     project_root: Path,
     requested: str | Path,
     *,
-    allowed_roots: Iterable[str] = ACTIVE_OUTPUT_ROOTS,
-    forbidden_roots: Iterable[str] = FORBIDDEN_OUTPUT_ROOTS,
+    allowed_roots: Iterable[str] | None = None,
+    forbidden_roots: Iterable[str] | None = None,
 ) -> tuple[Path, str]:
     """Resolve a repository-relative output without allowing ownership or symlink escape."""
+
+    if allowed_roots is None or forbidden_roots is None:
+        default_active, default_forbidden = project_output_roots(project_root)
+        allowed_roots = allowed_roots if allowed_roots is not None else default_active
+        forbidden_roots = forbidden_roots if forbidden_roots is not None else default_forbidden
 
     root = project_root.resolve()
     raw = str(requested).replace("\\", "/")

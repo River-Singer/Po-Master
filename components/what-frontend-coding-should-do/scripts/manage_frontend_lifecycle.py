@@ -26,7 +26,7 @@ from compile_frontend_preimplementation import (  # noqa: E402
     PreparationError,
     verify_trellis_hard_spec_context,
 )
-from compile_frontend_anatomy_v3 import (  # noqa: E402
+from compile_frontend_anatomy import (  # noqa: E402
     AnatomyV3Error,
     BODY_MARKER as ANATOMY_BODY_MARKER,
     BODY_PREFIX as ANATOMY_BODY_PREFIX,

@@ -13,8 +13,8 @@ from pathlib import Path
 from typing import Any
 
 
-COMPONENT_ROOT = Path(__file__).resolve().parent.parent
-TEMPLATE = COMPONENT_ROOT / "assets" / "frontend-delivery-v2" / "delivery-view-template.json"
+COMPONENT_ROOT = Path(__file__).resolve().parents[2]
+TEMPLATE = COMPONENT_ROOT / "legacy" / "assets" / "frontend-delivery-v2" / "delivery-view-template.json"
 PROFILES = {"light", "full", "multi-module"}
 WORKING = {
     "status": "00_working-status.yaml",

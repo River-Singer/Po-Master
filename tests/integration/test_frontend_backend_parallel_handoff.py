@@ -15,7 +15,7 @@ from unittest import mock
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = PACKAGE_ROOT / "components/what-frontend-coding-should-do/scripts"
 SCRIPT = SCRIPTS / "compile_frontend_backend_handoff.py"
-VALIDATOR = SCRIPTS / "validate_frontend_delivery_v3.py"
+VALIDATOR = SCRIPTS / "validate_frontend_delivery.py"
 SHA = "a" * 64
 FILE_SHA = "b" * 64
 

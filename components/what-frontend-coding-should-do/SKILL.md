@@ -29,17 +29,17 @@ Input is only the approved/effective, version/hash-bound BP blueprint plus accep
 
 Read as needed:
 
-- [frontend-artifact-pipeline-v3.md](references/frontend-artifact-pipeline-v3.md) for the locked source/artifact tree.
+- [frontend-artifact-pipeline.md](references/frontend-artifact-pipeline.md) for the locked source/artifact tree.
 - [product-engineering-compiler-contract.md](references/product-engineering-compiler-contract.md) for BP→Frontend derivation.
 - [blueprint-feedback-loop.md](references/blueprint-feedback-loop.md) for dialog/batch feedback.
 - [design-provider-contract.md](references/design-provider-contract.md) for provider-neutral UI/UX; read [optional-uiux-pro-max-adapter.md](references/optional-uiux-pro-max-adapter.md) only when that provider is available and useful.
-- [backend-parallel-handoff-v3.md](references/backend-parallel-handoff-v3.md) for the parallel contract lane.
+- [backend-parallel-handoff.md](references/backend-parallel-handoff.md) for the parallel contract lane.
 - [evidence-model.md](references/evidence-model.md) for authority and state promotion.
 
 Typical commands, run from the consumer project root:
 
 ```text
-python <component>/scripts/validate_frontend_delivery_v3.py --project-root .
+python <component>/scripts/validate_frontend_delivery.py --project-root .
 python <component>/scripts/manage_blueprint_feedback.py <subcommand> ...
 python <component>/scripts/compile_frontend_technical_audit.py ... --output outputs/frontend/10_planned/03_technical-assessment.yaml [--confirm]
 python <component>/scripts/compile_frontend_preimplementation.py --project-root . --blueprint-baseline <file> --technical-assessment <file> [--bp-feedback-register <file> --bp-decision-delta <file> --bp-delta-acceptance-receipt <file>] [--provider-overlay <file>] [--backend-contract <file> | --backend-not-applicable] [--implementation-mode integrated|contract-first-parallel] [--hard-spec-id <semantic-id>] [--confirm]
@@ -73,7 +73,7 @@ Read as needed:
 - [post-development-code-anatomy-contract.md](references/post-development-code-anatomy-contract.md) for scan/reconcile/compile rules.
 - [anatomy-manual-contract.md](references/anatomy-manual-contract.md) for manual meaning and exclusions.
 - [maintenance-validation.md](references/maintenance-validation.md) for lane order, receipts, and fail-closed behavior.
-- [backend-parallel-handoff-v3.md](references/backend-parallel-handoff-v3.md) for actual-usage drift.
+- [backend-parallel-handoff.md](references/backend-parallel-handoff.md) for actual-usage drift.
 - [output-path-policy.md](references/output-path-policy.md) for writer boundaries.
 
 Typical commands:
@@ -84,7 +84,7 @@ python <component>/scripts/scan_frontend_implementation.py --help
 python <component>/scripts/reconcile_frontend_verification.py --help
 python <component>/scripts/scan_ui_content_truth.py --project-root . scan --task-id <task> --review-range <range> --repository-revision <rev> --route-entry <tsx> [--evidence <file>] [--confirm]
 python <component>/scripts/compile_frontend_backend_handoff.py --project-root . --task-id <task> --review-range <range> [--no-relevant-impact] [--confirm]
-python <component>/scripts/compile_frontend_anatomy_v3.py --project-root . --apply --receipt-output outputs/frontend/20_verified/lane-receipts/anatomy/<task>.yaml
+python <component>/scripts/compile_frontend_anatomy.py --project-root . --apply --receipt-output outputs/frontend/20_verified/lane-receipts/anatomy/<task>.yaml
 python <component>/scripts/manage_frontend_lifecycle.py reconcile ... --output outputs/frontend/10_planned/00_lifecycle.yaml [--confirm]
 python <component>/scripts/manage_frontend_lifecycle.py closeout ... --task-id <task> --review-range <range> --anatomy-result outputs/frontend/20_verified/lane-receipts/anatomy/<task>.yaml --handoff-result outputs/handoffs/frontend-to-backend/sync-receipts/<task>.yaml --output outputs/frontend/20_verified/receipts/<task>.maintenance.yaml [--confirm]
 ```
@@ -113,6 +113,7 @@ Exclude coding conventions, naming rules, directory conventions, frontend-hard-s
 - Use project-relative paths plus stable exported/semantic symbols. Line numbers require a matching revision/blob/file hash.
 - Write only `outputs/frontend/**`, `outputs/handoffs/frontend-to-bp/**`, `outputs/handoffs/frontend-to-backend/**`, and generated `outputs/FRONTEND-ANATOMY.md`.
 - Do not write `outputs/bp/**`, `.trellis/spec/**`, backend-to-frontend content, Trellis lifecycle files, or another component's directory.
+- Projects that co-locate BP and frontend outputs (e.g. MASTer) may override the default ownership boundary by creating `.pomaster/output-roots.yaml` in the project root; the shared `output_path_policy.py` will load it before falling back to the component defaults.
 
 Stop the affected slice for invalid BP authority, unresolved critical business meaning, non-waivable security/authorization/compliance/data-integrity ambiguity, generated-output conflicts, missing required evidence, or mismatched task/review/source digests. Preserve unaffected slices.
 
@@ -121,9 +122,11 @@ Stop the affected slice for invalid BP authority, unresolved critical business m
 v1/v2 tools are compatibility-only. Preview then explicitly confirm v2 migration:
 
 ```text
-python <component>/scripts/migrate_frontend_delivery_v2_to_v3.py --project-root . [--task-id <task> --review-range <range> --repository-revision <rev> --verified-at <ISO-8601>]
-python <component>/scripts/migrate_frontend_delivery_v2_to_v3.py --project-root . [scope options] --confirm
+python <component>/legacy/scripts/migrate_frontend_delivery_v2_to_v3.py --project-root . [--task-id <task> --review-range <range> --repository-revision <rev> --verified-at <ISO-8601>]
+python <component>/legacy/scripts/migrate_frontend_delivery_v2_to_v3.py --project-root . [scope options] --confirm
 ```
+
+The migration entrypoint is preserved for external consumer projects and now lives under `<component>/legacy/scripts/migrate_frontend_delivery_v2_to_v3.py`; the shorter path above is kept as documentation for the current CLI habit.
 
 Archive legacy sources under `outputs/frontend/90_archive/v2`. A planned-only legacy Anatomy becomes stale and is removed from the formal path. Legacy VERIFIED claims are only migration candidates recorded in the pending lifecycle/report; migration must not write `20_verified` or promote their coordinates. Run fresh v3 `scan`, explicit evidence `reconcile`, and `maintain` before Anatomy can become current. Never maintain v1/v2 and v3 in parallel.
 

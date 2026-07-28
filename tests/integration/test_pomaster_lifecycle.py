@@ -16,7 +16,7 @@ from aggregate_maintenance_receipts import FIXED_COMPONENT_IDS, aggregate  # noq
 V3_MARKERS = ["`prepare`", "`maintain`", "P0", "P1", "P2", "P3", "P4", "P5", "P6", "P7"]
 
 
-class PoMasterV2LifecycleTests(unittest.TestCase):
+class PoMasterLifecycleTests(unittest.TestCase):
     def test_component_exposes_v3_prepare_maintain_lifecycle_and_tool_surface(self) -> None:
         skill = (PACKAGE_ROOT / "components/what-frontend-coding-should-do/SKILL.md").read_text(encoding="utf-8")
         workflow = (PACKAGE_ROOT / "components/what-frontend-coding-should-do/references/workflow.md").read_text(
@@ -31,16 +31,22 @@ class PoMasterV2LifecycleTests(unittest.TestCase):
             "compile_frontend_backend_handoff.py",
             "scan_frontend_implementation.py",
             "reconcile_frontend_verification.py",
-            "compile_frontend_anatomy_v3.py",
-            "migrate_frontend_delivery_v2_to_v3.py",
+            "compile_frontend_anatomy.py",
         ):
             self.assertIn(script, skill)
             self.assertTrue((PACKAGE_ROOT / "components/what-frontend-coding-should-do/scripts" / script).is_file())
+        self.assertIn("migrate_frontend_delivery_v2_to_v3.py", skill)
+        self.assertTrue(
+            (
+                PACKAGE_ROOT
+                / "components/what-frontend-coding-should-do/legacy/scripts/migrate_frontend_delivery_v2_to_v3.py"
+            ).is_file()
+        )
         self.assertIn("frontend-hard-spec", skill)
         self.assertIn("do not copy its content", skill)
 
     def test_v3_consumer_output_tree_and_v2_migration_contract_are_locked(self) -> None:
-        schema_root = PACKAGE_ROOT / "components/what-frontend-coding-should-do/references/schemas/v3"
+        schema_root = PACKAGE_ROOT / "components/what-frontend-coding-should-do/references/schemas"
         index = json.loads((schema_root / "contract-index.json").read_text(encoding="utf-8"))
         serialized = json.dumps(index, ensure_ascii=False)
         for path in (
@@ -55,7 +61,8 @@ class PoMasterV2LifecycleTests(unittest.TestCase):
         ):
             self.assertIn(path, serialized)
         legacy = json.loads((
-            PACKAGE_ROOT / "components/what-frontend-coding-should-do/references/schemas/v2/contract-index.json"
+            PACKAGE_ROOT
+            / "components/what-frontend-coding-should-do/legacy/references/schemas-v2/contract-index.json"
         ).read_text(encoding="utf-8"))
         self.assertIn("outputs/frontend/10_working", json.dumps(legacy, ensure_ascii=False))
 

@@ -39,7 +39,7 @@ P0–P7 gate 必须全部存在，状态为 `pending / passed / blocked / not-ap
 
 ## 3. 锁定输出拓扑
 
-物理路径由 `schemas/v3/contract-index.json` 锁定：
+物理路径由 `schemas/contract-index.json` 锁定：
 
 - `00_input/**`：BP 权威输入。
 - `10_planned/**`：开发前派生模型；只允许 planned 语义坐标。

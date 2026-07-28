@@ -19,6 +19,9 @@ from typing import Any, Iterable
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
+_UPSTREAM_SCRIPTS = SCRIPT_DIR.parents[1] / "scripts"
+if str(_UPSTREAM_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(_UPSTREAM_SCRIPTS))
 from compile_frontend_anatomy_v2 import (  # noqa: E402
     AnatomyV2Error,
     DELIVERY_FILES,

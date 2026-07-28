@@ -475,7 +475,7 @@ class AnatomySourceDigestGateTests(unittest.TestCase):
         self.temp.cleanup()
 
     def test_anatomy_source_paths_include_truth_gate_planned_artifacts(self) -> None:
-        import compile_frontend_anatomy_v3 as anatomy
+        import compile_frontend_anatomy as anatomy
 
         required = [
             "outputs/frontend/00_input/blueprint-baseline.yaml",

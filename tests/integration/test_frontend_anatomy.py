@@ -110,7 +110,7 @@ class FrontendAnatomySmokeTests(unittest.TestCase):
         self.assertNotIn("# Frontend-to-backend handoff", handoff)
         self.assertNotIn("## Business context", handoff)
 
-        anatomy_template = COMPONENT / "assets/frontend-anatomy"
+        anatomy_template = COMPONENT / "legacy/assets/v1-anatomy"
         index = json.loads((anatomy_template / "index.yaml").read_text(encoding="utf-8"))
         product = json.loads((anatomy_template / "product.yaml").read_text(encoding="utf-8"))
         narrative = (anatomy_template / "narratives/product-overview.md").read_text(encoding="utf-8")
