@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "structure_version": 8,
+  "structure_version": 9,
   "package_name": "pomaster",
   "tree_hash_algorithm": "sha256(concat(sort(relative-posix-path + ':' + file-sha256 + LF)))",
   "authoritative_source": "pomaster",

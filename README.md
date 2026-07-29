@@ -6,7 +6,7 @@ It is not a frontend framework, a backend framework, or a replacement for Trelli
 
 ## What Po-Master does
 
-Po-Master coordinates five fixed components:
+Po-Master coordinates nine fixed components - five core plus four role components that hold SOP-node-scoped sub-skill catalogs without owning any `outputs/**` roots:
 
 | Component | Status | Responsibility |
 | --- | --- | --- |
@@ -15,6 +15,10 @@ Po-Master coordinates five fixed components:
 | `what-frontend-coding-should-do` | active | Prepare frontend delivery plans, maintain post-development anatomy, scan implementation evidence, and coordinate backend handoffs. |
 | `what-backend-coding-should-do` | active | Prepare, maintain, and close out backend implementation guides while preserving isolated frontend-contract receiver mode. |
 | `backend-hard-spec` | vendored | Install and verify the managed universal backend baseline from the locked 71-file provider publication. |
+| `what-architect-should-do` | role | Architecture selection, repository-structure review, and technical assessment (SOP nodes N0+N3); mounts `check-project-structure`. |
+| `what-tester-should-do` | role | Quality gates, test planning, and debug SOP (SOP nodes N5+X-DBG); mounts `quality-architecture-gate`, `replay-against-spec`, and `debug-mode`. |
+| `what-designer-should-do` | role (skeleton) | Visual design and handoff (SOP node N2); PR-1 skeleton, `skills/` empty. |
+| `what-documenter-should-do` | role (skeleton) | Documentation and deliverables (SOP node N7); PR-1 skeleton, `skills/` empty. |
 
 The package is intentionally strict about ownership:
 
@@ -30,6 +34,7 @@ The package is intentionally strict about ownership:
 pomaster/
 ├── SKILL.md
 ├── requirements.txt
+├── agents/
 ├── adapters/
 ├── components/
 ├── manifests/
@@ -41,11 +46,18 @@ pomaster/
 
 Key scripts:
 
-- `scripts/pomaster.py` — root orchestration CLI for prepare, maintain, closeout, and current-state checks.
+- `scripts/pomaster.py` — unified dry-run-first prepare/maintain/closeout/status/recover entrypoint.
 - `scripts/governance_sync.py` — dry-run-first frontend/backend baseline installation with three-way drift protection.
+- `scripts/install_spec_enforcement.py` — installs spec-enforcement patches (SessionStart `<spec-tldr>`/`<spec-bound>` + `task.py bind-spec`) into a consumer project for the frontend and backend hard-spec.
 - `scripts/verify_directory_lock.py` — validates the controlled package structure and component locks.
 - `scripts/validate_output_ownership.py` — prevents components from writing outside their declared output roots.
+- `scripts/audit_spec_intrusion.py` — audits `.trellis/spec/**` for AI-injected non-spec content.
 - `scripts/publish_skill.py` — publishes the authoritative package into `.agents/skills/pomaster`.
+- `scripts/sync_component.py` — stages, diffs, and transactionally replaces a locked vendored component zone.
+- `scripts/hash_component_tree.py` — computes byte-exact per-file and tree SHA-256 locks for a component zone.
+- `scripts/aggregate_maintenance_receipts.py` — validates and aggregates the five component maintenance receipts.
+- `scripts/router.py` — intent router recommending SOP nodes and skills from the SKILL catalog; never auto-invokes.
+- `scripts/pomaster_transaction.py` — durable project-local transaction support for PoMaster-owned outputs.
 
 ## Delivery truth gates
 

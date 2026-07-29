@@ -15,3 +15,25 @@ At the implementation gate, read the installed `.trellis/spec/frontend/index.md`
 Record applicable protocol semantic IDs and reasons in the Trellis task. Native `trellis-update-spec` may maintain only project-learned rules under `.trellis/spec/frontend-project/**`; it must never edit the managed `.trellis/spec/frontend/*.md` baseline. A reusable cross-project rule is proposed upstream to frontend-hard-spec and reaches projects only through a reviewed governance-sync.
 
 Note on scope: governance-sync operates only over `.trellis/spec/frontend/**` universal baseline files. It never touches `.trellis/spec/frontend-project/**` (project overlay), `.trellis/spec/guides/**` (thinking guides + component-compiled living manuals), or `.trellis/spec/pomaster/**` (structure history).
+
+## Runtime enforcement (structure v9)
+
+Since structure v8 the installed frontend baseline flows through
+`scripts/install_spec_enforcement.py`, which patches the consumer project's
+`.claude/hooks/session-start.py` and `.trellis/scripts/task.py`. Structure v9
+extends the same path to the backend layer (see
+`adapters/backend-hard-spec.md`). In every consumer project that has run
+`install_spec_enforcement.py --confirm`, each SessionStart hook emits:
+
+- `<spec-tldr>` — MUST / MUST NOT summary of every installed protocol across
+  both `.trellis/spec/frontend/*.md` (`master:*-protocol`) and
+  `.trellis/spec/backend/**/*.md` (`backend:*-protocol` /
+  `backend-stack:*`). Frontend TL;DR bullets come from the 5-field
+  frontmatter `must` / `must_not` lists.
+- `<spec-bound>` — the full body of every protocol listed in the active
+  task's `task.json.spec_binding.protocols`. Bind frontend IDs with
+  `python .trellis/scripts/task.py bind-spec <task> master:<slug>-protocol`.
+
+`bind-spec` accepts three ID prefixes (`master:`, `backend:`,
+`backend-stack:`) and rejects any ID that does not resolve to an installed
+protocol file once the corresponding spec layer directory exists.

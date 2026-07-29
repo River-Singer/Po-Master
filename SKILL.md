@@ -109,13 +109,15 @@ Read `references/component-contract.md` for slot states, `references/output-owne
 
 ## Directory Lock
 
-This exact `structure_version: 7` tree is the package contract. Version 7
-activates the 71-file vendored backend provider and the final backend lifecycle
-tree while preserving the backend contract receiver in its existing slot.
-Backend authority stays split across BP facts, the managed universal baseline,
-the project overlay, task evidence/handoffs, and two deterministic living
-manuals. The nine fixed component IDs and role-component model remain
-unchanged. Changes require the controlled migration policy in
+This exact `structure_version: 9` tree is the package contract. Version 9
+extends the v8 spec-enforcement injection path to the vendored 71-file backend
+provider — the SessionStart hook's `<spec-tldr>` and `<spec-bound>` blocks now
+cover `master:*-protocol` (frontend), `backend:*-protocol` (backend universal),
+and `backend-stack:*` (backend overlays), and `task.py bind-spec` accepts all
+three ID families with installed-file existence checking. v9 preserves v7's
+backend hard-spec activation, v8's frontmatter TL;DR summary layer and
+`.pomaster-backup` snapshot semantics, and the nine fixed component IDs and
+role-component model. Changes require the controlled migration policy in
 `.trellis/spec/pomaster/structure-migration-policy.md` (with historical entries
 in `.trellis/spec/pomaster/structure-history.md`), matching
 `manifests/components.lock.yaml`, full validation, and republishing. Files
