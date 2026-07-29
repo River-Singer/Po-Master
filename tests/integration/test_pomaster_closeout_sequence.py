@@ -314,7 +314,7 @@ class PoMasterCloseoutSequenceTests(unittest.TestCase):
             "state": "current",
             "decision": "changed",
             "affected_stable_ids": [MODULE],
-            "changed_outputs": ["outputs/FRONTEND-ANATOMY.md"],
+            "changed_outputs": [".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md"],
             "validations": [
                 "frontend-anatomy-body-integrity-current",
                 "frontend-anatomy-source-digest-current",

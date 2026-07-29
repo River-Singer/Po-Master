@@ -377,11 +377,23 @@ def validate_project(root: Path, index: dict[str, Any], contracts: dict[str, Any
     for relative, document in documents.items():
         if "blueprint_sha256" in document and document.get("blueprint_sha256") != blueprint_sha:
             errors.append(f"{relative}: blueprint_sha256 与 baseline 不一致")
-    brief = root / "outputs/frontend/30_generated/FRONTEND-IMPLEMENTATION-BRIEF.md"
+    brief = root / ".trellis/spec/guides/frontend/FRONTEND-IMPLEMENTATION-BRIEF.md"
     if not brief.is_file():
         errors.append("缺少 FRONTEND-IMPLEMENTATION-BRIEF.md")
-    elif "POMASTER-FRONTEND-IMPLEMENTATION-BRIEF-V3" not in brief.read_text(encoding="utf-8"):
-        errors.append("FRONTEND-IMPLEMENTATION-BRIEF.md 缺少 v3 marker")
+    else:
+        brief_text = brief.read_text(encoding="utf-8")
+        if "POMASTER-FRONTEND-IMPLEMENTATION-BRIEF-V3" not in brief_text:
+            errors.append("FRONTEND-IMPLEMENTATION-BRIEF.md 缺少 v3 marker")
+        if not re.search(r"^<!-- Source-Digest: [0-9a-f]{64} -->$", brief_text, re.M):
+            errors.append("FRONTEND-IMPLEMENTATION-BRIEF.md 缺少 Source-Digest header")
+        body_match = re.search(r"^<!-- Body-SHA256: ([0-9a-f]{64}) -->$", brief_text, re.M)
+        if not body_match:
+            errors.append("FRONTEND-IMPLEMENTATION-BRIEF.md 缺少 Body-SHA256 header")
+        else:
+            body_start = body_match.end() + 1  # skip trailing newline after header
+            body = brief_text[body_start:]
+            if hashlib.sha256(body.encode("utf-8")).hexdigest() != body_match.group(1):
+                errors.append("FRONTEND-IMPLEMENTATION-BRIEF.md Body-SHA256 与正文不一致")
     confirmation_markdown = root / "outputs/frontend/30_generated/FRONTEND-PREDEVELOPMENT-CONFIRMATION.md"
     confirmation_machine = root / "outputs/frontend/10_planned/11_predevelopment-confirmation.yaml"
     if confirmation_machine.is_file() and not confirmation_markdown.is_file():

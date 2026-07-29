@@ -5,13 +5,17 @@ Projects may override the default roots by creating ``.pomaster/output-roots.yam
 in the project root:
 
     active_roots:
-      - outputs/FRONTEND-ANATOMY.md
       - outputs/frontend
       - outputs/handoffs/frontend-to-bp
       - outputs/handoffs/frontend-to-backend
       - outputs/bp
+      - .trellis/spec/guides/frontend/FRONTEND-ANATOMY.md
+      - .trellis/spec/guides/frontend/FRONTEND-IMPLEMENTATION-BRIEF.md
+      - .trellis/spec/guides/product/BP-BLUEPRINT.md
     forbidden_roots:
-      - .trellis/spec
+      - .trellis/spec/frontend
+      - .trellis/spec/frontend-project
+      - .trellis/spec/pomaster
       - outputs/backend-anatomy
       - outputs/handoffs/backend-to-frontend
 
@@ -32,13 +36,23 @@ import yaml
 OUTPUT_ROOTS_CONFIG_PATH = ".pomaster/output-roots.yaml"
 
 ACTIVE_OUTPUT_ROOTS = (
-    "outputs/FRONTEND-ANATOMY.md",
     "outputs/frontend",
     "outputs/handoffs/frontend-to-bp",
     "outputs/handoffs/frontend-to-backend",
+    ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md",
+    ".trellis/spec/guides/frontend/FRONTEND-IMPLEMENTATION-BRIEF.md",
 )
 FORBIDDEN_OUTPUT_ROOTS = (
-    ".trellis/spec",
+    ".trellis/spec/frontend",
+    ".trellis/spec/frontend-project",
+    ".trellis/spec/pomaster",
+    ".trellis/spec/guides/product",
+    ".trellis/spec/guides/backend",
+    ".trellis/spec/guides/index.md",
+    ".trellis/spec/guides/code-reuse-thinking-guide.md",
+    ".trellis/spec/guides/cross-layer-thinking-guide.md",
+    ".trellis/spec/guides/de-versioning-policy.md",
+    ".trellis/spec/guides/GUIDES-GOVERNANCE.md",
     "outputs/bp",
     "outputs/backend-anatomy",
     "outputs/handoffs/backend-to-frontend",
@@ -56,7 +70,7 @@ def _parts(value: str) -> tuple[str, ...]:
 def _within(path: str, root: str) -> bool:
     candidate = _parts(path)
     owner = _parts(root)
-    if owner and owner[-1] == "frontend-anatomy.md":
+    if owner and owner[-1].endswith(".md"):
         return candidate == owner
     return len(candidate) >= len(owner) and candidate[: len(owner)] == owner
 

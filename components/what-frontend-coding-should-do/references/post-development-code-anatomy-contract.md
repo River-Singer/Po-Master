@@ -13,7 +13,7 @@
 
 ## 1. 触发与权威
 
-在第一次前端实现完成、后续功能变更、重构、API 变化或存量项目接管时执行本契约。开发前 `prepare` 只产生 PLANNED 产品工程资料，不得写正式 `outputs/FRONTEND-ANATOMY.md`。
+在第一次前端实现完成、后续功能变更、重构、API 变化或存量项目接管时执行本契约。开发前 `prepare` 只产生 PLANNED 产品工程资料，不得写正式 `.trellis/spec/guides/frontend/FRONTEND-ANATOMY.md`。
 
 BP baseline 或已接受的正式 delta 继续拥有产品事实。当前 Trellis task、review range、仓库代码、API 调用、测试和运行时结果只证明当前实现，不能反向修改 BP 语义。frontend-hard-spec 和项目 overlay 拥有工程规范；Anatomy 不复制代码规范、命名规范、目录放置规范或通用最佳实践。
 
@@ -26,7 +26,7 @@ BP baseline 或已接受的正式 delta 继续拥有产品事实。当前 Trelli
 - `outputs/frontend/20_verified/**`：开发后实现与证据 sidecar；
 - `outputs/handoffs/frontend-to-backend/source/**` 与 `contract.yaml`：可选的后端机器契约。
 
-禁止读取 `FRONTEND-IMPLEMENTATION-BRIEF.md`、`FRONTEND-TO-BACKEND.md`、旧 Anatomy、角色视图或任何其他生成 Markdown 作为编译输入。存量 adoption 可以缺少 `10_planned/**`，但必须绑定有效 BP baseline，并由显式证据建立业务 ID 到当前代码的映射。
+禁止读取 `.trellis/spec/guides/frontend/FRONTEND-IMPLEMENTATION-BRIEF.md`、`FRONTEND-TO-BACKEND.md`、旧 Anatomy、角色视图或任何其他生成 Markdown 作为编译输入。存量 adoption 可以缺少 `10_planned/**`，但必须绑定有效 BP baseline，并由显式证据建立业务 ID 到当前代码的映射。
 
 ## 3. 扫描与证据提升
 

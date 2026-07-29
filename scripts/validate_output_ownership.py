@@ -82,6 +82,80 @@ def validate_ownership(manifest: dict[str, Any]) -> list[str]:
     return sorted(set(errors))
 
 
+def validate_guides_frontmatter(project_root: Path, manifest: dict) -> list[str]:
+    """Validate 3-field YAML frontmatter of .trellis/spec/guides/<lane>/*.md living manuals.
+
+    For each markdown file under .trellis/spec/guides/{product,frontend,backend}/*.md,
+    parse the frontmatter and verify:
+    - Frontmatter block is present (opens with `---\\n`, closes with `\\n---\\n`).
+    - Keys: id, owner, authority, status (all present, no extras yet in stage 1).
+    - authority in {canonical, derived}.
+    - status in {planned, verified, drift, blocked}.
+    - owner matches the manifest active_roots owner for the file's project-relative path.
+    """
+    errors: list[str] = []
+    guides_root = project_root / ".trellis" / "spec" / "guides"
+    if not guides_root.exists():
+        return errors
+    # Build a map from active_root path -> component_id.
+    root_owner: dict[str, str] = {}
+    for component in manifest.get("components", []):
+        cid = component.get("component_id", "")
+        for root in component.get("output_ownership", {}).get("active_roots", []):
+            root_owner[root] = cid
+    # Locate the frontmatter helper (either component copy - identical bytes).
+    import importlib.util
+    fm_paths = [
+        project_root / "pomaster" / "components" / "what-frontend-coding-should-do" / "scripts" / "_guide_frontmatter.py",
+        project_root / "pomaster" / "components" / "what-bp-should-do" / "original" / "scripts" / "_guide_frontmatter.py",
+    ]
+    fm_module = None
+    for fp in fm_paths:
+        if fp.exists():
+            spec = importlib.util.spec_from_file_location("_guide_frontmatter", fp)
+            if spec is None or spec.loader is None:
+                continue
+            fm_module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(fm_module)
+            break
+    # Scan lane subdirs.
+    for lane in ("product", "frontend", "backend"):
+        lane_dir = guides_root / lane
+        if not lane_dir.exists():
+            continue
+        for md_path in sorted(lane_dir.glob("*.md")):
+            rel = md_path.relative_to(project_root).as_posix()
+            expected_owner = root_owner.get(rel)
+            try:
+                text = md_path.read_text(encoding="utf-8")
+            except OSError as exc:
+                errors.append(f"{rel}: cannot read: {exc}")
+                continue
+            if fm_module is None:
+                errors.append(f"{rel}: _guide_frontmatter helper not found")
+                continue
+            try:
+                fm = fm_module.parse_frontmatter(text)
+            except Exception as exc:
+                errors.append(f"{rel}: frontmatter parse error: {exc}")
+                continue
+            if fm is None:
+                errors.append(f"{rel}: missing YAML frontmatter block")
+                continue
+            for key in ("id", "owner", "authority", "status"):
+                if key not in fm:
+                    errors.append(f"{rel}: frontmatter missing key {key!r}")
+            if fm.get("authority") not in ("canonical", "derived"):
+                errors.append(f"{rel}: frontmatter authority {fm.get('authority')!r} not in canonical/derived")
+            if fm.get("status") not in ("planned", "verified", "drift", "blocked"):
+                errors.append(f"{rel}: frontmatter status {fm.get('status')!r} not in allowed set")
+            if expected_owner and fm.get("owner") != expected_owner:
+                errors.append(
+                    f"{rel}: frontmatter owner {fm.get('owner')!r} does not match manifest active_roots owner {expected_owner!r}"
+                )
+    return errors
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -89,9 +163,18 @@ def main() -> int:
         type=Path,
         default=Path(__file__).resolve().parents[1] / "manifests" / "components.lock.yaml",
     )
+    parser.add_argument(
+        "--project-root",
+        type=Path,
+        default=None,
+        help="Project root; when provided also validates .trellis/spec/guides/*/*.md frontmatter.",
+    )
     args = parser.parse_args()
     try:
-        errors = validate_ownership(load_manifest(args.manifest))
+        manifest = load_manifest(args.manifest)
+        errors = validate_ownership(manifest)
+        if args.project_root is not None:
+            errors = sorted(set(errors) | set(validate_guides_frontmatter(args.project_root.resolve(), manifest)))
     except (OSError, ValueError) as exc:
         errors = [str(exc)]
     print(json.dumps({"ok": not errors, "errors": errors}, ensure_ascii=False, indent=2))

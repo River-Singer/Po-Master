@@ -281,6 +281,7 @@ class FrontendPostdevMaintenanceTest(unittest.TestCase):
         self.assertEqual("discovered", snapshot["evidence_state"])
         self.assertTrue(all(item["evidence_state"] == "discovered" for item in load_json(self.root / VERIFIED / "01_code-anatomy.yaml")["coordinates"]))
         self.run_cli(ANATOMY, "--apply", ok=False)
+        self.assertFalse((self.root / ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md").exists())
         self.assertFalse((self.root / "outputs/FRONTEND-ANATOMY.md").exists())
 
     def test_reconcile_requires_all_four_fresh_evidence_categories(self) -> None:
@@ -303,7 +304,7 @@ class FrontendPostdevMaintenanceTest(unittest.TestCase):
     def test_anatomy_dry_run_accounts_for_default_lane_receipt(self) -> None:
         self.scan()
         self.reconcile()
-        anatomy_relative = "outputs/FRONTEND-ANATOMY.md"
+        anatomy_relative = ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md"
         receipt_relative = "outputs/frontend/20_verified/lane-receipts/anatomy/TASK-POSTDEV-1.yaml"
 
         preview = json.loads(self.run_cli(ANATOMY).stdout)
@@ -441,7 +442,7 @@ class FrontendPostdevMaintenanceTest(unittest.TestCase):
         first_report = json.loads(first.stdout)
         self.assertEqual("changed", first_report["decision"])
         self.assertEqual(receipt_argument, first_report["receipt_path"])
-        target = self.root / "outputs/FRONTEND-ANATOMY.md"
+        target = self.root / ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md"
         receipt_path = self.root / receipt_relative
         receipt = load_json(receipt_path)
         self.assertEqual(3, receipt["schema_version"])
@@ -453,7 +454,7 @@ class FrontendPostdevMaintenanceTest(unittest.TestCase):
         self.assertEqual("TASK-POSTDEV-1", receipt["task_id"])
         self.assertEqual("base..head", receipt["review_range"])
         self.assertEqual(["MODULE-ORDER-LIST"], receipt["affected_stable_ids"])
-        self.assertIn("outputs/FRONTEND-ANATOMY.md", receipt["changed_outputs"])
+        self.assertIn(".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md", receipt["changed_outputs"])
         self.assertIn(receipt_argument, receipt["changed_outputs"])
         self.assertTrue(receipt["validations"])
         self.assertTrue(receipt["evidence"])
@@ -579,7 +580,7 @@ class FrontendPostdevMaintenanceTest(unittest.TestCase):
         for gate in ("P4", "P5", "P6", "P7"):
             self.assertEqual("passed", result["lifecycle"]["gates"][gate]["state"])
 
-        anatomy_artifact = self.root / "outputs/FRONTEND-ANATOMY.md"
+        anatomy_artifact = self.root / ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md"
         original = anatomy_artifact.read_bytes()
         anatomy_artifact.write_bytes(original + b"\nforged\n")
         tampered = closeout(
@@ -604,7 +605,7 @@ class FrontendPostdevMaintenanceTest(unittest.TestCase):
         self.scan()
         self.reconcile()
         self.run_cli(ANATOMY, "--apply")
-        target = self.root / "outputs/FRONTEND-ANATOMY.md"
+        target = self.root / ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md"
         previous = target.read_bytes()
         original_source = (self.root / "src/App.tsx").read_bytes()
         (self.root / "src/App.tsx").write_text("export function App() { return null }\n", encoding="utf-8")
@@ -621,7 +622,7 @@ class FrontendPostdevMaintenanceTest(unittest.TestCase):
         self.scan()
         self.reconcile()
         self.run_cli(ANATOMY, "--apply")
-        target = self.root / "outputs/FRONTEND-ANATOMY.md"
+        target = self.root / ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md"
         receipt = self.root / VERIFIED / "lane-receipts/anatomy/TASK-POSTDEV-1.yaml"
         old_target = target.read_bytes()
         old_receipt = receipt.read_bytes()
@@ -664,7 +665,7 @@ class FrontendPostdevMaintenanceTest(unittest.TestCase):
         self.assertEqual(old_receipt, receipt.read_bytes())
 
     def test_anatomy_atomic_bundle_rejects_directory_target_without_mutation(self) -> None:
-        target = self.root / "outputs/FRONTEND-ANATOMY.md"
+        target = self.root / ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md"
         target.mkdir(parents=True)
         sentinel = target / "user-owned.txt"
         sentinel.write_text("keep\n", encoding="utf-8")
@@ -683,7 +684,7 @@ class FrontendPostdevMaintenanceTest(unittest.TestCase):
         self.scan()
         self.reconcile()
         self.run_cli(ANATOMY, "--apply")
-        target = self.root / "outputs/FRONTEND-ANATOMY.md"
+        target = self.root / ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md"
         previous_manual = target.read_bytes()
         before_code = load_json(self.root / VERIFIED / "01_code-anatomy.yaml")
         before_app = next(item for item in before_code["coordinates"] if item["symbol"] == "App")
@@ -711,7 +712,7 @@ class FrontendPostdevMaintenanceTest(unittest.TestCase):
         self.assertEqual(previous_manual, target.read_bytes())
 
     def test_adoption_archives_legacy_manual_and_uses_same_verified_gate(self) -> None:
-        legacy = self.root / "outputs/FRONTEND-ANATOMY.md"
+        legacy = self.root / ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md"
         legacy.parent.mkdir(parents=True, exist_ok=True)
         legacy.write_text("旧版前端说明\n", encoding="utf-8")
         self.scan(trigger="adoption")

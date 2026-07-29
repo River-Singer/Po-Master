@@ -92,7 +92,7 @@ def readiness(backend_state: str = "blocked") -> dict:
 def lane_receipt(lane: str, decision: str = "changed") -> dict:
     state = "current" if lane == "anatomy" else "proposal-synced"
     output = (
-        "outputs/FRONTEND-ANATOMY.md"
+        ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md"
         if lane == "anatomy"
         else "outputs/handoffs/frontend-to-backend/FRONTEND-TO-BACKEND.md"
     )

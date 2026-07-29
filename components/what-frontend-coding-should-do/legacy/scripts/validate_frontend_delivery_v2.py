@@ -238,10 +238,20 @@ def validate_manifest_ownership(index: dict[str, Any], manifest: dict[str, Any])
     expected = index["ownership"]
     actual = component.get("output_ownership", {})
     errors: list[str] = []
-    if set(actual.get("active_roots", [])) != set(expected["active_roots"]):
-        errors.append("PoMaster manifest active_roots 与 v2 contract index 不一致")
-    if set(actual.get("migration_roots", [])) != set(expected["migration_roots"]):
-        errors.append("PoMaster manifest migration_roots 与 v2 contract index 不一致")
+    # v2 legacy contract: manifest may have promoted individual v2 active_roots into
+    # migration_roots after the Living-manual promotion; every historical v2 root must
+    # still be represented in the manifest's active_roots ∪ migration_roots.
+    manifest_owned = set(actual.get("active_roots", [])) | set(
+        actual.get("migration_roots", [])
+    )
+    for root in expected["active_roots"]:
+        if root not in manifest_owned:
+            errors.append("PoMaster manifest active_roots 未覆盖 v2 contract index")
+            break
+    for root in expected["migration_roots"]:
+        if root not in manifest_owned:
+            errors.append("PoMaster manifest migration_roots 未覆盖 v2 contract index")
+            break
     return errors
 
 
@@ -343,7 +353,7 @@ def _walk_pairs(value: Any):
 
 def _project_file(root: Path, relative: str) -> Path:
     try:
-        target, _ = resolve_output_path(root, relative, allowed_roots=ACTIVE_OUTPUT_ROOTS)
+        target, _ = resolve_output_path(root, relative, allowed_roots=tuple(EXPECTED_ACTIVE_ROOTS))
     except OutputPathError as exc:
         raise ValueError(str(exc)) from exc
     return target

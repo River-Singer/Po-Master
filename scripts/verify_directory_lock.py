@@ -20,7 +20,7 @@ from hash_component_tree import TreeHashError, collect_tree, compare_manifests  
 from validate_output_ownership import load_manifest, validate_ownership  # noqa: E402
 
 
-IGNORED_CHILDREN = {"__pycache__", ".DS_Store", ".git"}
+IGNORED_CHILDREN = {"__pycache__", ".DS_Store", ".git", ".pytest_cache"}
 
 
 def _extract_directory_tree(skill_text: str) -> str:
@@ -126,7 +126,7 @@ def verify_package(root: Path | str, manifest_path: Path | str | None = None, ch
     except (OSError, ValueError) as exc:
         return [f"cannot load lock manifest: {exc}"]
 
-    if manifest.get("schema_version") != 1 or manifest.get("structure_version") != 5:
+    if manifest.get("schema_version") != 1 or manifest.get("structure_version") != 6:
         errors.append("unsupported manifest schema_version or structure_version")
     errors.extend(_verify_controlled_children(root, manifest.get("structure", {})))
 

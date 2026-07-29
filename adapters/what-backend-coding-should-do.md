@@ -11,6 +11,7 @@ Apply the original receiver workflow without widening it:
   changed, already_current, no_relevant_impact, or blocked.
 - Write only `outputs/handoffs/backend-to-frontend/**`; read but never modify
   `frontend-to-backend` and never rewrite BP truth.
+- `.trellis/spec/guides/backend/BACKEND-ANATOMY.md` remains reserved until a future structure migration activates it; do not write it. Do not write `.trellis/spec/**`, task-local evidence outside `outputs/handoffs/backend-to-frontend/**`, or another component directory.
 - Keep architecture dimensions independent. A boundary/ADR decision cannot
   silently approve unrelated transport, deployment, state, or repository
   decisions.

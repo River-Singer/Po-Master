@@ -57,7 +57,7 @@ class PoMasterLifecycleTests(unittest.TestCase):
             "outputs/frontend/90_archive/v2",
             "outputs/handoffs/frontend-to-bp",
             "outputs/handoffs/frontend-to-backend/source",
-            "outputs/FRONTEND-ANATOMY.md",
+            ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md",
         ):
             self.assertIn(path, serialized)
         legacy = json.loads((

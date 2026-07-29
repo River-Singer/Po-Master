@@ -68,7 +68,9 @@
     ],
     "migration_roots": ["outputs/frontend-anatomy"],
     "forbidden_roots": [
-      ".trellis/spec",
+      ".trellis/spec/frontend",
+      ".trellis/spec/frontend-project",
+      ".trellis/spec/pomaster",
       "outputs/bp",
       "outputs/backend-anatomy",
       "outputs/handoffs/backend-to-frontend"

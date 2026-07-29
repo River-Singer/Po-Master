@@ -30,6 +30,7 @@ from compile_frontend_anatomy import (  # noqa: E402
     AnatomyV3Error,
     BODY_MARKER as ANATOMY_BODY_MARKER,
     BODY_PREFIX as ANATOMY_BODY_PREFIX,
+    FRONTMATTER as ANATOMY_FRONTMATTER,
     GENERATED_MARKER as ANATOMY_GENERATED_MARKER,
     SOURCE_PREFIX as ANATOMY_SOURCE_PREFIX,
     _body as build_anatomy_body,
@@ -958,13 +959,14 @@ def _verify_persisted_anatomy(
         body = build_anatomy_body(documents)
         body_digest = hashlib.sha256(body.encode("utf-8")).hexdigest()
         candidate = (
-            f"{ANATOMY_GENERATED_MARKER}\n{ANATOMY_SOURCE_PREFIX}{source_digest} -->\n"
+            f"{ANATOMY_FRONTMATTER}{ANATOMY_GENERATED_MARKER}\n{ANATOMY_SOURCE_PREFIX}{source_digest} -->\n"
             f"{ANATOMY_BODY_PREFIX}{body_digest} -->\n{ANATOMY_BODY_MARKER}{body}"
         ).encode("utf-8")
         anatomy_path, anatomy_relative = resolve_output_path(
-            root, "outputs/FRONTEND-ANATOMY.md", allowed_roots=("outputs/FRONTEND-ANATOMY.md",)
+            root, ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md",
+            allowed_roots=(".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md",),
         )
-        if anatomy_relative != "outputs/FRONTEND-ANATOMY.md" or not anatomy_path.is_file():
+        if anatomy_relative != ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md" or not anatomy_path.is_file():
             errors.append("正式 FRONTEND-ANATOMY.md 不存在")
             return errors
         actual = anatomy_path.read_bytes()
@@ -975,7 +977,7 @@ def _verify_persisted_anatomy(
             errors.append("正式 FRONTEND-ANATOMY.md 与当前确定性来源不一致")
         anatomy_sha256 = hashlib.sha256(actual).hexdigest()
         expected_outputs = {
-            "outputs/FRONTEND-ANATOMY.md",
+            ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md",
             f"outputs/frontend/20_verified/lane-receipts/anatomy/{task_id}.yaml",
         }
         if any(path not in expected_outputs for path in _list(receipt.get("changed_outputs"))):
@@ -1389,7 +1391,7 @@ def _maintenance_receipt_v3(
         "reviewed_paths": [
             "outputs/frontend/20_verified",
             "outputs/handoffs/frontend-to-backend",
-            "outputs/FRONTEND-ANATOMY.md",
+            ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md",
         ],
         "affected_stable_ids": affected,
         "changed_outputs": changed_outputs if decision == "changed" else [],

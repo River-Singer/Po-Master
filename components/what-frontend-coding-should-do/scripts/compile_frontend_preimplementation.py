@@ -36,6 +36,7 @@ from frontend_backend_contract import (  # noqa: E402
     validate_proposal_binding,
 )
 from output_path_policy import OutputPathError, resolve_output_path  # noqa: E402
+from _guide_frontmatter import render_frontmatter  # noqa: E402
 from validate_frontend_delivery import SCHEMA_ROOT, _load as _load_contract, validate_document  # noqa: E402
 
 
@@ -59,6 +60,13 @@ PLANNED_FILES = {
     "uiux-functional-spec": "08_uiux-functional-spec.yaml",
     "frontend-implementation-plan": "09_implementation-plan.yaml",
 }
+BRIEF_OUTPUT_PATH = ".trellis/spec/guides/frontend/FRONTEND-IMPLEMENTATION-BRIEF.md"
+BRIEF_FRONTMATTER = render_frontmatter(
+    guide_id="guide:frontend:brief",
+    owner="what-frontend-coding-should-do",
+    authority="canonical",
+    status="planned",
+)
 
 
 class PreparationError(ValueError):
@@ -848,6 +856,21 @@ def _lines(values: Iterable[Any], formatter) -> list[str]:
     return result or ["- 无"]
 
 
+def _compute_source_digest(baseline: dict[str, Any], documents: dict[str, dict[str, Any]]) -> str:
+    """SHA256 of canonical machine-source bytes that feed the brief (blueprint + every compiled document)."""
+    digest = hashlib.sha256()
+    digest.update(_canonical(baseline))
+    digest.update(b"\0")
+    for key in sorted(documents):
+        doc = documents[key]
+        if isinstance(doc, dict):
+            digest.update(key.encode("utf-8"))
+            digest.update(b"\0")
+            digest.update(_canonical(doc))
+            digest.update(b"\0")
+    return digest.hexdigest()
+
+
 def render_brief(baseline: dict[str, Any], documents: dict[str, dict[str, Any]]) -> str:
     blueprint = baseline["blueprint"]
     process = documents["process-task-interface-model"]
@@ -857,7 +880,6 @@ def render_brief(baseline: dict[str, Any], documents: dict[str, dict[str, Any]])
     plan = documents["frontend-implementation-plan"]
     lifecycle = documents["frontend-lifecycle"]
     body: list[str] = [
-        "<!-- POMASTER-FRONTEND-IMPLEMENTATION-BRIEF-V3 -->",
         "# 前端实施简报",
         "",
         "## 权威基线",
@@ -892,7 +914,16 @@ def render_brief(baseline: dict[str, Any], documents: dict[str, dict[str, Any]])
         "> 本简报是开发前只读编译视图，只包含 PLANNED 语义，不代表仓库中已有文件、symbol、line、commit 或 hash。",
         "",
     ])
-    return "\n".join(body)
+    body_text = "\n".join(body)
+    body_digest = hashlib.sha256(body_text.encode("utf-8")).hexdigest()
+    source_digest = _compute_source_digest(baseline, documents)
+    header = (
+        BRIEF_FRONTMATTER
+        + "<!-- POMASTER-FRONTEND-IMPLEMENTATION-BRIEF-V3 -->\n"
+        + f"<!-- Source-Digest: {source_digest} -->\n"
+        + f"<!-- Body-SHA256: {body_digest} -->\n"
+    )
+    return header + body_text
 
 
 def _payloads(baseline: dict[str, Any], documents: dict[str, dict[str, Any]], brief: str) -> dict[str, bytes]:
@@ -901,21 +932,25 @@ def _payloads(baseline: dict[str, Any], documents: dict[str, dict[str, Any]], br
         for document_type, document in documents.items()
     }
     result["outputs/frontend/00_input/blueprint-baseline.yaml"] = _canonical(baseline)
-    result["outputs/frontend/30_generated/FRONTEND-IMPLEMENTATION-BRIEF.md"] = brief.encode("utf-8")
+    result[BRIEF_OUTPUT_PATH] = brief.encode("utf-8")
     return result
 
 
 def _resolve_payload_targets(project_root: Path, payloads: dict[str, bytes]) -> dict[str, Path]:
     """Resolve every fixed prepare target through the shared ownership policy."""
 
-    return {
-        relative: resolve_output_path(
+    resolved: dict[str, Path] = {}
+    for relative in sorted(payloads):
+        if relative == BRIEF_OUTPUT_PATH:
+            allowed = (BRIEF_OUTPUT_PATH,)
+        else:
+            allowed = ("outputs/frontend",)
+        resolved[relative] = resolve_output_path(
             project_root,
             relative,
-            allowed_roots=("outputs/frontend",),
+            allowed_roots=allowed,
         )[0]
-        for relative in sorted(payloads)
-    }
+    return resolved
 
 
 def _write_atomic(

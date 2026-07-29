@@ -1,6 +1,6 @@
 # BP Blueprint v1 文档与机器结构
 
-机器 working sources 是维护事实源；`outputs/bp/BP-BLUEPRINT.md` 是唯一自包含人类 handoff。不要维护第二份 Markdown 正文，也不要把 working sidecar 当作额外交付。
+机器 working sources 是维护事实源；`.trellis/spec/guides/product/BP-BLUEPRINT.md` 是唯一自包含人类 handoff。不要维护第二份 Markdown 正文，也不要把 working sidecar 当作额外交付。
 
 ## Locked output tree
 
@@ -22,9 +22,12 @@ outputs/bp/
 │  ├─ decision-deltas/
 │  │  └─ <delta-id>.yaml
 │  └─ bp-maintenance-receipt.yaml
-├─ BP-BLUEPRINT.md
 └─ 90_archive/
 ```
+
+## Human handoff manual
+
+`.trellis/spec/guides/product/BP-BLUEPRINT.md` — 唯一自包含的人类 handoff 手册，由 `bp_contract.py compile` 从 `outputs/bp/10_working/**` 机器源确定性编译，携带 3 字段 YAML frontmatter(`id`/`owner`/`authority`/`status`)+ `POMASTER-GENERATED` 标记 + `Source-Digest` + `Body-SHA256`。**machine payload、maintenance receipt、decision-deltas 仍在 `outputs/bp/**` 下,只有人类手册文件搬到 spec/guides/。**
 
 ## Machine blueprint
 

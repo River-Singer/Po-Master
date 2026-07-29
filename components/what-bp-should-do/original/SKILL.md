@@ -49,11 +49,10 @@ outputs/bp/
 │  ├─ decision-deltas/
 │  │  └─ <delta-id>.yaml
 │  └─ bp-maintenance-receipt.yaml
-├─ BP-BLUEPRINT.md
 └─ 90_archive/
 ```
 
-- `outputs/bp/BP-BLUEPRINT.md` 是唯一人类 handoff。必须自包含目录、业务正文、证据摘要、缺口、决定、状态和追踪索引。
+- `.trellis/spec/guides/product/BP-BLUEPRINT.md` 是唯一人类 handoff（阶段 1 从旧 `outputs/bp/BP-BLUEPRINT.md` 迁入 spec 树的活手册）。必须自包含目录、业务正文、证据摘要、缺口、决定、状态和追踪索引。
 - `outputs/bp/10_working/**` 是维护源，不作为额外人类交付。
 - `outputs/bp/30_publish/bp-blueprint.yaml` 是下游唯一完整业务输入。
 - `decision-deltas/<delta-id>.yaml` 只能由 BP 权威流程发布。消费方的 acceptance receipt 由对应 Frontend/Backend 输入目录拥有，BP 不生成或回写。
@@ -101,3 +100,7 @@ outputs/bp/
 - 总规则：`hard-rules.md`
 - 机器契约与 CLI：`bp-machine-contract-v1.md`
 - 后续增强：`BACKLOG.md`
+
+## Frontmatter block (stage 1)
+
+`.trellis/spec/guides/product/BP-BLUEPRINT.md` opens with a YAML frontmatter block: `id: guide:product:blueprint`, `owner: what-bp-should-do`, `authority: canonical`, `status` in {planned, verified, drift, blocked} (typically `verified` after compile). The frontmatter is followed by the existing `POMASTER-GENERATED`, `Source-Digest`, and `Body-SHA256` headers, then the manual body. `bp_contract.py --check` fails closed if the frontmatter is missing, if `owner` diverges from the manifest active_roots for this file, or if `status`/`authority` is outside the allowed set.

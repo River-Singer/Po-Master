@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "structure_version": 5,
+  "structure_version": 6,
   "package_name": "pomaster",
   "tree_hash_algorithm": "sha256(concat(sort(relative-posix-path + ':' + file-sha256 + LF)))",
   "authoritative_source": "pomaster",
@@ -17,7 +17,7 @@
     "what-documenter-should-do"
   ],
   "structure": {
-    "canonical_tree_sha256": "3fd4f833d1b8cbbfff676f81cd2e94c4426fee60b22a59112667eff8c3e0db3f",
+    "canonical_tree_sha256": "7f73bab645d4876da76aafba27970c3ae9ac755b6b32dfe5346bc91a131fc8c8",
     "controlled_children": [
       {
         "path": ".",
@@ -308,12 +308,14 @@
       {
         "path": "components/what-bp-should-do/original/scripts",
         "allowed": [
+          "_guide_frontmatter.py",
           "bp_contract.py",
           "compile_bp_blueprint.py",
           "emit_bp_maintenance_receipt.py",
           "validate_bp_decision_delta.py"
         ],
         "required": [
+          "_guide_frontmatter.py",
           "bp_contract.py",
           "compile_bp_blueprint.py",
           "emit_bp_maintenance_receipt.py",
@@ -418,6 +420,7 @@
           "compile_frontend_product_engineering.py",
           "compile_frontend_technical_audit.py",
           "compile_uiux_functional_spec.py",
+          "_guide_frontmatter.py",
           "manage_blueprint_feedback.py",
           "manage_frontend_lifecycle.py",
           "manage_frontend_action_responsibility.py",
@@ -445,6 +448,7 @@
           "compile_frontend_product_engineering.py",
           "compile_frontend_technical_audit.py",
           "compile_uiux_functional_spec.py",
+          "_guide_frontmatter.py",
           "manage_blueprint_feedback.py",
           "manage_frontend_lifecycle.py",
           "manage_frontend_action_responsibility.py",
@@ -483,6 +487,7 @@
           "compile_frontend_anatomy_v2.py",
           "migrate_frontend_anatomy_v1.py",
           "migrate_frontend_delivery_v2_to_v3.py",
+          "migrate_living_manuals_to_guides.py",
           "render_frontend_delivery_views.py",
           "validate_frontend_delivery_v2.py"
         ],
@@ -490,6 +495,7 @@
           "compile_frontend_anatomy_v2.py",
           "migrate_frontend_anatomy_v1.py",
           "migrate_frontend_delivery_v2_to_v3.py",
+          "migrate_living_manuals_to_guides.py",
           "render_frontend_delivery_views.py",
           "validate_frontend_delivery_v2.py"
         ]
@@ -725,10 +731,10 @@
             "provenance_path": "D:\\Vscode Documents\\po-master\\doc\\frontend-hard-spec-main",
             "runtime_dependency": false
           },
-          "source_revision": "sha256-tree:688e4cffe5fdcb0dcd29bea6213f6c8febf310599021d6168baf7213491e4241",
+          "source_revision": "sha256-tree:d323c70ff747a5c8898b3b4532bf5af41bbf2cb99fce4b3b5e754f3aed7321c9",
           "file_count": 49,
-          "byte_count": 154066,
-          "tree_sha256": "688e4cffe5fdcb0dcd29bea6213f6c8febf310599021d6168baf7213491e4241",
+          "byte_count": 169310,
+          "tree_sha256": "d323c70ff747a5c8898b3b4532bf5af41bbf2cb99fce4b3b5e754f3aed7321c9",
           "files": [
             {
               "path": "README.md",
@@ -802,8 +808,8 @@
             },
             {
               "path": "assets/universal/13-monetary-precision-protocol.md",
-              "sha256": "4930246c7dfed2751d3a71d617a21e24b46b376131723451b39152582c7a3d4f",
-              "size": 1918
+              "sha256": "3b2a12abfa890b81042ccb09d3349cc3fe89d0b9a860be4d4610ef856d2090dc",
+              "size": 3868
             },
             {
               "path": "assets/universal/14-data-model-protocol.md",
@@ -857,8 +863,8 @@
             },
             {
               "path": "assets/universal/24-component-protocol.md",
-              "sha256": "5ed49550278ae263d7b4f3914c20c31a3005dc101d45bbd48c025a444f7441c4",
-              "size": 1964
+              "sha256": "9015d2457e7c6b99150cda4d1eb0be2cbbf4314d07bd8c057f1db2deb779cacf",
+              "size": 6747
             },
             {
               "path": "assets/universal/25-page-structure-protocol.md",
@@ -867,8 +873,8 @@
             },
             {
               "path": "assets/universal/26-style-layout-protocol.md",
-              "sha256": "a66b216ca119c7296431233fb2bb6db9affd1f71ba011e5394aaaafdab9e8240",
-              "size": 1863
+              "sha256": "07cb4e991c58eb47df8f953a104bec51012fab866a03ac88354c40d54269f67f",
+              "size": 4322
             },
             {
               "path": "assets/universal/27-rendering-state-protocol.md",
@@ -882,13 +888,13 @@
             },
             {
               "path": "assets/universal/29-routing-url-protocol.md",
-              "sha256": "3066c383489e1cb72271fe48d4a716860c58381d90e46ee1b2f114c61010949e",
-              "size": 1888
+              "sha256": "e2b928782a36709cfc0aabea3fc3eadb76a6924ddb2b8d753e56b0030e50a899",
+              "size": 3157
             },
             {
               "path": "assets/universal/30-data-grid-protocol.md",
-              "sha256": "e80999300d657215e723e17bc95051b811174d1e4697e2dc4764d25823b1c53e",
-              "size": 2033
+              "sha256": "6fc55416a3d15efd30a0c2501f528468aeb22c5194d5e72733cae8f7daf334f9",
+              "size": 5139
             },
             {
               "path": "assets/universal/31-performance-protocol.md",
@@ -912,8 +918,8 @@
             },
             {
               "path": "assets/universal/35-mock-protocol.md",
-              "sha256": "555df532bed343edf455aa1510cd4203363b606a69d91fd3933c8dd5c1b00100",
-              "size": 1759
+              "sha256": "dce0a0fa72c23f4dcd252ef7a1688e99ade975f71ed34535a9471c41e06092e5",
+              "size": 3436
             },
             {
               "path": "assets/universal/36-feature-flag-protocol.md",
@@ -990,7 +996,8 @@
       "output_ownership": {
         "active_roots": [],
         "reserved_roots": [
-          ".trellis/spec/backend"
+          ".trellis/spec/backend",
+          ".trellis/spec/guides/backend"
         ]
       },
       "content_locks": []
@@ -1005,7 +1012,8 @@
       "sync_policy": "byte-exact-whole-zone-explicit-confirm",
       "output_ownership": {
         "active_roots": [
-          "outputs/bp"
+          "outputs/bp",
+          ".trellis/spec/guides/product/BP-BLUEPRINT.md"
         ],
         "reserved_roots": []
       },
@@ -1018,10 +1026,10 @@
             "provenance_path": "D:\\Vscode Documents\\what-bp-should-do\\core\\what-bp-should-do",
             "runtime_dependency": false
           },
-          "source_revision": "sha256-tree:d16926677b93c5b003e57ccae8a9766e75b6509f1a58ee488f855e5cdc7dc923",
-          "file_count": 29,
-          "byte_count": 112953,
-          "tree_sha256": "d16926677b93c5b003e57ccae8a9766e75b6509f1a58ee488f855e5cdc7dc923",
+          "source_revision": "sha256-tree:af1c7747fa3c363fae6509e58fb751009551466d35c063b46e7b2cc64af406c7",
+          "file_count": 30,
+          "byte_count": 116939,
+          "tree_sha256": "af1c7747fa3c363fae6509e58fb751009551466d35c063b46e7b2cc64af406c7",
           "files": [
             {
               "path": "BACKLOG.md",
@@ -1030,8 +1038,8 @@
             },
             {
               "path": "SKILL.md",
-              "sha256": "1efcb999a2b228c91f8a6abbdcb603e16a36d5908413a347173f14f739e499ee",
-              "size": 6720
+              "sha256": "60f44271f0e6843b9c2223046288a7d4bcfaf6ba685a706f71f5a685f0be4a0c",
+              "size": 7547
             },
             {
               "path": "agents/openai.yaml",
@@ -1055,8 +1063,8 @@
             },
             {
               "path": "references/bp-machine-contract-v1.md",
-              "sha256": "419cb1cd787559a8b4dcc9f1289db24fba5045729c561516d82f46a7378e1a52",
-              "size": 5777
+              "sha256": "7365cc9ff5bebd92697874e602cd7d561b99513d304b7cd8addfd263c6790ade",
+              "size": 5795
             },
             {
               "path": "references/deep-dive-guide.md",
@@ -1075,8 +1083,8 @@
             },
             {
               "path": "references/document-structure.md",
-              "sha256": "f7790ed4b47471986f0ebc4968a22b4e75e2007dee68dc62e63531edb570c4a4",
-              "size": 3605
+              "sha256": "a7bec0c4346ac348898fa66574dd33e74786b7157e1ae7e88503b578b57778c6",
+              "size": 4073
             },
             {
               "path": "references/evidence-gate.md",
@@ -1105,8 +1113,8 @@
             },
             {
               "path": "references/hard-rules.md",
-              "sha256": "10c9999e8696703c41ea22496a35ae5bf088f17b5a47cfd1b49ff7701ed6fc77",
-              "size": 2261
+              "sha256": "f56b8a336a730140bb6387e55c7b00a474f83cb1702eeea05de710063dcd08a5",
+              "size": 2279
             },
             {
               "path": "references/inference-matrix.md",
@@ -1144,9 +1152,14 @@
               "size": 1243
             },
             {
+              "path": "scripts/_guide_frontmatter.py",
+              "sha256": "541012778ccc3165faed92b108b08569e4561caa2d272ce8fc7ba8ac7e0a0f37",
+              "size": 2150
+            },
+            {
               "path": "scripts/bp_contract.py",
-              "sha256": "76b199c40af320c2d664b83380e1602bb8a212c60dfef54f28ac15d19b4aeba9",
-              "size": 39460
+              "sha256": "a1087bfbedbce3c5f42a195c03e7749dc62d400666bdc5eeaf907eb31d10b8ae",
+              "size": 39965
             },
             {
               "path": "scripts/compile_bp_blueprint.py",
@@ -1203,13 +1216,16 @@
       "sync_policy": "authoritative-package-source",
       "output_ownership": {
         "active_roots": [
-          "outputs/FRONTEND-ANATOMY.md",
+          ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md",
+          ".trellis/spec/guides/frontend/FRONTEND-IMPLEMENTATION-BRIEF.md",
           "outputs/frontend",
           "outputs/handoffs/frontend-to-bp",
           "outputs/handoffs/frontend-to-backend"
         ],
         "migration_roots": [
-          "outputs/frontend-anatomy"
+          "outputs/FRONTEND-ANATOMY.md",
+          "outputs/frontend-anatomy",
+          "outputs/frontend/30_generated/FRONTEND-IMPLEMENTATION-BRIEF.md"
         ],
         "reserved_roots": []
       },

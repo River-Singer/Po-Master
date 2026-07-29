@@ -429,9 +429,20 @@ class FrontendPreimplementationTests(unittest.TestCase):
             graph = json.loads((planned / "06_traceability-plan.yaml").read_text(encoding="utf-8"))
             forbidden = {"path", "file_path", "symbol", "line", "line_start", "line_end", "commit", "blob_hash", "file_sha256", "repository_revision", "verification_snapshot"}
             self.assertFalse(forbidden.intersection({key for node in graph["nodes"] for key in node}))
-            brief = (project / "outputs/frontend/30_generated/FRONTEND-IMPLEMENTATION-BRIEF.md").read_text(encoding="utf-8")
+            brief = (project / ".trellis/spec/guides/frontend/FRONTEND-IMPLEMENTATION-BRIEF.md").read_text(encoding="utf-8")
+            brief_bytes = (project / ".trellis/spec/guides/frontend/FRONTEND-IMPLEMENTATION-BRIEF.md").read_bytes()
+            self.assertFalse((project / "outputs/frontend/30_generated/FRONTEND-IMPLEMENTATION-BRIEF.md").exists())
             self.assertIn("POMASTER-FRONTEND-IMPLEMENTATION-BRIEF-V3", brief)
             self.assertIn("universal:security-protocol", brief)
+            import re as _re
+            self.assertRegex(brief, r"(?m)^<!-- Source-Digest: [0-9a-f]{64} -->$")
+            body_match = _re.search(r"(?m)^<!-- Body-SHA256: ([0-9a-f]{64}) -->$", brief)
+            self.assertIsNotNone(body_match)
+            body_start = body_match.end() + 1
+            body = brief[body_start:]
+            self.assertEqual(
+                hashlib.sha256(body.encode("utf-8")).hexdigest(), body_match.group(1)
+            )
             self.assertEqual("pending", written["lifecycle"]["gates"]["P2"]["state"])
             self.assertEqual(
                 "not-authorized", written["lifecycle"]["implementation_authorization"]["state"]
@@ -444,6 +455,10 @@ class FrontendPreimplementationTests(unittest.TestCase):
             self.assertTrue(all(item["status"] == "unchanged" for item in rerun["changes"]))
             after = {path.relative_to(project).as_posix(): (path.read_bytes(), path.stat().st_mtime_ns) for path in (project / "outputs").rglob("*") if path.is_file()}
             self.assertEqual(before, after)
+
+            # Idempotency: second compile must produce identical brief bytes
+            brief_path = project / ".trellis/spec/guides/frontend/FRONTEND-IMPLEMENTATION-BRIEF.md"
+            self.assertEqual(brief_bytes, brief_path.read_bytes())
 
             validation = subprocess.run(
                 [sys.executable, str(VALIDATOR), "--project-root", str(project)],

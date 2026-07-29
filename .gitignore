@@ -1,2 +1,17 @@
+cat > .gitignore <<'EOF'
+# 临时产物
+.pytest_cache/
 __pycache__/
 *.pyc
+*.pyo
+
+# IDE / 编辑器
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# 本地 secrets
+.env
+.env.local
+EOF

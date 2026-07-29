@@ -185,6 +185,7 @@ pomaster/
    │  │  │  ├─ status-model.md
    │  │  │  └─ traceability.md
    │  │  ├─ scripts/
+   │  │  │  ├─ _guide_frontmatter.py
    │  │  │  ├─ bp_contract.py
    │  │  │  ├─ compile_bp_blueprint.py
    │  │  │  ├─ validate_bp_decision_delta.py
@@ -225,6 +226,7 @@ pomaster/
    │  │  ├─ compile_frontend_product_engineering.py
    │  │  ├─ compile_frontend_technical_audit.py
    │  │  ├─ compile_uiux_functional_spec.py
+   │  │  ├─ _guide_frontmatter.py
    │  │  ├─ manage_blueprint_feedback.py
    │  │  ├─ manage_frontend_lifecycle.py
    │  │  ├─ manage_frontend_action_responsibility.py
@@ -245,6 +247,7 @@ pomaster/
    │     │  ├─ compile_frontend_anatomy_v2.py
    │     │  ├─ migrate_frontend_anatomy_v1.py
    │     │  ├─ migrate_frontend_delivery_v2_to_v3.py
+   │     │  ├─ migrate_living_manuals_to_guides.py
    │     │  ├─ render_frontend_delivery_views.py
    │     │  └─ validate_frontend_delivery_v2.py
    │     ├─ references/

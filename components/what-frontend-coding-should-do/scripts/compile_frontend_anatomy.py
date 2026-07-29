@@ -13,6 +13,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Iterable
 
+from _guide_frontmatter import render_frontmatter
 from output_path_policy import OutputPathError, resolve_output_path
 from scan_frontend_implementation import (
     SIDECAR_NAMES,
@@ -31,6 +32,12 @@ GENERATED_MARKER = "<!-- POMASTER-GENERATED: FRONTEND-ANATOMY-V3; DO NOT EDIT --
 SOURCE_PREFIX = "<!-- Source-Digest: "
 BODY_PREFIX = "<!-- Body-SHA256: "
 BODY_MARKER = "<!-- BODY -->\n"
+FRONTMATTER = render_frontmatter(
+    guide_id="guide:frontend:anatomy",
+    owner="what-frontend-coding-should-do",
+    authority="canonical",
+    status="verified",
+)
 ABSOLUTE_PATH_RE = re.compile(
     r"(?i)(?:(?<![A-Za-z0-9_])[a-z]:[\\/]|(?:^|[\s(])/(?:users|home|var|tmp)/)"
 )
@@ -490,7 +497,7 @@ def build_candidate(root: Path) -> bytes:
     body = _body(documents)
     body_digest = hashlib.sha256(body.encode("utf-8")).hexdigest()
     raw = (
-        f"{GENERATED_MARKER}\n{SOURCE_PREFIX}{source_digest} -->\n"
+        f"{FRONTMATTER}{GENERATED_MARKER}\n{SOURCE_PREFIX}{source_digest} -->\n"
         f"{BODY_PREFIX}{body_digest} -->\n{BODY_MARKER}{body}"
     ).encode("utf-8")
     issues = validate_bytes(raw, source_digest)
@@ -609,6 +616,10 @@ def validate_bytes(raw: bytes, expected_source_digest: str | None = None) -> lis
         return [f"不是 UTF-8：{exc}"]
     if "\r" in text:
         issues.append("必须使用 LF 换行")
+    if text.startswith(FRONTMATTER):
+        text = text[len(FRONTMATTER):]
+    elif text.startswith("---\n"):
+        issues.append("frontmatter 与阶段 1 规范不一致")
     if not text.startswith(GENERATED_MARKER + "\n"):
         issues.append("缺少 v3 生成标记")
     source = re.search(r"^<!-- Source-Digest: ([0-9a-f]{64}) -->$", text, re.M)
@@ -680,7 +691,9 @@ def plan_anatomy_apply(
     archive_payload: bytes | None = None
     if target.is_file():
         current = target.read_bytes()
-        current_is_v3 = current.startswith(GENERATED_MARKER.encode("utf-8") + b"\n")
+        current_is_v3 = current.startswith(
+            FRONTMATTER.encode("utf-8") + GENERATED_MARKER.encode("utf-8") + b"\n"
+        ) or current.startswith(GENERATED_MARKER.encode("utf-8") + b"\n")
         if current_is_v3:
             issues = validate_bytes(current)
             if issues:
@@ -777,7 +790,7 @@ def atomic_apply(root: Path, target: Path, candidate: bytes, adopt: bool) -> tup
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project-root", type=Path, default=Path.cwd(), help="项目根目录（默认当前目录）")
-    parser.add_argument("--output", type=Path, help="正式 Anatomy 路径；仅允许 outputs/FRONTEND-ANATOMY.md")
+    parser.add_argument("--output", type=Path, help="正式 Anatomy 路径；仅允许 .trellis/spec/guides/frontend/FRONTEND-ANATOMY.md")
     parser.add_argument(
         "--receipt-output",
         type=Path,
@@ -794,15 +807,15 @@ def main(argv: list[str] | None = None) -> int:
     try:
         root = args.project_root.resolve()
         target, relative = resolve_output_path(
-            root, args.output or "outputs/FRONTEND-ANATOMY.md",
-            allowed_roots=("outputs/FRONTEND-ANATOMY.md",),
+            root, args.output or ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md",
+            allowed_roots=(".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md",),
         )
         documents, paths = load_documents(root)
         source_digest = compute_source_digest(root, paths)
         body = _body(documents)
         body_digest = hashlib.sha256(body.encode("utf-8")).hexdigest()
         candidate = (
-            f"{GENERATED_MARKER}\n{SOURCE_PREFIX}{source_digest} -->\n"
+            f"{FRONTMATTER}{GENERATED_MARKER}\n{SOURCE_PREFIX}{source_digest} -->\n"
             f"{BODY_PREFIX}{body_digest} -->\n{BODY_MARKER}{body}"
         ).encode("utf-8")
         issues = validate_bytes(candidate, source_digest)

@@ -167,7 +167,8 @@ class FrontendAnatomySmokeTests(unittest.TestCase):
             )
             self.run_script("render_frontend_anatomy.py", "--project-root", str(project))
             self.run_script("validate_frontend_anatomy.py", "--project-root", str(project), "--check-generated")
-            manual = project / "outputs/FRONTEND-ANATOMY.md"
+            manual = project / ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md"
+            self.assertFalse((project / "outputs/FRONTEND-ANATOMY.md").exists())
             rendered = manual.read_text(encoding="utf-8")
             for chapter in CHINESE_CHAPTERS:
                 self.assertIn(chapter, rendered)
@@ -273,7 +274,8 @@ class FrontendAnatomySmokeTests(unittest.TestCase):
                 "--confirm",
             )
             self.run_script("render_frontend_anatomy.py", "--project-root", str(project))
-            manual = project / "outputs/FRONTEND-ANATOMY.md"
+            manual = project / ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md"
+            self.assertFalse((project / "outputs/FRONTEND-ANATOMY.md").exists())
             before_migration = manual.read_text(encoding="utf-8")
             self.assertIn("| 验证状态 | 未识别的验证状态 |", before_migration)
             self.assertNotIn("future-review-state", before_migration)

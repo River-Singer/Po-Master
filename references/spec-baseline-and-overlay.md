@@ -7,6 +7,7 @@ The split is an ownership boundary, not only a directory convention:
 - `.trellis/spec/frontend/*.md` is a read-only installed dependency. Native `trellis-update-spec`, implementation agents, and maintain flows must not patch it.
 - `.trellis/spec/frontend-project/**` is the only frontend destination for project choices, discovered repository facts, thresholds, field/API contracts, exceptions, and local practices.
 - A rule believed to apply across projects is proposed to the frontend-hard-spec authoring source, reviewed against universal admission criteria, then installed by governance-sync. It is never promoted by copying a local overlay file into the baseline.
+- `.trellis/spec/guides/<lane>/*.md` single-file living manuals are neither a universal baseline nor a project overlay. They are component-compiled by their owner (`what-frontend-coding-should-do` prepare/maintain, `what-bp-should-do` compile), carry a `POMASTER-GENERATED` marker, a `Source-Digest` header, a `Body-SHA256` header, and a YAML frontmatter (`owner`/`authority`/`status`) validated by `validate_output_ownership.py`. They are rebuilt deterministically from machine sources under `outputs/**`, never edited in place. Governance-sync never touches them.
 
 Standard Trellis task loading uses `task.py add-context` for the current task's `implement.jsonl` and `check.jsonl`. `spec-manifest.jsonl` is retained only as compatibility metadata for customized/legacy consumers and does not establish automatic loading in unmodified Trellis.
 

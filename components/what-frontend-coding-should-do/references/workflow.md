@@ -11,7 +11,7 @@ The component has two explicit, independently resumable modes. Persist state und
 5. **Parallel Backend Proposal** — maintain `outputs/handoffs/frontend-to-backend/source/**` and compile the machine contract plus `FRONTEND-TO-BACKEND.md`. This lane starts during preparation and continues during implementation.
 6. **P1 Ready, then P2 Authorization** — preparation may pass P1 but never P2. The user selects `integrated` or `contract-first-parallel`; only `manage_frontend_lifecycle.py authorize --task-id <task>` may pass P2. It must match the selected native Trellis directory's `task.json.id`, re-verify every selected hard-spec semantic ID in both `implement.jsonl` and `check.jsonl`, and bind canonical installed filenames, bytes, and hashes to authorization. The parallel mode may start with a current backend proposal while integration/release remains blocked. Use native Trellis without modifying its runtime.
 
-`prepare` may generate `outputs/frontend/30_generated/FRONTEND-IMPLEMENTATION-BRIEF.md`. It must not create or refresh final `outputs/FRONTEND-ANATOMY.md` because no current implementation evidence exists yet.
+`prepare` may generate `.trellis/spec/guides/frontend/FRONTEND-IMPLEMENTATION-BRIEF.md`. It must not create or refresh final `.trellis/spec/guides/frontend/FRONTEND-ANATOMY.md` because no current implementation evidence exists yet.
 
 ## `maintain`: real implementation → current handoff
 
@@ -21,7 +21,7 @@ Run after the first implementation and after every later frontend task:
 2. Scan affected routes, pages, components, hooks, stores, API clients, schemas/types, tests, build/runtime commands, and acceptance paths into `outputs/frontend/20_verified/**`. Static observations are `discovered`, never automatically `verified`.
 3. Reconcile the plan with code/API/test/runtime evidence. Promote only reviewable coordinates; mark missing, moved, conflicting, or no-longer-provable coordinates `stale` or `missing` and record drift.
 4. Independently reconcile actual frontend API use against the backend handoff. Compile the handoff and emit a same-task/same-review-range receipt even when the decision is `no_relevant_impact`.
-5. Compile the single, self-contained Chinese `outputs/FRONTEND-ANATOMY.md` only from authoritative BP input plus planned and verified machine sources. Never read generated Markdown as a compiler source.
+5. Compile the single, self-contained Chinese `.trellis/spec/guides/frontend/FRONTEND-ANATOMY.md` only from authoritative BP input plus planned and verified machine sources. Never read generated Markdown as a compiler source.
 6. Persist the Anatomy receipt at `outputs/frontend/20_verified/lane-receipts/anatomy/<task>.yaml` and the backend receipt at `outputs/handoffs/frontend-to-backend/sync-receipts/<task>.yaml`. Pass those exact paths to `manage_frontend_lifecycle.py closeout`; the command reloads them, checks equality with the supplied objects, and recomputes the actual artifacts and source digests before returning the component receipt.
 
 ## Gates

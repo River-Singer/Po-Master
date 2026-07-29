@@ -29,7 +29,7 @@ Frontend 不要求 BP 提供 `pages / page / page_id / routes / layout / UI stat
 `PAGE-*` planned candidate，再为其产生 provider-neutral UI/UX 功能提案，供
 `08_uiux-functional-spec.yaml` 确定性编译。随后 `compile_frontend_preimplementation.py`
 组合完整 planned bundle，生成 `09_implementation-plan.yaml` 和单一
-`outputs/frontend/30_generated/FRONTEND-IMPLEMENTATION-BRIEF.md`。页面、route、布局、请求/编辑/模式状态、
+`.trellis/spec/guides/frontend/FRONTEND-IMPLEMENTATION-BRIEF.md`。页面、route、布局、请求/编辑/模式状态、
 反馈恢复和可访问性都属于 Frontend/UIUX 派生物，不回写为 BP 事实。业务权限、规则、
 对象、状态与验收必须以源 ID 追溯，派生内容保持 `proposed`。
 

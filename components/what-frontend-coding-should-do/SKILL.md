@@ -5,7 +5,7 @@ description: Prepare and maintain enterprise Web frontend delivery from one auth
 
 # Frontend preparation and code-anatomy maintenance
 
-Convert BP business meaning into an implementable frontend plan, then keep the real frontend's product-operation and code map current. Do not merge these two times: before code, produce a plan; after code, produce verified anatomy. UI implementation details and project-specific page contracts belong in the pre-development planned sources (`outputs/frontend/10_planned/08_uiux-functional-spec.yaml` and `FRONTEND-IMPLEMENTATION-BRIEF.md`), not in BP or frontend-hard-spec.
+Convert BP business meaning into an implementable frontend plan, then keep the real frontend's product-operation and code map current. Do not merge these two times: before code, produce a plan; after code, produce verified anatomy. UI implementation details and project-specific page contracts belong in the pre-development planned sources (`outputs/frontend/10_planned/08_uiux-functional-spec.yaml` and `.trellis/spec/guides/frontend/FRONTEND-IMPLEMENTATION-BRIEF.md`), not in BP or frontend-hard-spec.
 
 ## Choose one mode
 
@@ -111,8 +111,8 @@ Exclude coding conventions, naming rules, directory conventions, frontend-hard-s
 - BP owns business facts. Frontend owns derived plans, verified current frontend facts, and proposal source. Backend/API owners record approval only in the receiver-owned response lane. Repository evidence never rewrites BP truth.
 - Frontend-hard-spec owns universal code rules and is loaded only for governance sync/implementation. Reference selected semantic IDs; do not copy its content into planned outputs or Anatomy.
 - Use project-relative paths plus stable exported/semantic symbols. Line numbers require a matching revision/blob/file hash.
-- Write only `outputs/frontend/**`, `outputs/handoffs/frontend-to-bp/**`, `outputs/handoffs/frontend-to-backend/**`, and generated `outputs/FRONTEND-ANATOMY.md`.
-- Do not write `outputs/bp/**`, `.trellis/spec/**`, backend-to-frontend content, Trellis lifecycle files, or another component's directory.
+- Write only `outputs/frontend/**`, `outputs/handoffs/frontend-to-bp/**`, `outputs/handoffs/frontend-to-backend/**`, `.trellis/spec/guides/frontend/FRONTEND-ANATOMY.md`, and `.trellis/spec/guides/frontend/FRONTEND-IMPLEMENTATION-BRIEF.md`.
+- Do not write `outputs/bp/**`, `.trellis/spec/frontend/**`, `.trellis/spec/frontend-project/**`, `.trellis/spec/guides/*.md`, `.trellis/spec/guides/GUIDES-GOVERNANCE.md`, `.trellis/spec/guides/product/**`, `.trellis/spec/guides/backend/**`, `.trellis/spec/pomaster/**`, backend-to-frontend content, Trellis lifecycle files, or another component's directory.
 - Projects that co-locate BP and frontend outputs (e.g. MASTer) may override the default ownership boundary by creating `.pomaster/output-roots.yaml` in the project root; the shared `output_path_policy.py` will load it before falling back to the component defaults.
 
 Stop the affected slice for invalid BP authority, unresolved critical business meaning, non-waivable security/authorization/compliance/data-integrity ambiguity, generated-output conflicts, missing required evidence, or mismatched task/review/source digests. Preserve unaffected slices.

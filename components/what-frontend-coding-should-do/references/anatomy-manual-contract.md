@@ -1,6 +1,6 @@
 # Frontend Anatomy v3 contract
 
-`outputs/FRONTEND-ANATOMY.md` is a deterministic, single-file, self-contained frontend product operation and code dissection manual. It is compiled only after real implementation exists and same-scope verification succeeds. It is never a fact source or direct edit target.
+`.trellis/spec/guides/frontend/FRONTEND-ANATOMY.md` is a deterministic, single-file, self-contained frontend product operation and code dissection manual. It is compiled only after real implementation exists and same-scope verification succeeds. It is never a fact source or direct edit target.
 
 ## Source boundary
 
@@ -42,3 +42,7 @@ Reject direct edits, source-digest mismatch, missing required evidence classes, 
 ## Legacy migration
 
 v1/v2 outputs are migration-only. Archive their sources under `outputs/frontend/90_archive/v2/**`. Planned-only legacy Anatomy becomes stale and cannot remain the formal manual. Legacy VERIFIED evidence remains an untrusted migration candidate and must never be transformed directly into v3 verified sidecars. Fresh v3 scan, explicit reconcile evidence, and maintain are required before recompilation; never maintain old and new pipelines in parallel.
+
+## Frontmatter block (stage 1)
+
+The compiled manual opens with a YAML frontmatter block: `id: guide:frontend:anatomy`, `owner: what-frontend-coding-should-do`, `authority: canonical`, `status` in {planned, verified, drift, blocked}. `--check` mode fails closed if the frontmatter is missing, if `owner` diverges from the manifest active_roots for this file, or if the `status`/`authority` value is outside the allowed set. The frontmatter is followed by the existing `POMASTER-GENERATED`, `Source-Digest`, and `Body-SHA256` headers, then the manual body.

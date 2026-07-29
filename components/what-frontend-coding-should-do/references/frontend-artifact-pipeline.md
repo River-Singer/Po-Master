@@ -44,9 +44,10 @@ P0–P7 gate 必须全部存在，状态为 `pending / passed / blocked / not-ap
 - `00_input/**`：BP 权威输入。
 - `10_planned/**`：开发前派生模型；只允许 planned 语义坐标。
 - `20_verified/**`：开发后仓库/API/test/runtime 证据；Anatomy 单 lane 回执固定在 `lane-receipts/anatomy/**`，聚合 frontend maintenance receipt 固定在 `receipts/*.maintenance.yaml`，二者不能混用。
-- `30_generated/FRONTEND-IMPLEMENTATION-BRIEF.md`：开发前单一人类视图。
+- `30_generated/**`：其它开发前生成的确定性视图（如 `FRONTEND-PREDEVELOPMENT-CONFIRMATION.md`）。
+- `.trellis/spec/guides/frontend/FRONTEND-IMPLEMENTATION-BRIEF.md`：开发前单一人类视图（阶段 1 从旧 `outputs/frontend/30_generated/` 迁入 spec 树的活手册）。
 - `handoffs/frontend-to-backend/**`：独立并行契约泳道。
-- `FRONTEND-ANATOMY.md`：开发后单一、自包含的人类操作与代码解剖手册。
+- `.trellis/spec/guides/frontend/FRONTEND-ANATOMY.md`：开发后单一、自包含的人类操作与代码解剖手册（阶段 1 从旧 `outputs/FRONTEND-ANATOMY.md` 迁入 spec 树的活手册）。
 
 路径属于版本化 API。修改文件名或根目录必须提供迁移，不得静默改名。
 

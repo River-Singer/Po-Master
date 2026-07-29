@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""将侧车源确定性渲染为 outputs/FRONTEND-ANATOMY.md。"""
+"""将侧车源确定性渲染为 .trellis/spec/guides/frontend/FRONTEND-ANATOMY.md。"""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Iterable
 
+from _guide_frontmatter import render_frontmatter
 from output_path_policy import OutputPathError, resolve_output_path
 from validate_frontend_anatomy import (
     BODY_MARKER,
@@ -19,6 +20,14 @@ from validate_frontend_anatomy import (
     load_anatomy,
     validate_generated_bytes,
     validate_source_tree,
+)
+
+
+FRONTMATTER = render_frontmatter(
+    guide_id="guide:frontend:anatomy",
+    owner="what-frontend-coding-should-do",
+    authority="canonical",
+    status="verified",
 )
 
 
@@ -412,7 +421,8 @@ def _document(data: dict[str, Any], source_digest: str) -> bytes:
     body = "\n".join(lines).rstrip() + "\n"
     body_hash = hashlib.sha256(body.encode("utf-8")).hexdigest()
     header = (
-        "<!-- 由 PoMaster what-frontend-coding-should-do 生成；请勿编辑 -->\n"
+        FRONTMATTER
+        + "<!-- 由 PoMaster what-frontend-coding-should-do 生成；请勿编辑 -->\n"
         "<!-- 可编辑源：outputs/frontend-anatomy/** -->\n"
         f"<!-- Source-Digest: {source_digest} -->\n"
         f"<!-- Body-SHA256: {body_hash} -->\n"
@@ -470,8 +480,8 @@ def main() -> int:
     try:
         output_path, output_relative = resolve_output_path(
             project_root,
-            args.output or "outputs/FRONTEND-ANATOMY.md",
-            allowed_roots=("outputs/FRONTEND-ANATOMY.md",),
+            args.output or ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md",
+            allowed_roots=(".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md",),
         )
         result = render(project_root, source_root, output_path)
         result["output"] = output_relative

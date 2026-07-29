@@ -37,13 +37,13 @@
     {"path": "outputs/handoffs/frontend-to-backend/sync-receipts/<task-id>.yaml", "document_type": "frontend-backend-sync-receipt"}
   ],
   "compiled_paths": [
-    "outputs/frontend/30_generated/FRONTEND-IMPLEMENTATION-BRIEF.md",
+    ".trellis/spec/guides/frontend/FRONTEND-IMPLEMENTATION-BRIEF.md",
     "outputs/frontend/30_generated/FRONTEND-PREDEVELOPMENT-CONFIRMATION.md",
     "outputs/handoffs/frontend-to-bp/TECHNICAL-FEEDBACK.md",
     "outputs/handoffs/frontend-to-bp/bp-response-template.md",
     "outputs/handoffs/frontend-to-backend/candidate-openapi.yaml",
     "outputs/handoffs/frontend-to-backend/FRONTEND-TO-BACKEND.md",
-    "outputs/FRONTEND-ANATOMY.md"
+    ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md"
   ],
   "directory_paths": [
     "outputs/frontend/00_input/decision-deltas",
@@ -65,21 +65,31 @@
   },
   "implementation_modes": ["undecided", "integrated", "contract-first-parallel"],
   "artifact_classes": {
-    "planned": ["outputs/frontend/10_planned", "outputs/frontend/30_generated/FRONTEND-IMPLEMENTATION-BRIEF.md"],
+    "planned": ["outputs/frontend/10_planned", ".trellis/spec/guides/frontend/FRONTEND-IMPLEMENTATION-BRIEF.md"],
     "parallel-handoff": ["outputs/handoffs/frontend-to-backend"],
-    "verified": ["outputs/frontend/20_verified", "outputs/FRONTEND-ANATOMY.md"]
+    "verified": ["outputs/frontend/20_verified", ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md"]
   },
   "ownership": {
     "component_id": "what-frontend-coding-should-do",
     "active_roots": [
-      "outputs/FRONTEND-ANATOMY.md",
+      ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md",
+      ".trellis/spec/guides/frontend/FRONTEND-IMPLEMENTATION-BRIEF.md",
       "outputs/frontend",
       "outputs/handoffs/frontend-to-bp",
       "outputs/handoffs/frontend-to-backend"
     ],
     "migration_roots": ["outputs/frontend-anatomy"],
     "forbidden_roots": [
-      ".trellis/spec",
+      ".trellis/spec/frontend",
+      ".trellis/spec/frontend-project",
+      ".trellis/spec/pomaster",
+      ".trellis/spec/guides/product",
+      ".trellis/spec/guides/backend",
+      ".trellis/spec/guides/code-reuse-thinking-guide.md",
+      ".trellis/spec/guides/cross-layer-thinking-guide.md",
+      ".trellis/spec/guides/de-versioning-policy.md",
+      ".trellis/spec/guides/index.md",
+      ".trellis/spec/guides/GUIDES-GOVERNANCE.md",
       "outputs/bp",
       "outputs/backend-anatomy",
       "outputs/handoffs/backend-to-frontend"
