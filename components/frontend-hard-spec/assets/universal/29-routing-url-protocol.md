@@ -1,3 +1,24 @@
+---
+id: master:routing-url-protocol
+priority: P1
+must:
+  - 每个页面路由有稳定 name、path、page key、title、权限和布局 meta
+  - 分页、筛选、排序、tab 等 Shareable State 进入 URL
+  - Query 有 schema、默认值、解析失败兜底和版本策略
+  - 返回恢复分页、筛选、排序和必要视图状态
+  - 401、403、404、500 和资源删除有统一路由策略
+must_not:
+  - 把 token、敏感信息、大对象和未提交表单放入 URL
+  - 用标题字符串或 URL 截取判断菜单
+  - 在页面直接修改全局路由表
+  - 改 path/name 而不更新调用方
+  - 用页内 view 切换 / 条件渲染代替列表-详情路由
+scope_hint:
+  - 新建/修改页面
+  - 路由
+  - URL 状态
+  - 返回恢复
+---
 # 29 路由与 URL 协议
 
 ## Scope

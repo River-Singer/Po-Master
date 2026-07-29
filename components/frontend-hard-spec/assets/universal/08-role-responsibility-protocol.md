@@ -1,3 +1,22 @@
+---
+id: master:role-responsibility-protocol
+priority: P0
+must:
+  - 每个协议、公共组件、接口、业务规则和发布都有 Accountable Owner
+  - 跨团队变更开发前确定 Reviewer 和通知范围
+  - 无 Owner 的关键决策必须阻塞并升级
+  - AI 输出必须由人类 Owner Review，AI 不得成为 Approver
+must_not:
+  - 用“团队共同负责”隐藏无人负责
+  - 让前端单方面决定后端契约、公式或数据权限
+  - 让设计稿覆盖安全、可访问性或公共 API
+  - 让 AI 代替业务、合规或上线签字
+scope_hint:
+  - 所有开发任务
+  - Owner 归属
+  - 评审边界
+  - RACI
+---
 # 08 角色责任协议
 
 ## Scope

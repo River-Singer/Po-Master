@@ -46,3 +46,7 @@ v1/v2 outputs are migration-only. Archive their sources under `outputs/frontend/
 ## Frontmatter block (stage 1)
 
 The compiled manual opens with a YAML frontmatter block: `id: guide:frontend:anatomy`, `owner: what-frontend-coding-should-do`, `authority: canonical`, `status` in {planned, verified, drift, blocked}. `--check` mode fails closed if the frontmatter is missing, if `owner` diverges from the manifest active_roots for this file, or if the `status`/`authority` value is outside the allowed set. The frontmatter is followed by the existing `POMASTER-GENERATED`, `Source-Digest`, and `Body-SHA256` headers, then the manual body.
+
+## Effective-code metric boundary
+
+The Anatomy body does not carry the `effective_code` block; that field belongs on the frontend maintenance receipt (see `maintenance-validation.md` and `pomaster/references/maintenance-contract.md`). Anatomy is a deterministic operating manual, not a runtime measurement surface.

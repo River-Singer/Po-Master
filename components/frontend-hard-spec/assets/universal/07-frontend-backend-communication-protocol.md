@@ -1,3 +1,23 @@
+---
+id: master:frontend-backend-communication-protocol
+priority: P0
+must:
+  - 每个 endpoint 定义 URL、Method、参数位置、类型、响应、错误、权限和 owner
+  - 分页、筛选、排序、空值、枚举、单位和时间语义必须明确
+  - 写操作定义幂等、并发版本和缓存影响
+  - 文件、异步任务和实时消息使用正式 schema
+  - 破坏性变更必须版本化并提供迁移期
+must_not:
+  - 用口头、截图、Mock 或示例替代正式契约
+  - 依赖 message 文本表达业务错误
+  - 用按钮 loading 代替后端幂等
+  - 未版本化地修改字段、枚举、分页或错误语义
+scope_hint:
+  - 所有开发任务
+  - API 契约
+  - 前后端联调
+  - 版本与幂等
+---
 # 07 前后端通信协议
 
 ## Scope

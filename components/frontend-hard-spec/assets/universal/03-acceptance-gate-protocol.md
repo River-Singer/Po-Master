@@ -1,3 +1,24 @@
+---
+id: master:acceptance-gate-protocol
+priority: P0
+must:
+  - 每个阶段输出 pass、fail 或有期限的 exception，并附证据
+  - P0 门禁失败时禁止进入下一阶段
+  - 契约、权限、安全、数据迁移和回滚风险必须确认
+  - 公共能力变更必须验证全部受影响调用方
+  - 例外必须记录负责人、风险、补偿措施和期限
+must_not:
+  - 以时间紧、人工点过或本地正常绕过 P0
+  - 在测试失败、契约未冻结或回滚不可用时放行
+  - 将未知风险标记为通过
+  - 在 spec 仍为 Draft 且无批准 Candidate 的情况下进入正式开发
+  - 将 finish、归档、发布记录当作 Spec Update Review 的替代品
+scope_hint:
+  - 所有开发任务
+  - Review
+  - 提测
+  - 上线
+---
 # 03 验收门禁协议
 
 ## Scope

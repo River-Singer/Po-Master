@@ -16,6 +16,9 @@ BACKEND = PACKAGE_ROOT / "components/what-backend-coding-should-do/scripts"
 SOURCE_MANAGER = FRONTEND / "manage_frontend_backend_source.py"
 COMPILER = FRONTEND / "compile_frontend_backend_handoff.py"
 RECEIVER = BACKEND / "manage_backend_contract_response.py"
+OUTPUT_MANAGER = BACKEND / "manage_backend_outputs.py"
+BRIEF_COMPILER = BACKEND / "compile_backend_brief.py"
+ANATOMY_COMPILER = BACKEND / "compile_backend_anatomy.py"
 SHA = "a" * 64
 sys.path.insert(0, str(FRONTEND))
 from delivery_truth_contract import pretty_bytes as truth_pretty_bytes, reconcile_matrix  # noqa: E402
@@ -311,6 +314,123 @@ class BackendContractReceiverTests(unittest.TestCase):
         self.assertIn("bff", adaptation["options"])
         self.assertIn("graphql", transport["options"])
         self.assertNotEqual(adaptation["options"], transport["options"])
+
+    def test_lifecycle_init_and_guide_compilers_never_change_receiver_artifacts(self) -> None:
+        self.prepare("confirmed", "--decision-ref", "API-APPROVAL-7")
+        self.compile_response()
+        receiver_root = self.root / "outputs/handoffs/backend-to-frontend"
+
+        def receiver_bytes() -> dict[str, bytes]:
+            return {
+                path.relative_to(receiver_root).as_posix(): path.read_bytes()
+                for path in sorted(receiver_root.rglob("*"))
+                if path.is_file()
+            }
+
+        original = receiver_bytes()
+        initialized = subprocess.run(
+            [
+                sys.executable,
+                str(OUTPUT_MANAGER),
+                "--project-root",
+                str(self.root),
+                "init",
+                "--confirm",
+            ],
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            capture_output=True,
+            check=False,
+            env=self.env,
+        )
+        self.assertEqual(
+            0, initialized.returncode, initialized.stdout + initialized.stderr
+        )
+        self.assertEqual(original, receiver_bytes())
+
+        brief = subprocess.run(
+            [
+                sys.executable,
+                str(BRIEF_COMPILER),
+                "--project-root",
+                str(self.root),
+                "--confirm",
+            ],
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            capture_output=True,
+            check=False,
+            env=self.env,
+        )
+        self.assertEqual(0, brief.returncode, brief.stdout + brief.stderr)
+        self.assertEqual(original, receiver_bytes())
+
+        evidence_paths = {
+            "repository-code": "src/order_service.py",
+            "migration-schema": "db/migrations/V001__orders.sql",
+            "api-contract": "contracts/order-openapi.yaml",
+            "tests": "reports/order-tests.xml",
+            "runtime-deployment": "deploy/order-backend.yaml",
+        }
+        for evidence_class, relative in evidence_paths.items():
+            path = self.root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(
+                f"{evidence_class} evidence\n", encoding="utf-8", newline="\n"
+            )
+        scope = (
+            "- Trellis task：TASK-REVIEW\n"
+            "- review range：proposal..review\n"
+            "- repository revision：abc123\n"
+            "- BP baseline：BP-ORDER\n"
+        )
+        verified_root = self.root / "outputs/backend/20_verified"
+        for path in sorted(verified_root.glob("*.md")):
+            typed = (
+                "".join(
+                    f"- evidence_path[{evidence_class}]: `{relative}`\n"
+                    for evidence_class, relative in evidence_paths.items()
+                )
+                if path.name == "00-verification-snapshot.md"
+                else ""
+            )
+            path.write_text(
+                "# 后端验证机器源\n\n"
+                "- 状态：verified\n"
+                + (scope if path.name == "00-verification-snapshot.md" else "")
+                + typed
+                + "- evidence_path: `src/order_service.py`\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+        receipt = verified_root / "receipts/TASK-REVIEW.md"
+        receipt.write_text(
+            "# 后端维护收据\n\n- 状态：verified\n"
+            + scope
+            + "- 结论：changed\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+
+        anatomy = subprocess.run(
+            [
+                sys.executable,
+                str(ANATOMY_COMPILER),
+                "--project-root",
+                str(self.root),
+                "--confirm",
+            ],
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            capture_output=True,
+            check=False,
+            env=self.env,
+        )
+        self.assertEqual(0, anatomy.returncode, anatomy.stdout + anatomy.stderr)
+        self.assertEqual(original, receiver_bytes())
 
 
 if __name__ == "__main__":

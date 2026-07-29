@@ -21,12 +21,14 @@ All writers must be dry-run by default where they expose mutation, stage and val
 
 ## Receipt
 
-The component receipt contains `task_id`, `review_range`, `component_id`, `load_state`, `decision`, `reviewed_paths`, `affected_stable_ids`, `changed_outputs`, `metadata_outputs`, `validations`, `evidence`, `closeout_basis_sha256`, `reason`, and `blockers`.
+The component receipt contains `task_id`, `review_range`, `component_id`, `load_state`, `decision`, `reviewed_paths`, `affected_stable_ids`, `changed_outputs`, `metadata_outputs`, `validations`, `evidence`, `closeout_basis_sha256`, `effective_code`, `reason`, and `blockers`.
 
 - `changed`: at least one listed owned output was actually rewritten.
 - `already_current`: relevant outputs were checked and already matched.
 - `no_relevant_impact`: the task/diff cannot affect the owned artifacts.
 - `blocked`: reconciliation or safe generation could not complete; list actionable blockers.
+
+`effective_code` mirrors `pomaster/references/maintenance-contract.md` L3: shape `{ statements, source, tool }`. `statements` is the coverage tool's own statements total (declaration-class files excluded per `quality-architecture-gate/references/coverage-policy.md §3`) or the string `"no-runtime-data"` when no coverage summary is available for this maintenance run. The frontend maintenance receipt MUST carry this field; older receipts without it remain backward-compatible when parsed as `effective_code: null`.
 
 Receipt paths under `sync-receipts`, `lane-receipts`, and `receipts` are metadata outputs. They do not by themselves promote a lane or component decision to `changed`.
 

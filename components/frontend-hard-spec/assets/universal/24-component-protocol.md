@@ -1,3 +1,23 @@
+---
+id: master:component-protocol
+priority: P1
+must:
+  - 新建前搜索现有组件并记录不能复用的原因
+  - 组件归属、Owner、目的和非目标明确
+  - Public Component 有类型化 Props、Events、Slots、状态、文档、测试和公开入口
+  - 状态至少考虑 loading、empty、error、disabled、readonly、dirty、selected 和 focus
+  - 第二个消费者出现时重新评估提升层级
+must_not:
+  - 为减少几行代码创建无职责组件
+  - 传整个 DTO 或万能配置对象
+  - 让展示组件偷偷请求接口、改路由或全局状态
+  - 从其他页面内部目录引用组件
+  - 使用 `确定`、`处理`、`执行` 等模糊按钮文字
+scope_hint:
+  - 新建/修改页面
+  - 新建/修改组件
+  - Props/Events/Slots
+---
 # 24 组件协议
 
 ## Scope

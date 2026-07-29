@@ -8,7 +8,7 @@ import hashlib
 import json
 import re
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 sys.dont_write_bytecode = True
@@ -72,7 +72,7 @@ def _verify_content_lock(root: Path, component_id: str, lock: dict[str, Any]) ->
     zone = lock.get("zone", "original")
     zone_path = root / lock["path"]
     try:
-        actual = collect_tree(zone_path)
+        actual = collect_tree(zone_path, ignore_ephemeral=bool(lock.get("ignore_ephemeral", False)))
     except TreeHashError as exc:
         return [f"{component_id}/{zone}: {exc}"]
     diff = compare_manifests(lock, actual)
@@ -85,6 +85,55 @@ def _verify_content_lock(root: Path, component_id: str, lock: dict[str, Any]) ->
                 f"{component_id}/{zone} {field} mismatch: expected {lock.get(field)!r}, actual {actual.get(field)!r}"
             )
     return errors
+
+
+def _filter_source_manifest(actual: dict[str, Any], include: Any) -> dict[str, Any]:
+    if not isinstance(include, list) or not include:
+        raise ValueError("source include must be a non-empty list")
+
+    patterns: list[str] = []
+    for raw in include:
+        if not isinstance(raw, str) or not raw or "\\" in raw or raw.startswith("/"):
+            raise ValueError(f"source include must use repository-relative POSIX syntax: {raw!r}")
+        subtree = raw.endswith("/**")
+        literal = raw[:-3] if subtree else raw
+        parts = PurePosixPath(literal).parts
+        if not literal or any(part in {"", ".", ".."} for part in parts):
+            raise ValueError(f"source include contains an unsafe path segment: {raw!r}")
+        if "*" in literal or "?" in literal or "[" in literal or "]" in literal:
+            raise ValueError(f"source include supports only exact files or terminal /** subtrees: {raw!r}")
+        if raw in patterns:
+            raise ValueError(f"duplicate source include pattern: {raw!r}")
+        patterns.append(raw)
+
+    def matches(relative: str, pattern: str) -> bool:
+        if pattern.endswith("/**"):
+            prefix = pattern[:-3].rstrip("/")
+            return relative.startswith(f"{prefix}/")
+        return relative == pattern
+
+    files = [
+        item
+        for item in actual.get("files", [])
+        if any(matches(item["path"], pattern) for pattern in patterns)
+    ]
+    unmatched = [
+        pattern
+        for pattern in patterns
+        if not any(matches(item["path"], pattern) for item in files)
+    ]
+    if unmatched:
+        raise ValueError(f"source include pattern matched no files: {', '.join(unmatched)}")
+
+    files.sort(key=lambda item: item["path"])
+    tree_input = "".join(f"{item['path']}:{item['sha256']}\n" for item in files).encode("utf-8")
+    return {
+        "root": actual.get("root"),
+        "file_count": len(files),
+        "byte_count": sum(int(item["size"]) for item in files),
+        "tree_sha256": hashlib.sha256(tree_input).hexdigest(),
+        "files": files,
+    }
 
 
 def _verify_source(lock: dict[str, Any]) -> list[str]:
@@ -107,8 +156,10 @@ def _verify_source(lock: dict[str, Any]) -> list[str]:
     if not source_path.is_dir():
         return [f"recorded source is not a directory: {source_path}"]
     try:
-        actual = collect_tree(source_path)
-    except TreeHashError as exc:
+        actual = collect_tree(source_path, ignore_ephemeral=bool(lock.get("ignore_ephemeral", False)))
+        if "include" in source:
+            actual = _filter_source_manifest(actual, source["include"])
+    except (TreeHashError, ValueError) as exc:
         return [str(exc)]
     diff = compare_manifests(lock, actual)
     errors = [f"source {kind}: {', '.join(paths)}" for kind, paths in diff.items() if paths]
@@ -126,7 +177,7 @@ def verify_package(root: Path | str, manifest_path: Path | str | None = None, ch
     except (OSError, ValueError) as exc:
         return [f"cannot load lock manifest: {exc}"]
 
-    if manifest.get("schema_version") != 1 or manifest.get("structure_version") != 6:
+    if manifest.get("schema_version") != 1 or manifest.get("structure_version") != 8:
         errors.append("unsupported manifest schema_version or structure_version")
     errors.extend(_verify_controlled_children(root, manifest.get("structure", {})))
 

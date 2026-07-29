@@ -1,12 +1,18 @@
 ---
 name: what-backend-coding-should-do
-description: Receive and review an exact frontend contract proposal, then emit a backend-owned change request, rejection, confirmation, baseline reference, or controlled-change response. This receiver-only component does not plan or inspect backend implementation.
+description: Prepare, maintain, and close out evidence-backed backend implementation guides, or independently receive and review an exact frontend contract proposal through the preserved backend-owned receiver.
 ---
 
-# Backend Contract Receiver
+# Backend Lifecycle and Contract Receiver
 
-Use this component only when an accountable Backend/API/Architecture owner is
-receiving a compiled `frontend-backend-contract`. Return `load_state: loaded`.
+This component has two explicit, isolated modes. Return `load_state: loaded`
+for either mode, but never let receiver-only review initialize lifecycle
+outputs or let lifecycle initialization write receiver artifacts.
+
+## Receiver-only mode
+
+Use this mode when an accountable Backend/API/Architecture owner is receiving
+a compiled `frontend-backend-contract`.
 
 Read [backend-response-contract.md](references/backend-response-contract.md),
 then use `scripts/manage_backend_contract_response.py` in two dry-run-first
@@ -32,8 +38,67 @@ Write only `outputs/handoffs/backend-to-frontend/**`. Never mutate
 `outputs/handoffs/frontend-to-backend/**`, `outputs/bp/**`, `.trellis/spec/**`,
 frontend sources, or Trellis task files.
 
-This delivery is receiver-only. Do not produce backend implementation plans,
+Receiver-only delivery does not produce backend implementation plans,
 database or schema migrations, repository scans, runtime evidence,
 maintenance/anatomy output, `outputs/BACKEND-ANATOMY.md`, or
-`outputs/backend-anatomy/**`. `backend-hard-spec` remains a separate
-placeholder and cannot be used to grant project architecture authority.
+`outputs/backend-anatomy/**`.
+
+## Backend lifecycle mode
+
+Use lifecycle mode for ordinary backend development and maintenance. Read:
+
+- [workflow.md](references/workflow.md)
+- [output-path-policy.md](references/output-path-policy.md)
+- [evidence-model.md](references/evidence-model.md)
+- [backend-guide-contract.md](references/backend-guide-contract.md)
+
+The authority chain is BP baseline/delta → `.trellis/spec/backend/**`
+universal baseline → `.trellis/spec/backend-project/**` project conventions →
+`outputs/backend/**` implementation sources/evidence →
+`.trellis/spec/guides/backend/*.md` deterministic living manuals.
+
+Run `prepare` before implementation:
+
+1. Initialize or validate only `outputs/backend/**`,
+   `outputs/handoffs/backend-to-bp/**`, and
+   `outputs/handoffs/backend-to-test/**`.
+2. Complete BP references and the full `10_planned/**` set.
+3. Compile
+   `.trellis/spec/guides/backend/BACKEND-IMPLEMENTATION-BRIEF.md` from
+   `00_input/** + 10_planned/**` only.
+
+Run `maintain` after implementation:
+
+1. Promote the complete fixed `20_verified/**` source set only after every
+   document has real evidence and no placeholder.
+2. Bind a verified maintenance receipt to the same Trellis task, review
+   range, repository revision, and BP baseline as the verification snapshot.
+3. Bind five different original files with
+   `evidence_path[repository-code]`,
+   `evidence_path[migration-schema]`, `evidence_path[api-contract]`,
+   `evidence_path[tests]`, and `evidence_path[runtime-deployment]`.
+4. Compile `.trellis/spec/guides/backend/BACKEND-ANATOMY.md`.
+
+Run `closeout` by checking both guides byte-for-byte, revalidating evidence
+digests and scope, and returning `changed`, `already_current`,
+`no_relevant_impact`, or `blocked`.
+
+Before returning the `closeout` receipt, backend maintain MUST run
+`audit-spec-intrusion` as a spec-hygiene checkpoint:
+
+```text
+python <pomaster>/scripts/audit_spec_intrusion.py --project-root . --component-owner what-backend
+```
+
+Exit codes: `0` proceeds; `1` warnings must be acknowledged by main agent
+before closeout resumes; `2` hard-fail BLOCKS closeout until the offending
+content is removed from `.trellis/spec/backend/**` or
+`.trellis/spec/guides/backend/**` (see GUIDES-GOVERNANCE.md §3). Until the
+future backend anatomy compiler activates, this audit primarily protects the
+`spec/backend` universal baseline from accidental edits.
+
+Lifecycle commands are dry-run by default. Only explicit `--confirm` may
+create templates or replace a canonical guide. Initializer excludes both
+guides and the entire `outputs/handoffs/backend-to-frontend/**` receiver lane.
+Anatomy evidence rejects `.trellis/**`, every `outputs/**` path, generated
+Markdown, absolute/escaping paths, symlinks, junctions, and reparse points.

@@ -13,6 +13,7 @@ from typing import Any
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 FRONTEND_SCRIPTS = PACKAGE_ROOT / "components/what-frontend-coding-should-do/scripts"
+BACKEND_SCRIPTS = PACKAGE_ROOT / "components/what-backend-coding-should-do/scripts"
 sys.path.insert(0, str(FRONTEND_SCRIPTS))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -56,6 +57,12 @@ from pomaster_transaction import (  # noqa: E402
     canonical,
     commit,
     recover,
+)
+
+sys.path.insert(0, str(BACKEND_SCRIPTS))
+from manage_backend_lifecycle import (  # noqa: E402
+    BackendLifecycleError,
+    execute_backend_command,
 )
 
 
@@ -546,6 +553,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--project-root", type=Path, default=Path.cwd())
     parser.add_argument("--task-id", default="current-task")
     parser.add_argument("--review-range", default="working-tree")
+    parser.add_argument(
+        "--lane",
+        choices=("frontend", "backend"),
+        default="frontend",
+        help="Lifecycle lane; frontend remains the backward-compatible default",
+    )
     parser.add_argument("--confirm", action="store_true")
     sub = parser.add_subparsers(dest="command", required=True)
     for name in ("prepare", "maintain", "closeout", "status", "recover"):
@@ -553,6 +566,28 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         root = args.project_root.resolve()
+        if args.lane == "backend":
+            result = execute_backend_command(
+                root,
+                args.command,
+                args.task_id,
+                args.review_range,
+                confirm=args.confirm,
+            )
+            result["valid_command_example"] = (
+                f"python scripts/pomaster.py --project-root . --lane backend "
+                f"--task-id {args.task_id} --review-range {args.review_range} "
+                f"{'--confirm ' if args.confirm else ''}{args.command}"
+            )
+            print(
+                json.dumps(
+                    result,
+                    ensure_ascii=False,
+                    indent=2,
+                    sort_keys=True,
+                )
+            )
+            return 0 if result.get("ok") else 1
         if args.command == "recover":
             journals = [path.relative_to(root).as_posix() for path in active_journals(root)]
             result = recover(root) if args.confirm else {
@@ -604,7 +639,16 @@ def main(argv: list[str] | None = None) -> int:
             **metadata,
         }, ensure_ascii=False, indent=2, sort_keys=True))
         return 0
-    except (PomasterError, TransactionError, DeliveryTruthError, OSError, UnicodeError, ValueError, KeyError) as exc:
+    except (
+        PomasterError,
+        BackendLifecycleError,
+        TransactionError,
+        DeliveryTruthError,
+        OSError,
+        UnicodeError,
+        ValueError,
+        KeyError,
+    ) as exc:
         print(json.dumps({
             "ok": False,
             "dry_run": not args.confirm,

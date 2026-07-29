@@ -1,3 +1,24 @@
+---
+id: master:state-management-protocol
+priority: P1
+must:
+  - 每个状态声明 owner、更新者、存储位置、生命周期和清理策略
+  - server state 由查询缓存层管理
+  - 可分享和可恢复状态进入 URL
+  - 全局 store 只保存稳定跨页面状态
+  - 用户、权限或范围切换时清除越权风险状态
+must_not:
+  - 将组件状态放入全局 store
+  - 复制 server state 到全局 store 手动同步
+  - 将敏感或未提交表单写入 URL
+  - 共享未隔离的页面状态
+  - 把认证凭据、敏感表单原值或第三方资源句柄写入通用持久化状态
+scope_hint:
+  - 状态管理
+  - URL 状态
+  - 缓存与订阅
+  - 监听器
+---
 # 18 状态管理协议
 
 ## Scope

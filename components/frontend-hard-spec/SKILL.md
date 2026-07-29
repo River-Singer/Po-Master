@@ -5,7 +5,46 @@ description: 将自包含、框架无关且跨项目通用的前端硬约束协�
 
 # 通用前端硬约束
 
-本 Skill 内置 `assets/universal/` 协议目录。当前目录由 `index.md` 与 45 个 append-only 编号协议组成；数量不是运行时常量，脚本始终从索引和实际文件校验目录。
+本 Skill 内置 `assets/universal/` 协议目录。当前目录由 `index.md`、45 个 append-only 编号协议以及 `meta/` 四份元规则组成；数量不是运行时常量,脚本始终从索引和实际文件校验目录。
+
+## 每个协议必须有 YAML frontmatter
+
+自 structure_version 8 起,每个 `NN-*.md` 协议以 `---` 起头的 YAML frontmatter 声明:
+
+```yaml
+---
+id: master:<slug>-protocol
+priority: P0 | P1 | P2
+must:            # 3-5 条从 ## MUST 段提炼的可执行条款
+  - <...>
+must_not:        # 3-5 条从 ## MUST NOT 段提炼的可执行条款
+  - <...>
+scope_hint:     # 命中本 protocol 的任务类型关键词
+  - <...>
+---
+```
+
+`scripts/_protocol_frontmatter.py` 提供 `render_protocol_frontmatter()` 和 `parse_protocol_frontmatter()`(stdlib-only)。安装脚本 `inject.py` 在写入前校验 frontmatter 齐全且 id 命中 `master:*-protocol`。
+
+## meta/ 元规则子目录
+
+`assets/universal/meta/` 存放从原 `index.md` 拆出的重规则:
+
+- `authority-and-priority.md` — 维护来源、优先级、冲突优先级、重复职责边界
+- `lifecycle.md` — Spec 生命周期与冻结含义
+- `dev-checklist.md` — 开发前后清单
+- `global-prohibitions.md` — 目录硬约束、使用方式、单个协议标准结构
+
+`inject.py --confirm` 会把 meta/ 复制到目标项目 `.trellis/spec/frontend/meta/`,消费项目里视作 baseline 的一部分,`.pomaster-baseline.json` / governance-sync 三方哈希继续覆盖它。
+
+## 主 agent context 增强(install_spec_enforcement.py)
+
+pomaster 顶级 `scripts/install_spec_enforcement.py` 在**消费项目**上打补丁:
+
+1. `.claude/hooks/session-start.py` 追加 `<spec-tldr>` + `<spec-bound>` 注入,把所有 protocol 的 frontmatter 摘要与当前任务绑定 protocol 的正文放进 SessionStart `additionalContext`。
+2. `.trellis/scripts/task.py` 追加 `bind-spec <task> <protocol-id>...` 子命令,把命中 protocol 写进 `task.json.spec_binding.protocols`,供上面的 hook 消费。
+
+两处都用 `# pomaster:spec-enforcement-start` / `# pomaster:spec-enforcement-end` 标记边界,幂等,默认 `--dry-run`。install 脚本不改 pomaster 自身。
 
 ## 职责边界
 

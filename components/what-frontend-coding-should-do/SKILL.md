@@ -68,6 +68,24 @@ Input is the current task, explicit diff/review range, current repository revisi
 6. Compile `FRONTEND-ANATOMY.md` only from machine sources after the verified gate passes. The manual must be a Chinese, single-file, self-contained product operation and precise code dissection guide usable by a developer who did not join the project.
 7. Emit the Anatomy lane receipt and run lifecycle `closeout`. P4 and P5 are required for P7. P6 integration/release remains independent and may stay blocked in contract-first-parallel work.
 
+Before returning the closeout receipt (step 7 above), maintain MUST run
+`audit-spec-intrusion` as a spec-hygiene checkpoint:
+
+```text
+python <pomaster>/scripts/audit_spec_intrusion.py --project-root . --component-owner what-frontend
+```
+
+Interpret the exit code:
+
+- `0` — proceed with closeout.
+- `1` — warnings only; report the finding list to the main agent and continue
+  only after main-agent + user acknowledge each warning.
+- `2` — hard-fail. Closeout BLOCKED. Remove the offending content from
+  `.trellis/spec/frontend/**` or `.trellis/spec/guides/frontend/**`
+  (see GUIDES-GOVERNANCE.md §3 禁写内容清单) and re-run the audit before
+  closeout may resume. The audit itself does not modify spec files—remediation
+  is the component owner's manual action.
+
 Read as needed:
 
 - [post-development-code-anatomy-contract.md](references/post-development-code-anatomy-contract.md) for scan/reconcile/compile rules.

@@ -32,7 +32,7 @@ outputs/skill-invocations/<YYYYMMDD-HHMMSS>-<skill-id>/
 ```
 
 **目录命名**：
-- `<YYYYMMDD-HHMMSS>` 采用**本地时间**（与 `frontend-quality-architecture-gate` 现有 `create-report-output.mjs` 生成的时间戳格式一致）
+- `<YYYYMMDD-HHMMSS>` 采用**本地时间**（与 `quality-architecture-gate` 现有 `create-report-output.mjs` 生成的时间戳格式一致）
 - `<skill-id>` 即 `references/skill-index.md` 里的 skill id（如 `check-project-structure`）
 - 若同一秒内多次调用（罕见），追加 `-02`、`-03` 后缀避免碰撞
 

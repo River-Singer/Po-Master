@@ -17,6 +17,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _protocol_frontmatter import parse_protocol_frontmatter, strip_frontmatter  # noqa: E402
+
 # Force UTF-8 stdout on Windows so Chinese output is readable (matches other hooks).
 if sys.platform.startswith("win"):
     try:
@@ -163,6 +166,14 @@ def iter_assets():
     return files
 
 
+def iter_meta_assets():
+    """Return the meta/*.md elaboration files (Not part of the protocol map)."""
+    meta_dir = ASSETS_DIR / "meta"
+    if not meta_dir.is_dir():
+        return []
+    return sorted(p for p in meta_dir.iterdir() if p.is_file() and p.suffix == ".md")
+
+
 def validate_catalog(assets, index_text: str):
     """Fail closed when index, files, encoding, or protocol structure drift."""
     docmap = parse_protocol_map(index_text)
@@ -187,7 +198,20 @@ def validate_catalog(assets, index_text: str):
             raise SystemExit(f"[frontend-hard-spec] 非 UTF-8 文件: {path.name}: {exc}") from exc
         if path.name == "index.md":
             continue
-        sections = [line[3:].strip() for line in text.splitlines() if line.startswith("## ")]
+        block, body = strip_frontmatter(text)
+        if block is None:
+            raise SystemExit(f"[frontend-hard-spec] 协议缺少 YAML frontmatter: {path.name}")
+        parsed = parse_protocol_frontmatter(block)
+        if parsed is None:
+            raise SystemExit(f"[frontend-hard-spec] frontmatter 解析失败: {path.name}")
+        for key in ("id", "priority", "must", "must_not", "scope_hint"):
+            if key not in parsed:
+                raise SystemExit(f"[frontend-hard-spec] frontmatter 缺少字段 {key}: {path.name}")
+        if not re.match(r"^master:[a-z0-9-]+-protocol$", str(parsed["id"])):
+            raise SystemExit(f"[frontend-hard-spec] frontmatter id 非法: {path.name}: {parsed['id']}")
+        if str(parsed["priority"]) not in ("P0", "P1", "P2"):
+            raise SystemExit(f"[frontend-hard-spec] frontmatter priority 非法: {path.name}")
+        sections = [line[3:].strip() for line in body.splitlines() if line.startswith("## ")]
         if sections != REQUIRED_SECTIONS:
             raise SystemExit(
                 f"[frontend-hard-spec] 协议章节不完整或顺序错误: {path.name}: {sections}"
@@ -324,6 +348,8 @@ def main():
 
     print(f"[frontend-hard-spec] 项目根: {root}")
     print(f"[frontend-hard-spec] 内置 universal 文件: {len(assets)} 个")
+    meta_assets = iter_meta_assets()
+    print(f"[frontend-hard-spec] 内置 meta 文件: {len(meta_assets)} 个 -> {[m.name for m in meta_assets]}")
     print(f"[frontend-hard-spec] 目标目录: {fe_target}")
     print(f"[frontend-hard-spec] 解析的默认基线 ({len(baseline)}): {[f for f, _ in baseline]}")
     print(f"[frontend-hard-spec] legacy/custom-hook compatibility catalog: {manifest}")
@@ -341,6 +367,14 @@ def main():
         shutil.copy2(a, fe_target / a.name)
         copied += 1
     print(f"[frontend-hard-spec] 已复制 {copied} 个文件到 {fe_target}")
+
+    meta_assets = iter_meta_assets()
+    if meta_assets:
+        meta_target = fe_target / "meta"
+        meta_target.mkdir(parents=True, exist_ok=True)
+        for m in meta_assets:
+            shutil.copy2(m, meta_target / m.name)
+        print(f"[frontend-hard-spec] 已复制 {len(meta_assets)} 个 meta 文件到 {meta_target}")
 
     new_lines = list(existing_lines)
     for f, r in to_add:

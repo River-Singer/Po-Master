@@ -21,3 +21,23 @@ Use for enterprise Web frontend preparation, implementation handoff, existing-fe
 15. Prefer root `scripts/pomaster.py prepare|maintain|closeout|status|recover` for one dry-run/confirm boundary and the current-state projection. It may orchestrate Frontend/PoMaster outputs only.
 
 Do not write `.trellis/spec/frontend/**`, `.trellis/spec/frontend-project/**`, `.trellis/spec/guides/*.md`, `.trellis/spec/guides/GUIDES-GOVERNANCE.md`, `.trellis/spec/guides/product/**`, `.trellis/spec/guides/backend/**`, `.trellis/spec/pomaster/**`, backend-to-frontend response content, Trellis lifecycle files, or another component's directory. The `.trellis/spec/guides/frontend/` subdirectory is component-owned per the reference contract; every other subtree of `.trellis/spec/**` is off-limits. Read a receiver response only to report effective readiness; never mutate or mirror it into frontend-owned source. Native `trellis-update-spec` owns project code-spec review and the top-level thinking guides.
+
+## audit-spec-intrusion action (stage 1)
+
+Before P7 closeout, `what-frontend-coding-should-do` MUST run
+`python pomaster/scripts/audit_spec_intrusion.py --project-root <root>
+--component-owner what-frontend` and evaluate exit code:
+
+- exit 0: proceed to closeout.
+- exit 1 (warnings): report warnings to main agent; closeout proceeds only after
+  main agent explicit acknowledgement.
+- exit 2 (hard-fail): closeout BLOCKED. Component owner must remove offending
+  content from `.trellis/spec/**` (see GUIDES-GOVERNANCE.md §3 forbidden list)
+  and re-run before closeout can proceed.
+
+The audit scans `.trellis/spec/frontend/**` and `.trellis/spec/guides/frontend/**`
+per this component's authority scope. Detection patterns are hard-coded per
+GUIDES-GOVERNANCE.md §3; extending them requires code + structure migration.
+The audit is a **contract-level check** enforced through the component's
+closeout SOP (SKILL.md maintain step 7.0); pomaster does not intercept file
+writes at runtime.

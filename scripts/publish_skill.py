@@ -9,6 +9,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import uuid
 from pathlib import Path
 
@@ -23,6 +24,21 @@ from verify_directory_lock import verify_package  # noqa: E402
 
 IGNORED_NAMES = {"__pycache__", ".DS_Store", ".git"}
 IGNORED_SUFFIXES = {".pyc", ".pyo"}
+WINDOWS_RETRYABLE_FILE_ERROR_CODES = {5, 32, 33}
+WINDOWS_LOCK_RETRY_DELAYS = (0.1, 0.2, 0.4, 0.8, 1.6, 3.2)
+
+
+def _retry_windows_lock_violation(operation, *args):
+    for attempt in range(len(WINDOWS_LOCK_RETRY_DELAYS) + 1):
+        try:
+            return operation(*args)
+        except OSError as exc:
+            if (
+                getattr(exc, "winerror", None) not in WINDOWS_RETRYABLE_FILE_ERROR_CODES
+                or attempt == len(WINDOWS_LOCK_RETRY_DELAYS)
+            ):
+                raise
+            time.sleep(WINDOWS_LOCK_RETRY_DELAYS[attempt])
 
 
 def _copy_package(source: Path, stage: Path) -> None:
@@ -48,18 +64,18 @@ def _replace_destination(destination: Path, staged: Path, post_validate) -> None
     had_destination = destination.exists()
     try:
         if had_destination:
-            os.replace(destination, backup)
-        os.replace(staged, destination)
+            _retry_windows_lock_violation(os.replace, destination, backup)
+        _retry_windows_lock_violation(os.replace, staged, destination)
         post_validate()
     except Exception:
         if destination.exists():
-            shutil.rmtree(destination)
+            _retry_windows_lock_violation(shutil.rmtree, destination)
         if had_destination and backup.exists():
-            os.replace(backup, destination)
+            _retry_windows_lock_violation(os.replace, backup, destination)
         raise
     else:
         if backup.exists():
-            shutil.rmtree(backup)
+            _retry_windows_lock_violation(shutil.rmtree, backup)
 
 
 def publish(source: Path, destination: Path, confirm: bool, verify_only: bool = False) -> dict[str, object]:
@@ -120,7 +136,12 @@ def publish(source: Path, destination: Path, confirm: bool, verify_only: bool = 
         return result
     finally:
         if staged.exists():
-            shutil.rmtree(staged)
+            active_error = sys.exc_info()[0] is not None
+            try:
+                _retry_windows_lock_violation(shutil.rmtree, staged)
+            except OSError:
+                if not active_error:
+                    raise
 
 
 def main() -> int:

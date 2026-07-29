@@ -1,3 +1,23 @@
+---
+id: master:data-grid-protocol
+priority: P1
+must:
+  - 表格通过统一壳和 typed Column Schema 渲染
+  - 每列有稳定 key、标题、值类型、宽度策略、权限和导出规则
+  - 大数据使用服务端分页/筛选/排序及虚拟化
+  - 列配置按页面、表格、用户和 schema 版本隔离
+  - 列宽修复先判断单页、同类型、领域 preset、表格壳或全局 token
+must_not:
+  - template 手写列或跨页面复制列数组
+  - 为单页列宽修改全局 CSS
+  - 改表格壳后只验证当前页面
+  - 前端加载全量数据假分页
+  - 不同类型表格共享污染配置 key
+scope_hint:
+  - 宽表
+  - 数据表格
+  - 列宽/虚拟化/导出
+---
 # 30 数据表格协议
 
 ## Scope

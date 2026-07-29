@@ -1,3 +1,24 @@
+---
+id: master:release-versioning-protocol
+priority: P2
+must:
+  - 每个构建有可观测版本和来源
+  - 发布前契约、测试、安全、配置、监控和回滚满足门禁
+  - 高风险变更定义灰度和停止条件
+  - 回滚同时考虑前端资源、接口、缓存、任务和数据兼容
+  - 公共 breaking change 先 deprecated 并提供迁移期
+must_not:
+  - 无版本标识发布
+  - 无回滚上线破坏性变化
+  - 直接删除公共 API
+  - 发布后才补监控和 source map
+scope_hint:
+  - 发布
+  - 灰度
+  - 回滚
+  - 破坏性变更
+  - 依赖升级
+---
 # 33 版本与发布协议
 
 ## Scope

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import shutil
 import subprocess
 import sys
@@ -25,6 +26,28 @@ class GovernanceSyncTests(unittest.TestCase):
         overlay.mkdir(parents=True)
         (overlay / "project.md").write_bytes(b"project-overlay\r\n")
         return project
+
+    def make_backend_project(self, root: Path) -> tuple[Path, dict[Path, bytes]]:
+        project = root / "consumer"
+        protected = {
+            project / ".trellis/spec/backend-project/project.md": b"project-backend\r\n",
+            project / ".trellis/spec/guides/backend/manual.md": b"compiled-guide\r\n",
+            project / "outputs/backend/evidence.txt": b"task-evidence\r\n",
+            project / ".trellis/tasks/runtime/trace.txt": b"task-runtime\r\n",
+            project / ".trellis/hooks/pre-dev.ps1": b"hook-runtime\r\n",
+        }
+        for path, payload in protected.items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(payload)
+        return project, protected
+
+    def backend_sync(self, project: Path, confirm: bool) -> dict[str, object]:
+        return governance_module.governance_sync(
+            PACKAGE_ROOT,
+            project,
+            confirm,
+            provider="backend-hard-spec",
+        )
 
     def test_dry_run_writes_nothing_then_confirm_is_idempotent_and_preserves_overlay(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -130,6 +153,149 @@ class GovernanceSyncTests(unittest.TestCase):
             self.assertEqual(0, second.returncode, second.stderr or second.stdout)
             self.assertEqual(implement_before, entries("implement.jsonl"))
             self.assertEqual(check_before, entries("check.jsonl"))
+
+    def test_backend_recursive_sync_is_idempotent_and_preserves_foreign_roots(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            project, protected = self.make_backend_project(Path(temporary))
+            preview = self.backend_sync(project, False)
+            self.assertTrue(preview["dry_run"])
+            self.assertFalse((project / ".trellis/spec/backend").exists())
+
+            applied = self.backend_sync(project, True)
+            self.assertFalse(applied["dry_run"])
+            backend = project / ".trellis/spec/backend"
+            self.assertTrue((backend / "stacks/java/java-language-overlay.md").is_file())
+            self.assertTrue((backend / ".provider-lock.json").is_file())
+            state_path = backend / governance_module.BASELINE_STATE_NAME
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertEqual("backend-hard-spec", state["provider"])
+            self.assertEqual(".trellis/spec/backend", state["managed_root"])
+            self.assertIn("stacks/java/java-language-overlay.md", state["files"])
+            self.assertIn(".provider-lock.json", state["files"])
+            provider_lock = json.loads(
+                (backend / ".provider-lock.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual("backend-hard-spec", provider_lock["provider"])
+            self.assertEqual(62, len(provider_lock["files"]))
+            for path, payload in protected.items():
+                self.assertEqual(payload, path.read_bytes())
+
+            state_mtime = state_path.stat().st_mtime_ns
+            repeated = self.backend_sync(project, True)
+            self.assertFalse(repeated["changed"])
+            self.assertEqual(state_mtime, state_path.stat().st_mtime_ns)
+            for path, payload in protected.items():
+                self.assertEqual(payload, path.read_bytes())
+
+    def test_backend_existing_unmanaged_tree_requires_migration_even_when_bytes_match(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            project, protected = self.make_backend_project(Path(temporary))
+            backend = project / ".trellis/spec/backend"
+            backend.mkdir(parents=True)
+            incoming = (
+                PACKAGE_ROOT
+                / "components/backend-hard-spec/assets/universal/index.md"
+            ).read_bytes()
+            (backend / "index.md").write_bytes(incoming)
+
+            result = self.backend_sync(project, True)
+
+            self.assertFalse(result["ok"])
+            self.assertTrue(result["blocked"])
+            self.assertTrue(result["migration_required"])
+            self.assertEqual(["index.md"], [item["path"] for item in result["existing_files"]])
+            self.assertEqual(incoming, (backend / "index.md").read_bytes())
+            self.assertFalse((backend / governance_module.BASELINE_STATE_NAME).exists())
+            for path, payload in protected.items():
+                self.assertEqual(payload, path.read_bytes())
+
+    def test_backend_recursive_drift_untracked_and_removed_files_block(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            project, _ = self.make_backend_project(Path(temporary))
+            self.backend_sync(project, True)
+            backend = project / ".trellis/spec/backend"
+
+            nested = backend / "stacks/java/java-language-overlay.md"
+            nested.write_bytes(b"local nested edit\n")
+            drift = self.backend_sync(project, True)
+            self.assertFalse(drift["ok"])
+            self.assertIn(
+                "current project baseline differs",
+                next(item for item in drift["conflicts"] if item["path"] == nested.relative_to(backend).as_posix())["reason"],
+            )
+            self.assertEqual(b"local nested edit\n", nested.read_bytes())
+
+            self.backend_sync(project, False)
+            state_path = backend / governance_module.BASELINE_STATE_NAME
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            nested.write_bytes(
+                (
+                    PACKAGE_ROOT
+                    / "components/backend-hard-spec/assets/stacks/java/java-language-overlay.md"
+                ).read_bytes()
+            )
+            foreign = backend / "local-project-rule.md"
+            foreign.write_bytes(b"local rule\n")
+            untracked = self.backend_sync(project, False)
+            self.assertFalse(untracked["ok"])
+            self.assertTrue(
+                any(
+                    item["path"] == "local-project-rule.md"
+                    and "unexpected untracked" in item["reason"]
+                    for item in untracked["conflicts"]
+                )
+            )
+
+            foreign.unlink()
+            obsolete = backend / "obsolete-provider-file.md"
+            obsolete.write_bytes(b"old provider bytes\n")
+            state["files"]["obsolete-provider-file.md"] = hashlib.sha256(
+                obsolete.read_bytes()
+            ).hexdigest()
+            state_path.write_text(
+                json.dumps(state, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+            removed = self.backend_sync(project, False)
+            self.assertFalse(removed["ok"])
+            self.assertTrue(
+                any(
+                    item["path"] == "obsolete-provider-file.md"
+                    and "removed a previously managed file" in item["reason"]
+                    for item in removed["conflicts"]
+                )
+            )
+
+    def test_backend_post_write_verification_failure_rolls_back_target_and_manifest(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            project, protected = self.make_backend_project(Path(temporary))
+            manifest = project / ".trellis/spec/spec-manifest.jsonl"
+            manifest.parent.mkdir(parents=True, exist_ok=True)
+            manifest_before = b'{"owner":"consumer"}\r\n'
+            manifest.write_bytes(manifest_before)
+            real_verify = governance_module._verify_backend_install
+            calls = 0
+
+            def fail_after_replacement(*args, **kwargs):
+                nonlocal calls
+                calls += 1
+                if calls == 2:
+                    raise RuntimeError("injected backend post-write failure")
+                return real_verify(*args, **kwargs)
+
+            with mock.patch.object(
+                governance_module,
+                "_verify_backend_install",
+                side_effect=fail_after_replacement,
+            ):
+                with self.assertRaises(RuntimeError):
+                    self.backend_sync(project, True)
+
+            self.assertFalse((project / ".trellis/spec/backend").exists())
+            self.assertEqual(manifest_before, manifest.read_bytes())
+            for path, payload in protected.items():
+                self.assertEqual(payload, path.read_bytes())
 
 
 if __name__ == "__main__":

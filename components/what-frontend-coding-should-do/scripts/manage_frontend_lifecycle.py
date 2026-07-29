@@ -1233,6 +1233,82 @@ def _closeout_basis_sha256(
     })
 
 
+# Effective-code coverage summary discovery order (project-relative).
+# Reuses istanbul/c8/pytest-cov's own statements count; never re-implements AST.
+_COVERAGE_SUMMARY_CANDIDATES: tuple[str, ...] = (
+    "coverage/coverage-summary.json",
+)
+
+
+def _detect_coverage_tool(document: dict[str, Any]) -> str:
+    """Best-effort classification of a coverage summary payload.
+
+    istanbul and c8 emit the same `total.statements.total` schema; we cannot
+    distinguish them from bytes alone without extra metadata, so we return
+    ``istanbul`` (c8 vendors istanbul's summary shape). pytest-cov's JSON export
+    exposes `totals.num_statements`; jacoco is XML/CSV. Callers may override.
+    """
+    total = document.get("total")
+    if isinstance(total, dict) and isinstance(total.get("statements"), dict):
+        return "istanbul"
+    totals = document.get("totals")
+    if isinstance(totals, dict) and isinstance(totals.get("num_statements"), int):
+        return "pytest-cov"
+    return "none"
+
+
+def _extract_statements_total(document: dict[str, Any]) -> int | None:
+    total = document.get("total")
+    if isinstance(total, dict):
+        statements = total.get("statements")
+        if isinstance(statements, dict):
+            value = statements.get("total")
+            if isinstance(value, int) and value >= 0:
+                return value
+    totals = document.get("totals")
+    if isinstance(totals, dict):
+        value = totals.get("num_statements")
+        if isinstance(value, int) and value >= 0:
+            return value
+    return None
+
+
+def compute_effective_code(project_root: Path | None) -> dict[str, Any]:
+    """Return an ``effective_code`` receipt block.
+
+    Reads the coverage tool's own summary output when available. Never
+    re-implements AST counting. When no coverage summary is available (typical
+    pre-runtime maintenance passes), returns the ``no-runtime-data`` sentinel.
+    Declaration-class file exclusion is handled by the coverage tool itself via
+    ``coverage-policy.md §3``; this helper trusts the tool's totals.
+    """
+    if project_root is None:
+        return {"statements": "no-runtime-data", "source": None, "tool": "none"}
+    try:
+        root = project_root.resolve()
+    except OSError:
+        return {"statements": "no-runtime-data", "source": None, "tool": "none"}
+    for candidate in _COVERAGE_SUMMARY_CANDIDATES:
+        summary_path = root / candidate
+        if not summary_path.is_file():
+            continue
+        try:
+            document = json.loads(summary_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            continue
+        if not isinstance(document, dict):
+            continue
+        statements = _extract_statements_total(document)
+        if statements is None:
+            continue
+        return {
+            "statements": statements,
+            "source": candidate,
+            "tool": _detect_coverage_tool(document),
+        }
+    return {"statements": "no-runtime-data", "source": None, "tool": "none"}
+
+
 def _maintenance_receipt_v3(
     status: dict[str, Any], task_id: str, review_range: str,
     anatomy_lane: dict[str, Any] | None, handoff_lane: dict[str, Any] | None,
@@ -1381,6 +1457,7 @@ def _maintenance_receipt_v3(
         )
     else:
         reason = "前端实现证据、后端交接与 Anatomy 已完成同范围维护审查"
+    effective_code = compute_effective_code(project_root)
     return {
         "schema_version": 1,
         "task_id": task_id,
@@ -1400,6 +1477,7 @@ def _maintenance_receipt_v3(
         "evidence": evidence,
         "reason": reason,
         "blockers": blockers,
+        "effective_code": effective_code,
         "lane_receipts": {
             "anatomy_sha256": _digest(effective_anatomy) if effective_anatomy else None,
             "backend_handoff_sha256": _digest(effective_handoff) if effective_handoff else None,
@@ -1552,6 +1630,12 @@ def _domain_maintenance_receipt(
         "affected_ids": list(component_receipt["affected_stable_ids"]),
         "changed_outputs": list(component_receipt["changed_outputs"]),
         "metadata_outputs": list(component_receipt.get("metadata_outputs", [])),
+        "effective_code": deepcopy(
+            component_receipt.get(
+                "effective_code",
+                {"statements": "no-runtime-data", "source": None, "tool": "none"},
+            )
+        ),
         "anatomy_lane": {
             "decision": (anatomy_lane or {}).get("decision", "blocked"),
             "receipt_sha256": _digest(anatomy_lane) if anatomy_lane else None,

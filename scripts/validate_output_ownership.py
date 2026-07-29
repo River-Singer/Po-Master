@@ -106,6 +106,7 @@ def validate_guides_frontmatter(project_root: Path, manifest: dict) -> list[str]
     # Locate the frontmatter helper (either component copy - identical bytes).
     import importlib.util
     fm_paths = [
+        project_root / "pomaster" / "components" / "what-backend-coding-should-do" / "scripts" / "_guide_frontmatter.py",
         project_root / "pomaster" / "components" / "what-frontend-coding-should-do" / "scripts" / "_guide_frontmatter.py",
         project_root / "pomaster" / "components" / "what-bp-should-do" / "original" / "scripts" / "_guide_frontmatter.py",
     ]
@@ -149,7 +150,9 @@ def validate_guides_frontmatter(project_root: Path, manifest: dict) -> list[str]
                 errors.append(f"{rel}: frontmatter authority {fm.get('authority')!r} not in canonical/derived")
             if fm.get("status") not in ("planned", "verified", "drift", "blocked"):
                 errors.append(f"{rel}: frontmatter status {fm.get('status')!r} not in allowed set")
-            if expected_owner and fm.get("owner") != expected_owner:
+            if expected_owner is None:
+                errors.append(f"{rel}: no exact manifest active_roots owner")
+            elif fm.get("owner") != expected_owner:
                 errors.append(
                     f"{rel}: frontmatter owner {fm.get('owner')!r} does not match manifest active_roots owner {expected_owner!r}"
                 )

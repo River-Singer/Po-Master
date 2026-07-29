@@ -1,3 +1,26 @@
+---
+id: master:security-protocol
+priority: P0
+must:
+  - 统一定义 token、cookie、CSRF、退出和刷新策略
+  - 所有输入、URL、文件名、消息和 HTML 默认不可信
+  - 不可信数据必须在进入系统时校验，并在输出到不同上下文时使用对应的编码、净化或安全类型
+  - 字段脱敏、复制、导出和日志必须遵守数据权限
+  - 上传和下载必须由服务端再次校验权限、类型和范围
+must_not:
+  - 渲染未经清洗的 HTML
+  - 将 secret、token 或生产凭据写入源码、URL、日志或公开变量
+  - 将 session identifier、refresh token 或等价凭据持久化到可被脚本读取的存储，除非存在经安全 Owner 批准且有期限的例外
+  - 用前端隐藏替代后端鉴权
+  - 在监控或埋点记录敏感原值
+scope_hint:
+  - 所有开发任务
+  - 认证
+  - XSS/CSRF
+  - 敏感数据
+  - 文件上传下载
+  - 第三方 SDK
+---
 # 04 安全协议
 
 ## Scope

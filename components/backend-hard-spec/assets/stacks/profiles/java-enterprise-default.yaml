@@ -1,0 +1,13 @@
+profile: java-enterprise-default
+includes:
+  - java
+  - spring-boot
+  - spring-mvc
+  - mybatis
+  - mysql
+  - redis
+  - nginx
+  - tomcat
+  - spring-batch
+excludes: []
+

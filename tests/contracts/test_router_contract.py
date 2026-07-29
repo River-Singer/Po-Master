@@ -19,8 +19,10 @@ class RouterContractTests(unittest.TestCase):
         skills = load_skills()
         ids = {skill["id"] for skill in skills}
         self.assertIn("check-project-structure", ids)
-        self.assertIn("frontend-quality-architecture-gate", ids)
+        self.assertIn("quality-architecture-gate", ids)
         self.assertIn("debug-mode", ids)
+        self.assertIn("backend-lifecycle", ids)
+        self.assertIn("backend-contract-review", ids)
 
     def test_every_skill_has_required_fields(self) -> None:
         required = {
@@ -60,6 +62,23 @@ class RouterContractTests(unittest.TestCase):
         self.assertGreaterEqual(score, 2)
         self.assertIn("仓库审查", matched)
         self.assertIn("目录结构", matched)
+
+    def test_backend_routes_declare_stable_mode_and_dependencies(self) -> None:
+        by_id = {skill["id"]: skill for skill in load_skills()}
+        lifecycle = by_id["backend-lifecycle"]
+        receiver = by_id["backend-contract-review"]
+
+        self.assertEqual("backend-lifecycle", lifecycle["mode"])
+        self.assertEqual(["backend-hard-spec"], lifecycle["required_dependencies"])
+        self.assertEqual("receiver-only", receiver["mode"])
+        self.assertEqual([], receiver["required_dependencies"])
+
+        routed = route("后端开发和后端维护")
+        self.assertEqual("backend-lifecycle", routed["recommended_skills"][0]["mode"])
+        self.assertEqual(
+            ["backend-hard-spec"],
+            routed["recommended_skills"][0]["required_dependencies"],
+        )
 
 
 if __name__ == "__main__":

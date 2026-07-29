@@ -1,3 +1,23 @@
+---
+id: master:cache-protocol
+priority: P1
+must:
+  - 每个缓存声明 key、参数、身份/权限隔离、stale、保留和失效规则
+  - Query Key 包含所有影响结果的筛选和上下文
+  - 写操作定义依赖失效矩阵
+  - 用户、角色、组织和数据范围切换时清理风险缓存
+  - schema 变化时迁移或重置持久化偏好
+must_not:
+  - 用同一 key 表示不同筛选或权限范围
+  - mutation 后只改视觉而不刷新依赖
+  - 长缓存实时敏感数据而无批准
+  - 将 server cache 再复制进全局 store
+scope_hint:
+  - 缓存
+  - 刷新与失效
+  - 宽表列宽
+  - 离线缓存
+---
 # 19 缓存协议
 
 ## Scope

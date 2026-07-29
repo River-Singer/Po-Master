@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Safely install or update the frontend-hard-spec managed baseline.
+"""Safely install or update a PoMaster-managed hard-spec baseline.
 
 The vendored provider's original ``inject.py`` is executed against a staging
 project.  Its result is then applied to the real project only after a
 last-installed/current/incoming hash comparison succeeds.  This preserves the
 provider workflow while preventing it from overwriting locally drifted files.
+The frontend provider remains the backward-compatible default.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import uuid
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
@@ -35,6 +37,8 @@ from verify_directory_lock import verify_package  # noqa: E402
 BASELINE_STATE_NAME = ".pomaster-baseline.json"
 FRONTEND_RELATIVE = Path(".trellis") / "spec" / "frontend"
 OVERLAY_RELATIVE = Path(".trellis") / "spec" / "frontend-project"
+BACKEND_RELATIVE = Path(".trellis") / "spec" / "backend"
+BACKEND_OVERLAY_RELATIVE = Path(".trellis") / "spec" / "backend-project"
 MANIFEST_RELATIVE = Path(".trellis") / "spec" / "spec-manifest.jsonl"
 PROTOCOL_FILE_RE = re.compile(r"^\d{2,3}-[a-z0-9-]+-protocol\.md$")
 
@@ -43,8 +47,34 @@ class GovernanceSyncError(RuntimeError):
     """Raised when the managed baseline cannot be updated safely."""
 
 
-def _sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+@dataclass(frozen=True)
+class ProviderDescriptor:
+    component_id: str
+    managed_relative: Path
+    overlay_relative: Path
+    recursive: bool
+    requires_provider_lock: bool = False
+
+    @property
+    def state_relative(self) -> Path:
+        return self.managed_relative / BASELINE_STATE_NAME
+
+
+PROVIDERS = {
+    "frontend-hard-spec": ProviderDescriptor(
+        component_id="frontend-hard-spec",
+        managed_relative=FRONTEND_RELATIVE,
+        overlay_relative=OVERLAY_RELATIVE,
+        recursive=False,
+    ),
+    "backend-hard-spec": ProviderDescriptor(
+        component_id="backend-hard-spec",
+        managed_relative=BACKEND_RELATIVE,
+        overlay_relative=BACKEND_OVERLAY_RELATIVE,
+        recursive=True,
+        requires_provider_lock=True,
+    ),
+}
 
 
 def _write_bytes_atomic(path: Path, payload: bytes) -> None:
@@ -97,15 +127,26 @@ def _load_state(path: Path) -> dict[str, Any] | None:
     return value
 
 
-def _managed_hashes(frontend_root: Path) -> dict[str, str]:
+def _managed_hashes(managed_root: Path, *, recursive: bool) -> dict[str, str]:
+    if not managed_root.exists():
+        return {}
+    if not managed_root.is_dir():
+        raise GovernanceSyncError(f"managed baseline root is not a directory: {managed_root}")
+    if not recursive:
+        return {
+            path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in sorted(managed_root.glob("*.md"), key=lambda item: item.name)
+            if path.is_file()
+        }
+    tree = collect_tree(managed_root)
     return {
-        path.name: _sha256(path)
-        for path in sorted(frontend_root.glob("*.md"), key=lambda item: item.name)
-        if path.is_file()
+        str(item["path"]): str(item["sha256"])
+        for item in tree["files"]
+        if item["path"] != BASELINE_STATE_NAME
     }
 
 
-def _validate_incoming_baseline(incoming: dict[str, str]) -> None:
+def _validate_frontend_baseline(incoming: dict[str, str]) -> None:
     """Validate the provider shape without freezing a protocol count."""
     if "index.md" not in incoming:
         raise GovernanceSyncError("incoming universal baseline is missing index.md")
@@ -120,9 +161,11 @@ def _validate_incoming_baseline(incoming: dict[str, str]) -> None:
 
 
 def _check_drift(
-    target: Path,
     state: dict[str, Any] | None,
     incoming: dict[str, str],
+    current: dict[str, str],
+    *,
+    reject_untracked: bool,
 ) -> list[dict[str, Any]]:
     conflicts: list[dict[str, Any]] = []
     previous = state.get("files", {}) if state else {}
@@ -133,42 +176,57 @@ def _check_drift(
                 "path": name,
                 "reason": "incoming baseline removed a previously managed file; explicit migration required",
                 "last_installed": previous[name],
-                "current": _sha256(target / name) if (target / name).is_file() else None,
+                "current": current.get(name),
                 "incoming": None,
             }
         )
     for name in sorted(incoming):
-        current_path = target / name
-        current = _sha256(current_path) if current_path.is_file() else None
+        current_digest = current.get(name)
         last_installed = previous.get(name)
-        if last_installed is not None and current != last_installed:
+        if last_installed is not None and current_digest != last_installed:
             conflicts.append(
                 {
                     "path": name,
                     "reason": "current project baseline differs from last-installed bytes",
                     "last_installed": last_installed,
-                    "current": current,
+                    "current": current_digest,
                     "incoming": incoming[name],
                 }
             )
-        elif last_installed is None and current is not None and current != incoming[name]:
+        elif (
+            last_installed is None
+            and current_digest is not None
+            and current_digest != incoming[name]
+        ):
             conflicts.append(
                 {
                     "path": name,
                     "reason": "existing baseline has no trusted last-installed state and differs from incoming",
                     "last_installed": None,
-                    "current": current,
+                    "current": current_digest,
                     "incoming": incoming[name],
+                }
+            )
+    if reject_untracked:
+        for name in sorted(set(current) - set(previous) - set(incoming)):
+            conflicts.append(
+                {
+                    "path": name,
+                    "reason": "current managed root contains an unexpected untracked file",
+                    "last_installed": None,
+                    "current": current[name],
+                    "incoming": None,
                 }
             )
     return conflicts
 
 
 def _run_original_inject(
+    descriptor: ProviderDescriptor,
     inject_script: Path,
     staged_project: Path,
     runner: Callable[..., subprocess.CompletedProcess[str]],
-) -> tuple[Path, bytes, str]:
+) -> tuple[Path, bytes | None, str]:
     (staged_project / ".trellis" / "spec").mkdir(parents=True, exist_ok=True)
     result = runner(
         [sys.executable, str(inject_script), "--project-root", str(staged_project), "--confirm"],
@@ -180,26 +238,81 @@ def _run_original_inject(
     )
     if result.returncode != 0:
         raise GovernanceSyncError(
-            "vendored frontend-hard-spec inject.py failed in staging: "
+            f"vendored {descriptor.component_id} inject.py failed in staging: "
             + (result.stderr.strip() or result.stdout.strip() or f"exit {result.returncode}")
         )
-    staged_frontend = staged_project / FRONTEND_RELATIVE
-    if not staged_frontend.is_dir():
-        raise GovernanceSyncError("vendored inject.py did not create the staged frontend baseline")
+    staged_managed = staged_project / descriptor.managed_relative
+    if not staged_managed.is_dir():
+        raise GovernanceSyncError(
+            f"vendored inject.py did not create the staged {descriptor.component_id} baseline"
+        )
     unexpected = [
         path.relative_to(staged_project).as_posix()
         for path in staged_project.rglob("*")
         if path.is_file()
         and not (
-            path.is_relative_to(staged_frontend)
+            path.is_relative_to(staged_managed)
             or path == staged_project / MANIFEST_RELATIVE
         )
     ]
     if unexpected:
         raise GovernanceSyncError("vendored inject.py wrote unexpected staged paths: " + ", ".join(unexpected))
     manifest_path = staged_project / MANIFEST_RELATIVE
-    manifest_bytes = manifest_path.read_bytes() if manifest_path.is_file() else b""
-    return staged_frontend, manifest_bytes, result.stdout
+    manifest_bytes = manifest_path.read_bytes() if manifest_path.is_file() else None
+    return staged_managed, manifest_bytes, result.stdout
+
+
+def _verify_backend_install(
+    inject_script: Path,
+    project_root: Path,
+    runner: Callable[..., subprocess.CompletedProcess[str]],
+) -> dict[str, Any]:
+    def run_verifier(verification_root: Path) -> dict[str, Any]:
+        result = runner(
+            [
+                sys.executable,
+                str(inject_script),
+                "--project-root",
+                str(verification_root),
+                "--verify-installed",
+            ],
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            capture_output=True,
+            check=False,
+        )
+        if result.returncode != 0:
+            raise GovernanceSyncError(
+                "vendored backend-hard-spec verification failed: "
+                + (result.stderr.strip() or result.stdout.strip() or f"exit {result.returncode}")
+            )
+        try:
+            report = json.loads(result.stdout)
+        except json.JSONDecodeError as exc:
+            raise GovernanceSyncError(
+                "vendored backend-hard-spec verification returned invalid JSON"
+            ) from exc
+        if not isinstance(report, dict) or report.get("status") != "ok":
+            raise GovernanceSyncError("vendored backend-hard-spec verification did not report ok")
+        return report
+
+    managed_root = project_root / BACKEND_RELATIVE
+    state_path = managed_root / BASELINE_STATE_NAME
+    if not state_path.exists():
+        return run_verifier(project_root)
+
+    # The provider lock owns the provider catalog/runtime set, while PoMaster's
+    # baseline state is intentionally outside that catalog. Verify an exact
+    # staged view without the PoMaster state, then separately hash the real
+    # managed tree in the governance transaction.
+    with tempfile.TemporaryDirectory(prefix="pomaster-provider-verify-") as temporary:
+        verification_root = Path(temporary) / "project"
+        verification_target = verification_root / BACKEND_RELATIVE
+        verification_target.parent.mkdir(parents=True, exist_ok=True)
+        _copy_tree(managed_root, verification_target)
+        (verification_target / BASELINE_STATE_NAME).unlink()
+        return run_verifier(verification_root)
 
 
 def governance_sync(
@@ -207,7 +320,13 @@ def governance_sync(
     project_root: Path,
     confirm: bool = False,
     runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+    provider: str = "frontend-hard-spec",
 ) -> dict[str, Any]:
+    descriptor = PROVIDERS.get(provider)
+    if descriptor is None:
+        raise GovernanceSyncError(
+            f"unsupported provider {provider!r}; expected one of {sorted(PROVIDERS)}"
+        )
     package_root = package_root.resolve()
     raw_project_root = project_root.expanduser().absolute()
     if raw_project_root.is_symlink():
@@ -221,13 +340,20 @@ def governance_sync(
         raise GovernanceSyncError("PoMaster package verification failed: " + "; ".join(package_errors))
 
     inject_script = (
-        package_root / "components" / "frontend-hard-spec" / "scripts" / "inject.py"
+        package_root / "components" / descriptor.component_id / "scripts" / "inject.py"
     )
-    target = project_root / FRONTEND_RELATIVE
-    overlay = project_root / OVERLAY_RELATIVE
+    target = project_root / descriptor.managed_relative
+    overlay = project_root / descriptor.overlay_relative
     manifest_path = project_root / MANIFEST_RELATIVE
     state_path = target / BASELINE_STATE_NAME
     state = _load_state(state_path)
+    if state is not None and (
+        state.get("provider") != descriptor.component_id
+        or state.get("managed_root") != descriptor.managed_relative.as_posix()
+    ):
+        raise GovernanceSyncError(
+            f"baseline state does not belong to {descriptor.component_id}: {state_path}"
+        )
     manifest_before = manifest_path.read_bytes() if manifest_path.is_file() else None
 
     with tempfile.TemporaryDirectory(prefix="pomaster-governance-") as temporary:
@@ -237,33 +363,77 @@ def governance_sync(
             staged_manifest = staging_project / MANIFEST_RELATIVE
             staged_manifest.parent.mkdir(parents=True, exist_ok=True)
             staged_manifest.write_bytes(manifest_before)
-        staged_frontend, manifest_after, provider_stdout = _run_original_inject(
-            inject_script, staging_project, runner
+        staged_managed, manifest_after, provider_stdout = _run_original_inject(
+            descriptor, inject_script, staging_project, runner
         )
-        incoming = _managed_hashes(staged_frontend)
-        _validate_incoming_baseline(incoming)
-        conflicts = _check_drift(target, state, incoming)
+        incoming = _managed_hashes(staged_managed, recursive=descriptor.recursive)
+        if descriptor.requires_provider_lock:
+            _verify_backend_install(inject_script, staging_project, runner)
+            if ".provider-lock.json" not in incoming:
+                raise GovernanceSyncError("incoming backend baseline is missing .provider-lock.json")
+        else:
+            _validate_frontend_baseline(incoming)
+        current_hashes = (
+            _managed_hashes(target, recursive=descriptor.recursive)
+            if target.is_dir()
+            else {}
+        )
+        if descriptor.component_id == "backend-hard-spec" and state is None and current_hashes:
+            return {
+                "ok": False,
+                "dry_run": not confirm,
+                "blocked": True,
+                "migration_required": True,
+                "provider": descriptor.component_id,
+                "project_root": str(project_root),
+                "state_path": descriptor.state_relative.as_posix(),
+                "overlay_untouched": descriptor.overlay_relative.as_posix(),
+                "existing_files": [
+                    {"path": name, "current": current_hashes[name]}
+                    for name in sorted(current_hashes)
+                ],
+                "conflicts": [
+                    {
+                        "path": name,
+                        "reason": (
+                            "existing backend baseline has no trusted PoMaster state; "
+                            "migration preflight required"
+                        ),
+                        "last_installed": None,
+                        "current": current_hashes[name],
+                        "incoming": incoming.get(name),
+                    }
+                    for name in sorted(current_hashes)
+                ],
+            }
+        conflicts = _check_drift(
+            state,
+            incoming,
+            current_hashes,
+            reject_untracked=descriptor.recursive and state is not None,
+        )
         if conflicts:
             return {
                 "ok": False,
                 "dry_run": not confirm,
                 "blocked": True,
+                "migration_required": False,
+                "provider": descriptor.component_id,
                 "project_root": str(project_root),
-                "state_path": FRONTEND_RELATIVE.joinpath(BASELINE_STATE_NAME).as_posix(),
-                "overlay_untouched": OVERLAY_RELATIVE.as_posix(),
+                "state_path": descriptor.state_relative.as_posix(),
+                "overlay_untouched": descriptor.overlay_relative.as_posix(),
                 "conflicts": conflicts,
             }
 
-        incoming_tree = collect_tree(staged_frontend)
+        incoming_tree = collect_tree(staged_managed)
         new_state = {
             "schema_version": 1,
-            "provider": "frontend-hard-spec",
-            "managed_root": FRONTEND_RELATIVE.as_posix(),
+            "provider": descriptor.component_id,
+            "managed_root": descriptor.managed_relative.as_posix(),
             "provider_tree_sha256": incoming_tree["tree_sha256"],
             "files": incoming,
         }
         state_bytes = (json.dumps(new_state, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8")
-        current_hashes = _managed_hashes(target) if target.is_dir() else {}
         state_before = state_path.read_bytes() if state_path.is_file() else None
         changed_files = sorted(name for name in incoming if current_hashes.get(name) != incoming[name])
         changed = bool(changed_files or state_before != state_bytes or manifest_before != manifest_after)
@@ -271,10 +441,12 @@ def governance_sync(
             "ok": True,
             "dry_run": not confirm,
             "blocked": False,
+            "migration_required": False,
+            "provider": descriptor.component_id,
             "changed": changed,
             "changed_baseline_files": changed_files,
-            "state_path": FRONTEND_RELATIVE.joinpath(BASELINE_STATE_NAME).as_posix(),
-            "overlay_untouched": OVERLAY_RELATIVE.as_posix(),
+            "state_path": descriptor.state_relative.as_posix(),
+            "overlay_untouched": descriptor.overlay_relative.as_posix(),
             "provider_tree_sha256": incoming_tree["tree_sha256"],
             "provider_stdout": (provider_stdout or "").strip(),
         }
@@ -282,22 +454,37 @@ def governance_sync(
             return report
 
         target.parent.mkdir(parents=True, exist_ok=True)
-        staged_target = Path(tempfile.mkdtemp(prefix=".frontend.governance-stage-", dir=target.parent))
+        staged_target = Path(
+            tempfile.mkdtemp(
+                prefix=f".{target.name}.governance-stage-",
+                dir=target.parent,
+            )
+        )
         try:
-            if target.is_dir():
+            if descriptor.recursive:
+                shutil.rmtree(staged_target)
+                _copy_tree(staged_managed, staged_target)
+            elif target.is_dir():
                 _copy_tree(target, staged_target)
-            for source in sorted(staged_frontend.glob("*.md"), key=lambda item: item.name):
-                shutil.copyfile(source, staged_target / source.name)
+            if not descriptor.recursive:
+                for source in sorted(staged_managed.glob("*.md"), key=lambda item: item.name):
+                    shutil.copyfile(source, staged_target / source.name)
             (staged_target / BASELINE_STATE_NAME).write_bytes(state_bytes)
 
             def commit_manifest() -> None:
                 try:
-                    _write_bytes_atomic(manifest_path, manifest_after)
+                    if manifest_after is not None and manifest_after != manifest_before:
+                        _write_bytes_atomic(manifest_path, manifest_after)
                     installed_state = _load_state(target / BASELINE_STATE_NAME)
                     if installed_state != new_state:
                         raise GovernanceSyncError("installed baseline state failed verification")
-                    if _managed_hashes(target) != incoming:
+                    if (
+                        _managed_hashes(target, recursive=descriptor.recursive)
+                        != incoming
+                    ):
                         raise GovernanceSyncError("installed baseline files failed post-write verification")
+                    if descriptor.requires_provider_lock:
+                        _verify_backend_install(inject_script, project_root, runner)
                 except Exception:
                     _restore_file(manifest_path, manifest_before)
                     raise
@@ -317,10 +504,21 @@ def main() -> int:
     default_root = Path(__file__).resolve().parents[1]
     parser.add_argument("--project-root", type=Path, default=Path.cwd())
     parser.add_argument("--root", type=Path, default=default_root, help="PoMaster authoritative/published root")
+    parser.add_argument(
+        "--provider",
+        choices=tuple(PROVIDERS),
+        default="frontend-hard-spec",
+        help="Managed provider; frontend-hard-spec remains the default",
+    )
     parser.add_argument("--confirm", action="store_true", help="Apply only after staging and drift checks pass")
     args = parser.parse_args()
     try:
-        result = governance_sync(args.root, args.project_root, args.confirm)
+        result = governance_sync(
+            args.root,
+            args.project_root,
+            args.confirm,
+            provider=args.provider,
+        )
     except (OSError, ValueError, RuntimeError, TreeHashError) as exc:
         result = {"ok": False, "dry_run": not args.confirm, "blocked": True, "error": str(exc)}
     print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))

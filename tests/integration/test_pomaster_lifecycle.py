@@ -76,7 +76,7 @@ class PoMasterLifecycleTests(unittest.TestCase):
                     "task_id": "07-15-consumer-smoke",
                     "review_range": "base..head",
                     "component_id": component_id,
-                    "load_state": "loaded" if loaded else "placeholder",
+                    "load_state": "loaded" if loaded else "not_applicable",
                     "decision": "already_current" if loaded else None,
                     "reviewed_paths": ["outputs/frontend"] if component_id == "what-frontend-coding-should-do" else [],
                     "affected_stable_ids": [],
@@ -95,6 +95,7 @@ class PoMasterLifecycleTests(unittest.TestCase):
         self.assertEqual("07-15-consumer-smoke", result["task_id"])
         self.assertEqual("base..head", result["review_range"])
         self.assertEqual(FIXED_COMPONENT_IDS, [item["component_id"] for item in result["components"]])
+        self.assertNotIn("placeholder", {item["load_state"] for item in result["components"]})
 
         root_skill = (PACKAGE_ROOT / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("pomaster maintain", root_skill)
@@ -163,6 +164,64 @@ class PoMasterLifecycleTests(unittest.TestCase):
         self.assertTrue(blocked["committed"])
         self.assertEqual("blocked", blocked["delivery_state"])
         self.assertTrue(blocked["summary"].startswith("本轮未完成"))
+
+    def test_backend_lane_uses_loaded_provider_and_lifecycle_receipts(self) -> None:
+        receipts = []
+        for component_id in FIXED_COMPONENT_IDS:
+            loaded = component_id in {
+                "backend-hard-spec",
+                "what-backend-coding-should-do",
+            }
+            receipts.append({
+                "schema_version": 1,
+                "task_id": "TASK-BACKEND",
+                "review_range": "base..head",
+                "component_id": component_id,
+                "load_state": "loaded" if loaded else "not_applicable",
+                "decision": "already_current" if loaded else None,
+                "reviewed_paths": [".trellis/spec/backend"] if component_id == "backend-hard-spec" else [],
+                "affected_stable_ids": [],
+                "changed_outputs": [],
+                "validations": ["backend-current"] if loaded else [],
+                "evidence": [],
+                "reason": "backend lifecycle review",
+                "blockers": [],
+            })
+
+        result = aggregate(receipts)
+
+        self.assertTrue(result["ok"], result)
+        by_id = {item["component_id"]: item for item in result["components"]}
+        self.assertEqual("loaded", by_id["backend-hard-spec"]["load_state"])
+        self.assertEqual("loaded", by_id["what-backend-coding-should-do"]["load_state"])
+        self.assertEqual("not_applicable", by_id["frontend-hard-spec"]["load_state"])
+
+    def test_placeholder_load_state_is_rejected_after_backend_activation(self) -> None:
+        receipts = []
+        for component_id in FIXED_COMPONENT_IDS:
+            receipts.append({
+                "schema_version": 1,
+                "task_id": "TASK-BACKEND",
+                "review_range": "base..head",
+                "component_id": component_id,
+                "load_state": "placeholder" if component_id == "backend-hard-spec" else "not_applicable",
+                "decision": None,
+                "reviewed_paths": [],
+                "affected_stable_ids": [],
+                "changed_outputs": [],
+                "validations": [],
+                "evidence": [],
+                "reason": "activation regression",
+                "blockers": [],
+            })
+
+        result = aggregate(receipts)
+
+        self.assertFalse(result["execution_ok"])
+        self.assertTrue(
+            any("backend-hard-spec: invalid load_state" in error for error in result["errors"]),
+            result,
+        )
 
 
 if __name__ == "__main__":

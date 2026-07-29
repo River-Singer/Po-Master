@@ -16,7 +16,7 @@ FIXED_COMPONENT_IDS = [
     "what-frontend-coding-should-do",
     "what-backend-coding-should-do",
 ]
-LOAD_STATES = {"loaded", "not_applicable", "unavailable", "placeholder"}
+LOAD_STATES = {"loaded", "not_applicable", "unavailable"}
 DECISIONS = {"changed", "already_current", "no_relevant_impact", "blocked"}
 LIST_FIELDS = {
     "reviewed_paths",

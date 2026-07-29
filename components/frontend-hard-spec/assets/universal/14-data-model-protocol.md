@@ -1,3 +1,25 @@
+---
+id: master:data-model-protocol
+priority: P1
+must:
+  - 使用 `DTO -> Adapter -> Domain Model -> View/Form/Row Model` 链路
+  - 明确类型命名、位置、Owner 和公开边界
+  - 空值、未知枚举、日期、金额和单位在边界统一处理
+  - API、浏览器存储、跨窗口消息、运行时配置和第三方 SDK 等外部数据必须在信任边界执行 schema 校验后再转换
+  - opaque ID、超出 JavaScript safe integer 的整数和高精度数值必须使用不会静默丢失精度的传输与模型类型
+must_not:
+  - 让 DTO 穿透公共组件、模板或列定义
+  - 在页面重复字段转换和兜底
+  - 使用万能对象代替类型
+  - 在模型转换中隐藏正式业务计算
+  - 用 TypeScript 类型、类型断言或生成类型替代运行时外部数据校验
+scope_hint:
+  - 业务规则
+  - DTO
+  - Adapter
+  - 领域模型
+  - 表单和编辑流程
+---
 # 14 数据模型协议
 
 ## Scope

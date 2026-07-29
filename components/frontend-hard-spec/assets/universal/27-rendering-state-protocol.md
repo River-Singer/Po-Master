@@ -1,3 +1,22 @@
+---
+id: master:rendering-state-protocol
+priority: P1
+must:
+  - 页面覆盖非理想状态并定义优先级
+  - 首屏骨架保持主要布局尺寸
+  - empty 区分无数据与筛选无结果
+  - error、permission 和 offline 提供恢复动作
+  - partial success 提供成功/失败/跳过数量和明细
+must_not:
+  - 只实现成功有数据状态
+  - 后台刷新时清空已有内容
+  - 用 Toast 代替页面或字段状态
+  - 错误后不给恢复入口
+scope_hint:
+  - 新建/修改页面
+  - 新建/修改组件
+  - loading/empty/error 态
+---
 # 27 渲染状态协议
 
 ## Scope

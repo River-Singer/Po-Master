@@ -1,3 +1,22 @@
+---
+id: master:feature-flag-protocol
+priority: P2
+must:
+  - 每个 flag 有 owner、目的、默认值、目标范围、期限和清理日期
+  - 入口、路由和后台请求在关闭时一致停用
+  - 获取失败使用保守默认值
+  - Flag 与权限同时通过才允许操作
+  - 全量稳定后删除临时判断和旧路径
+must_not:
+  - 在多个页面手写同一判断
+  - 将 flag 当权限或业务状态
+  - 使用无 owner、无期限的永久临时 flag
+  - 关闭 UI 却继续触发后台请求
+scope_hint:
+  - 发布
+  - Feature Flag
+  - 灰度关闭态
+---
 # 36 Feature Flag 协议
 
 ## Scope

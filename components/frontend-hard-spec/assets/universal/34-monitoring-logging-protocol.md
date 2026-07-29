@@ -1,3 +1,25 @@
+---
+id: master:monitoring-logging-protocol
+priority: P2
+must:
+  - 采集运行错误、Promise rejection、资源失败、接口错误和白屏
+  - 日志包含版本、环境、页面、操作、TraceId、浏览器和时间
+  - source map 与版本对应且受权限保护
+  - 日志字段脱敏并限制请求/响应摘要
+  - 关键错误率和白屏率有告警、聚合和 Owner
+must_not:
+  - 记录 token、密码、敏感原值或完整文件
+  - 仅用 console 作为生产监控
+  - 捕获后静默吞错
+  - 公开部署 source map
+  - 把用户标识、PII、认证信息或业务原值放入 Trace Context、breadcrumb 或高基数字段
+scope_hint:
+  - 发布
+  - 监控告警
+  - 错误日志
+  - 导入导出
+  - 长连接与 Worker
+---
 # 34 监控与日志协议
 
 ## Scope

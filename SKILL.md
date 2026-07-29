@@ -5,13 +5,13 @@ description: "Orchestrate enterprise product delivery across BP blueprint normal
 
 # PoMaster
 
-Route nine fixed product-development components as one package without blending their authority: five core components (BP normalization, universal frontend governance, frontend prepare/maintain, backend contract receiver, plus the backend-hard-spec placeholder) plus four role components that hold SOP-node-scoped sub-skill catalogs without owning any `outputs/**` roots. The embedded component files are runtime inputs; external absolute source paths recorded in the manifest are provenance for controlled upgrades only and are never runtime dependencies.
+Route nine fixed product-development components as one package without blending their authority: five core components (BP normalization, universal frontend governance, frontend prepare/maintain, vendored backend governance, and backend lifecycle/contract receiving) plus four role components that hold SOP-node-scoped sub-skill catalogs without owning any `outputs/**` roots. The embedded component files are runtime inputs; external absolute source paths recorded in the manifest are provenance for controlled upgrades only and are never runtime dependencies.
 
 ## Start from the current task
 
 1. Read the current Trellis task, its selected context, and the relevant diff/review range. Do not load all Trellis documents.
 2. From the authoritative `pomaster/` package, run `python scripts/verify_directory_lock.py` before loading a vendored component.
-3. Classify all nine fixed slots as `loaded`, `not_applicable`, `unavailable`, or `placeholder`.
+3. Classify all nine fixed slots as `loaded`, `not_applicable`, or `unavailable`. `placeholder` remains a historical receipt value only.
 4. For each loaded component, read its complete `SKILL.md`, then apply its adapter. Never replace an original workflow with an adapter summary.
 5. Keep BP facts, planned frontend artifacts, verified anatomy, handoffs, code rules, and task receipts in their declared owners. Role components own no `outputs/**`; their sub-skill invocations write only to paths the invoking user or sub-skill contract chooses.
 
@@ -54,20 +54,31 @@ UI/UX providers are optional. BP owns business meaning; Frontend owns technical 
 
 ### Backend slots
 
-`backend-hard-spec` remains a placeholder: return `load_state: placeholder` and `decision: null` and never activate `.trellis/spec/backend`.
+For ordinary backend implementation or maintenance, load
+`components/backend-hard-spec/SKILL.md` and
+`components/what-backend-coding-should-do/SKILL.md`, then apply both adapters.
+Install the provider-managed universal baseline only under
+`.trellis/spec/backend/**`; keep project conventions under
+`.trellis/spec/backend-project/**`, task evidence under backend output/handoff
+lanes, and compile only the two exact backend living manuals.
 
-`what-backend-coding-should-do` is an active receiver-only component. Load it only for contract intake/review and accountable needs-change, rejected, confirmed, baseline, or controlled-change responses. It owns only `outputs/handoffs/backend-to-frontend/**`. It must not plan backend code, generate database migrations, scan backend repositories, claim runtime/post-development evidence, or create Backend Anatomy.
+For frontend-proposal contract intake/review, load only the backend lifecycle
+component in receiver-only mode. Preserve proposal ID/version/semantic hash,
+exact artifact and candidate OpenAPI hashes, accountable owner/scope, response
+outcomes, and receiver receipts under
+`outputs/handoffs/backend-to-frontend/**`. Receiver-only mode never initializes
+backend lifecycle outputs or compiles backend guides.
 
 ### Role components（v5 新增，共 4 个）
 
 Role components 是 v5 新引入的组件类型：**它们没有 `outputs/**` 写权限**，只作为 SOP-节点-scoped 的 sub-skill 目录持有者。当意图路由（`scripts/router.py`）命中某个 role 时，主 agent 先读该 role 的 `SKILL.md` 获得上下文，再打开具体 sub-skill 的 `SKILL.md` 或 `SKILL.zh.md`。
 
 - **`what-architect-should-do`**（N0 + N3）：架构选型、仓库结构审查、技术评估。当前挂载 `check-project-structure`。读 `components/what-architect-should-do/SKILL.md`，然后应用 `adapters/what-architect-should-do.md`。
-- **`what-tester-should-do`**（N5 + X-DBG）：质量门禁、测试计划、调试 SOP。当前挂载 `frontend-quality-architecture-gate`、`debug-mode`。读 `components/what-tester-should-do/SKILL.md`，然后应用 `adapters/what-tester-should-do.md`。
+- **`what-tester-should-do`**（N5 + X-DBG）：质量门禁、测试计划、调试 SOP。当前挂载 `quality-architecture-gate`、`debug-mode`。读 `components/what-tester-should-do/SKILL.md`，然后应用 `adapters/what-tester-should-do.md`。
 - **`what-designer-should-do`**（N2）：视觉设计与 handoff。PR-1 骨架，`skills/` 为空。读 `components/what-designer-should-do/SKILL.md`，然后应用 `adapters/what-designer-should-do.md`。
 - **`what-documenter-should-do`**（N7）：文档与交付物。PR-1 骨架，`skills/` 为空。读 `components/what-documenter-should-do/SKILL.md`，然后应用 `adapters/what-documenter-should-do.md`。
 
-Sub-skill 内附的 scripts（例如 `frontend-quality-architecture-gate` 的 4 个 mjs、`debug-mode` 的埋点行为）**只能由主 agent 在与用户显式确认后调用**；pomaster 与 adapter 都不主动触发（详见 `references/skill-catalog-contract.md`）。
+Sub-skill 内附的 scripts（例如 `quality-architecture-gate` 的 4 个 mjs、`debug-mode` 的埋点行为）**只能由主 agent 在与用户显式确认后调用**；pomaster 与 adapter 都不主动触发（详见 `references/skill-catalog-contract.md`）。
 
 ## Maintain before closeout
 
@@ -98,7 +109,18 @@ Read `references/component-contract.md` for slot states, `references/output-owne
 
 ## Directory Lock
 
-This exact `structure_version: 5` tree is the package contract. Version 5 expands `fixed_component_ids` from five to nine by adding four **role components** — `what-architect-should-do`, `what-tester-should-do`, `what-designer-should-do`, `what-documenter-should-do` — each holding a `skills/` sub-skill catalog with no `outputs/**` write authority. Role sub-skills are written in Chinese (upstream translated and verified; no shadow docs). It also adds the intent-routing manifest (`references/skill-index.md`, `references/sop-node-map.md`, `references/skill-catalog-contract.md`) and the read-only router at `scripts/router.py`. Every sub-skill invocation writes its `report.md` + `summary.html` to the orchestrator-owned root `outputs/skill-invocations/<YYYYMMDD-HHMMSS>-<skill-id>/`. `references/skills/**` is retained for cross-cutting X-EXT / X-META / X-REF skills that lack a natural role owner (empty in PR-1). Changes require the controlled migration policy in `.trellis/spec/pomaster/structure-migration-policy.md` (with historical entries in `.trellis/spec/pomaster/structure-history.md`), matching `manifests/components.lock.yaml`, full validation, and republishing. Files hidden below `assets/universal/`, component legacy asset folders, and test fixture folders remain governed by their component/content locks.
+This exact `structure_version: 7` tree is the package contract. Version 7
+activates the 71-file vendored backend provider and the final backend lifecycle
+tree while preserving the backend contract receiver in its existing slot.
+Backend authority stays split across BP facts, the managed universal baseline,
+the project overlay, task evidence/handoffs, and two deterministic living
+manuals. The nine fixed component IDs and role-component model remain
+unchanged. Changes require the controlled migration policy in
+`.trellis/spec/pomaster/structure-migration-policy.md` (with historical entries
+in `.trellis/spec/pomaster/structure-history.md`), matching
+`manifests/components.lock.yaml`, full validation, and republishing. Files
+hidden below vendored assets, component legacy asset folders, and test fixture
+folders remain governed by their component/content locks.
 
 <!-- DIRECTORY_LOCK:START -->
 ```text
@@ -142,6 +164,8 @@ pomaster/
 │  ├─ publish_skill.py
 │  ├─ aggregate_maintenance_receipts.py
 │  ├─ validate_output_ownership.py
+│  ├─ audit_spec_intrusion.py
+│  ├─ install_spec_enforcement.py
 │  ├─ pomaster.py
 │  ├─ pomaster_transaction.py
 │  └─ router.py
@@ -153,10 +177,20 @@ pomaster/
    ├─ frontend-hard-spec/
    │  ├─ SKILL.md
    │  ├─ README.md
-   │  ├─ scripts/inject.py
+   │  ├─ scripts/
+   │  │  ├─ _protocol_frontmatter.py
+   │  │  └─ inject.py
    │  └─ assets/universal/
    ├─ backend-hard-spec/
-   │  └─ SKILL.md
+   │  ├─ README.md
+   │  ├─ SKILL.md
+   │  ├─ scripts/
+   │  │  └─ inject.py
+   │  └─ assets/
+   │     ├─ structure-governance.md
+   │     ├─ templates/
+   │     ├─ universal/
+   │     └─ stacks/
    ├─ what-bp-should-do/
    │  ├─ original/
    │  │  ├─ SKILL.md
@@ -264,11 +298,33 @@ pomaster/
    │     │  └─ v1-anatomy/
    │     └─ README.md
    ├─ what-backend-coding-should-do/
+   │  ├─ README.md
    │  ├─ SKILL.md
    │  ├─ references/
-   │  │  └─ backend-response-contract.md
-   │  └─ scripts/
-   │     └─ manage_backend_contract_response.py
+   │  │  ├─ backend-guide-contract.md
+   │  │  ├─ backend-response-contract.md
+   │  │  ├─ evidence-model.md
+   │  │  ├─ output-path-policy.md
+   │  │  └─ workflow.md
+   │  ├─ scripts/
+   │  │  ├─ _guide_frontmatter.py
+   │  │  ├─ backend_guide_contract.py
+   │  │  ├─ compile_backend_anatomy.py
+   │  │  ├─ compile_backend_brief.py
+   │  │  ├─ manage_backend_contract_response.py
+   │  │  ├─ manage_backend_lifecycle.py
+   │  │  ├─ manage_backend_outputs.py
+   │  │  └─ migrate_backend_guides.py
+   │  └─ templates/
+   │     └─ outputs/
+   │        ├─ backend/
+   │        │  ├─ README.md
+   │        │  ├─ 00_input/
+   │        │  ├─ 10_planned/
+   │        │  └─ 20_verified/
+   │        └─ handoffs/
+   │           ├─ backend-to-bp/
+   │           └─ backend-to-test/
    ├─ what-architect-should-do/
    │  ├─ SKILL.md
    │  └─ skills/
@@ -277,13 +333,21 @@ pomaster/
    ├─ what-tester-should-do/
    │  ├─ SKILL.md
    │  └─ skills/
-   │     ├─ frontend-quality-architecture-gate/
+   │     ├─ quality-architecture-gate/
    │     │  ├─ SKILL.md
    │     │  ├─ README.md
    │     │  ├─ config/
    │     │  ├─ references/
    │     │  ├─ scripts/
    │     │  └─ templates/
+   │     ├─ replay-against-spec/
+   │     │  ├─ README.md
+   │     │  ├─ SKILL.md
+   │     │  ├─ references/
+   │     │  │  ├─ output-contract.md
+   │     │  │  └─ spec-violation-catalog.md
+   │     │  └─ scripts/
+   │     │     └─ replay.py
    │     └─ debug-mode/
    │        └─ SKILL.md
    ├─ what-designer-should-do/
@@ -299,7 +363,7 @@ pomaster/
 
 ## Protect sources and publication
 
-- Treat `components/frontend-hard-spec/**`, `components/what-bp-should-do/original/**`, and `components/what-bp-should-do/external/**` as immutable vendored zones. Upgrade them only with `scripts/sync_component.py` using staging, dry-run, explicit confirmation, and whole-zone replacement.
+- Treat `components/frontend-hard-spec/**`, `components/backend-hard-spec/**`, `components/what-bp-should-do/original/**`, and `components/what-bp-should-do/external/**` as immutable vendored zones. Upgrade them only through the declared staged, dry-run-first, explicit-confirm transaction.
 - Put orchestration changes in adapters/root references; do not patch a vendor file in place.
 - Treat repository-root `pomaster/` as authoritative and `.agents/skills/pomaster/` as generated. Publish only with `scripts/publish_skill.py`; never edit the discovery copy directly.
 - Install the exact runtime dependencies in `requirements.txt` before accepting ordinary YAML or React content sources. Without PyYAML and the pinned tree-sitter TypeScript parser, tooling fails closed.

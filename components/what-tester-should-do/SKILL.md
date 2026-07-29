@@ -16,8 +16,9 @@ description: "Route quality-gate, testing, and debugging sub-skills for enterpri
 
 ## Sub-skill 索引
 
-- **`frontend-quality-architecture-gate`** — 事前-事中-事后三阶段闭环的前端质量/架构综合验收，含 4 个 Node 脚本与 HTML 报告模板。路径：[`skills/frontend-quality-architecture-gate/SKILL.md`](skills/frontend-quality-architecture-gate/SKILL.md)
+- **`quality-architecture-gate`** — 事前-事中-事后三阶段闭环的前端质量/架构综合验收，含 4 个 Node 脚本与 HTML 报告模板。路径：[`skills/quality-architecture-gate/SKILL.md`](skills/quality-architecture-gate/SKILL.md)
 - **`debug-mode`** — 假设驱动的调试 SOP：生成假设 → 埋点 `#region DEBUG` 日志 → 重现 → 归因 → 最小修复 → 清理埋点。路径：[`skills/debug-mode/SKILL.md`](skills/debug-mode/SKILL.md)
+- **`replay-against-spec`** — 对照 `.trellis/spec/**` 复盘当前 task 的代码与证据，检出代码违反 spec `MUST NOT` / `MUST` 条款、action-responsibility matrix 不一致、字段名/口径漂移与无测试覆盖四类语义违规。与 `quality-architecture-gate` 的 ARCH 类别（目录/依赖/公开入口结构违规）互补。路径：[`skills/replay-against-spec/SKILL.md`](skills/replay-against-spec/SKILL.md)
 
 （后续 PR 会挂入 `vue-testing`、`webapp-testing`、`vue-debug-guides`，届时基于真实使用日志拍板去重决策。）
 
@@ -27,7 +28,7 @@ description: "Route quality-gate, testing, and debugging sub-skills for enterpri
 2. router 若返回 `owner_component: what-tester-should-do`，主 agent 读**本 SKILL.md** 获取 role 上下文
 3. 定位到 `recommended_skills[]` 里的具体 sub-skill，打开该 sub-skill 的 `SKILL.md`（中文原生）
 4. **sub-skill 内 scripts 的执行**：
-   - `frontend-quality-architecture-gate/scripts/*.mjs`：由主 agent 与用户确认后 `node` 执行
+   - `quality-architecture-gate/scripts/*.mjs`：由主 agent 与用户确认后 `node` 执行
    - `debug-mode`：会临时修改源码埋点并写 `{project_root}/.claude/debug.log`；结束时**必须清理埋点**（其 SKILL.md 内已规定）
 5. **产出统一落到 `outputs/skill-invocations/<t>-<skill-id>/`**：至少含 `report.md`（主报告）与 `summary.html`（面向人类的最终汇报）。skill 内部脚本已按此路径产出（quality-gate 的 `create-report-output.mjs` 会自动建目录）。目录规范见 [`references/skill-catalog-contract.md`](../../references/skill-catalog-contract.md)。
 

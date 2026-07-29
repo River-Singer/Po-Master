@@ -30,7 +30,7 @@ class RouterEndToEndTests(unittest.TestCase):
         result = route("前端提测前跑一下质量门禁，把测试范围过一遍")
         self.assertTrue(result["recommended_skills"], result)
         top = result["recommended_skills"][0]
-        self.assertEqual(top["id"], "frontend-quality-architecture-gate")
+        self.assertEqual(top["id"], "quality-architecture-gate")
         self.assertEqual(top["sop_node"], "N5")
         self.assertEqual(top["owner_component"], "what-tester-should-do")
         self.assertIn("Node.js", top["external_dependencies"])
@@ -47,8 +47,26 @@ class RouterEndToEndTests(unittest.TestCase):
         result = route("run the frontend quality gate before release")
         self.assertTrue(result["recommended_skills"], result)
         top = result["recommended_skills"][0]
-        self.assertEqual(top["id"], "frontend-quality-architecture-gate")
+        self.assertEqual(top["id"], "quality-architecture-gate")
         self.assertEqual(top["owner_component"], "what-tester-should-do")
+
+    def test_backend_implementation_routes_to_lifecycle_with_provider(self) -> None:
+        result = route("需要进行后端开发、后端实现和后端维护")
+        top = result["recommended_skills"][0]
+
+        self.assertEqual("backend-lifecycle", top["id"])
+        self.assertEqual("backend-lifecycle", top["mode"])
+        self.assertEqual(["backend-hard-spec"], top["required_dependencies"])
+        self.assertEqual("N4", top["sop_node"])
+
+    def test_frontend_proposal_review_routes_receiver_only(self) -> None:
+        result = route("请做 frontend proposal review 和 backend contract intake")
+        top = result["recommended_skills"][0]
+
+        self.assertEqual("backend-contract-review", top["id"])
+        self.assertEqual("receiver-only", top["mode"])
+        self.assertEqual([], top["required_dependencies"])
+        self.assertEqual("N6", top["sop_node"])
 
     def test_skill_paths_point_into_role_components(self) -> None:
         """v5 role-slot invariant: every pilot skill lives under
@@ -87,7 +105,7 @@ class RouterEndToEndTests(unittest.TestCase):
             PACKAGE_ROOT
             / "components/what-architect-should-do/skills/check-project-structure/SKILL.md",
             PACKAGE_ROOT
-            / "components/what-tester-should-do/skills/frontend-quality-architecture-gate/SKILL.md",
+            / "components/what-tester-should-do/skills/quality-architecture-gate/SKILL.md",
             PACKAGE_ROOT / "components/what-tester-should-do/skills/debug-mode/SKILL.md",
         ]
         for md_path in pilot_skill_mds:

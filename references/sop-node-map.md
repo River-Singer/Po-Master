@@ -18,6 +18,20 @@ PoMaster v5 引入的 **9 个纵向 SOP 节点**与 **4 个横向切面**是"用
 
 **节点顺序不是流水线**：N2/N3 可并行，N6/N7 可并行；N5 是 P4 硬闸；N4/N6 分属"写代码"和"维护交付"，跨节点。
 
+## Backend 执行模式
+
+Backend 使用现有节点，不新增结构节点；router 必须显式输出 `mode`，避免把普通开发与
+Frontend proposal 审查混为一条路径。
+
+| mode | 进入节点 | 适用意图 | 加载组件 | 允许动作 |
+|---|---|---|---|---|
+| `backend-lifecycle` | N4 prepare/实施、N6 maintain、N8 closeout | 普通后端开发、实现、维护、收口 | `what-backend-coding-should-do` + 必需依赖 `backend-hard-spec` | `scripts/pomaster.py --lane backend prepare\|maintain\|closeout\|status\|recover` |
+| `receiver-only` | N6 contract review | Frontend proposal 的 Backend intake/review | `what-backend-coding-should-do` receiver；不要求 lifecycle 初始化 | `manage_backend_contract_response.py prepare\|compile` |
+
+`receiver-only` 不运行 governance sync，不创建 `outputs/backend/**`，也不编译 Backend
+Brief/Anatomy。`backend-lifecycle` 可读取同 task/review 的 receiver receipt，但不得改写
+receiver 来源、response、Markdown 或 sync receipt。
+
 ## 横向切面
 
 横向切面**跨越任意节点**触发，不占单独 P-gate。

@@ -1,3 +1,25 @@
+---
+id: master:monetary-precision-protocol
+priority: P1
+must:
+  - 金额声明 amount、currency、scale 和舍入规则
+  - 传输使用十进制字符串或无歧义最小单位整数
+  - 权威计算使用 Decimal/BigDecimal 等十进制能力
+  - 区分原始、计算、展示和导出值
+  - 汇总按正式顺序计算和舍入
+must_not:
+  - 使用二进制浮点执行正式金额累计、乘除和相等比较
+  - 用 `toFixed` 代替十进制计算
+  - 混合币种直接求和
+  - 页面、报表、导出各自决定精度
+  - 用格式化字符串参与排序、筛选、比较或提交
+scope_hint:
+  - 金额
+  - 比例
+  - 报表
+  - 汇总舍入
+  - 币种
+---
 # 13 金额精度协议
 
 ## Scope

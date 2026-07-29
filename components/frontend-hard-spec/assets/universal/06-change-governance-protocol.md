@@ -1,3 +1,24 @@
+---
+id: master:change-governance-protocol
+priority: P0
+must:
+  - 公共变更前列出直接/间接调用方和受影响场景
+  - 保持兼容或提供迁移方案、版本范围和回滚
+  - 更新 contract、示例、测试、文档和通知
+  - 删除前必须先 deprecated 并确认无使用方
+  - 局部问题与公共问题必须按根因选择修改层级
+must_not:
+  - 随意改变公共默认行为
+  - 为单页临时需求修改公共 API
+  - 只修一个页面来掩盖公共问题
+  - 无迁移地删除 props、事件、字段或状态
+  - 把 Draft 或示例内容当作 Baseline 执行
+scope_hint:
+  - 所有开发任务
+  - 公共变更
+  - 废弃迁移
+  - 破坏性变更
+---
 # 06 变更治理协议
 
 ## Scope

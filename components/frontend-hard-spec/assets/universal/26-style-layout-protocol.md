@@ -1,3 +1,23 @@
+---
+id: master:style-layout-protocol
+priority: P1
+must:
+  - 明确全局、组件、主题和第三方样式边界
+  - 外层负责布局与 overflow，内层不得反向撑爆
+  - 固定格式控件定义稳定尺寸、min/max 或比例
+  - 文本换行、截断、tooltip 和横向滚动有统一规则
+  - z-index 只能来自层级 token
+must_not:
+  - 为单页问题修改全局 CSS
+  - 依赖特定父 DOM 才能正常显示
+  - 使用孤立 magic number、无来源 z-index 和随意 `!important`
+  - 通过缩小字体掩盖溢出
+  - 在业务页面硬编码父容器宽度
+scope_hint:
+  - 新建/修改页面
+  - 新建/修改组件
+  - CSS 尺寸/溢出/响应式
+---
 # 26 样式与布局协议
 
 ## Scope

@@ -15,8 +15,15 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(SCRIPTS))
 
 import sync_component as sync_module  # noqa: E402
+import publish_skill as publish_module  # noqa: E402
 from hash_component_tree import collect_tree  # noqa: E402
 from publish_skill import _replace_destination, publish  # noqa: E402
+
+
+def windows_error(winerror: int) -> OSError:
+    error = OSError(f"injected WinError {winerror}")
+    error.winerror = winerror
+    return error
 
 
 def make_sync_fixture(root: Path) -> tuple[Path, Path, Path]:
@@ -106,6 +113,192 @@ class SyncAndPublishTests(unittest.TestCase):
             (staged / "sentinel.txt").write_text("new", encoding="utf-8")
             with self.assertRaises(RuntimeError):
                 _replace_destination(destination, staged, lambda: (_ for _ in ()).throw(RuntimeError("injected")))
+            self.assertEqual("old", (destination / "sentinel.txt").read_text(encoding="utf-8"))
+
+    def test_publish_replace_retries_first_windows_sharing_violation(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            parent = Path(temporary)
+            destination = parent / "pomaster"
+            destination.mkdir()
+            (destination / "sentinel.txt").write_text("old", encoding="utf-8")
+            staged = parent / ".pomaster.stage-test"
+            staged.mkdir()
+            (staged / "sentinel.txt").write_text("new", encoding="utf-8")
+            real_replace = publish_module.os.replace
+            staged_replace_attempts = 0
+
+            def replace_with_transient_lock(source, target):
+                nonlocal staged_replace_attempts
+                if Path(source) == staged and Path(target) == destination:
+                    staged_replace_attempts += 1
+                    if staged_replace_attempts == 1:
+                        raise windows_error(32)
+                return real_replace(source, target)
+
+            with (
+                mock.patch.object(publish_module.os, "replace", side_effect=replace_with_transient_lock),
+                mock.patch.object(publish_module.time, "sleep") as sleep,
+            ):
+                _replace_destination(destination, staged, lambda: None)
+
+            self.assertEqual(2, staged_replace_attempts)
+            sleep.assert_called_once_with(publish_module.WINDOWS_LOCK_RETRY_DELAYS[0])
+            self.assertEqual("new", (destination / "sentinel.txt").read_text(encoding="utf-8"))
+
+    def test_publish_cleanup_retries_first_windows_lock_violation(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            parent = Path(temporary)
+            destination = parent / "pomaster"
+            destination.mkdir()
+            (destination / "sentinel.txt").write_text("old", encoding="utf-8")
+            staged = parent / ".pomaster.stage-test"
+            staged.mkdir()
+            (staged / "sentinel.txt").write_text("new", encoding="utf-8")
+            real_rmtree = publish_module.shutil.rmtree
+            cleanup_attempts = 0
+
+            def rmtree_with_transient_lock(path):
+                nonlocal cleanup_attempts
+                if Path(path).name.startswith(".pomaster.backup-"):
+                    cleanup_attempts += 1
+                    if cleanup_attempts == 1:
+                        raise windows_error(33)
+                return real_rmtree(path)
+
+            with (
+                mock.patch.object(publish_module.shutil, "rmtree", side_effect=rmtree_with_transient_lock),
+                mock.patch.object(publish_module.time, "sleep") as sleep,
+            ):
+                _replace_destination(destination, staged, lambda: None)
+
+            self.assertEqual(2, cleanup_attempts)
+            sleep.assert_called_once_with(publish_module.WINDOWS_LOCK_RETRY_DELAYS[0])
+            self.assertEqual("new", (destination / "sentinel.txt").read_text(encoding="utf-8"))
+            self.assertEqual([], list(parent.glob(".pomaster.backup-*")))
+
+    def test_publish_permanent_windows_lock_failure_restores_destination(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            parent = Path(temporary)
+            destination = parent / "pomaster"
+            destination.mkdir()
+            (destination / "sentinel.txt").write_text("old", encoding="utf-8")
+            staged = parent / ".pomaster.stage-test"
+            staged.mkdir()
+            (staged / "sentinel.txt").write_text("new", encoding="utf-8")
+            real_replace = publish_module.os.replace
+            staged_replace_attempts = 0
+
+            def replace_with_permanent_lock(source, target):
+                nonlocal staged_replace_attempts
+                if Path(source) == staged and Path(target) == destination:
+                    staged_replace_attempts += 1
+                    raise windows_error(32)
+                return real_replace(source, target)
+
+            with (
+                mock.patch.object(publish_module.os, "replace", side_effect=replace_with_permanent_lock),
+                mock.patch.object(publish_module.time, "sleep") as sleep,
+                self.assertRaises(OSError),
+            ):
+                _replace_destination(destination, staged, lambda: None)
+
+            self.assertEqual(len(publish_module.WINDOWS_LOCK_RETRY_DELAYS) + 1, staged_replace_attempts)
+            self.assertEqual(
+                [mock.call(delay) for delay in publish_module.WINDOWS_LOCK_RETRY_DELAYS],
+                sleep.call_args_list,
+            )
+            self.assertEqual("old", (destination / "sentinel.txt").read_text(encoding="utf-8"))
+
+    def test_publish_replace_retries_first_windows_access_denied(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            parent = Path(temporary)
+            destination = parent / "pomaster"
+            staged = parent / ".pomaster.stage-test"
+            staged.mkdir()
+            (staged / "sentinel.txt").write_text("new", encoding="utf-8")
+            real_replace = publish_module.os.replace
+            staged_replace_attempts = 0
+
+            def replace_with_transient_access_denied(source, target):
+                nonlocal staged_replace_attempts
+                if Path(source) == staged and Path(target) == destination:
+                    staged_replace_attempts += 1
+                    if staged_replace_attempts == 1:
+                        raise windows_error(5)
+                return real_replace(source, target)
+
+            with (
+                mock.patch.object(publish_module.os, "replace", side_effect=replace_with_transient_access_denied),
+                mock.patch.object(publish_module.time, "sleep") as sleep,
+            ):
+                _replace_destination(destination, staged, lambda: None)
+
+            self.assertEqual(2, staged_replace_attempts)
+            sleep.assert_called_once_with(publish_module.WINDOWS_LOCK_RETRY_DELAYS[0])
+            self.assertEqual("new", (destination / "sentinel.txt").read_text(encoding="utf-8"))
+
+    def test_publish_permanent_windows_access_denied_restores_destination(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            parent = Path(temporary)
+            destination = parent / "pomaster"
+            destination.mkdir()
+            (destination / "sentinel.txt").write_text("old", encoding="utf-8")
+            staged = parent / ".pomaster.stage-test"
+            staged.mkdir()
+            (staged / "sentinel.txt").write_text("new", encoding="utf-8")
+            real_replace = publish_module.os.replace
+            staged_replace_attempts = 0
+
+            def replace_with_permanent_access_denied(source, target):
+                nonlocal staged_replace_attempts
+                if Path(source) == staged and Path(target) == destination:
+                    staged_replace_attempts += 1
+                    raise windows_error(5)
+                return real_replace(source, target)
+
+            with (
+                mock.patch.object(publish_module.os, "replace", side_effect=replace_with_permanent_access_denied),
+                mock.patch.object(publish_module.time, "sleep") as sleep,
+                self.assertRaises(OSError) as raised,
+            ):
+                _replace_destination(destination, staged, lambda: None)
+
+            self.assertEqual(5, raised.exception.winerror)
+            self.assertEqual(len(publish_module.WINDOWS_LOCK_RETRY_DELAYS) + 1, staged_replace_attempts)
+            self.assertEqual(
+                [mock.call(delay) for delay in publish_module.WINDOWS_LOCK_RETRY_DELAYS],
+                sleep.call_args_list,
+            )
+            self.assertEqual("old", (destination / "sentinel.txt").read_text(encoding="utf-8"))
+
+    def test_publish_non_retryable_os_error_is_not_retried(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            parent = Path(temporary)
+            destination = parent / "pomaster"
+            destination.mkdir()
+            (destination / "sentinel.txt").write_text("old", encoding="utf-8")
+            staged = parent / ".pomaster.stage-test"
+            staged.mkdir()
+            (staged / "sentinel.txt").write_text("new", encoding="utf-8")
+            real_replace = publish_module.os.replace
+            staged_replace_attempts = 0
+
+            def replace_with_invalid_parameter(source, target):
+                nonlocal staged_replace_attempts
+                if Path(source) == staged and Path(target) == destination:
+                    staged_replace_attempts += 1
+                    raise windows_error(87)
+                return real_replace(source, target)
+
+            with (
+                mock.patch.object(publish_module.os, "replace", side_effect=replace_with_invalid_parameter),
+                mock.patch.object(publish_module.time, "sleep") as sleep,
+                self.assertRaises(OSError),
+            ):
+                _replace_destination(destination, staged, lambda: None)
+
+            self.assertEqual(1, staged_replace_attempts)
+            sleep.assert_not_called()
             self.assertEqual("old", (destination / "sentinel.txt").read_text(encoding="utf-8"))
 
 

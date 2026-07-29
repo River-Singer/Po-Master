@@ -1,3 +1,23 @@
+---
+id: master:mock-protocol
+priority: P2
+must:
+  - Mock 字段符合正式接口契约
+  - 覆盖 success、empty、large、slow、timeout、permission、conflict、error 和 partial success
+  - Fixture 使用稳定 id、时间和有种子的生成器
+  - Mock 通过统一环境开关启停，生产默认关闭
+  - 真实接口接入后保留测试 Mock 并删除临时错误结构
+must_not:
+  - 只 Mock 成功小数据
+  - 用 Mock 推导正式字段和规则
+  - 在业务组件写 Mock 分支
+  - 生产默认启用 Mock
+  - 页面各自启动独立 mock 体系
+scope_hint:
+  - API
+  - 契约 Mock
+  - 异常与大数据模拟
+---
 # 35 Mock 协议
 
 ## Scope

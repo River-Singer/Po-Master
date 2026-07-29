@@ -24,8 +24,26 @@ A run records every ID with one load state:
 - `loaded`: the component entry was loaded and may return `changed`, `already_current`, `no_relevant_impact`, or `blocked`.
 - `not_applicable`: task/diff routing proved the domain unrelated; `decision` is null.
 - `unavailable`: the intended active component is not installed or not yet published; `decision` is null.
-- `placeholder`: the slot is intentionally reserved; `decision` is null.
+- `placeholder`: historical compatibility for an intentionally reserved slot;
+  no structure-v7 core component currently uses it.
 
 For vendored components, verify byte integrity, read the complete original `SKILL.md`, and only then apply the adapter. An adapter may narrow output ownership and integrate receipts, but it cannot replace or edit the original workflow. Load only task-relevant references after the original entry selects them.
 
-For role components, main-agent behaviour is: read the role's `SKILL.md` for role positioning and sub-skill index, then open a specific sub-skill's `SKILL.md` (upstream) or `SKILL.zh.md` (Chinese shadow). Sub-skill scripts (e.g. `frontend-quality-architecture-gate` Node scripts) may only execute after main-agent + user explicit confirmation; the adapter never invokes them autonomously (`execution_hint: manual_invoke_only` in every router recommendation).
+Structure v7 activates both backend core slots without changing their IDs or
+order:
+
+- `backend-hard-spec` is a `vendored` 71-file provider. It owns only the
+  provider-managed universal baseline under `.trellis/spec/backend/**`; its
+  source provenance is an executable include allowlist, not a lock over the
+  authoring repository.
+- `what-backend-coding-should-do` remains `active` and now supports backend
+  prepare/maintain/closeout plus its preserved receiver-only mode. Lifecycle
+  initialization never writes receiver artifacts, and receiver review never
+  initializes lifecycle outputs.
+
+The five backend authority layers are fixed: BP facts → universal baseline →
+project overlay → outputs/handoffs evidence → deterministic backend guides.
+`.trellis/spec/backend-project/**` remains project/native-Trellis owned and is
+not a PoMaster component root.
+
+For role components, main-agent behaviour is: read the role's `SKILL.md` for role positioning and sub-skill index, then open a specific sub-skill's `SKILL.md` (upstream) or `SKILL.zh.md` (Chinese shadow). Sub-skill scripts (e.g. `quality-architecture-gate` Node scripts) may only execute after main-agent + user explicit confirmation; the adapter never invokes them autonomously (`execution_hint: manual_invoke_only` in every router recommendation).

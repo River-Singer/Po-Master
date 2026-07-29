@@ -1,3 +1,24 @@
+---
+id: master:engineering-tooling-protocol
+priority: P0
+must:
+  - 项目明确 TypeScript/类型、Lint、Format、样式、测试和构建工具
+  - 本地与 CI 使用相同标准命令
+  - 接口契约和生成物必须可重复生成和校验
+  - 公共组件必须有可运行示例
+  - 重要架构和工具决策必须记录 ADR/RFC
+must_not:
+  - 只靠口头约定格式、类型、接口和组件用法
+  - 手改生成物
+  - 为局部问题关闭全局规则
+  - 让 CI 与本地使用不同质量标准
+  - 依赖开发机全局安装的工具或隐式环境状态完成构建和检查
+scope_hint:
+  - 所有开发任务
+  - 类型/Lint
+  - CI 门禁
+  - 测试与 ADR
+---
 # 10 工程工具协议
 
 ## Scope
