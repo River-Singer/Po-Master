@@ -266,7 +266,8 @@ pomaster/
    │  │  └─ schemas/
    │  │     ├─ contract-index.json
    │  │     ├─ document-contracts.json
-   │  │     └─ frontend-delivery.schema.json
+   │  │     ├─ frontend-delivery.schema.json
+   │  │     └─ component-selection-register.schema.json
    │  ├─ assets/
    │  │  └─ frontend-to-backend/
    │  ├─ scripts/
@@ -348,7 +349,11 @@ pomaster/
    ├─ what-architect-should-do/
    │  ├─ SKILL.md
    │  └─ skills/
-   │     └─ check-project-structure/
+   │     ├─ check-project-structure/
+   │     │  └─ SKILL.md
+   │     ├─ foundation-governance/
+   │     │  └─ SKILL.md
+   │     └─ frontend-planner/
    │        └─ SKILL.md
    ├─ what-tester-should-do/
    │  ├─ SKILL.md

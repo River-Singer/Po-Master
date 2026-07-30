@@ -19,6 +19,7 @@
     {"path": "outputs/frontend/10_planned/09_implementation-plan.yaml", "document_type": "frontend-implementation-plan"},
     {"path": "outputs/frontend/10_planned/10_action-responsibility-matrix.yaml", "document_type": "frontend-action-responsibility-matrix"},
     {"path": "outputs/frontend/10_planned/11_predevelopment-confirmation.yaml", "document_type": "frontend-predevelopment-confirmation"},
+    {"path": "outputs/frontend/10_planned/component-selection-register.yaml", "document_type": "component-selection-register"},
     {"path": "outputs/frontend/10_planned/authorizations/<task-id>.p2.yaml", "document_type": "frontend-p2-authorization-receipt"},
     {"path": "outputs/frontend/20_verified/00_verification-snapshot.yaml", "document_type": "frontend-verification-snapshot"},
     {"path": "outputs/frontend/20_verified/01_code-anatomy.yaml", "document_type": "code-anatomy"},

@@ -17,7 +17,7 @@
     "what-documenter-should-do"
   ],
   "structure": {
-    "canonical_tree_sha256": "95ded34326d28d052ed3a056c4b97d4e770b4c6ad2a34040c9706f7d390a2484",
+    "canonical_tree_sha256": "466014f10e6f1aa4a8e618b59bf5515c7728a4304585c88bc5d9ac6aa5beb6b2",
     "controlled_children": [
       {
         "path": ".",
@@ -420,12 +420,14 @@
         "allowed": [
           "contract-index.json",
           "document-contracts.json",
-          "frontend-delivery.schema.json"
+          "frontend-delivery.schema.json",
+          "component-selection-register.schema.json"
         ],
         "required": [
           "contract-index.json",
           "document-contracts.json",
-          "frontend-delivery.schema.json"
+          "frontend-delivery.schema.json",
+          "component-selection-register.schema.json"
         ]
       },
       {
@@ -788,14 +790,36 @@
       {
         "path": "components/what-architect-should-do/skills",
         "allowed": [
-          "check-project-structure"
+          "check-project-structure",
+          "foundation-governance",
+          "frontend-planner"
         ],
         "required": [
-          "check-project-structure"
+          "check-project-structure",
+          "foundation-governance",
+          "frontend-planner"
         ]
       },
       {
         "path": "components/what-architect-should-do/skills/check-project-structure",
+        "allowed": [
+          "SKILL.md"
+        ],
+        "required": [
+          "SKILL.md"
+        ]
+      },
+      {
+        "path": "components/what-architect-should-do/skills/foundation-governance",
+        "allowed": [
+          "SKILL.md"
+        ],
+        "required": [
+          "SKILL.md"
+        ]
+      },
+      {
+        "path": "components/what-architect-should-do/skills/frontend-planner",
         "allowed": [
           "SKILL.md"
         ],

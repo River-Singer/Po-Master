@@ -1,0 +1,160 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/component-selection-register.schema.json",
+  "title": "PoMaster Frontend Component Selection Register",
+  "description": "Machine-readable factsource for frontend component capability selection. Lives at outputs/frontend/10_planned/component-selection-register.yaml (JSON-formatted YAML, like the other 10_planned artifacts). Indexed by semantic capability id (CONTROL.CHECKBOX / DATA.EDITABLE_GRID / CHART.LINE ...). The frontend planner gate hook reads this register and blocks page development when a high-risk component (Data Grid / chart / rich-text / code-editor / file-upload / PDF / date / tree) is not APPROVED. Drives the P1<->P2 selection gate defined in doc/log-20260730-2.md Q2.",
+  "type": "object",
+  "required": ["document_type", "schema_version", "component_selections"],
+  "properties": {
+    "document_type": {"const": "component-selection-register"},
+    "schema_version": {"const": 1},
+    "blueprint_sha256": {"$ref": "#/$defs/sha256"},
+    "updated_at": {"type": "string"},
+    "component_selections": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/component-selection"}
+    },
+    "component_gaps": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/component-gap"},
+      "description": "Standalone COMPONENT-GAP records: requested capabilities with no APPROVED implementation yet. A blocking gap (status=blocked) on a high-risk capability must be resolved before page development."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "semantic-id": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]*(?:\\.[A-Z0-9_]+)+$",
+      "description": "Stable semantic capability id, e.g. CONTROL.CHECKBOX, DATA.EDITABLE_GRID, CHART.LINE, TYPOGRAPHY.PAGE_TITLE. This is the primary index (not the CSS class), per doc/log-20260730.md Q2."
+    },
+    "selection-status": {
+      "enum": [
+        "UNASSESSED",
+        "REQUIREMENTS_DEFINED",
+        "CANDIDATE",
+        "POC_REQUIRED",
+        "POC_PASSED",
+        "APPROVED",
+        "EXPERIMENTAL",
+        "DEPRECATED",
+        "BLOCKED"
+      ],
+      "description": "Selection state machine (doc/log-20260730-2.md Q2). Only APPROVED allows production page development for high-risk components. UNASSESSED -> REQUIREMENTS_DEFINED -> CANDIDATE -> POC_REQUIRED -> POC_PASSED -> APPROVED is the happy path; EXPERIMENTAL/DEPRECATED/BLOCKED are terminal non-production states."
+    },
+    "candidate-result": {"enum": ["pending", "approved", "rejected"]},
+    "category": {
+      "enum": [
+        "control",
+        "data",
+        "chart",
+        "typography",
+        "content",
+        "feedback",
+        "overlay",
+        "layout",
+        "nav",
+        "form",
+        "pattern",
+        "grid",
+        "a11y",
+        "system",
+        "vendor"
+      ]
+    },
+    "canonical-implementation": {
+      "type": "object",
+      "required": ["component", "file"],
+      "properties": {
+        "component": {"type": "string", "minLength": 1},
+        "import": {"type": "string", "description": "Public API import path, e.g. @/shared/ui"},
+        "file": {"type": "string", "minLength": 1}
+      },
+      "additionalProperties": true
+    },
+    "vendor-adapter": {
+      "type": "object",
+      "description": "Third-party adapter entry. Business pages must NOT import the vendor directly; only the adapter dir may.",
+      "properties": {
+        "name": {"type": "string"},
+        "direct_usage_in_business_pages": {"enum": ["forbidden", "allowed", "required"]},
+        "theme": {"type": "string"},
+        "adapter_dir": {"type": "string"},
+        "token_mapping": {"type": "object", "additionalProperties": {"type": "string"}}
+      },
+      "additionalProperties": true
+    },
+    "candidate": {
+      "type": "object",
+      "required": ["name", "result"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "result": {"$ref": "#/$defs/candidate-result"},
+        "reason": {"type": "string"}
+      },
+      "additionalProperties": true
+    },
+    "poc": {
+      "type": "object",
+      "description": "Proof-of-concept gate. Required for high-risk components (doc/log-20260730-2.md Q2 section 9).",
+      "properties": {
+        "required": {"type": "boolean"},
+        "status": {"enum": ["not-required", "pending", "passed", "failed", "skipped"]},
+        "report_path": {"type": "string"},
+        "verified_scenarios": {"type": "array", "items": {"type": "string"}}
+      },
+      "additionalProperties": true
+    },
+    "component-selection": {
+      "type": "object",
+      "required": ["capability_id", "name_zh", "category", "status"],
+      "properties": {
+        "capability_id": {"$ref": "#/$defs/semantic-id"},
+        "name_zh": {"type": "string", "minLength": 1},
+        "category": {"$ref": "#/$defs/category"},
+        "high_risk": {
+          "type": "boolean",
+          "description": "Explicit high-risk flag. When true, the planner gate requires status=APPROVED before page development. The hook ALSO treats standard high-risk id prefixes (DATA.EDITABLE_GRID / CHART.* / CONTROL.RICH_TEXT_EDITOR / CONTROL.CODE_EDITOR / CONTROL.FILE_UPLOAD / DATA.PDF_VIEWER / CONTROL.DATE_PICKER / DATA.TREE ...) as high-risk regardless of this flag."
+        },
+        "purpose": {"type": "string"},
+        "canonical_implementation": {"$ref": "#/$defs/canonical-implementation"},
+        "vendor_adapter": {"$ref": "#/$defs/vendor-adapter"},
+        "required_capabilities": {"type": "array", "items": {"type": "string"}},
+        "variants": {"type": "array", "items": {"type": "string"}},
+        "states": {"type": "array", "items": {"type": "string"}},
+        "sizes": {"type": "array", "items": {"type": "string"}},
+        "tokens": {"type": "object", "additionalProperties": {"type": "string"}},
+        "candidates": {"type": "array", "items": {"$ref": "#/$defs/candidate"}},
+        "poc": {"$ref": "#/$defs/poc"},
+        "forbidden": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Forbidden usages, e.g. raw_input_checkbox_in_business_page, page_local_checkbox_css, inline_style."
+        },
+        "status": {"$ref": "#/$defs/selection-status"},
+        "owner": {"type": "string"},
+        "version": {"type": "string"},
+        "deprecated_by": {"type": "string"},
+        "tests": {"type": "string"},
+        "storybook": {"type": "string"}
+      },
+      "additionalProperties": true
+    },
+    "component-gap": {
+      "type": "object",
+      "required": ["gap_id", "requested_semantic", "reason", "status"],
+      "description": "COMPONENT-GAP record (doc/log-20260730.md Q3 section 8): when the registry has no suitable component, AI must NOT invent one; it creates a gap record instead.",
+      "properties": {
+        "gap_id": {"type": "string", "minLength": 1},
+        "requested_semantic": {"type": "string", "minLength": 1},
+        "reason": {"type": "string", "minLength": 1},
+        "affected_feature": {"type": "string"},
+        "proposal": {"type": "string"},
+        "status": {"enum": ["awaiting-design-system-review", "in-design", "ready", "rejected", "blocked"]},
+        "owner": {"type": "string"},
+        "due_date": {"type": "string"}
+      },
+      "additionalProperties": true
+    }
+  }
+}

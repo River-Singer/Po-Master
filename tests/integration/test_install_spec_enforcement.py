@@ -918,6 +918,21 @@ class PlannerGateEvalTests(unittest.TestCase):
             encoding="utf-8",
         )
 
+    def _write_register(self, selections=None):
+        """Write a passing component-selection-register (empty by default)."""
+        reg = self.root / "outputs" / "frontend" / "10_planned" / "component-selection-register.yaml"
+        reg.parent.mkdir(parents=True, exist_ok=True)
+        reg.write_text(
+            json.dumps(
+                {
+                    "document_type": "component-selection-register",
+                    "schema_version": 1,
+                    "component_selections": selections if selections is not None else [],
+                }
+            ),
+            encoding="utf-8",
+        )
+
     def test_non_frontend_task_noops(self) -> None:
         self._write_task(["backend:security-protocol"])
         r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
@@ -943,6 +958,7 @@ class PlannerGateEvalTests(unittest.TestCase):
     def test_frontend_task_passes_when_both_checks_pass(self) -> None:
         self._write_task(["master:x-protocol"], gate_status="passed")
         self._write_lifecycle(p2_state="passed", auth_state="not-authorized")
+        self._write_register()  # empty register = no high-risk components
         r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
         self.assertTrue(r["frontend"])
         self.assertTrue(r["passed"])
@@ -951,6 +967,7 @@ class PlannerGateEvalTests(unittest.TestCase):
         self._write_task(["master:x-protocol"], gate_status="passed")
         # gates.P2 pending but implementation_authorization authorized.
         self._write_lifecycle(p2_state="pending", auth_state="authorized")
+        self._write_register()  # empty register = no high-risk components
         r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
         self.assertTrue(r["frontend"])
         self.assertTrue(r["passed"])
@@ -969,6 +986,88 @@ class PlannerGateEvalTests(unittest.TestCase):
         r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
         self.assertIn("P2", r["reason"])
         self.assertIn("/ P2 authorization not passed", r["reason"])
+
+    # --- component_selection check --------------------------------------
+
+    def test_frontend_task_blocks_when_register_missing(self) -> None:
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        self._write_lifecycle(p2_state="passed")
+        # No component-selection-register.yaml -> fail-closed.
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertTrue(r["frontend"])
+        self.assertFalse(r["passed"])
+        self.assertEqual(r["failed_check"], "component_selection")
+
+    def test_register_unparseable_fails_closed(self) -> None:
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        self._write_lifecycle(p2_state="passed")
+        reg = self.root / "outputs" / "frontend" / "10_planned" / "component-selection-register.yaml"
+        reg.parent.mkdir(parents=True, exist_ok=True)
+        reg.write_text("{not valid json", encoding="utf-8")
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertFalse(r["passed"])
+        self.assertEqual(r["failed_check"], "component_selection")
+
+    def test_blocks_when_high_risk_component_not_approved(self) -> None:
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        self._write_lifecycle(p2_state="passed")
+        self._write_register([
+            {"capability_id": "DATA.EDITABLE_GRID", "name_zh": "可编辑网格",
+             "category": "data", "status": "CANDIDATE"},
+        ])
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertFalse(r["passed"])
+        self.assertEqual(r["failed_check"], "component_selection")
+        self.assertIn("DATA.EDITABLE_GRID", r["reason"])
+        self.assertIn("CANDIDATE", r["reason"])
+
+    def test_passes_when_high_risk_component_approved(self) -> None:
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        self._write_lifecycle(p2_state="passed")
+        self._write_register([
+            {"capability_id": "CHART.LINE", "name_zh": "折线图",
+             "category": "chart", "status": "APPROVED"},
+            {"capability_id": "DATA.EDITABLE_GRID", "name_zh": "可编辑网格",
+             "category": "data", "status": "APPROVED"},
+        ])
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertTrue(r["passed"])
+
+    def test_non_high_risk_component_does_not_block(self) -> None:
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        self._write_lifecycle(p2_state="passed")
+        # CONTROL.CHECKBOX is not high-risk; CANDIDATE status must NOT block.
+        self._write_register([
+            {"capability_id": "CONTROL.CHECKBOX", "name_zh": "复选框",
+             "category": "control", "status": "CANDIDATE"},
+        ])
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertTrue(r["passed"])
+
+    def test_high_risk_via_explicit_flag_blocks(self) -> None:
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        self._write_lifecycle(p2_state="passed")
+        # A custom component not matching any prefix but flagged high_risk.
+        self._write_register([
+            {"capability_id": "CONTROL.CUSTOM_RENDERER", "name_zh": "自定义渲染器",
+             "category": "control", "high_risk": True, "status": "POC_REQUIRED"},
+        ])
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertFalse(r["passed"])
+        self.assertEqual(r["failed_check"], "component_selection")
+        self.assertIn("CONTROL.CUSTOM_RENDERER", r["reason"])
+
+    def test_component_selection_reason_is_bilingual(self) -> None:
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        self._write_lifecycle(p2_state="passed")
+        self._write_register([
+            {"capability_id": "CONTROL.RICH_TEXT_EDITOR", "name_zh": "富文本",
+             "category": "control", "status": "UNASSESSED"},
+        ])
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        # Chinese + English halves both present.
+        self.assertIn("高风险组件未获 APPROVED", r["reason"])
+        self.assertIn("high-risk component(s) not APPROVED", r["reason"])
 
 
 class PlannerGateRecorderTests(unittest.TestCase):
@@ -1124,6 +1223,13 @@ class PlannerGateInstallTests(unittest.TestCase):
         lc = self.root / "outputs" / "frontend" / "10_planned" / "00_lifecycle.yaml"
         lc.parent.mkdir(parents=True, exist_ok=True)
         lc.write_text(json.dumps({"gates": {"P2": {"state": "passed"}}}), encoding="utf-8")
+        # Empty component-selection-register: no high-risk components -> pass.
+        reg = self.root / "outputs" / "frontend" / "10_planned" / "component-selection-register.yaml"
+        reg.write_text(
+            json.dumps({"document_type": "component-selection-register",
+                        "schema_version": 1, "component_selections": []}),
+            encoding="utf-8",
+        )
         completed = subprocess.run(
             [sys.executable, str(self.task_path), "start", "fe-ok"],
             cwd=self.root, capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -1131,6 +1237,32 @@ class PlannerGateInstallTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
         data = json.loads((task_dir / "task.json").read_text(encoding="utf-8"))
         self.assertEqual(data["status"], "in_progress")
+
+    def test_cmd_start_blocks_when_register_missing(self) -> None:
+        """P2 + gate_status passed but no register -> blocked on component_selection."""
+        self.assertEqual(self._run_installer("--confirm").returncode, 0)
+        task_dir = self.root / "fe-noreg"
+        task_dir.mkdir()
+        (task_dir / "task.json").write_text(
+            json.dumps({
+                "status": "planning",
+                "spec_binding": {"protocols": ["master:x-protocol"]},
+                "frontend_planner": {"gate_status": "passed", "stage": "P2"},
+            }),
+            encoding="utf-8",
+        )
+        lc = self.root / "outputs" / "frontend" / "10_planned" / "00_lifecycle.yaml"
+        lc.parent.mkdir(parents=True, exist_ok=True)
+        lc.write_text(json.dumps({"gates": {"P2": {"state": "passed"}}}), encoding="utf-8")
+        # No component-selection-register.yaml.
+        completed = subprocess.run(
+            [sys.executable, str(self.task_path), "start", "fe-noreg"],
+            cwd=self.root, capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+        self.assertEqual(completed.returncode, 1, completed.stdout + completed.stderr)
+        data = json.loads((task_dir / "task.json").read_text(encoding="utf-8"))
+        self.assertEqual(data["status"], "planning")
+        self.assertIn("component_selection", completed.stdout)
 
     def test_planner_gate_subcommand_records_status(self) -> None:
         """The planner-gate subcommand works via the hardcoded dispatch dict."""

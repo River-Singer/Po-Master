@@ -103,6 +103,61 @@ Router 条目。
   notes: 纯 prompt，无脚本；适合冷启动仓库或接手陌生项目时使用。
 ```
 
+### N3 · 前端准备（架构选型 + 基础治理 + 规划门禁）
+
+```yaml
+- id: foundation-governance
+  path: components/what-architect-should-do/skills/foundation-governance
+  sop_node: N3
+  triggers:
+    - 前端基础治理
+    - 样式生效模型
+    - CSS 加载顺序
+    - 全局样式入口
+    - scoped global 边界
+    - class 命名
+    - 第三方组件接入
+    - Design System 所有权
+    - 迁移闭环
+    - CSS 权重战争
+    - foundation governance
+    - css cascade model
+    - style entry point
+    - vendor adapter
+  owner_component: what-architect-should-do
+  external_dependencies: []
+  overlaps_with:
+    - frontend-planner
+  execution_hint: manual_invoke_only
+  summary_zh: 正式开发前建立前端基础治理层——CSS 生效模型、唯一全局样式入口与加载顺序、scoped/global/module 边界、class 命名、第三方接入规则、Design System 所有权、例外机制、迁移闭环、静态扫描与 AI 禁止项。
+  notes: 纯 prompt，无脚本；建立项目侧事实源（样式入口、component-selection-register、vendor 接入清单、例外台账、迁移台账、熵增基线），不写入 managed .trellis/spec/frontend baseline；与 frontend-planner 的组件选型门禁互补。
+
+- id: frontend-planner
+  path: components/what-architect-should-do/skills/frontend-planner
+  sop_node: N3
+  triggers:
+    - 前端规划
+    - 阶段门禁
+    - 规划员门禁
+    - 进入开发前检查
+    - P2 授权
+    - 组件选型门禁
+    - POC 门禁
+    - 前端阶段门禁
+    - frontend planner
+    - planner gate
+    - stage gate
+    - pre-development gate
+    - component selection gate
+  owner_component: what-architect-should-do
+  external_dependencies: []
+  overlaps_with:
+    - foundation-governance
+  execution_hint: manual_invoke_only
+  summary_zh: 前端 4 阶段（蓝图/UIUX/开发/治理）门禁编排者，提供进入 check 清单 + 通过/阻断语义 + 如何满足，并说明阻断 hook 读什么、何时阻断。
+  notes: 纯 prompt，无脚本；hook 由 install_spec_enforcement.py 注入（双层阻断 (c) cmd_start + (a-prime) PreToolUse deny），本 skill 是 companion 文档，只读事实源给 pass/block 判定，不写 task.json/lifecycle；wrap 现有 P0–P7 门禁，不重定义。
+```
+
 ### N5 · 质量与测试
 
 ```yaml

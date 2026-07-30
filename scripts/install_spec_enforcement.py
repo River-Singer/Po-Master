@@ -469,18 +469,58 @@ def _pomaster_task_is_frontend(task_json_data):
     return any(isinstance(p, str) and p.startswith("master:") for p in protocols)
 
 
+# High-risk component capability-id prefixes. A component whose semantic id
+# starts with one of these is high-risk (late replacement is expensive, see
+# doc/log-20260730-2.md Q2 section 2): Data Grid / chart / rich-text /
+# code-editor / file-upload / PDF / date / tree. The planner gate requires
+# such components to reach APPROVED before page development starts.
+_POMASTER_HIGH_RISK_ID_PREFIXES = (
+    "DATA.EDITABLE_GRID", "DATA.DATA_GRID", "DATA.TREE_GRID", "DATA.PIVOT_GRID",
+    "CHART.",
+    "CONTROL.RICH_TEXT_EDITOR", "CONTROL.CODE_EDITOR",
+    "CONTROL.FILE_UPLOAD", "CONTROL.DRAG_UPLOAD", "CONTROL.IMAGE_UPLOAD",
+    "DATA.PDF_VIEWER", "DATA.DOCUMENT_VIEWER",
+    "CONTROL.DATE_PICKER", "CONTROL.DATE_RANGE", "CONTROL.TIME_PICKER",
+    "CONTROL.DATE_TIME_PICKER", "CONTROL.MONTH_PICKER", "CONTROL.YEAR_PICKER",
+    "DATA.TREE", "CONTROL.TREE_SELECT",
+)
+
+
+def _pomaster_component_is_high_risk(entry):
+    """Return True when a component-selection entry is high-risk.
+
+    High-risk when EITHER the entry explicitly flags ``high_risk: true`` OR
+    its semantic id (``capability_id`` falling back to ``id``) starts with a
+    standard high-risk prefix. Non-high-risk components do not block the
+    gate even if their status is not APPROVED.
+    """
+    if not isinstance(entry, dict):
+        return False
+    if entry.get("high_risk") is True:
+        return True
+    cap = entry.get("capability_id")
+    if not isinstance(cap, str) or not cap:
+        cap = entry.get("id")
+    if not isinstance(cap, str) or not cap:
+        return False
+    cap_u = cap.upper()
+    return any(cap_u.startswith(p) for p in _POMASTER_HIGH_RISK_ID_PREFIXES)
+
+
 def _pomaster_eval_frontend_planner_gate(repo_root, task_dir):
     """Evaluate the frontend planner gate for a task directory.
 
     Returns a dict: {"frontend": bool, "passed": bool, "failed_check": str|None,
     "reason": str}. Non-frontend tasks -> {frontend: False, passed: True} (no-op).
-    Frontend tasks pass only when BOTH initial checks pass:
+    Frontend tasks pass only when ALL wired checks pass:
       - "P2 authorization": lifecycle 00_lifecycle.yaml shows P2 passed/authorized.
       - "frontend_planner gate_status": task.json.frontend_planner.gate_status
         == "passed".
-    The first failing check is reported; future checks (selection-register /
-    POC / entropy) are appended here in later subtasks - this task wires only
-    the two initial checks.
+      - "component_selection": outputs/frontend/10_planned/
+        component-selection-register.yaml exists (fail-closed) and every
+        high-risk component selection has status == APPROVED.
+    The first failing check is reported; future checks (POC / entropy) are
+    appended here in later subtasks.
     """
     from pathlib import Path as _Path
     import json
@@ -519,6 +559,51 @@ def _pomaster_eval_frontend_planner_gate(repo_root, task_dir):
             + (gate_status or "unset")
             + "', expected 'passed'. "
             "运行 task.py planner-gate <task> --status passed --stage <stage> 录入门禁通过。"
+        )
+        return result
+    # component_selection check: high-risk components must be APPROVED.
+    register = _Path(repo_root) / "outputs" / "frontend" / "10_planned" / "component-selection-register.yaml"
+    selections = None
+    if register.is_file():
+        try:
+            reg_data = json.loads(register.read_text(encoding="utf-8"))
+            if isinstance(reg_data, dict):
+                sel = reg_data.get("component_selections")
+                if isinstance(sel, list):
+                    selections = sel
+        except (json.JSONDecodeError, OSError, UnicodeDecodeError):
+            selections = None
+    if selections is None:
+        result["passed"] = False
+        result["failed_check"] = "component_selection"
+        result["reason"] = (
+            "组件选型登记缺失或不可解析 (outputs/frontend/10_planned/"
+            "component-selection-register.yaml) / component selection register "
+            "missing or unparseable. 高风险组件必须登记为 APPROVED 后才能进入开发 "
+            "(fail-closed)。登记表 schema 见 component-selection-register.schema.json。"
+        )
+        return result
+    unapproved = []
+    for entry in selections:
+        if not _pomaster_component_is_high_risk(entry):
+            continue
+        status = ""
+        if isinstance(entry, dict):
+            status = str(entry.get("status", "")).upper()
+        cap = ""
+        if isinstance(entry, dict):
+            cap = entry.get("capability_id") or entry.get("id") or "?"
+        if status != "APPROVED":
+            unapproved.append(str(cap) + "=" + (status or "UNSET"))
+    if unapproved:
+        result["passed"] = False
+        result["failed_check"] = "component_selection"
+        result["reason"] = (
+            "高风险组件未获 APPROVED / high-risk component(s) not APPROVED: "
+            + ", ".join(unapproved)
+            + ". 高风险组件（Data Grid/图表/富文本/代码编辑器/文件上传/PDF/日期/树）"
+            "在 P1<->P2 之间必须完成选型 + POC 并登记为 APPROVED，否则阻断页面开发。"
+            " 更新 outputs/frontend/10_planned/component-selection-register.yaml 后重试。"
         )
         return result
     return result

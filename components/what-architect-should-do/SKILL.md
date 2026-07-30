@@ -18,6 +18,9 @@ description: "Route architecture-audit and framework-selection sub-skills for en
 
 - **`check-project-structure`** — 用"十轴模型"对一个仓库做整体结构合理性审查。适合冷启动或接手陌生仓库时先跑一次。路径：[`skills/check-project-structure/SKILL.md`](skills/check-project-structure/SKILL.md)
 
+- **`foundation-governance`** - 正式开发前建立前端基础治理层（CSS 生效模型、唯一全局样式入口与加载顺序、scoped/global/module 边界、class 命名、第三方接入规则、Design System 所有权、例外机制、迁移闭环、静态扫描、AI 禁止项）。N3。路径：[`skills/foundation-governance/SKILL.md`](skills/foundation-governance/SKILL.md)
+- **`frontend-planner`** - 前端 4 阶段（蓝图/UIUX/开发/治理）门禁编排者，提供进入 check 清单 + 通过/阻断语义 + 如何满足，并说明阻断 hook 读什么、何时阻断。N3。路径：[`skills/frontend-planner/SKILL.md`](skills/frontend-planner/SKILL.md)
+
 （后续 PR 会挂入 `frontend-architecture-advisor` 覆盖 ADR 与前端架构选型场景。）
 
 ## 使用协议
