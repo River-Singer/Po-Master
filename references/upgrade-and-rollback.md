@@ -84,3 +84,45 @@ Rolling v9 back to v8 in pomaster itself: revert `structure_version` in
 `scripts/install_spec_enforcement.py` to the frontend-only body. All four
 changes are string swaps; no vendored content locks are affected. Then run
 `publish_skill.py --confirm` to sync `.agents/skills/pomaster/`.
+
+## Structure v9/v10 frontend provider-lock upgrade
+
+Structure v10 gives the frontend-hard-spec provider the same machine-contract
+layer backend has had since v7: `.provider-lock.json`, `--verify-installed`
+byte-exact verification, atomic install with rollback, symlink/reparse-point
+defense, and REASON_RE integrity in `--curate-task` reasons. The frontend
+protocol bodies (12 required sections) and 5-field frontmatter are unchanged
+from v8 - v10 is injector-mechanism only.
+
+To upgrade an existing consumer from v9 to v10:
+
+1. Run `python .../pomaster/scripts/governance_sync.py --project-root <p>`
+   (dry-run). Frontend already had `recursive=True` since v9, so the only new
+   tracked file is `.provider-lock.json`; it appears under
+   `newly_tracked_files` and `changed_baseline_files`. No `migration_required`
+   block (frontend's `.pomaster-baseline.json` state is forward-compatible).
+2. Run the same command with `--confirm`. The vendored `inject.py` writes all
+   50 provider files + `.provider-lock.json` atomically and verifies the
+   staged install byte-exactly before commit.
+3. To verify an already-installed baseline without writing, run the vendored
+   `components/frontend-hard-spec/scripts/inject.py --project-root <p>
+   --verify-installed`.
+
+To roll back v10 to v9 on a consumer: delete
+`.trellis/spec/frontend/.provider-lock.json` (v9 had no such file). The
+`.pomaster-baseline.json` state is forward-compatible - v9 simply ignores the
+extra `.provider-lock.json` entry. Frontend protocol bodies are identical
+v9/v10.
+
+Rolling v10 back to v9 in pomaster itself: revert `structure_version` 10 -> 9
+in `manifests/components.lock.yaml`, revert `!= 10` -> `!= 9` in
+`scripts/verify_directory_lock.py`, revert `assertEqual(10, ...)` ->
+`assertEqual(9, ...)` in `tests/contracts/test_component_integrity.py`,
+restore `components/frontend-hard-spec/scripts/inject.py` from git (v9 had
+the 391-line `shutil.copy2` version), revert the frontend
+`requires_provider_lock=True` / `_validate_frontend_baseline` json-exclusion
+/ `_verify_backend_install` parameterization in `scripts/governance_sync.py`,
+revert the frontend-hard-spec `content_locks[0]` byte_count/tree_sha256/
+inject.py entry in `manifests/components.lock.yaml`, and delete
+`tests/contracts/test_frontend_provider.py`. Then run
+`publish_skill.py --confirm`.

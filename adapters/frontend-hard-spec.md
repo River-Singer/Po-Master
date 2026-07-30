@@ -37,3 +37,38 @@ extends the same path to the backend layer (see
 `bind-spec` accepts three ID prefixes (`master:`, `backend:`,
 `backend-stack:`) and rejects any ID that does not resolve to an installed
 protocol file once the corresponding spec layer directory exists.
+
+## Provider lock (structure v10)
+
+Since structure v10 the frontend provider has the same machine-contract
+layer backend has had since v7. `scripts/inject.py` now:
+
+- writes `.trellis/spec/frontend/.provider-lock.json` on `install --confirm`
+  (schema_version:1, provider_sha256, files[] with size+sha256);
+- exposes `--verify-installed` as a read-only byte-exact verification mode
+  (no writes; fails on any tampered/missing/extra file);
+- writes every file via `_atomic_write` (tempfile + fsync + os.replace) and
+  rolls back to pre-existing bytes on any failure;
+- refuses symlinks / reparse points on the project root, install target,
+  and every walked child;
+- emits `--curate-task` reason strings carrying full integrity
+  (`frontend-hard-spec id=... source=... bytes=... sha256=...
+  provider_sha256=...`) so a curated entry is provably byte-exact to the
+  provider snapshot that installed it;
+- writes pure JSON to stdout (human-readable progress on stderr), so it is
+  subprocess-friendly.
+
+`scripts/governance_sync.py` now sets `requires_provider_lock=True` for
+frontend: sync verifies the staged install byte-exactly via
+`--verify-installed` and hard-requires `.provider-lock.json` in the incoming
+baseline (the frontend-specific index.md/meta/protocol-name shape check still
+runs as a fast-fail). This closes audit P0-1 (`meta/*.md` now hard-locked)
+and gives P0-4 a byte-exact vendored lock. The `--check-sources` source-side
+drift (external incompatible major version) is unchanged - it is deferred to
+a separate frontend-format migration.
+
+Use `python scripts/governance_sync.py --project-root <project>` to preview
+and `--confirm` to apply. To verify an already-installed baseline without
+writing, run the vendored
+`components/frontend-hard-spec/scripts/inject.py --project-root <project>
+--verify-installed`.

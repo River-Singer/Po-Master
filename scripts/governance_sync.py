@@ -35,6 +35,7 @@ from verify_directory_lock import verify_package  # noqa: E402
 
 
 BASELINE_STATE_NAME = ".pomaster-baseline.json"
+PROVIDER_LOCK_NAME = ".provider-lock.json"
 FRONTEND_RELATIVE = Path(".trellis") / "spec" / "frontend"
 BACKEND_RELATIVE = Path(".trellis") / "spec" / "backend"
 GUIDES_RELATIVE = Path(".trellis") / "spec" / "guides"
@@ -73,6 +74,7 @@ PROVIDERS = {
         managed_relative=FRONTEND_RELATIVE,
         protected_relative=GUIDES_RELATIVE,
         recursive=True,
+        requires_provider_lock=True,
     ),
     "backend-hard-spec": ProviderDescriptor(
         component_id="backend-hard-spec",
@@ -154,7 +156,12 @@ def _managed_hashes(managed_root: Path, *, recursive: bool) -> dict[str, str]:
 
 
 def _validate_frontend_baseline(incoming: dict[str, str]) -> None:
-    """Validate the provider shape without freezing a protocol count."""
+    """Validate the provider shape without freezing a protocol count.
+
+    Provider-managed non-markdown files (.provider-lock.json, .pomaster-baseline.json)
+    are excluded from the protocol/meta shape check - they are governed by the
+    provider-lock byte-exact path, not the markdown catalog shape.
+    """
     if "index.md" not in incoming:
         raise GovernanceSyncError("incoming universal baseline is missing index.md")
     missing_meta = sorted(FRONTEND_META_FILES - set(incoming))
@@ -166,13 +173,17 @@ def _validate_frontend_baseline(incoming: dict[str, str]) -> None:
     protocol_names = sorted(
         name
         for name in incoming
-        if name != "index.md" and "/" not in name
+        if name != "index.md" and "/" not in name and not name.endswith(".json")
     )
     if not protocol_names:
         raise GovernanceSyncError("incoming universal baseline contains no protocols")
     invalid = [name for name in protocol_names if not PROTOCOL_FILE_RE.fullmatch(name)]
     unexpected = sorted(
-        set(incoming) - {"index.md"} - set(protocol_names) - FRONTEND_META_FILES
+        set(incoming)
+        - {"index.md"}
+        - set(protocol_names)
+        - FRONTEND_META_FILES
+        - {PROVIDER_LOCK_NAME, BASELINE_STATE_NAME}
     )
     invalid.extend(unexpected)
     if invalid:
@@ -287,6 +298,7 @@ def _verify_backend_install(
     inject_script: Path,
     project_root: Path,
     runner: Callable[..., subprocess.CompletedProcess[str]],
+    managed_relative: Path = BACKEND_RELATIVE,
 ) -> dict[str, Any]:
     def run_verifier(verification_root: Path) -> dict[str, Any]:
         result = runner(
@@ -318,7 +330,7 @@ def _verify_backend_install(
             raise GovernanceSyncError("vendored backend-hard-spec verification did not report ok")
         return report
 
-    managed_root = project_root / BACKEND_RELATIVE
+    managed_root = project_root / managed_relative
     state_path = managed_root / BASELINE_STATE_NAME
     if not state_path.exists():
         return run_verifier(project_root)
@@ -329,7 +341,7 @@ def _verify_backend_install(
     # managed tree in the governance transaction.
     with tempfile.TemporaryDirectory(prefix="pomaster-provider-verify-") as temporary:
         verification_root = Path(temporary) / "project"
-        verification_target = verification_root / BACKEND_RELATIVE
+        verification_target = verification_root / managed_relative
         verification_target.parent.mkdir(parents=True, exist_ok=True)
         _copy_tree(managed_root, verification_target)
         (verification_target / BASELINE_STATE_NAME).unlink()
@@ -389,9 +401,16 @@ def governance_sync(
         )
         incoming = _managed_hashes(staged_managed, recursive=descriptor.recursive)
         if descriptor.requires_provider_lock:
-            _verify_backend_install(inject_script, staging_project, runner)
+            _verify_backend_install(inject_script, staging_project, runner, descriptor.managed_relative)
             if ".provider-lock.json" not in incoming:
-                raise GovernanceSyncError("incoming backend baseline is missing .provider-lock.json")
+                raise GovernanceSyncError(
+                    f"incoming {descriptor.component_id} baseline is missing .provider-lock.json"
+                )
+            if descriptor.component_id == "frontend-hard-spec":
+                # provider-lock gives byte-exact hard lock; the frontend-baseline
+                # shape check (index.md + meta + protocol-name) is still enforced
+                # so a malformed provider catalog fails fast at sync time.
+                _validate_frontend_baseline(incoming)
         else:
             _validate_frontend_baseline(incoming)
         current_hashes = (
@@ -512,7 +531,7 @@ def governance_sync(
                     ):
                         raise GovernanceSyncError("installed baseline files failed post-write verification")
                     if descriptor.requires_provider_lock:
-                        _verify_backend_install(inject_script, project_root, runner)
+                        _verify_backend_install(inject_script, project_root, runner, descriptor.managed_relative)
                 except Exception:
                     _restore_file(manifest_path, manifest_before)
                     raise

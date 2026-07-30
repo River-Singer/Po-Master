@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "structure_version": 9,
+  "structure_version": 10,
   "package_name": "pomaster",
   "tree_hash_algorithm": "sha256(concat(sort(relative-posix-path + ':' + file-sha256 + LF)))",
   "authoritative_source": "pomaster",
@@ -1029,8 +1029,8 @@
           },
           "source_revision": "sha256-tree:d323c70ff747a5c8898b3b4532bf5af41bbf2cb99fce4b3b5e754f3aed7321c9",
           "file_count": 54,
-          "byte_count": 212578,
-          "tree_sha256": "e704b096898a704b40451f358d6d7551202d7a8fb0bbfd5429acfffe773dee28",
+          "byte_count": 228522,
+          "tree_sha256": "fb404619f6e4e0bca9eff316c953d90cc1c3549979e257168853e52370e79d87",
           "files": [
             {
               "path": "README.md",
@@ -1299,8 +1299,8 @@
             },
             {
               "path": "scripts/inject.py",
-              "sha256": "c739da5d12f441fd34d6fb345ae25b6309518c930e60d2cc5dfb3e69b9e15210",
-              "size": 15564
+              "sha256": "572fa343f08236d71170627f7dbf7977bf1edb31de7baa8983da3a6027aa5606",
+              "size": 31508
             }
           ]
         }
