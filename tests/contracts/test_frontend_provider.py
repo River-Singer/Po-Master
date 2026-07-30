@@ -94,7 +94,7 @@ class InjectTests(unittest.TestCase):
         # 45 protocols + index.md + 4 meta files = 50
         self.assertEqual(50, len(install_files))
         self.assertEqual(
-            "de48b78ed5cedf7dd03db19df54251ec1d2a5ccf16532aeb1e034fe0fe9fa9d3",
+            "0f4a428d013cc50fbff965d6afb1037ed071bfd84f3618b813b255960500de84",
             provider_sha256,
         )
 

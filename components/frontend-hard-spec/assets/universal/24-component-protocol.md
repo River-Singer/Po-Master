@@ -3,6 +3,8 @@ id: master:component-protocol
 priority: P1
 must:
   - 新建前搜索现有组件并记录不能复用的原因
+  - 高风险组件引入前必须做 POC 验证最困难场景
+  - 组件单文件超阈值必须拆分或登记例外
   - 组件归属、Owner、目的和非目标明确
   - Public Component 有类型化 Props、Events、Slots、状态、文档、测试和公开入口
   - 状态至少考虑 loading、empty、error、disabled、readonly、dirty、selected 和 focus
@@ -39,6 +41,8 @@ P1。定义组件分层、复用门槛、目录、Props、Events、Slots、状�
 ## MUST
 
 - 新建前搜索现有组件并记录不能复用的原因。
+- 引入或新建高风险组件（Data Grid、图表、富文本、代码编辑器、文件上传、PDF、日期、树等）前必须做 POC，POC 验证项目最困难场景并通过登记后才能进入生产代码；不得跳过 POC 直接使用。
+- 组件必须有规模上限：单文件组件代码行数超过项目规定阈值（无规定时默认 400 行）必须拆分或登记例外；阈值检查由 lint/CI 机器执行。
 - 组件归属、Owner、目的和非目标明确。
 - Public Component 有类型化 Props、Events、Slots、状态、文档、测试和公开入口。
 - 状态至少考虑 loading、empty、error、disabled、readonly、dirty、selected 和 focus。
