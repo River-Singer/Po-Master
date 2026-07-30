@@ -97,6 +97,61 @@ def _exec_task_py_injection(*, get_repo_root, resolve_task_dir):
     return ns
 
 
+def _exec_planner_gate_helpers():
+    """Return a namespace with the portable planner-gate eval helpers loaded.
+
+    These helpers are injected verbatim into both task.py and the subagent
+    hook; exercising them directly verifies the shared gate decision logic.
+    """
+    module = _load_installer_module()
+    ns = {"json": json}
+    exec(module.PLANNER_GATE_HELPERS, ns)  # noqa: S102 - controlled test surface
+    return ns
+
+
+def _exec_subagent_injection(*, _detect_platform):
+    """Return a namespace with the subagent hook helpers + adapter loaded.
+
+    Real inject-subagent-context.py provides _detect_platform and imports
+    resolve_active_task from common.active_task at call time; tests plant a
+    fake ``common.active_task`` module in sys.modules separately.
+    """
+    module = _load_installer_module()
+    ns = {
+        "json": json,
+        "Path": Path,
+        "sys": sys,
+        "_detect_platform": _detect_platform,
+    }
+    exec(module.SUBAGENT_HOOK_INJECTION, ns)  # noqa: S102 - controlled test surface
+    return ns
+
+
+def _plant_fake_active_task(testcase, resolve_active_task):
+    """Plant a fake common.active_task module so the adapter's import succeeds.
+
+    The adapter does ``from common.active_task import resolve_active_task``
+    inside a try/except at call time; without this it returns None (allow).
+    Restores sys.modules on test cleanup.
+    """
+    import types
+    saved = {k: sys.modules.get(k) for k in ("common", "common.active_task")}
+    fake_common = types.ModuleType("common")
+    fake_at = types.ModuleType("common.active_task")
+    fake_at.resolve_active_task = resolve_active_task
+    sys.modules["common"] = fake_common
+    sys.modules["common.active_task"] = fake_at
+
+    def _restore():
+        for k, v in saved.items():
+            if v is None:
+                sys.modules.pop(k, None)
+            else:
+                sys.modules[k] = v
+
+    testcase.addCleanup(_restore)
+
+
 def _plant_frontend_protocol(root: Path, slug: str = "development-checklist"):
     fe = root / ".trellis" / "spec" / "frontend"
     fe.mkdir(parents=True, exist_ok=True)
@@ -274,6 +329,64 @@ MINIMAL_TASK_PY = textwrap.dedent(
 )
 
 
+MINIMAL_SUBAGENT_HOOK = textwrap.dedent(
+    """\
+    #!/usr/bin/env python3
+    import json
+    import os
+    import sys
+    from pathlib import Path
+
+    AGENT_IMPLEMENT = "trellis-implement"
+    AGENT_CHECK = "trellis-check"
+    AGENT_RESEARCH = "trellis-research"
+    AGENTS_REQUIRE_TASK = (AGENT_IMPLEMENT, AGENT_CHECK)
+    AGENTS_ALL = (AGENT_IMPLEMENT, AGENT_CHECK, AGENT_RESEARCH)
+
+    def find_repo_root(start_path):
+        cur = Path(start_path).resolve()
+        while cur != cur.parent:
+            if (cur / ".git").exists():
+                return str(cur)
+            cur = cur.parent
+        return None
+
+    def _detect_platform(input_data):
+        return "claude"
+
+    def get_current_task(repo_root, input_data):
+        return None
+
+    def _parse_hook_input(input_data):
+        ti = input_data.get("tool_input", {})
+        return ti.get("subagent_type", ""), ti.get("prompt", ""), ti
+
+    def main():
+        try:
+            input_data = json.load(sys.stdin)
+        except json.JSONDecodeError:
+            sys.exit(0)
+        subagent_type, original_prompt, tool_input = _parse_hook_input(input_data)
+        cwd = input_data.get("cwd", os.getcwd())
+        if subagent_type not in AGENTS_ALL:
+            sys.exit(0)
+        repo_root = find_repo_root(cwd)
+        if not repo_root:
+            sys.exit(0)
+        task_dir = get_current_task(repo_root, input_data)
+        if subagent_type in AGENTS_REQUIRE_TASK:
+            if not task_dir:
+                sys.exit(0)
+        output = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow", "updatedInput": tool_input}}
+        print(json.dumps(output, ensure_ascii=False))
+        sys.exit(0)
+
+    if __name__ == "__main__":
+        main()
+    """
+)
+
+
 class InstallSpecEnforcementTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
@@ -281,12 +394,15 @@ class InstallSpecEnforcementTests(unittest.TestCase):
         self.root = Path(self.tmp.name)
         hook_path = self.root / ".claude" / "hooks" / "session-start.py"
         task_path = self.root / ".trellis" / "scripts" / "task.py"
+        subagent_path = self.root / ".claude" / "hooks" / "inject-subagent-context.py"
         hook_path.parent.mkdir(parents=True, exist_ok=True)
         task_path.parent.mkdir(parents=True, exist_ok=True)
         hook_path.write_text(MINIMAL_HOOK, encoding="utf-8")
         task_path.write_text(MINIMAL_TASK_PY, encoding="utf-8")
+        subagent_path.write_text(MINIMAL_SUBAGENT_HOOK, encoding="utf-8")
         self.hook_path = hook_path
         self.task_path = task_path
+        self.subagent_path = subagent_path
 
     def _run(self, *args: str) -> subprocess.CompletedProcess:
         return subprocess.run(
@@ -309,12 +425,14 @@ class InstallSpecEnforcementTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         payload = json.loads(result.stdout.split("\n{")[0] if "{" not in result.stdout[:5] else result.stdout.split("\n[install")[0])
         self.assertTrue(payload["dry_run"])
-        self.assertEqual(len(payload["patches"]), 2)
+        self.assertEqual(len(payload["patches"]), 3)
         actions = {Path(p["path"]).resolve(): p["action"] for p in payload["patches"]}
         self.assertIn(self.hook_path.resolve(), actions)
         self.assertIn(self.task_path.resolve(), actions)
+        self.assertIn(self.subagent_path.resolve(), actions)
         self.assertEqual(actions[self.hook_path.resolve()], "insert")
         self.assertEqual(actions[self.task_path.resolve()], "insert")
+        self.assertEqual(actions[self.subagent_path.resolve()], "insert")
         self.assertEqual(self.hook_path.read_bytes(), original_hook)
         self.assertEqual(self.task_path.read_bytes(), original_task)
 
@@ -329,21 +447,53 @@ class InstallSpecEnforcementTests(unittest.TestCase):
         self.assertIn("# pomaster:spec-enforcement-start", task_after)
         self.assertIn("cmd_bind_spec", task_after)
         self.assertIn("bind-spec", task_after)
+        # Subagent hook gets the planner-gate helpers + the deny call site.
+        sub_after = self.subagent_path.read_text(encoding="utf-8")
+        self.assertIn("# pomaster:spec-enforcement-start", sub_after)
+        self.assertIn("_pomaster_subagent_frontend_gate", sub_after)
+        self.assertIn("permissionDecision", sub_after)
+        # task.py gets the planner-gate cmd_start call + recorder subcommand.
+        self.assertIn("_pomaster_frontend_planner_gate", task_after)
+        self.assertIn("planner-gate", task_after)
+        self.assertIn("cmd_planner_gate", task_after)
         # Backups exist.
         self.assertTrue(self.hook_path.with_suffix(".py.pomaster-backup").is_file())
         self.assertTrue(self.task_path.with_suffix(".py.pomaster-backup").is_file())
+        self.assertTrue(self.subagent_path.with_suffix(".py.pomaster-backup").is_file())
 
     def test_confirm_is_idempotent(self) -> None:
         first = self._run("--confirm")
         self.assertEqual(first.returncode, 0, first.stderr)
-        text1 = self.hook_path.read_text(encoding="utf-8")
+        hook1 = self.hook_path.read_text(encoding="utf-8")
+        task1 = self.task_path.read_text(encoding="utf-8")
+        sub1 = self.subagent_path.read_text(encoding="utf-8")
         second = self._run("--confirm")
         self.assertEqual(second.returncode, 0, second.stderr)
-        text2 = self.hook_path.read_text(encoding="utf-8")
+        hook2 = self.hook_path.read_text(encoding="utf-8")
+        task2 = self.task_path.read_text(encoding="utf-8")
+        sub2 = self.subagent_path.read_text(encoding="utf-8")
         # A second run may re-emit an identical block, but must NOT duplicate
-        # the marker pair count.
-        self.assertEqual(text1.count("# pomaster:spec-enforcement-start"),
-                         text2.count("# pomaster:spec-enforcement-start"))
+        # the marker pair count (pre-existing installer contract).
+        for label, a, b in (
+            ("hook spec-enf", hook1, hook2),
+            ("task spec-enf", task1, task2),
+            ("subagent spec-enf", sub1, sub2),
+        ):
+            self.assertEqual(
+                a.count("# pomaster:spec-enforcement-start"),
+                b.count("# pomaster:spec-enforcement-start"),
+                msg=f"{label} marker count drifted",
+            )
+        # The planner-gate CALL block (my addition) must be byte-stable across
+        # re-runs - its marker count and content do not drift.
+        self.assertEqual(
+            task1.count("# pomaster:planner-gate-start"),
+            task2.count("# pomaster:planner-gate-start"),
+        )
+        self.assertEqual(
+            sub1.count("# pomaster:planner-gate-start"),
+            sub2.count("# pomaster:planner-gate-start"),
+        )
 
     def test_symlinked_project_root_is_refused(self) -> None:
         if os.name == "nt":
@@ -653,6 +803,449 @@ class BindSpecCommandTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         data = json.loads((self.task_dir / "task.json").read_text(encoding="utf-8"))
         self.assertEqual(data["spec_binding"]["protocols"], ["backend:security-protocol"])
+
+
+# Realistic task.py with a cmd_start that mirrors the real shape: a
+# set_active_task anchor (so the planner-gate CALL is injected) and the
+# hardcoded commands dispatch dict.  set_active_task / run_task_hooks are
+# stubbed so cmd_start can be exercised as a real subprocess without the
+# full session runtime.
+REALISTIC_TASK_PY = textwrap.dedent(
+    """\
+    #!/usr/bin/env python3
+    import argparse
+    import sys
+    from pathlib import Path
+
+    class Colors:
+        RED = 'r'; GREEN = 'g'; YELLOW = 'y'
+
+    def colored(msg, color):
+        return msg
+
+    def get_repo_root():
+        return Path.cwd()
+
+    def resolve_task_dir(name, root):
+        return root / name
+
+    def read_json(path):
+        import json
+        return json.loads(path.read_text(encoding='utf-8'))
+
+    def write_json(path, obj):
+        import json
+        path.write_text(json.dumps(obj, ensure_ascii=False, indent=2), encoding='utf-8')
+
+    def set_active_task(task_dir, repo_root):
+        return True
+
+    def run_task_hooks(*a, **k):
+        pass
+
+    FILE_TASK_JSON = 'task.json'
+
+    def cmd_start(args):
+        repo_root = get_repo_root()
+        task_input = args.dir
+        if not task_input:
+            return 1
+        full_path = resolve_task_dir(task_input, repo_root)
+        if not full_path.is_dir():
+            return 1
+        task_dir = full_path.relative_to(repo_root).as_posix()
+        active = set_active_task(task_dir, repo_root)
+        task_json_path = full_path / FILE_TASK_JSON
+        if task_json_path.is_file():
+            data = read_json(task_json_path)
+            if data and data.get('status') == 'planning':
+                data['status'] = 'in_progress'
+                write_json(task_json_path, data)
+        return 0
+
+    def main():
+        parser = argparse.ArgumentParser()
+        subparsers = parser.add_subparsers(dest='command')
+        start_parser = subparsers.add_parser("start")
+        start_parser.add_argument("dir")
+        archive_parser = subparsers.add_parser("archive")
+        archive_parser.add_argument("dir")
+        args = parser.parse_args()
+        commands = {
+            "start": cmd_start,
+            "archive": lambda a: 0,
+        }
+        if args.command in commands:
+            return commands[args.command](args)
+        parser.print_help()
+        return 1
+
+    if __name__ == '__main__':
+        sys.exit(main())
+    """
+)
+
+
+class PlannerGateEvalTests(unittest.TestCase):
+    """Exercise the shared _pomaster_eval_frontend_planner_gate logic directly."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.ns = _exec_planner_gate_helpers()
+        self.task_dir = self.root / "tasks" / "fe-task"
+        self.task_dir.mkdir(parents=True)
+
+    def _write_task(self, protocols, gate_status=None):
+        data = {"spec_binding": {"protocols": protocols}}
+        if gate_status is not None:
+            data["frontend_planner"] = {"gate_status": gate_status, "stage": "P2"}
+        (self.task_dir / "task.json").write_text(
+            json.dumps(data), encoding="utf-8"
+        )
+
+    def _write_lifecycle(self, p2_state="pending", auth_state="not-authorized"):
+        lc = self.root / "outputs" / "frontend" / "10_planned" / "00_lifecycle.yaml"
+        lc.parent.mkdir(parents=True, exist_ok=True)
+        lc.write_text(
+            json.dumps(
+                {
+                    "gates": {"P2": {"state": p2_state}},
+                    "implementation_authorization": {"state": auth_state},
+                }
+            ),
+            encoding="utf-8",
+        )
+
+    def test_non_frontend_task_noops(self) -> None:
+        self._write_task(["backend:security-protocol"])
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertFalse(r["frontend"])
+        self.assertTrue(r["passed"])
+
+    def test_frontend_task_blocks_when_gate_status_missing(self) -> None:
+        self._write_task(["master:x-protocol"])
+        self._write_lifecycle(p2_state="passed")
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertTrue(r["frontend"])
+        self.assertFalse(r["passed"])
+        self.assertEqual(r["failed_check"], "frontend_planner gate_status")
+
+    def test_frontend_task_blocks_when_p2_not_authorized(self) -> None:
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        self._write_lifecycle(p2_state="pending", auth_state="not-authorized")
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertTrue(r["frontend"])
+        self.assertFalse(r["passed"])
+        self.assertEqual(r["failed_check"], "P2 authorization")
+
+    def test_frontend_task_passes_when_both_checks_pass(self) -> None:
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        self._write_lifecycle(p2_state="passed", auth_state="not-authorized")
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertTrue(r["frontend"])
+        self.assertTrue(r["passed"])
+
+    def test_frontend_task_passes_via_implementation_authorization(self) -> None:
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        # gates.P2 pending but implementation_authorization authorized.
+        self._write_lifecycle(p2_state="pending", auth_state="authorized")
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertTrue(r["frontend"])
+        self.assertTrue(r["passed"])
+
+    def test_missing_lifecycle_fails_closed_on_p2(self) -> None:
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        # No lifecycle file at all.
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertTrue(r["frontend"])
+        self.assertFalse(r["passed"])
+        self.assertEqual(r["failed_check"], "P2 authorization")
+
+    def test_reason_is_bilingual_and_names_check(self) -> None:
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        self._write_lifecycle(p2_state="pending", auth_state="not-authorized")
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertIn("P2", r["reason"])
+        self.assertIn("/ P2 authorization not passed", r["reason"])
+
+
+class PlannerGateRecorderTests(unittest.TestCase):
+    """Exercise the injected cmd_planner_gate recorder (writes task.json)."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.task_dir = self.root / "tasks" / "demo"
+        self.task_dir.mkdir(parents=True)
+        (self.task_dir / "task.json").write_text('{"id": "demo"}', encoding="utf-8")
+
+        def _get_repo_root():
+            return self.root
+
+        def _resolve_task_dir(name, root):
+            return root / "tasks" / name
+
+        self.ns = _exec_task_py_injection(
+            get_repo_root=_get_repo_root, resolve_task_dir=_resolve_task_dir
+        )
+
+    def _record(self, status, stage=None, checks=None):
+        args = SimpleNamespace(
+            dir="demo", status=status, stage=stage, checks=checks or []
+        )
+        return self.ns["cmd_planner_gate"](args)
+
+    def test_writes_gate_status_and_stage(self) -> None:
+        rc = self._record("passed", stage="P2")
+        self.assertEqual(rc, 0)
+        data = json.loads((self.task_dir / "task.json").read_text(encoding="utf-8"))
+        self.assertEqual(data["frontend_planner"]["gate_status"], "passed")
+        self.assertEqual(data["frontend_planner"]["stage"], "P2")
+        self.assertEqual(data["frontend_planner"]["checks"], [])
+        self.assertIn("updated_at", data["frontend_planner"])
+
+    def test_records_checks(self) -> None:
+        rc = self._record("passed", stage="P2", checks=["p2-auth=passed", "selection=passed"])
+        self.assertEqual(rc, 0)
+        data = json.loads((self.task_dir / "task.json").read_text(encoding="utf-8"))
+        self.assertEqual(
+            data["frontend_planner"]["checks"],
+            [{"name": "p2-auth", "state": "passed"}, {"name": "selection", "state": "passed"}],
+        )
+
+    def test_rejects_invalid_status(self) -> None:
+        self.assertEqual(self._record("done"), 1)
+
+    def test_rejects_malformed_check(self) -> None:
+        self.assertEqual(self._record("passed", checks=["no-equals"]), 1)
+
+    def test_rerun_overwrites_not_duplicates(self) -> None:
+        self.assertEqual(self._record("pending"), 0)
+        self.assertEqual(self._record("passed", stage="P2"), 0)
+        data = json.loads((self.task_dir / "task.json").read_text(encoding="utf-8"))
+        self.assertEqual(data["frontend_planner"]["gate_status"], "passed")
+        # frontend_planner is a single object, not duplicated.
+        self.assertIsInstance(data["frontend_planner"], dict)
+        self.assertEqual(data["frontend_planner"]["gate_status"], "passed")
+
+
+class PlannerGateInstallTests(unittest.TestCase):
+    """End-to-end install + behavior tests for the planner gate."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.task_path = self.root / ".trellis" / "scripts" / "task.py"
+        self.subagent_path = self.root / ".claude" / "hooks" / "inject-subagent-context.py"
+        self.hook_path = self.root / ".claude" / "hooks" / "session-start.py"
+        self.task_path.parent.mkdir(parents=True, exist_ok=True)
+        self.subagent_path.parent.mkdir(parents=True, exist_ok=True)
+        self.task_path.write_text(REALISTIC_TASK_PY, encoding="utf-8")
+        self.subagent_path.write_text(MINIMAL_SUBAGENT_HOOK, encoding="utf-8")
+        self.hook_path.write_text(MINIMAL_HOOK, encoding="utf-8")
+
+    def _run_installer(self, *args: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), "--project-root", str(self.root), *args],
+            capture_output=True, text=True, encoding="utf-8",
+        )
+
+    def test_gate_call_injected_into_cmd_start_before_flip(self) -> None:
+        self.assertEqual(self._run_installer("--confirm").returncode, 0)
+        tp = self.task_path.read_text(encoding="utf-8")
+        cs = tp.index("def cmd_start(")
+        gate_idx = tp.index("_pomaster_frontend_planner_gate(args, repo_root)", cs)
+        set_idx = tp.index("active = set_active_task(task_dir, repo_root)", cs)
+        self.assertLess(gate_idx, set_idx)
+        # Idempotent marker (single planner-gate call block).
+        self.assertEqual(tp.count("# pomaster:planner-gate-start"), 1)
+
+    def test_patched_files_compile(self) -> None:
+        self.assertEqual(self._run_installer("--confirm").returncode, 0)
+        import py_compile
+        py_compile.compile(str(self.task_path), doraise=True)
+        py_compile.compile(str(self.subagent_path), doraise=True)
+        py_compile.compile(str(self.hook_path), doraise=True)
+
+    def test_cmd_start_blocks_frontend_task_when_gate_not_passed(self) -> None:
+        """cmd_start returns 1 and leaves status='planning' for a blocked frontend task."""
+        self.assertEqual(self._run_installer("--confirm").returncode, 0)
+        # Frontend task (master: protocol) with gate_status NOT set and no P2.
+        task_dir = self.root / "fe-task"
+        task_dir.mkdir()
+        (task_dir / "task.json").write_text(
+            json.dumps({"status": "planning", "spec_binding": {"protocols": ["master:x-protocol"]}}),
+            encoding="utf-8",
+        )
+        completed = subprocess.run(
+            [sys.executable, str(self.task_path), "start", "fe-task"],
+            cwd=self.root, capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+        self.assertEqual(completed.returncode, 1, completed.stdout + completed.stderr)
+        data = json.loads((task_dir / "task.json").read_text(encoding="utf-8"))
+        # Status NOT flipped - the transition was refused.
+        self.assertEqual(data["status"], "planning")
+        self.assertIn("Frontend planner gate BLOCKED", completed.stdout)
+
+    def test_cmd_start_allows_non_frontend_task(self) -> None:
+        """cmd_start no-ops the gate (and flips status) for a non-frontend task."""
+        self.assertEqual(self._run_installer("--confirm").returncode, 0)
+        task_dir = self.root / "be-task"
+        task_dir.mkdir()
+        (task_dir / "task.json").write_text(
+            json.dumps({"status": "planning", "spec_binding": {"protocols": ["backend:sec-protocol"]}}),
+            encoding="utf-8",
+        )
+        completed = subprocess.run(
+            [sys.executable, str(self.task_path), "start", "be-task"],
+            cwd=self.root, capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+        data = json.loads((task_dir / "task.json").read_text(encoding="utf-8"))
+        # Non-frontend -> gate no-op -> status flipped.
+        self.assertEqual(data["status"], "in_progress")
+
+    def test_cmd_start_allows_frontend_task_when_gate_passed(self) -> None:
+        self.assertEqual(self._run_installer("--confirm").returncode, 0)
+        task_dir = self.root / "fe-ok"
+        task_dir.mkdir()
+        (task_dir / "task.json").write_text(
+            json.dumps({
+                "status": "planning",
+                "spec_binding": {"protocols": ["master:x-protocol"]},
+                "frontend_planner": {"gate_status": "passed", "stage": "P2"},
+            }),
+            encoding="utf-8",
+        )
+        lc = self.root / "outputs" / "frontend" / "10_planned" / "00_lifecycle.yaml"
+        lc.parent.mkdir(parents=True, exist_ok=True)
+        lc.write_text(json.dumps({"gates": {"P2": {"state": "passed"}}}), encoding="utf-8")
+        completed = subprocess.run(
+            [sys.executable, str(self.task_path), "start", "fe-ok"],
+            cwd=self.root, capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+        data = json.loads((task_dir / "task.json").read_text(encoding="utf-8"))
+        self.assertEqual(data["status"], "in_progress")
+
+    def test_planner_gate_subcommand_records_status(self) -> None:
+        """The planner-gate subcommand works via the hardcoded dispatch dict."""
+        self.assertEqual(self._run_installer("--confirm").returncode, 0)
+        task_dir = self.root / "fe-task"
+        task_dir.mkdir()
+        (task_dir / "task.json").write_text('{"id": "fe"}', encoding="utf-8")
+        completed = subprocess.run(
+            [sys.executable, str(self.task_path), "planner-gate", "fe-task",
+             "--status", "passed", "--stage", "P2", "--check", "p2=passed"],
+            cwd=self.root, capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+        data = json.loads((task_dir / "task.json").read_text(encoding="utf-8"))
+        self.assertEqual(data["frontend_planner"]["gate_status"], "passed")
+        self.assertEqual(data["frontend_planner"]["checks"], [{"name": "p2", "state": "passed"}])
+
+    def test_subagent_deny_adapter_blocks_trellis_implement(self) -> None:
+        """_pomaster_subagent_frontend_gate returns a deny reason for a blocked frontend task."""
+        task_dir = self.root / "tasks" / "fe-task"
+        task_dir.mkdir(parents=True)
+        (task_dir / "task.json").write_text(
+            json.dumps({"spec_binding": {"protocols": ["master:x-protocol"]}}),
+            encoding="utf-8",
+        )
+
+        class _Active:
+            task_path = "tasks/fe-task"
+            stale = False
+
+        def _detect_platform(input_data):
+            return "claude"
+
+        def _resolve_active_task(repo_root, input_data, platform=None):
+            return _Active()
+
+        _plant_fake_active_task(self, _resolve_active_task)
+        ns = _exec_subagent_injection(_detect_platform=_detect_platform)
+        reason = ns["_pomaster_subagent_frontend_gate"]({}, self.root)
+        self.assertIsNotNone(reason)
+        self.assertIn("trellis-implement", reason)
+        self.assertIn("Frontend planner gate BLOCKED", reason)
+
+    def test_subagent_deny_adapter_allows_non_frontend(self) -> None:
+        task_dir = self.root / "tasks" / "be-task"
+        task_dir.mkdir(parents=True)
+        (task_dir / "task.json").write_text(
+            json.dumps({"spec_binding": {"protocols": ["backend:sec-protocol"]}}),
+            encoding="utf-8",
+        )
+
+        class _Active:
+            task_path = "tasks/be-task"
+            stale = False
+
+        _plant_fake_active_task(self, lambda r, i, platform=None: _Active())
+        ns = _exec_subagent_injection(_detect_platform=lambda i: "claude")
+        self.assertIsNone(ns["_pomaster_subagent_frontend_gate"]({}, self.root))
+
+    def test_subagent_deny_adapter_noops_without_active_task(self) -> None:
+        class _Active:
+            task_path = None
+            stale = False
+
+        _plant_fake_active_task(self, lambda r, i, platform=None: _Active())
+        ns = _exec_subagent_injection(_detect_platform=lambda i: "claude")
+        self.assertIsNone(ns["_pomaster_subagent_frontend_gate"]({}, self.root))
+
+    def test_subagent_call_site_emits_deny_json_shape(self) -> None:
+        """The injected call site in main() produces the PreToolUse deny shape."""
+        self.assertEqual(self._run_installer("--confirm").returncode, 0)
+        sp = self.subagent_path.read_text(encoding="utf-8")
+        # The deny call site is present inside main(), between planner-gate markers.
+        self.assertIn("# pomaster:planner-gate-start", sp)
+        self.assertIn('permissionDecision": "deny"', sp)
+        self.assertIn("permissionDecisionReason", sp)
+        self.assertIn("AGENT_IMPLEMENT", sp)
+
+    def test_spec_tldr_spec_bound_injection_unaffected(self) -> None:
+        """The session-start.py spec-tldr/spec-bound path is unchanged by the
+        subagent patch (different file, different event). Proves no conflict."""
+        self.assertEqual(self._run_installer("--confirm").returncode, 0)
+        hook_after = self.hook_path.read_text(encoding="utf-8")
+        # spec-tldr / spec-bound helpers still injected into session-start.py.
+        self.assertIn("pomaster_spec_enforcement_blocks", hook_after)
+        self.assertIn("_pomaster_build_tldr", hook_after)
+        self.assertIn("_pomaster_build_bound", hook_after)
+        # The subagent hook does NOT carry the spec-tldr payload (separation).
+        sub_after = self.subagent_path.read_text(encoding="utf-8")
+        self.assertNotIn("pomaster_spec_enforcement_blocks", sub_after)
+        self.assertNotIn("<spec-tldr>", sub_after)
+
+    def test_symlinked_subagent_hook_refused(self) -> None:
+        if os.name == "nt":
+            self.skipTest("symlink creation not portable on Windows CI")
+        # Replace the real subagent hook with a symlink; installer must refuse.
+        real_target = self.subagent_path.read_text(encoding="utf-8")
+        self.subagent_path.unlink()
+        try:
+            os.symlink(self.hook_path, self.subagent_path)
+        except OSError:
+            # Restore + skip if symlinks not permitted.
+            self.subagent_path.write_text(real_target, encoding="utf-8")
+            self.skipTest("symlink creation not permitted here")
+        try:
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "--project-root", str(self.root), "--dry-run"],
+                capture_output=True, text=True, encoding="utf-8",
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("symlink", (result.stderr + result.stdout).lower())
+        finally:
+            if self.subagent_path.is_symlink():
+                self.subagent_path.unlink()
+            self.subagent_path.write_text(real_target, encoding="utf-8")
 
 
 if __name__ == "__main__":

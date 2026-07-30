@@ -24,11 +24,28 @@ Patches two files in the consumer project (NOT pomaster itself):
        the corresponding spec layer directory already exists).
      - schema tolerance so downstream readers accept a ``spec_binding`` dict
        on task.json (the hook does the same tolerance on its side)
+     - a ``_pomaster_frontend_planner_gate(args, repo_root)`` stage-gate
+       function called at the TOP of ``cmd_start`` BEFORE the
+       ``planning -> in_progress`` flip. For frontend tasks (detected via a
+       ``master:`` prefix in ``spec_binding.protocols``) it refuses the
+       transition (``return 1``) until the frontend planner gate passes:
+       existing P2 authorization
+       (``outputs/frontend/10_planned/00_lifecycle.yaml``) AND
+       ``task.json.frontend_planner.gate_status == "passed"``. Non-frontend
+       tasks no-op. A ``planner-gate <task> --status ...`` subcommand records
+       ``task.json.frontend_planner.{stage, gate_status, checks[]}``.
 
-Both patches use a marker pair
-(``# pomaster:spec-enforcement-start`` / ``# pomaster:spec-enforcement-end``)
-so re-running is idempotent — the block between markers is replaced instead
-of duplicated.
+3. ``.claude/hooks/inject-subagent-context.py`` - adds a frontend planner
+   gate to the existing PreToolUse (``Task`` / ``Agent``) hook. When
+   ``subagent_type == "trellis-implement"`` and the active task's frontend
+   planner gate has not passed, the hook returns
+   ``permissionDecision: "deny"`` + ``permissionDecisionReason`` instead of
+   the default ``allow`` + rewrite. Non-frontend / no-active-task / passed
+   tasks no-op (clean allow). The ``Task`` matcher is already wired in
+   ``.claude/settings.json``; this installer does NOT touch settings.json.
+
+All patches use marker pairs so re-running is idempotent — the block
+between markers is replaced instead of duplicated.
 
 CLI:
     python scripts/install_spec_enforcement.py --project-root <path>
@@ -55,7 +72,15 @@ MARKER_END = "# pomaster:spec-enforcement-end"
 TARGETS = {
     "hook": Path(".claude") / "hooks" / "session-start.py",
     "task_py": Path(".trellis") / "scripts" / "task.py",
+    "subagent_hook": Path(".claude") / "hooks" / "inject-subagent-context.py",
 }
+
+# Marker used to bracket the frontend planner gate CALL sites (inside
+# ``cmd_start`` and inside the subagent hook's ``main()``).  Distinct from
+# MARKER_START/MARKER_END so the spec-enforcement cleaning loop does not
+# touch the call-site blocks, and vice versa.
+PLANNER_GATE_MARKER_START = "# pomaster:planner-gate-start"
+PLANNER_GATE_MARKER_END = "# pomaster:planner-gate-end"
 
 
 HOOK_INJECTION = '''# ---------------------------------------------------------------------------
@@ -375,6 +400,131 @@ def pomaster_spec_enforcement_blocks(project_dir, trellis_dir, hook_input):
 '''
 
 
+# ---------------------------------------------------------------------------
+# Frontend planner gate helpers (portable).  Injected verbatim into BOTH
+# task.py (TASK_PY_INJECTION) and the subagent hook (SUBAGENT_HOOK_INJECTION)
+# so the cmd_start gate and the PreToolUse deny gate evaluate the SAME logic.
+# This mirrors the existing session-start.py / task.py helper-duplication
+# pattern already used by spec-enforcement (_pomaster_iter_spec_files etc.).
+# The helpers depend only on stdlib (json + pathlib); they never touch the
+# managed .trellis/spec/frontend/*.md baseline.
+# ---------------------------------------------------------------------------
+PLANNER_GATE_HELPERS = '''
+# --- frontend planner gate helpers (portable; shared by task.py + hook) ------
+# gate schema: task.json.frontend_planner.{stage, gate_status, checks[]}
+#   gate_status: "pending" | "passed" | "blocked"
+
+
+def _pomaster_lifecycle_p2_authorized(repo_root):
+    """Return True when outputs/frontend/10_planned/00_lifecycle.yaml shows P2 passed.
+
+    The lifecycle file is JSON-formatted YAML (manage_frontend_lifecycle.py
+    writes it via json.dumps), so json.loads parses it without a YAML dep.
+    P2 is considered passed when either gates.P2.state == "passed" OR
+    implementation_authorization.state == "authorized". Missing file / parse
+    error -> False (fail-closed: the gate cannot confirm authorization).
+    """
+    from pathlib import Path as _Path
+    import json
+    lifecycle = _Path(repo_root) / "outputs" / "frontend" / "10_planned" / "00_lifecycle.yaml"
+    if not lifecycle.is_file():
+        return False
+    try:
+        data = json.loads(lifecycle.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError, UnicodeDecodeError):
+        return False
+    if not isinstance(data, dict):
+        return False
+    gates = data.get("gates")
+    if isinstance(gates, dict):
+        p2 = gates.get("P2")
+        if isinstance(p2, dict) and str(p2.get("state", "")).lower() == "passed":
+            return True
+    auth = data.get("implementation_authorization")
+    if isinstance(auth, dict) and str(auth.get("state", "")).lower() == "authorized":
+        return True
+    return False
+
+
+def _pomaster_task_is_frontend(task_json_data):
+    """Detect a frontend task via spec_binding.protocols containing master: prefixes.
+
+    Detection strategy (documented choice, per PRD requirement 4): a task is
+    frontend iff any bound protocol ID starts with ``master:`` (the frontend
+    hard-spec prefix). This is preferred over task.json.package because
+    spec_binding is the authoritative record of which hard-spec protocols
+    apply, and the planner gate only becomes meaningful once a frontend
+    protocol is bound (via ``task.py bind-spec master:...``). Tasks bound only
+    to backend:* / backend-stack:* or with no binding are non-frontend and the
+    gate no-ops (allow) for them.
+    """
+    if not isinstance(task_json_data, dict):
+        return False
+    binding = task_json_data.get("spec_binding")
+    if not isinstance(binding, dict):
+        return False
+    protocols = binding.get("protocols")
+    if not isinstance(protocols, list):
+        return False
+    return any(isinstance(p, str) and p.startswith("master:") for p in protocols)
+
+
+def _pomaster_eval_frontend_planner_gate(repo_root, task_dir):
+    """Evaluate the frontend planner gate for a task directory.
+
+    Returns a dict: {"frontend": bool, "passed": bool, "failed_check": str|None,
+    "reason": str}. Non-frontend tasks -> {frontend: False, passed: True} (no-op).
+    Frontend tasks pass only when BOTH initial checks pass:
+      - "P2 authorization": lifecycle 00_lifecycle.yaml shows P2 passed/authorized.
+      - "frontend_planner gate_status": task.json.frontend_planner.gate_status
+        == "passed".
+    The first failing check is reported; future checks (selection-register /
+    POC / entropy) are appended here in later subtasks - this task wires only
+    the two initial checks.
+    """
+    from pathlib import Path as _Path
+    import json
+    result = {"frontend": False, "passed": True, "failed_check": None, "reason": ""}
+    task_json = _Path(task_dir) / "task.json"
+    data = None
+    if task_json.is_file():
+        try:
+            data = json.loads(task_json.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError, UnicodeDecodeError):
+            data = None
+    if not _pomaster_task_is_frontend(data):
+        return result
+    result["frontend"] = True
+    if not _pomaster_lifecycle_p2_authorized(repo_root):
+        result["passed"] = False
+        result["failed_check"] = "P2 authorization"
+        result["reason"] = (
+            "P2 授权未通过 (outputs/frontend/10_planned/00_lifecycle.yaml 的 "
+            "gates.P2.state 非 passed 且 implementation_authorization.state "
+            "非 authorized) / P2 authorization not passed. "
+            "运行 manage_frontend_lifecycle.py authorize 完成 P2 授权。"
+        )
+        return result
+    fp = data.get("frontend_planner") if isinstance(data, dict) else None
+    gate_status = ""
+    if isinstance(fp, dict):
+        gate_status = str(fp.get("gate_status", "")).lower()
+    if gate_status != "passed":
+        result["passed"] = False
+        result["failed_check"] = "frontend_planner gate_status"
+        result["reason"] = (
+            "task.json.frontend_planner.gate_status 非 passed (当前="
+            + (gate_status or "未设置")
+            + ") / gate_status is '"
+            + (gate_status or "unset")
+            + "', expected 'passed'. "
+            "运行 task.py planner-gate <task> --status passed --stage <stage> 录入门禁通过。"
+        )
+        return result
+    return result
+'''
+
+
 TASK_PY_INJECTION = '''# ---------------------------------------------------------------------------
 # pomaster spec-enforcement (added by install_spec_enforcement.py).
 # Adds `bind-spec <task> <protocol-id>...` — records the hard-spec protocol
@@ -508,6 +658,99 @@ def cmd_bind_spec(args):
     for pid in merged:
         print(f"  - {pid}")
     return 0
+''' + PLANNER_GATE_HELPERS + '''
+
+# --- frontend planner gate: cmd_start stage-gate + planner-gate recorder ----
+
+
+def _pomaster_frontend_planner_gate(args, repo_root):
+    """cmd_start gate: block planning->in_progress for frontend tasks.
+
+    Called at the TOP of cmd_start BEFORE the planning->in_progress flip.
+    Returns 0 to allow the transition, 1 to block (with a Chinese+English
+    reason naming the failed check and how to satisfy it). Non-frontend tasks
+    and missing task directories no-op (return 0) - cmd_start's own checks
+    handle the not-found case.
+    """
+    # Emit the bilingual reason as UTF-8 regardless of the host console
+    # encoding (mirrors inject-subagent-context.py's stdout reconfigure) so
+    # the Chinese half is readable when captured by the AI runtime.
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
+    except Exception:
+        pass
+    full_path = resolve_task_dir(args.dir, repo_root)
+    if not full_path.is_dir():
+        return 0
+    eval_result = _pomaster_eval_frontend_planner_gate(repo_root, full_path)
+    if not eval_result["frontend"] or eval_result["passed"]:
+        return 0
+    print(colored(
+        "前端规划员门禁阻断 / Frontend planner gate BLOCKED "
+        "(planning -> in_progress refused)",
+        Colors.RED,
+    ))
+    print(f"  失败检查 / failed check: {eval_result['failed_check']}")
+    print(f"  原因 / reason: {eval_result['reason']}")
+    print(colored(
+        "  满足门禁后重新运行 task.py start / "
+        "Re-run `task.py start` after satisfying the gate.",
+        Colors.YELLOW,
+    ))
+    return 1
+
+
+def cmd_planner_gate(args):
+    """Recorder: write task.json.frontend_planner.{stage, gate_status, checks[]}.
+
+    Idempotent: write_json overwrites the whole frontend_planner object, so
+    re-running with the same status does not duplicate state.
+    """
+    from datetime import datetime, timezone
+    repo_root = get_repo_root()
+    full_path = resolve_task_dir(args.dir, repo_root)
+    if not full_path.is_dir():
+        print(colored(f"Error: Task not found: {args.dir}", Colors.RED))
+        return 1
+    task_json = full_path / FILE_TASK_JSON
+    if not task_json.is_file():
+        print(colored(f"Error: task.json missing at {task_json}", Colors.RED))
+        return 1
+    data = read_json(task_json) or {}
+    if not isinstance(data, dict):
+        print(colored("Error: task.json root is not an object", Colors.RED))
+        return 1
+    status = (args.status or "").strip().lower()
+    if status not in ("pending", "passed", "blocked"):
+        print(colored(
+            f"Error: --status must be one of pending|passed|blocked (got: {args.status})",
+            Colors.RED,
+        ))
+        return 1
+    checks = []
+    for raw in args.checks or []:
+        if "=" not in raw:
+            print(colored(f"Error: --check must be name=state (got: {raw})", Colors.RED))
+            return 1
+        name, _, state = raw.partition("=")
+        checks.append({"name": name.strip(), "state": state.strip()})
+    fp = data.get("frontend_planner")
+    if not isinstance(fp, dict):
+        fp = {}
+    fp["gate_status"] = status
+    if args.stage is not None:
+        fp["stage"] = args.stage
+    fp.setdefault("stage", "pre-implementation")
+    fp["checks"] = checks
+    fp["updated_at"] = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    data["frontend_planner"] = fp
+    write_json(task_json, data)
+    print(colored(
+        f"Recorded frontend_planner.gate_status={status} "
+        f"(stage={fp.get('stage')}, checks={len(checks)}) to {full_path.name}",
+        Colors.GREEN,
+    ))
+    return 0
 # --- end pomaster spec-enforcement -----------------------------------------
 '''
 
@@ -533,6 +776,25 @@ TASK_PY_SUBPARSER_INJECTION = '''
     bind_parser.add_argument("--bound-at", default=None, help="Phase name; default 'brainstorm'")
     bind_parser.add_argument("--bound-by", default=None, help="Caller name; default 'trellis-brainstorm'")
     bind_parser.set_defaults(func=cmd_bind_spec)
+
+    # pomaster:planner-gate-call - planner-gate subparser (records frontend_planner gate status)
+    planner_gate_parser = subparsers.add_parser(
+        "planner-gate",
+        help="Record frontend_planner gate status {stage, gate_status, checks[]} in task.json.",
+    )
+    planner_gate_parser.add_argument("dir", help="Task directory or task name")
+    planner_gate_parser.add_argument(
+        "--status", required=True, choices=("pending", "passed", "blocked"),
+        help="Gate status to record",
+    )
+    planner_gate_parser.add_argument(
+        "--stage", default=None, help="Stage name (e.g. P2, pre-implementation)"
+    )
+    planner_gate_parser.add_argument(
+        "--check", action="append", dest="checks", default=[],
+        help="A check entry as name=state (repeatable)",
+    )
+    planner_gate_parser.set_defaults(func=cmd_planner_gate)
 '''
 
 
@@ -542,7 +804,93 @@ TASK_PY_SUBPARSER_INJECTION = '''
 # must also register the command → callable mapping.
 TASK_PY_DISPATCH_INJECTION = (
     '        "bind-spec": cmd_bind_spec,  # pomaster:spec-enforcement-call\n'
+    '        "planner-gate": cmd_planner_gate,  # pomaster:planner-gate-call\n'
 )
+
+
+# Call-site block injected at the TOP of ``cmd_start`` (before the
+# ``active = set_active_task(...)`` line, i.e. BEFORE the planning ->
+# in_progress flip).  Brackets use the planner-gate marker pair so the
+# spec-enforcement cleaning loop leaves it alone.
+TASK_PY_PLANNER_GATE_CALL = (
+    "    # pomaster:planner-gate-start\n"
+    "    _pomaster_planner_gate_rc = _pomaster_frontend_planner_gate(args, repo_root)\n"
+    "    if _pomaster_planner_gate_rc:\n"
+    "        return _pomaster_planner_gate_rc\n"
+    "    # pomaster:planner-gate-end\n"
+)
+
+
+# Call-site block injected into the subagent hook's ``main()`` (before the
+# ``task_dir = get_current_task(...)`` line).  When the active task's frontend
+# planner gate has not passed, emit a PreToolUse ``deny`` and exit instead of
+# the default allow + rewrite.
+SUBAGENT_PLANNER_GATE_CALL = (
+    "    # pomaster:planner-gate-start\n"
+    "    if subagent_type == AGENT_IMPLEMENT:\n"
+    "        _pomaster_deny_reason = _pomaster_subagent_frontend_gate(input_data, repo_root)\n"
+    "        if _pomaster_deny_reason:\n"
+    "            _pomaster_deny_output = {\n"
+    "                \"hookSpecificOutput\": {\n"
+    "                    \"hookEventName\": \"PreToolUse\",\n"
+    "                    \"permissionDecision\": \"deny\",\n"
+    "                    \"permissionDecisionReason\": _pomaster_deny_reason,\n"
+    "                },\n"
+    "            }\n"
+    "            print(json.dumps(_pomaster_deny_output, ensure_ascii=False))\n"
+    "            sys.exit(0)\n"
+    "    # pomaster:planner-gate-end\n"
+)
+
+
+# Helper-function block injected into the subagent hook.  Reuses
+# PLANNER_GATE_HELPERS (same eval logic as task.py) plus a thin adapter that
+# resolves the ACTIVE task (via resolve_active_task) and returns a deny reason
+# string (or None to allow).  Depends only on stdlib + the hook's existing
+# _detect_platform / Path / sys / json names; clean no-op when there is no
+# active task (matches existing hook behavior).
+SUBAGENT_HOOK_INJECTION = PLANNER_GATE_HELPERS + '''
+
+# --- frontend planner gate: subagent (trellis-implement) deny adapter --------
+
+
+def _pomaster_subagent_frontend_gate(input_data, repo_root):
+    """Return a deny reason string if trellis-implement must be blocked, else None.
+
+    No active task / stale task / non-frontend task / passed gate -> None
+    (allow, clean no-op matching existing hook behavior). Frontend task with
+    the gate not passed -> Chinese+English deny reason.
+    """
+    scripts_dir = Path(repo_root) / ".trellis" / "scripts"
+    if str(scripts_dir) not in sys.path:
+        sys.path.insert(0, str(scripts_dir))
+    try:
+        from common.active_task import resolve_active_task  # type: ignore[import-not-found]
+    except Exception:
+        return None  # cannot resolve -> allow (matches existing hook no-op)
+    try:
+        active = resolve_active_task(
+            Path(repo_root), input_data, platform=_detect_platform(input_data)
+        )
+    except Exception:
+        return None
+    if not active.task_path or active.stale:
+        return None
+    task_dir = Path(repo_root) / active.task_path
+    if not task_dir.is_dir():
+        return None
+    eval_result = _pomaster_eval_frontend_planner_gate(repo_root, task_dir)
+    if not eval_result["frontend"] or eval_result["passed"]:
+        return None
+    return (
+        "前端规划员门禁阻断：trellis-implement 派发被拒绝 / "
+        "Frontend planner gate BLOCKED: trellis-implement dispatch denied. "
+        "失败检查 / failed check: "
+        + str(eval_result["failed_check"])
+        + ". 原因 / reason: "
+        + eval_result["reason"]
+    )
+'''
 
 
 def _refuse_symlink(path: Path) -> None:
@@ -589,6 +937,28 @@ def _replace_marker_block(text: str, replacement: str) -> str:
 
 def _wrap_block(body: str) -> str:
     return f"{MARKER_START}\n{body.rstrip()}\n{MARKER_END}\n"
+
+
+def _has_named_marker(text: str, start: str, end: str) -> bool:
+    return start in text and end in text
+
+
+def _replace_named_marker_block(text: str, start: str, end: str, replacement: str) -> str:
+    """Replace the block between the FIRST *start*/*end* marker pair.
+
+    Mirrors ``_replace_marker_block`` but for arbitrary marker pairs (used for
+    the planner-gate call-site markers, which are distinct from the
+    spec-enforcement markers so neither cleaning loop touches the other).
+    Operates on whole lines so an indented call site (e.g. inside ``cmd_start``)
+    is replaced without double-indenting the replacement on re-run.
+    """
+    s = text.index(start)
+    line_start = text.rfind("\n", 0, s) + 1
+    e = text.index(end, s) + len(end)
+    line_end = text.find("\n", e)
+    if line_end == -1:
+        line_end = len(text)
+    return text[:line_start] + replacement.rstrip("\n") + "\n" + text[line_end + 1 :]
 
 
 def plan_hook_patch(project_root: Path) -> dict:
@@ -708,6 +1078,31 @@ def plan_task_py_patch(project_root: Path) -> dict:
         line_end = cleaned.find("\n", idx) + 1
         cleaned = cleaned[:line_end] + dispatch_block + cleaned[line_end:]
 
+    # Inject the planner-gate CALL at the top of cmd_start, before the
+    # ``active = set_active_task(...)`` line (i.e. BEFORE the planning ->
+    # in_progress flip).  Uses the planner-gate marker pair so re-runs
+    # replace the call block instead of duplicating it.  If cmd_start or the
+    # anchor is absent (e.g. a minimal test fixture), skip the call injection
+    # non-fatally - the gate helper definitions are still installed.
+    call_block = TASK_PY_PLANNER_GATE_CALL.rstrip("\n")
+    cs_idx = cleaned.find("def cmd_start(")
+    if cs_idx != -1:
+        region_end = len(cleaned)
+        for region_marker in ("\ndef main(", "\ndef cmd_", "\ndef show_usage"):
+            mi = cleaned.find(region_marker, cs_idx + 1)
+            if mi != -1 and mi < region_end:
+                region_end = mi
+        region = cleaned[cs_idx:region_end]
+        if _has_named_marker(region, PLANNER_GATE_MARKER_START, PLANNER_GATE_MARKER_END):
+            region = _replace_named_marker_block(
+                region, PLANNER_GATE_MARKER_START, PLANNER_GATE_MARKER_END, call_block
+            )
+        else:
+            call_anchor = "    active = set_active_task(task_dir, repo_root)"
+            if call_anchor in region:
+                region = region.replace(call_anchor, call_block + "\n" + call_anchor, 1)
+        cleaned = cleaned[:cs_idx] + region + cleaned[region_end:]
+
     return {
         "path": str(task_py),
         "action": "update" if _has_marker(text) else "insert",
@@ -726,6 +1121,69 @@ def _summarize(plan: dict) -> str:
     )
 
 
+def plan_subagent_hook_patch(project_root: Path) -> dict:
+    """Return the planned patch summary for the subagent PreToolUse hook.
+
+    Patches ``.claude/hooks/inject-subagent-context.py`` (a NEW target file
+    type - not marker-delimited before this install). Two injections:
+
+    1. A helper-definition block (``SUBAGENT_HOOK_INJECTION``) wrapped in the
+       spec-enforcement marker pair, inserted before ``def main(``. Contains
+       the shared planner-gate eval helpers + the
+       ``_pomaster_subagent_frontend_gate`` adapter.
+    2. A call-site block (``SUBAGENT_PLANNER_GATE_CALL``) wrapped in the
+       planner-gate marker pair, inserted in ``main()`` before
+       ``task_dir = get_current_task(...)``.
+
+    Both are idempotent: re-runs replace the marker blocks. Symlinks are
+    refused; a missing file is skipped (non-fatal) so the installer still
+    patches the other two targets.
+    """
+    hook_path = project_root / TARGETS["subagent_hook"]
+    if not hook_path.is_file():
+        return {"path": str(hook_path), "action": "skip", "reason": "subagent hook missing"}
+    _refuse_symlink(hook_path)
+    text = hook_path.read_text(encoding="utf-8")
+    def_block = _wrap_block(SUBAGENT_HOOK_INJECTION)
+
+    if _has_marker(text):
+        text_wo = _replace_marker_block(text, "")
+        while _has_marker(text_wo):
+            text_wo = _replace_marker_block(text_wo, "")
+    else:
+        text_wo = text
+
+    lines = text_wo.splitlines(keepends=True)
+    insert_idx = None
+    for idx, line in enumerate(lines):
+        if line.startswith("def main("):
+            insert_idx = idx
+            break
+    if insert_idx is None:
+        insert_idx = len(lines)
+    new_lines = lines[:insert_idx] + [def_block + "\n"] + lines[insert_idx:]
+    joined = "".join(new_lines)
+
+    # Inject the planner-gate call into main() before task_dir resolution.
+    call_block = SUBAGENT_PLANNER_GATE_CALL.rstrip("\n")
+    if _has_named_marker(joined, PLANNER_GATE_MARKER_START, PLANNER_GATE_MARKER_END):
+        joined = _replace_named_marker_block(
+            joined, PLANNER_GATE_MARKER_START, PLANNER_GATE_MARKER_END, call_block
+        )
+    else:
+        call_anchor = "    task_dir = get_current_task(repo_root, input_data)"
+        if call_anchor in joined:
+            joined = joined.replace(call_anchor, call_block + "\n" + call_anchor, 1)
+
+    return {
+        "path": str(hook_path),
+        "action": "update" if _has_marker(text) else "insert",
+        "new_text": joined,
+        "current_bytes": len(text),
+        "new_bytes": len(joined),
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="install_spec_enforcement", description=__doc__)
     parser.add_argument("--project-root", required=True, help="Consumer project root")
@@ -738,7 +1196,11 @@ def main() -> int:
     write = args.confirm and not args.dry_run
 
     root = _find_project_root(args.project_root)
-    plans = [plan_hook_patch(root), plan_task_py_patch(root)]
+    plans = [
+        plan_hook_patch(root),
+        plan_task_py_patch(root),
+        plan_subagent_hook_patch(root),
+    ]
 
     report = {
         "project_root": str(root),
