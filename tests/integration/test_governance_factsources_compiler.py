@@ -1,0 +1,311 @@
+"""Integration tests for compile_frontend_governance_factsources.py.
+
+Verifies the producer that closes the "必须有 artifact 但没人产 artifact" gap in
+the frontend planner gate: it derives + scaffolds the five governance factsources
+(component-selection / architecture / state-ownership / vendor-adapter /
+migration-ledger) from upstream 10_planned facts, validates them against
+document-contracts.json, and writes them atomically with byte-identical reruns.
+
+The closed-loop test proves the key behavior: once the producer has run, the
+planner-gate eval no longer fails on "missing artifact" - it fails on the
+unfilled human decision fields (e.g. state_ownership missing owner), which is
+the intended derive+scaffold contract.
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+PACKAGE_ROOT = Path(__file__).resolve().parents[2]
+PRODUCER = PACKAGE_ROOT / "components/what-frontend-coding-should-do/scripts/compile_frontend_governance_factsources.py"
+INSTALLER = PACKAGE_ROOT / "scripts/install_spec_enforcement.py"
+VALIDATOR = PACKAGE_ROOT / "components/what-frontend-coding-should-do/scripts/validate_frontend_delivery.py"
+SCHEMA_ROOT = PACKAGE_ROOT / "components/what-frontend-coding-should-do/references/schemas"
+
+BASELINE_SHA = "a" * 64
+
+
+def _load_producer():
+    spec = importlib.util.spec_from_file_location("compile_frontend_governance_factsources", PRODUCER)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"failed to load {PRODUCER}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _load_gate_helpers():
+    """Return a namespace with _pomaster_eval_frontend_planner_gate loaded."""
+    ispec = importlib.util.spec_from_file_location("pomaster_install_spec_enforcement", INSTALLER)
+    module = importlib.util.module_from_spec(ispec)
+    ispec.loader.exec_module(module)
+    ns = {"json": json}
+    exec(module.PLANNER_GATE_HELPERS, ns)  # noqa: S102 - controlled test surface
+    return ns
+
+
+def _run_cli(*args, env_root: Path) -> subprocess.CompletedProcess:
+    env = dict(os.environ)
+    env.update({"PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1"})
+    return subprocess.run(
+        [sys.executable, str(PRODUCER), "--project-root", str(env_root), *args],
+        capture_output=True, text=True, env=env,
+    )
+
+
+class _Fixture:
+    """A minimal consumer project tree with baseline + optional upstream facts."""
+
+    def __init__(self, tmp: Path):
+        self.root = tmp
+        self.baseline = tmp / "outputs/frontend/00_input/blueprint-baseline.yaml"
+        self.baseline.parent.mkdir(parents=True, exist_ok=True)
+        self.write_baseline()
+        (tmp / "outputs/frontend/10_planned").mkdir(parents=True, exist_ok=True)
+
+    def write_baseline(self, sha: str = BASELINE_SHA) -> None:
+        self.baseline.write_text(json.dumps({
+            "schema_version": 2,
+            "document_type": "blueprint-baseline",
+            "blueprint": {"id": "BP-1", "version": "1.0.0", "sha256": sha, "approval_state": "approved", "effective_state": "effective"},
+        }), encoding="utf-8")
+
+    def write_process_interface(self, states=None) -> None:
+        doc = {
+            "schema_version": 3, "document_type": "process-task-interface-model",
+            "blueprint_sha256": BASELINE_SHA, "processes": [], "tasks": [],
+            "pages": [{"id": "PAGE.BUC_DETAIL"}], "scenes": [],
+            "states": states if states is not None else [
+                {"id": "UISTATE-idle", "page_id": "PAGE.BUC_DETAIL", "dimension": "request", "value": "idle", "coordinate_state": "planned"},
+                {"id": "UISTATE-dirty", "page_id": "PAGE.BUC_DETAIL", "dimension": "edit", "value": "dirty", "coordinate_state": "planned"},
+                {"id": "UISTATE-view", "page_id": "PAGE.BUC_DETAIL", "dimension": "mode", "value": "view", "coordinate_state": "planned"},
+            ],
+            "transitions": [],
+        }
+        (self.root / "outputs/frontend/10_planned/02_process-task-interface.yaml").write_text(json.dumps(doc), encoding="utf-8")
+
+    def write_package_json(self, deps=None) -> None:
+        (self.root / "package.json").write_text(json.dumps({"dependencies": deps if deps is not None else {"ag-grid-vue3": "31.0.0", "element-plus": "2.7.0", "vite": "5.0.0"}}), encoding="utf-8")
+
+    def write_src(self, dirs=("app", "pages", "features", "shared", "entities")) -> None:
+        for name in dirs:
+            (self.root / "src" / name).mkdir(parents=True, exist_ok=True)
+
+    def governance_path(self, name: str) -> Path:
+        return self.root / "outputs/frontend/10_planned" / name
+
+
+class GovernanceFactsourcesCompilerTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.fixture = _Fixture(Path(self.tmp.name))
+        self.module = _load_producer()
+
+    # --- derivation -----------------------------------------------------
+
+    def test_state_ownership_derived_from_process_interface(self) -> None:
+        self.fixture.write_process_interface()
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        states = docs["outputs/frontend/10_planned/state-ownership-matrix.yaml"]["states"]
+        by_id = {s["state_id"]: s for s in states}
+        self.assertEqual(by_id["UISTATE-idle"]["category"], "server")
+        self.assertEqual(by_id["UISTATE-dirty"]["category"], "editing")
+        self.assertEqual(by_id["UISTATE-view"]["category"], "ui")
+        # owner is left absent (gate fail-closed on missing owner until human fills it)
+        self.assertFalse(any("owner" in s for s in states))
+        self.assertEqual(docs["outputs/frontend/10_planned/state-ownership-matrix.yaml"]["blueprint_sha256"], BASELINE_SHA)
+
+    def test_vendor_adapters_derived_from_package_json(self) -> None:
+        self.fixture.write_package_json()
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        libs = {l["library"]: l for l in docs["outputs/frontend/10_planned/vendor-adapter-registry.yaml"]["libraries"]}
+        self.assertIn("ag-grid", libs)
+        self.assertIn("element-plus", libs)
+        self.assertNotIn("vite", libs)  # non-UI build tool filtered out
+        # direct_usage_in_business_pages + adapter_dir left absent (gate fail-closed)
+        self.assertFalse(any("direct_usage_in_business_pages" in l or "adapter_dir" in l for l in libs.values()))
+
+    def test_architecture_layers_derived_from_src(self) -> None:
+        self.fixture.write_src()
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        layers = docs["outputs/frontend/10_planned/architecture-constraints.yaml"]["layers"]
+        self.assertEqual([l["layer"] for l in layers], ["app", "entities", "features", "pages", "shared"])
+        # responsibility/public_api are non-empty TODO placeholders (gate passes on non-empty)
+        for layer in layers:
+            self.assertTrue(layer["responsibility"].strip())
+            self.assertTrue(layer["public_api"].strip())
+
+    def test_architecture_falls_back_to_placeholder_without_src(self) -> None:
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        arch = docs["outputs/frontend/10_planned/architecture-constraints.yaml"]
+        self.assertEqual(len(arch["layers"]), 1)  # minItems:1 satisfied
+        self.assertEqual(arch["layers"][0]["layer"], "TODO")
+
+    def test_component_selection_and_migration_are_empty_scaffolds(self) -> None:
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        self.assertEqual(docs["outputs/frontend/10_planned/component-selection-register.yaml"]["component_selections"], [])
+        self.assertEqual(docs["outputs/frontend/10_planned/component-selection-register.yaml"]["component_gaps"], [])
+        self.assertEqual(docs["outputs/frontend/10_planned/migration-ledger.yaml"]["items"], [])
+
+    # --- missing upstream ------------------------------------------------
+
+    def test_no_baseline_returns_empty_no_raise(self) -> None:
+        self.fixture.baseline.unlink()
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        self.assertEqual(docs, {})
+
+    def test_missing_upstream_still_produces_valid_scaffolds(self) -> None:
+        # baseline only - no process-interface, no package.json, no src/
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        self.assertEqual(len(docs), 5)
+        for path, doc in docs.items():
+            self.assertEqual(doc["blueprint_sha256"], BASELINE_SHA)
+        # state-ownership empty (no process model), vendor empty (no package.json)
+        self.assertEqual(docs["outputs/frontend/10_planned/state-ownership-matrix.yaml"]["states"], [])
+        self.assertEqual(docs["outputs/frontend/10_planned/vendor-adapter-registry.yaml"]["libraries"], [])
+
+    # --- validation -----------------------------------------------------
+
+    def test_documents_validate_against_document_contracts(self) -> None:
+        self.fixture.write_process_interface()
+        self.fixture.write_package_json()
+        self.fixture.write_src()
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        contracts = json.loads((SCHEMA_ROOT / "document-contracts.json").read_text(encoding="utf-8"))
+        # import validate_document from the validator module
+        vspec = importlib.util.spec_from_file_location("validate_frontend_delivery", VALIDATOR)
+        vmod = importlib.util.module_from_spec(vspec)
+        vspec.loader.exec_module(vmod)
+        for path, doc in docs.items():
+            errors = vmod.validate_document(doc["document_type"], doc, contracts)
+            self.assertEqual(errors, [], f"{path} failed validation: {errors}")
+
+    # --- CLI: dry-run, confirm, byte-identity, exit codes ---------------
+
+    def test_dry_run_writes_nothing(self) -> None:
+        result = _run_cli(env_root=self.fixture.root)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(list((self.fixture.root / "outputs/frontend/10_planned").glob("*.yaml")))
+        payload = json.loads(result.stdout)
+        self.assertTrue(payload["ok"])
+        self.assertTrue(payload["dry_run"])
+        self.assertEqual(len(payload["changes"]), 5)
+        self.assertTrue(all(c["status"] == "added" for c in payload["changes"]))
+
+    def test_confirm_writes_five_files(self) -> None:
+        result = _run_cli("--confirm", env_root=self.fixture.root)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for name in ("component-selection-register.yaml", "architecture-constraints.yaml",
+                     "state-ownership-matrix.yaml", "vendor-adapter-registry.yaml", "migration-ledger.yaml"):
+            self.assertTrue(self.fixture.governance_path(name).is_file(), name)
+
+    def test_confirm_is_byte_identical_and_preserves_mtime(self) -> None:
+        _run_cli("--confirm", env_root=self.fixture.root)
+        before = {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in self.fixture.governance_path("").parent.glob("*.yaml")}
+        result = _run_cli("--confirm", env_root=self.fixture.root)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        payload = json.loads(result.stdout)
+        self.assertTrue(all(c["status"] == "unchanged" for c in payload["changes"]))
+        after = {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in self.fixture.governance_path("").parent.glob("*.yaml")}
+        self.assertEqual(before, after)
+
+    def test_failure_exit_code_on_invalid_baseline(self) -> None:
+        # baseline without blueprint.sha256 -> GovernanceError
+        self.fixture.baseline.write_text(json.dumps({
+            "schema_version": 2, "document_type": "blueprint-baseline", "blueprint": {"id": "BP-1"},
+        }), encoding="utf-8")
+        result = _run_cli("--confirm", env_root=self.fixture.root)
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stderr)
+        self.assertFalse(payload["ok"])
+        # no partial output written
+        self.assertFalse(self.fixture.governance_path("architecture-constraints.yaml").is_file())
+
+    # --- closed loop with the planner gate -------------------------------
+
+    def test_closed_loop_gate_fails_on_decision_not_on_missing_artifact(self) -> None:
+        """After the producer runs, the gate no longer reports 'missing artifact';
+        it reports the unfilled decision field (state_ownership missing owner).
+
+        With the process-interface present, the producer derives state rows (with
+        no owner) so the gate advances past the missing-artifact checks and fails
+        at state_ownership - the human decision. This is the derive+scaffold
+        contract: the missing-artifact gap is closed; only the decision remains.
+        """
+        ns = _load_gate_helpers()
+        root = self.fixture.root
+        self.fixture.write_process_interface()  # upstream states exist
+        task_dir = root / "tasks/fe-task"
+        task_dir.mkdir(parents=True)
+        (task_dir / "task.json").write_text(json.dumps({
+            "spec_binding": {"protocols": ["master:x-protocol"]},
+            "frontend_planner": {"gate_status": "passed", "stage": "P2"},
+        }), encoding="utf-8")
+        (root / "outputs/frontend/10_planned/00_lifecycle.yaml").write_text(json.dumps({
+            "gates": {"P2": {"state": "passed"}},
+            "implementation_authorization": {"state": "authorized"},
+        }), encoding="utf-8")
+
+        # Before producing: gate fails on the first missing factsource artifact.
+        r = ns["_pomaster_eval_frontend_planner_gate"](root, task_dir)
+        self.assertTrue(r["frontend"])
+        self.assertFalse(r["passed"])
+        self.assertEqual(r["failed_check"], "component_selection")
+
+        # Produce the five factsources (derives state rows from the process model).
+        _run_cli("--confirm", env_root=root)
+
+        # After producing: the five artifacts exist + parse, so the gate advances
+        # past component_selection (empty -> no high-risk block) and past
+        # architecture_constraints (TODO responsibility is non-empty), and fails at
+        # state_ownership because the derived states have no owner (human decision).
+        r2 = ns["_pomaster_eval_frontend_planner_gate"](root, task_dir)
+        self.assertFalse(r2["passed"], r2)
+        self.assertEqual(r2["failed_check"], "state_ownership")
+        self.assertIn("missing owner", r2["reason"])
+
+    def test_closed_loop_passes_when_decisions_filled(self) -> None:
+        """Once the human fills the decision fields, the gate fully passes."""
+        ns = _load_gate_helpers()
+        root = self.fixture.root
+        task_dir = root / "tasks/fe-task"
+        task_dir.mkdir(parents=True)
+        (task_dir / "task.json").write_text(json.dumps({
+            "spec_binding": {"protocols": ["master:x-protocol"]},
+            "frontend_planner": {"gate_status": "passed", "stage": "P2"},
+        }), encoding="utf-8")
+        (root / "outputs/frontend/10_planned/00_lifecycle.yaml").write_text(json.dumps({
+            "gates": {"P2": {"state": "passed"}},
+            "implementation_authorization": {"state": "authorized"},
+        }), encoding="utf-8")
+        _run_cli("--confirm", env_root=root)
+        # Fill every decision field the gate checks
+        arch = self.fixture.governance_path("architecture-constraints.yaml")
+        arch_doc = json.loads(arch.read_text(encoding="utf-8"))
+        for layer in arch_doc["layers"]:
+            layer["responsibility"] = "owns UI composition"
+            layer["public_api"] = "@/shared/ui"
+        arch.write_text(json.dumps(arch_doc), encoding="utf-8")
+        som = self.fixture.governance_path("state-ownership-matrix.yaml")
+        som.write_text(json.dumps({
+            "document_type": "state-ownership-matrix", "schema_version": 1,
+            "states": [{"state_id": "S1", "category": "ui", "owner": "pages/x"}],
+        }), encoding="utf-8")
+        var = self.fixture.governance_path("vendor-adapter-registry.yaml")
+        var.write_text(json.dumps({
+            "document_type": "vendor-adapter-registry", "schema_version": 1,
+            "libraries": [{"library": "ag-grid", "adapter_dir": "@/shared/grid", "direct_usage_in_business_pages": "forbidden"}],
+        }), encoding="utf-8")
+        r = ns["_pomaster_eval_frontend_planner_gate"](root, task_dir)
+        self.assertTrue(r["passed"], r["reason"])
+
+
+if __name__ == "__main__":
+    unittest.main()

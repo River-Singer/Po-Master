@@ -17,7 +17,7 @@
     "what-documenter-should-do"
   ],
   "structure": {
-    "canonical_tree_sha256": "6b12166d9e52187841304b33ca7c6749be062eeb95b331089a96b1cf0ce24689",
+    "canonical_tree_sha256": "95faaef775a52a695b3a2aee217decb69b01ddc0aef0e10c661c262b5a8cc2a8",
     "controlled_children": [
       {
         "path": ".",
@@ -459,6 +459,7 @@
           "compile_frontend_preimplementation.py",
           "compile_frontend_product_engineering.py",
           "compile_frontend_technical_audit.py",
+          "compile_frontend_governance_factsources.py",
           "compile_uiux_functional_spec.py",
           "_guide_frontmatter.py",
           "manage_blueprint_feedback.py",
@@ -487,6 +488,7 @@
           "compile_frontend_preimplementation.py",
           "compile_frontend_product_engineering.py",
           "compile_frontend_technical_audit.py",
+          "compile_frontend_governance_factsources.py",
           "compile_uiux_functional_spec.py",
           "_guide_frontmatter.py",
           "manage_blueprint_feedback.py",

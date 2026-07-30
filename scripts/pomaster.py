@@ -47,6 +47,10 @@ from compile_frontend_backend_handoff import (  # noqa: E402
     render_markdown,
     validate_handoff_responsibility_bindings,
 )
+from compile_frontend_governance_factsources import (  # noqa: E402
+    GovernanceError,
+    compile_governance_factsources,
+)
 from frontend_backend_contract import validate_backend_response  # noqa: E402
 from manage_frontend_lifecycle import LifecycleError, closeout as lifecycle_closeout  # noqa: E402
 from pomaster_transaction import (  # noqa: E402
@@ -405,6 +409,12 @@ def _plan(args: argparse.Namespace) -> tuple[dict[str, bytes], dict[str, Any]]:
             confirmation = build_predevelopment_confirmation(root)
             payloads[CONFIRMATION_PATH] = pretty_bytes(confirmation)
             payloads[CONFIRMATION_MARKDOWN_PATH] = render_predevelopment_confirmation(confirmation)
+        # Governance factsources (component-selection / architecture / state /
+        # vendor / migration) derive + scaffold from the blueprint baseline + any
+        # upstream 10_planned facts. Blueprint-bound: returns {} (no payloads) when
+        # no baseline is present, so prepare simply skips them on a fresh project.
+        for rel_path, document in compile_governance_factsources(root).items():
+            payloads[rel_path] = canonical(document)
     elif args.command in {"maintain", "closeout"}:
         try:
             verify_current_p2_authorization(root, args.task_id)

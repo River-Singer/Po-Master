@@ -691,6 +691,34 @@ class PomasterAtomicCliTests(unittest.TestCase):
         self.assertEqual("blocked", condition["state"])
         self.assertIn("stale", json.dumps(condition, ensure_ascii=False))
 
+    def test_prepare_writes_governance_factsources_in_same_transaction(self) -> None:
+        """pomaster prepare --confirm must produce the five planner-gate governance
+        factsources alongside the matrix/confirmation/current-state, closing the
+        'no producer' gap so the gate is no longer fail-closed on missing artifacts."""
+        preview = self.cli("prepare")
+        gov_names = (
+            "component-selection-register.yaml", "architecture-constraints.yaml",
+            "state-ownership-matrix.yaml", "vendor-adapter-registry.yaml",
+            "migration-ledger.yaml",
+        )
+        gov_paths = {f"outputs/frontend/10_planned/{name}" for name in gov_names}
+        self.assertTrue(gov_paths.issubset(set(preview["changed_outputs"])), preview["changed_outputs"])
+        # dry-run writes nothing
+        self.assertFalse(any((self.root / "outputs/frontend/10_planned" / name).exists() for name in gov_names))
+
+        committed = self.cli("prepare", "--confirm")
+        self.assertTrue(committed["committed"])
+        for name in gov_names:
+            path = self.root / "outputs/frontend/10_planned" / name
+            self.assertTrue(path.is_file(), name)
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(self.blueprint_sha, doc["blueprint_sha256"], name)
+        # re-run is byte-identical (no rewrite, mtime preserved)
+        before = {name: (self.root / "outputs/frontend/10_planned" / name).read_bytes() for name in gov_names}
+        self.cli("prepare", "--confirm")
+        after = {name: (self.root / "outputs/frontend/10_planned" / name).read_bytes() for name in gov_names}
+        self.assertEqual(before, after)
+
 
 if __name__ == "__main__":
     unittest.main()

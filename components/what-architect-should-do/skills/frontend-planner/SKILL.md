@@ -68,6 +68,7 @@ description: Frontend lifecycle stage-gate planner - the 4-stage gate checklists
 **如何满足**：
 - P2：运行 `manage_frontend_lifecycle.py authorize`
 - gate_status：运行 `task.py planner-gate <task> --status passed --stage <stage>`
+- **五个事实源由 prepare lane 自动生成（derive + scaffold）**：运行 `python scripts/pomaster.py --project-root . --task-id <task> --review-range <range> --confirm prepare`（或独立运行 `compile_frontend_governance_factsources.py --project-root . --confirm`）。编译器从蓝图 baseline + 上游 `10_planned` 事实派生能派生的部分（状态归属行从 `02_process-task-interface` 的 states[] 派生、架构层从 `src/` 扫描、第三方适配从 `package.json` 派生），并脚手架其余部分。产出 schema-valid 且 gate 可解析，故"事实源缺失"的 fail-closed 不再命中；但下列决策字段留给你填（填完重跑 `pomaster prepare --confirm`，幂等不覆盖未变字段）：
 - 组件选型：在 `component-selection-register.yaml` 中为每个高风险组件完成 `UNASSESSED -> REQUIREMENTS_DEFINED -> CANDIDATE -> POC_REQUIRED -> POC_PASSED -> APPROVED` 状态机；POC 必须验证项目最困难场景（不能只验证"能显示一个表格"）；非高风险组件不拦
 - COMPONENT-GAP：注册表无合适组件时，创建 gap 记录，不得自行创造组件；阻断性 gap 必须先解决
 - 架构约束：在 `architecture-constraints.yaml` 声明唯一目录架构名 + 每层 `{layer, responsibility, public_api, forbidden_imports}` + 禁止深层导入规则 + 新文件创建规则
@@ -134,7 +135,7 @@ description: Frontend lifecycle stage-gate planner - the 4-stage gate checklists
 **说明**：
 - 本 skill 是**纯 prompt**，不带脚本；主 agent 在生成完中文 Markdown 报告后，自行渲染一份 HTML 汇总
 - 门禁核验的**完整正文**归入 `report.md`；`summary.html` 只做摘要（每阶段状态 + 阻断项 + 满足指引链接回 `report.md`）
-- 本 skill 只读事实源并给出 pass/block 判定与指引；门禁状态的写入由 `task.py planner-gate` 与 `manage_frontend_lifecycle.py authorize` 完成，本 skill 不直接写 `task.json` 或 lifecycle 文件
+- 本 skill 只读事实源并给出 pass/block 判定与指引；门禁状态的写入由 `task.py planner-gate` 与 `manage_frontend_lifecycle.py authorize` 完成，五个事实源 artifact 由 `pomaster prepare`（`compile_frontend_governance_factsources.py`）自动生成，本 skill 不直接写 `task.json`、lifecycle 或事实源文件
 
 ---
 

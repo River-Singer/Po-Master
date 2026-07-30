@@ -284,6 +284,7 @@ pomaster/
    │  │  ├─ compile_frontend_preimplementation.py
    │  │  ├─ compile_frontend_product_engineering.py
    │  │  ├─ compile_frontend_technical_audit.py
+   │  │  ├─ compile_frontend_governance_factsources.py
    │  │  ├─ compile_uiux_functional_spec.py
    │  │  ├─ _guide_frontmatter.py
    │  │  ├─ manage_blueprint_feedback.py
