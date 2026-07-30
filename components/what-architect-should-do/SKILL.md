@@ -20,8 +20,8 @@ description: "Route architecture-audit and framework-selection sub-skills for en
 
 - **`foundation-governance`** - 正式开发前建立前端基础治理层（CSS 生效模型、唯一全局样式入口与加载顺序、scoped/global/module 边界、class 命名、第三方接入规则、Design System 所有权、例外机制、迁移闭环、静态扫描、AI 禁止项）。N3。路径：[`skills/foundation-governance/SKILL.md`](skills/foundation-governance/SKILL.md)
 - **`frontend-planner`** - 前端 4 阶段（蓝图/UIUX/开发/治理）门禁编排者，提供进入 check 清单 + 通过/阻断语义 + 如何满足，并说明阻断 hook 读什么、何时阻断。N3。路径：[`skills/frontend-planner/SKILL.md`](skills/frontend-planner/SKILL.md)
-
-（后续 PR 会挂入 `frontend-architecture-advisor` 覆盖 ADR 与前端架构选型场景。）
+- **`architecture-advisor`** - 组件能力选型强制 7 步（能力盘点->家族->高风险选型->POC->注册表->Vendor Adapter->页面开发准入）+ Component Architecture Gate，产出 `COMPONENT_ARCHITECTURE_READY` / `PAGE_DEVELOPMENT_BLOCKED`。N3。路径：[`skills/architecture-advisor/SKILL.md`](skills/architecture-advisor/SKILL.md)
+- **`entropy-audit`** - 前端熵增持续审计--18 项指标（未登记组件/同语义组件/`!important`/原生控件/死代码/多套状态库等）+ 趋势基线 + 阈值降级 `FRONTEND_GOVERNANCE_DEGRADED`；是 `frontend-planner` 阶段 4 熵增审计 scan 的执行引擎。N3。路径：[`skills/entropy-audit/SKILL.md`](skills/entropy-audit/SKILL.md)
 
 ## 使用协议
 

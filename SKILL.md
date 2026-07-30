@@ -358,7 +358,11 @@ pomaster/
    │     │  └─ SKILL.md
    │     ├─ foundation-governance/
    │     │  └─ SKILL.md
-   │     └─ frontend-planner/
+   │     ├─ frontend-planner/
+   │     │  └─ SKILL.md
+   │     ├─ architecture-advisor/
+   │     │  └─ SKILL.md
+   │     └─ entropy-audit/
    │        └─ SKILL.md
    ├─ what-tester-should-do/
    │  ├─ SKILL.md

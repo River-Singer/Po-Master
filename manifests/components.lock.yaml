@@ -17,7 +17,7 @@
     "what-documenter-should-do"
   ],
   "structure": {
-    "canonical_tree_sha256": "95faaef775a52a695b3a2aee217decb69b01ddc0aef0e10c661c262b5a8cc2a8",
+    "canonical_tree_sha256": "a52d70406a2ead7111e7742d0044eafef9f0554715dca548bb4a3a411d5ca43c",
     "controlled_children": [
       {
         "path": ".",
@@ -802,12 +802,16 @@
         "allowed": [
           "check-project-structure",
           "foundation-governance",
-          "frontend-planner"
+          "frontend-planner",
+          "architecture-advisor",
+          "entropy-audit"
         ],
         "required": [
           "check-project-structure",
           "foundation-governance",
-          "frontend-planner"
+          "frontend-planner",
+          "architecture-advisor",
+          "entropy-audit"
         ]
       },
       {
@@ -830,6 +834,24 @@
       },
       {
         "path": "components/what-architect-should-do/skills/frontend-planner",
+        "allowed": [
+          "SKILL.md"
+        ],
+        "required": [
+          "SKILL.md"
+        ]
+      },
+      {
+        "path": "components/what-architect-should-do/skills/architecture-advisor",
+        "allowed": [
+          "SKILL.md"
+        ],
+        "required": [
+          "SKILL.md"
+        ]
+      },
+      {
+        "path": "components/what-architect-should-do/skills/entropy-audit",
         "allowed": [
           "SKILL.md"
         ],

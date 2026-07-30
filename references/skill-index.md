@@ -156,6 +156,53 @@ Router 条目。
   execution_hint: manual_invoke_only
   summary_zh: 前端 4 阶段（蓝图/UIUX/开发/治理）门禁编排者，提供进入 check 清单 + 通过/阻断语义 + 如何满足，并说明阻断 hook 读什么、何时阻断。
   notes: 纯 prompt，无脚本；hook 由 install_spec_enforcement.py 注入（双层阻断 (c) cmd_start + (a-prime) PreToolUse deny），本 skill 是 companion 文档，只读事实源给 pass/block 判定，不写 task.json/lifecycle；wrap 现有 P0–P7 门禁，不重定义。
+
+- id: architecture-advisor
+  path: components/what-architect-should-do/skills/architecture-advisor
+  sop_node: N3
+  triggers:
+    - 组件选型
+    - 能力选型
+    - 架构顾问
+    - 组件选型门禁
+    - Component Architecture Gate
+    - 高风险组件选型
+    - POC 门禁
+    - 页面开发准入
+    - architecture advisor
+    - component selection pipeline
+    - component architecture gate
+  owner_component: what-architect-should-do
+  external_dependencies: []
+  overlaps_with:
+    - frontend-planner
+    - foundation-governance
+  execution_hint: manual_invoke_only
+  summary_zh: 组件能力选型强制 7 步（能力盘点->家族->高风险选型->POC->注册表->Vendor Adapter->页面开发准入）+ Component Architecture Gate，产出 COMPONENT_ARCHITECTURE_READY / PAGE_DEVELOPMENT_BLOCKED。
+  notes: 纯 prompt，无脚本；复用 component-selection-register / vendor-adapter-registry 事实源（pomaster prepare 自动生成骨架），把 frontend-planner 阶段3 的 component_selection check 展开成 7 步编排；COMPONENT_ARCHITECTURE_READY 真状态机写 task.json defer 到后续 hook 任务。
+
+- id: entropy-audit
+  path: components/what-architect-should-do/skills/entropy-audit
+  sop_node: N3
+  triggers:
+    - 熵增审计
+    - 前端熵增
+    - 架构漂移扫描
+    - 治理降级
+    - 定期审计
+    - 技术债审计
+    - entropy audit
+    - frontend entropy
+    - architecture drift scan
+    - governance degraded
+  owner_component: what-architect-should-do
+  external_dependencies: []
+  overlaps_with:
+    - foundation-governance
+    - frontend-planner
+  execution_hint: manual_invoke_only
+  summary_zh: 前端熵增持续审计程序--18 项指标（未登记组件/同语义组件/!important/原生控件/死代码/多套状态库等）+ 趋势基线 + 阈值降级 FRONTEND_GOVERNANCE_DEGRADED。
+  notes: 纯 prompt，无脚本；是 frontend-planner 阶段4 熵增审计 scan 的执行引擎，读 foundation-governance 建立的事实源；可执行扫描器脚本 entropy_scan.py defer 到独立任务（避免声明-实现漂移 + 与 v3 snapshot batch 1 解耦）。
 ```
 
 ### N5 · 质量与测试
