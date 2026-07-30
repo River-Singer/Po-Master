@@ -18,7 +18,8 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
-from output_path_policy import OutputPathError, resolve_output_path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from output_path_policy import OutputPathError, resolve_output_path  # noqa: E402
 
 
 ID_RE = re.compile(r"^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+$")
