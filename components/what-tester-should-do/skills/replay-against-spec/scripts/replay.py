@@ -13,6 +13,7 @@ CLI:
 
 Output:
   <output-dir>/report.md
+  <output-dir>/summary.html
   <output-dir>/report-data.json
   <output-dir>/evidence/spec-snippets/*.txt
   <output-dir>/evidence/matrix-snapshot.yaml (when matrix exists)
@@ -23,6 +24,7 @@ from __future__ import annotations
 import argparse
 import datetime as _dt
 import hashlib
+import html
 import json
 import re
 import sys
@@ -42,6 +44,10 @@ MUST_PATTERNS = [
 ]
 
 MATRIX_REL = Path("outputs/frontend/10_planned/10_action-responsibility-matrix.yaml")
+
+
+class ReplayError(RuntimeError):
+    """Raised when replay inputs violate the invocation contract."""
 
 
 @dataclass
@@ -69,6 +75,40 @@ class ReplayReport:
 def _is_link_or_junction(path: Path) -> bool:
     is_junction = getattr(path, "is_junction", None)
     return path.is_symlink() or bool(is_junction and is_junction())
+
+
+def _validated_output_dir(project_root: Path, output_dir: Path) -> Path:
+    """Resolve and validate an unused directory below the invocation root."""
+    project_root = project_root.expanduser().resolve()
+    raw_output = output_dir.expanduser()
+    if ".." in raw_output.parts:
+        raise ReplayError("--output-dir must not contain '..' path segments")
+
+    candidate = raw_output if raw_output.is_absolute() else project_root / raw_output
+    candidate = candidate.absolute()
+    invocation_root = project_root / "outputs" / "skill-invocations"
+
+    resolved_invocation_root = invocation_root.resolve()
+    try:
+        resolved_invocation_root.relative_to(project_root)
+    except ValueError as exc:
+        raise ReplayError("skill invocation root escapes project root through a link") from exc
+
+    resolved_candidate = candidate.resolve()
+    try:
+        resolved_relative = resolved_candidate.relative_to(resolved_invocation_root)
+    except ValueError as exc:
+        raise ReplayError("--output-dir escapes the skill invocation root through a link") from exc
+    if resolved_relative == Path("."):
+        raise ReplayError("--output-dir must name a child invocation directory")
+    if candidate.exists():
+        if _is_link_or_junction(candidate):
+            raise ReplayError("--output-dir must not itself be a symlink or junction")
+        if not candidate.is_dir():
+            raise ReplayError("--output-dir exists and is not a directory")
+        if any(candidate.iterdir()):
+            raise ReplayError("--output-dir already exists and is not empty")
+    return resolved_candidate
 
 
 def _iter_spec_files(project_root: Path) -> Iterable[Path]:
@@ -312,9 +352,59 @@ def _write_report_md(output_dir: Path, report: ReplayReport) -> None:
     (output_dir / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def _render_summary_html(report: ReplayReport) -> str:
+    """Return a deterministic, standalone, escaped HTML summary."""
+    escape = lambda value: html.escape(str(value), quote=True)
+    task_id = escape(report.task_id or "未提供")
+    review_range = escape(report.review_range or "未提供")
+    project_root = escape(report.project_root)
+    generated_at = escape(report.generated_at)
+    matrix_state = escape(report.matrix_state)
+    total = len(report.must_not) + len(report.must)
+    return (
+        "<!doctype html>\n"
+        '<html lang="zh-CN">\n'
+        "<head>\n"
+        '  <meta charset="utf-8">\n'
+        "  <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n"
+        "  <title>replay-against-spec 摘要</title>\n"
+        "  <style>"
+        "body{font-family:system-ui,sans-serif;max-width:860px;margin:40px auto;"
+        "padding:0 20px;color:#172033}dl{display:grid;grid-template-columns:max-content 1fr;"
+        "gap:8px 18px}dt{font-weight:700}.metric{display:inline-block;margin:8px 12px 8px 0;"
+        "padding:12px 16px;border:1px solid #ccd3df;border-radius:8px}"
+        "code{overflow-wrap:anywhere}</style>\n"
+        "</head>\n"
+        "<body>\n"
+        "  <h1>replay-against-spec 复盘摘要</h1>\n"
+        f"  <p>共收集 {total} 条 spec 条款，等待主 agent 与用户逐条裁决。</p>\n"
+        f'  <div class="metric"><strong>{len(report.must_not)}</strong><br>MUST NOT</div>\n'
+        f'  <div class="metric"><strong>{len(report.must)}</strong><br>MUST</div>\n'
+        f'  <div class="metric"><strong>{len(report.matrix_action_ids)}</strong><br>Matrix actions</div>\n'
+        "  <dl>\n"
+        f"    <dt>task_id</dt><dd><code>{task_id}</code></dd>\n"
+        f"    <dt>review_range</dt><dd><code>{review_range}</code></dd>\n"
+        f"    <dt>project_root</dt><dd><code>{project_root}</code></dd>\n"
+        f"    <dt>generated_at</dt><dd><code>{generated_at}</code></dd>\n"
+        f"    <dt>matrix</dt><dd><code>{matrix_state}</code></dd>\n"
+        "    <dt>closeout</dt><dd><code>needs-user-confirmation</code></dd>\n"
+        "  </dl>\n"
+        '  <p><a href="report.md">打开 Markdown 主报告</a></p>\n'
+        "</body>\n"
+        "</html>\n"
+    )
+
+
+def _write_summary_html(output_dir: Path, report: ReplayReport) -> None:
+    (output_dir / "summary.html").write_text(
+        _render_summary_html(report),
+        encoding="utf-8",
+    )
+
+
 def run(project_root: Path, output_dir: Path, task_id: str | None, review_range: str | None) -> ReplayReport:
     project_root = project_root.resolve()
-    output_dir = output_dir.resolve()
+    output_dir = _validated_output_dir(project_root, output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     must_not, must = _scan_rules(project_root)
     matrix_state, matrix_path, action_ids = _scan_matrix(project_root)
@@ -332,6 +422,7 @@ def run(project_root: Path, output_dir: Path, task_id: str | None, review_range:
     _write_evidence(output_dir, report, project_root)
     _write_report_json(output_dir, report)
     _write_report_md(output_dir, report)
+    _write_summary_html(output_dir, report)
     return report
 
 
@@ -349,7 +440,14 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
-    report = run(args.project_root, args.output_dir, args.task_id, args.review_range)
+    try:
+        report = run(args.project_root, args.output_dir, args.task_id, args.review_range)
+    except (ReplayError, OSError) as exc:
+        print(
+            json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False),
+            file=sys.stderr,
+        )
+        return 2
     print(
         json.dumps(
             {

@@ -10,6 +10,7 @@ deterministically.
 from __future__ import annotations
 
 import json
+import re
 import unittest
 from pathlib import Path
 
@@ -18,6 +19,7 @@ SKILL_MD = (
     PACKAGE_ROOT
     / "components/what-tester-should-do/skills/quality-architecture-gate/SKILL.md"
 )
+QUALITY_ROOT = SKILL_MD.parent
 
 
 class QualityGateTargetDetectionTests(unittest.TestCase):
@@ -95,6 +97,37 @@ class BackendChecksReferenceTests(unittest.TestCase):
 
     def test_health_probe_paths_documented(self) -> None:
         self.assertIn("/health", self.text)
+
+
+class QualityGateDocumentationContractTests(unittest.TestCase):
+    """Current docs must agree with implemented scripts and output ownership."""
+
+    DOCS = (
+        SKILL_MD,
+        QUALITY_ROOT / "README.md",
+        QUALITY_ROOT / "references/output-contract.md",
+        PACKAGE_ROOT / "references/skill-index.md",
+    )
+
+    def test_script_references_exist_and_removed_detector_stays_removed(self) -> None:
+        texts = {
+            path: path.read_text(encoding="utf-8")
+            for path in self.DOCS
+        }
+        for path, text in texts.items():
+            self.assertNotIn("detect-target.mjs", text, str(path))
+            for relative in sorted(set(re.findall(r"scripts/[A-Za-z0-9._-]+\.mjs", text))):
+                self.assertTrue((QUALITY_ROOT / relative).is_file(), f"{path}: missing {relative}")
+
+    def test_only_current_invocation_output_root_is_documented(self) -> None:
+        for path in self.DOCS:
+            text = path.read_text(encoding="utf-8")
+            self.assertNotIn("frontend-test-report", text, str(path))
+        combined = "\n".join(path.read_text(encoding="utf-8") for path in self.DOCS)
+        self.assertIn(
+            "outputs/skill-invocations/<YYYYMMDD-HHmmss>-quality-architecture-gate/",
+            combined,
+        )
 
 
 class ManifestFixtureShapeTests(unittest.TestCase):

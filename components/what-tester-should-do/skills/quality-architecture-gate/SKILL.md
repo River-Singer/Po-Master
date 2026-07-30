@@ -420,7 +420,9 @@ BUSINESS 用例至少覆盖：
 
 放行阶段必须单独判断：联调、系统测试、预发布和生产。
 
-所有结果必须写入 `outputs/<timestamp>-frontend-test-report/`。更新 `result-check.md`、`report-data.json` 和 `final-report.html`，并校验：
+所有结果必须写入
+`outputs/skill-invocations/<timestamp>-quality-architecture-gate/`。更新
+`result-check.md`、`report-data.json` 和 `final-report.html`，并校验：
 
 - 测试范围版本、已确认测试类别、各类别子范围和用户确认记录一致；
 - 每个测试类别的候选、确认、执行、通过、失败、阻塞、排除数量一致；
@@ -530,7 +532,7 @@ backend-checks 的归因维度沿用 §8，但 `FE-CODE` 替换为 `BE-CODE`（c
 输出必须符合 `references/output-contract.md`，并在被测项目根目录形成：
 
 ```text
-outputs/<YYYYMMDD-HHmmss>-frontend-test-report/
+outputs/skill-invocations/<YYYYMMDD-HHmmss>-quality-architecture-gate/
 ├── planning/
 │   ├── pre-test-analysis.md
 │   ├── test-cases.md

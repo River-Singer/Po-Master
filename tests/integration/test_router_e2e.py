@@ -50,6 +50,16 @@ class RouterEndToEndTests(unittest.TestCase):
         self.assertEqual(top["id"], "quality-architecture-gate")
         self.assertEqual(top["owner_component"], "what-tester-should-do")
 
+    def test_replay_intents_route_in_chinese_and_english(self) -> None:
+        for intent in ("请复盘代码对照 spec", "run a replay against spec"):
+            with self.subTest(intent=intent):
+                result = route(intent)
+                self.assertTrue(result["recommended_skills"], result)
+                top = result["recommended_skills"][0]
+                self.assertEqual("replay-against-spec", top["id"])
+                self.assertEqual("N5", top["sop_node"])
+                self.assertEqual("what-tester-should-do", top["owner_component"])
+
     def test_backend_implementation_routes_to_lifecycle_with_provider(self) -> None:
         result = route("需要进行后端开发、后端实现和后端维护")
         top = result["recommended_skills"][0]
@@ -101,13 +111,7 @@ class RouterEndToEndTests(unittest.TestCase):
     def test_every_pilot_skill_md_declares_output_contract(self) -> None:
         """v5 output contract: each pilot skill's SKILL.md must declare an
         output-contract section pointing at outputs/skill-invocations/."""
-        pilot_skill_mds = [
-            PACKAGE_ROOT
-            / "components/what-architect-should-do/skills/check-project-structure/SKILL.md",
-            PACKAGE_ROOT
-            / "components/what-tester-should-do/skills/quality-architecture-gate/SKILL.md",
-            PACKAGE_ROOT / "components/what-tester-should-do/skills/debug-mode/SKILL.md",
-        ]
+        pilot_skill_mds = sorted(PACKAGE_ROOT.glob("components/*/skills/*/SKILL.md"))
         for md_path in pilot_skill_mds:
             self.assertTrue(md_path.is_file(), f"missing: {md_path}")
             text = md_path.read_text(encoding="utf-8")
@@ -121,6 +125,18 @@ class RouterEndToEndTests(unittest.TestCase):
                 text,
                 f"{md_path.name} missing 输出契约 section header",
             )
+
+    def test_root_skill_exposes_physical_role_subskills_without_shadow_paths(self) -> None:
+        root_text = (PACKAGE_ROOT / "SKILL.md").read_text(encoding="utf-8")
+        self.assertNotIn("SKILL.zh.md", root_text)
+        self.assertNotIn("fixed_component_ids` 五槽", root_text)
+        self.assertIn("components/<role>/skills/<skill>/SKILL.md", root_text)
+        self.assertIn("references/skills/<node>/<skill>/SKILL.md", root_text)
+        for skill_md in sorted(PACKAGE_ROOT.glob("components/*/skills/*/SKILL.md")):
+            skill_id = skill_md.parent.name
+            role_text = (skill_md.parents[2] / "SKILL.md").read_text(encoding="utf-8")
+            self.assertIn(skill_id, root_text)
+            self.assertIn(skill_id, role_text)
 
 
 if __name__ == "__main__":

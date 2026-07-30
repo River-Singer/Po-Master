@@ -51,7 +51,8 @@ backend-checks 子流程（最小集，详见 `references/backend-checks.md`）�
 - `templates/test-plan.md`：变更驱动测试计划；
 - `scripts/import-boundary-scan.mjs`：零依赖 import 边界初筛；
 - `scripts/coverage-gate.mjs`：覆盖率阈值检查（含执行类覆盖率）；
-- `scripts/detect-target.mjs`：目标探测器（frontend/backend/monorepo）；
+- `SKILL.md` §2.5：由主 agent 执行的目标探测规则
+  （frontend/backend/monorepo；没有独立 detector 脚本）；
 - `config/quality-gate.example.json`：默认配置示例。
 
 - `references/test-scope-taxonomy.md`：测试类别与确认模型；

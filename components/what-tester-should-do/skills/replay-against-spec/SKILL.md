@@ -84,11 +84,12 @@ description: 对照 .trellis/spec/** 复盘当前 task 的代码与证据，检�
 
 对步骤 2 抓到的每条 MUST，由主 agent 判断是否有测试用例（unit/integration/e2e）覆盖：`covered | uncovered | ambiguous`。
 
-## 5. 事后：输出
+## 5. 事后：输出契约
 
 每次调用产出到 `outputs/skill-invocations/<YYYYMMDD-HHmmss>-replay-against-spec/`：
 
 - `report.md`——人类可读主报告，含四步 checklist 与主 agent 的 replay 判断；
+- `summary.html`——确定性、离线可读的 HTML 摘要；
 - `report-data.json`——机器可读结构化数据；
 - `evidence/`——引用的 spec 片段、matrix 快照、代码坐标。
 
@@ -96,7 +97,7 @@ description: 对照 .trellis/spec/** 复盘当前 task 的代码与证据，检�
 
 ## 6. 边界
 
-- 不写 `.trellis/spec/**`、`outputs/frontend/**`、`outputs/backend/**`、`outputs/bp/**`；只写 `outputs/skill-invocations/<t>-replay-against-spec/**`；
+- 不写 `.trellis/spec/**`、`outputs/frontend/**`、`outputs/backend/**`、`outputs/bp/**`；`--output-dir` resolve 后必须是 `outputs/skill-invocations/` 的非空命名子目录，越界、`..`、link escape 和已有非空目录都拒绝且不写盘；
 - 不自动修复违规——仅报告，修复由 spec/代码 owner 决定；
 - 不替代 `quality-architecture-gate` 的 ARCH 类别（后者检查目录/依赖/公开入口纯结构违规）；
 - 不做 AST 级语义比对；MVP 走清单对照 + 人类 replay 判断。

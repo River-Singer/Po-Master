@@ -57,6 +57,15 @@ class GovernanceSyncTests(unittest.TestCase):
             preview = governance_module.governance_sync(PACKAGE_ROOT, project, False)
             self.assertTrue(preview["dry_run"])
             self.assertFalse((project / ".trellis/spec/frontend").exists())
+            self.assertTrue(
+                governance_module.FRONTEND_META_FILES.issubset(
+                    set(preview["changed_baseline_files"])
+                )
+            )
+            self.assertTrue(
+                all("\\" not in path for path in preview["changed_baseline_files"])
+            )
+            self.assertEqual([], preview["newly_tracked_files"])
 
             applied = governance_module.governance_sync(PACKAGE_ROOT, project, True)
             self.assertFalse(applied["dry_run"])
@@ -65,12 +74,27 @@ class GovernanceSyncTests(unittest.TestCase):
                 list((PACKAGE_ROOT / "components/frontend-hard-spec/assets/universal").glob("*.md"))
             )
             self.assertEqual(expected, len(list(frontend.glob("*.md"))))
+            self.assertEqual(
+                governance_module.FRONTEND_META_FILES,
+                {
+                    path.relative_to(frontend).as_posix()
+                    for path in (frontend / "meta").glob("*.md")
+                },
+            )
             self.assertTrue((frontend / governance_module.BASELINE_STATE_NAME).is_file())
+            state = json.loads(
+                (frontend / governance_module.BASELINE_STATE_NAME).read_text(encoding="utf-8")
+            )
+            self.assertTrue(
+                governance_module.FRONTEND_META_FILES.issubset(set(state["files"]))
+            )
             self.assertEqual(before, overlay.read_bytes())
 
             state_mtime = (frontend / governance_module.BASELINE_STATE_NAME).stat().st_mtime_ns
             repeated = governance_module.governance_sync(PACKAGE_ROOT, project, True)
             self.assertFalse(repeated["changed"])
+            self.assertEqual([], repeated["changed_baseline_files"])
+            self.assertEqual([], repeated["newly_tracked_files"])
             self.assertEqual(state_mtime, (frontend / governance_module.BASELINE_STATE_NAME).stat().st_mtime_ns)
             self.assertEqual(before, overlay.read_bytes())
 
@@ -84,6 +108,104 @@ class GovernanceSyncTests(unittest.TestCase):
             self.assertFalse(result["ok"])
             self.assertTrue(result["blocked"])
             self.assertEqual(b"local edit\n", baseline.read_bytes())
+
+    def test_legacy_state_absorbs_unchanged_meta_without_byte_change(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            project = self.make_project(Path(temporary))
+            governance_module.governance_sync(PACKAGE_ROOT, project, True)
+            frontend = project / ".trellis/spec/frontend"
+            state_path = frontend / governance_module.BASELINE_STATE_NAME
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            for name in governance_module.FRONTEND_META_FILES:
+                state["files"].pop(name)
+            state_path.write_text(
+                json.dumps(state, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+                encoding="utf-8",
+            )
+
+            preview = governance_module.governance_sync(PACKAGE_ROOT, project, False)
+            self.assertTrue(preview["ok"])
+            self.assertTrue(preview["changed"])
+            self.assertEqual([], preview["changed_baseline_files"])
+            self.assertEqual(
+                sorted(governance_module.FRONTEND_META_FILES),
+                preview["newly_tracked_files"],
+            )
+
+            applied = governance_module.governance_sync(PACKAGE_ROOT, project, True)
+            self.assertEqual([], applied["changed_baseline_files"])
+            installed = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertTrue(
+                governance_module.FRONTEND_META_FILES.issubset(set(installed["files"]))
+            )
+            repeated = governance_module.governance_sync(PACKAGE_ROOT, project, False)
+            self.assertFalse(repeated["changed"])
+            self.assertEqual([], repeated["newly_tracked_files"])
+
+    def test_legacy_state_blocks_locally_drifted_meta(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            project = self.make_project(Path(temporary))
+            governance_module.governance_sync(PACKAGE_ROOT, project, True)
+            frontend = project / ".trellis/spec/frontend"
+            state_path = frontend / governance_module.BASELINE_STATE_NAME
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            meta_name = "meta/lifecycle.md"
+            state["files"].pop(meta_name)
+            state_path.write_text(
+                json.dumps(state, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+                encoding="utf-8",
+            )
+            meta_path = frontend / meta_name
+            meta_path.write_text("local meta drift\n", encoding="utf-8")
+
+            result = governance_module.governance_sync(PACKAGE_ROOT, project, True)
+            self.assertFalse(result["ok"])
+            conflict = next(item for item in result["conflicts"] if item["path"] == meta_name)
+            self.assertIn("no trusted last-installed state", conflict["reason"])
+            self.assertEqual("local meta drift\n", meta_path.read_text(encoding="utf-8"))
+
+    def test_missing_tracked_meta_blocks_confirm(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            project = self.make_project(Path(temporary))
+            governance_module.governance_sync(PACKAGE_ROOT, project, True)
+            frontend = project / ".trellis/spec/frontend"
+            meta_name = "meta/global-prohibitions.md"
+            (frontend / meta_name).unlink()
+
+            result = governance_module.governance_sync(PACKAGE_ROOT, project, True)
+            self.assertFalse(result["ok"])
+            conflict = next(item for item in result["conflicts"] if item["path"] == meta_name)
+            self.assertIn("differs from last-installed bytes", conflict["reason"])
+            self.assertFalse((frontend / meta_name).exists())
+
+    def test_untracked_nested_frontend_file_blocks_even_without_state(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            project = self.make_project(Path(temporary))
+            unexpected = project / ".trellis/spec/frontend/unexpected/nested.md"
+            unexpected.parent.mkdir(parents=True)
+            unexpected.write_text("local unmanaged file\n", encoding="utf-8")
+
+            result = governance_module.governance_sync(PACKAGE_ROOT, project, False)
+            self.assertFalse(result["ok"])
+            conflict = next(
+                item for item in result["conflicts"]
+                if item["path"] == "unexpected/nested.md"
+            )
+            self.assertIn("unexpected untracked", conflict["reason"])
+            self.assertEqual("local unmanaged file\n", unexpected.read_text(encoding="utf-8"))
+
+    def test_frontend_provider_shape_rejects_unexpected_nested_file(self) -> None:
+        incoming = {
+            "index.md": "index",
+            "01-development-checklist-protocol.md": "protocol",
+            **{name: name for name in governance_module.FRONTEND_META_FILES},
+            "nested/extra.md": "unexpected",
+        }
+        with self.assertRaisesRegex(
+            governance_module.GovernanceSyncError,
+            "unexpected markdown files: nested/extra.md",
+        ):
+            governance_module._validate_frontend_baseline(incoming)
 
     def test_manifest_failure_restores_pre_sync_project(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

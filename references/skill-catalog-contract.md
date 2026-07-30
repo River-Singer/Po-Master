@@ -2,6 +2,11 @@
 
 `components/<role>/skills/**` 与 `references/skills/**` 是外部 skill 的**只读参考镜像**，服务于 PoMaster 的意图路由（SOP 节点 → skill 推荐）。它们**不是** component，不占 `fixed_component_ids` 名额，不进 `output_ownership` 表。
 
+每个物理 role sub-skill（`components/<role>/skills/<skill>/SKILL.md`）必须在
+`skill-index.md` 中恰有一个条目，且 `id`、`path`、`owner_component` 与物理
+目录一致；索引中的每个 role-owned path 也必须存在。空 role catalog 保持
+显式骨架，不创建虚构条目。
+
 ## 三条硬性边界
 
 1. **只读参考，不进治理流水线**

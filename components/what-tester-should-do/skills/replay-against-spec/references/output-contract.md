@@ -5,6 +5,7 @@
 ```
 outputs/skill-invocations/<YYYYMMDD-HHmmss>-replay-against-spec/
 ├── report.md
+├── summary.html
 ├── report-data.json
 └── evidence/
     ├── spec-snippets/
@@ -24,6 +25,11 @@ outputs/skill-invocations/<YYYYMMDD-HHmmss>-replay-against-spec/
    - D. 字段名 / 口径一致性（人工判断）。
 3. 每组下列出：条款 ID、来源 file:line、原文摘录、主 agent verdict、建议动作。
 4. 结尾**放行建议**：`allow-closeout | block-closeout | needs-user-confirmation`。
+
+## summary.html（摘要，人类可读）
+
+必须是由同一份扫描结果确定性生成的单文件 HTML，使用 UTF-8、对所有
+用户输入和路径做 HTML escaping，不依赖远程资源，并链接回 `report.md`。
 
 ## report-data.json（机器可读）
 
@@ -102,5 +108,9 @@ outputs/skill-invocations/<YYYYMMDD-HHmmss>-replay-against-spec/
 ## 路径规范
 
 - 所有路径为项目根相对 POSIX；
+- `--output-dir` resolve 后必须严格位于
+  `<project-root>/outputs/skill-invocations/**`，且不能是 invocation root
+  本身；拒绝 `..`、兄弟前缀、绝对外部路径、symlink/junction escape 与
+  已有非空目标，失败前不得创建任何目录；
 - 时间戳为报告生成时间，`YYYYMMDD-HHmmss` 补零；
 - 报告目录一旦生成不可原地修改；后续复盘新建目录。

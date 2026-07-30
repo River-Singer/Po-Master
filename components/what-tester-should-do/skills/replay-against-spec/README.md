@@ -25,6 +25,7 @@
 `outputs/skill-invocations/<YYYYMMDD-HHmmss>-replay-against-spec/`
 
 - `report.md` — 人类可读复盘报告（主报告）；
+- `summary.html` — 确定性、离线可读的 HTML 摘要；
 - `report-data.json` — 机器可读结构化数据；
 - `evidence/` — 引用的 spec 片段、matrix 快照、代码坐标。
 

@@ -1,4 +1,3 @@
-cat > .gitignore <<'EOF'
 # 临时产物
 .pytest_cache/
 __pycache__/
@@ -14,4 +13,3 @@ __pycache__/
 # 本地 secrets
 .env
 .env.local
-EOF

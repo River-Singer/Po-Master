@@ -1,6 +1,11 @@
-# Skill 索引（v5）
+# Skill 索引
 
-router.py 的唯一数据源。列出所有已挂载到 `references/skills/**` 的外部 skill 与其**触发关键字**、**SOP 节点归属**、**去重与依赖信息**。
+`router.py` 的唯一数据源。它列出可推荐路由项及其**触发关键字**、**SOP
+节点归属**、**去重与依赖信息**。Role-owned sub-skill 位于
+`components/<role>/skills/<skill>/`；无 role owner 的 cross-cutting skill
+才位于 `references/skills/<node>/<skill>/`。Backend lifecycle/receiver 是
+已登记的 core-mode 例外；其余 core component 不因存在于包内就自动成为
+Router 条目。
 
 新 skill 挂载流程见 `skill-catalog-contract.md`。节点定义与术语表见 `sop-node-map.md`。
 
@@ -9,7 +14,9 @@ router.py 的唯一数据源。列出所有已挂载到 `references/skills/**` �
 每条目字段（router.py 读取）：
 
 - `id`：skill 目录名（**唯一**；同一节点内不得重复）
-- `path`：相对 `pomaster/` 的目录（例：`references/skills/N0-intake/check-project-structure`）
+- `path`：相对 `pomaster/` 的目录（例：
+  `components/what-architect-should-do/skills/check-project-structure`，或无
+  role owner 时的 `references/skills/X-ext/example-skill`）
 - `sop_node`：主节点 ID（`sop-node-map.md` 定义之一）
 - `triggers`：中英双语关键字数组（router 关键字命中打分用）
 - `owner_component`：`null` 或 `frontend-hard-spec` / `what-bp-should-do` / …
@@ -127,8 +134,30 @@ router.py 的唯一数据源。列出所有已挂载到 `references/skills/**` �
     - Lighthouse（可选：项目自带）
   overlaps_with: []   # PR-1 只挂 N5 一个；vue-testing / webapp-testing 待 PR-3 挂入后再标
   execution_hint: manual_invoke_only
-  summary_zh: 事前-事中-事后三阶段闭环的质量/架构综合验收（CODE/ARCH/SMOKE/BUSINESS/NF 五类），事前探测项目目标后分派 frontend-checks 或 backend-checks 子流程，含 mjs 脚本与 HTML 报告模板。
-  notes: 本 skill 有 scripts/，但 pomaster 不主动调用；由主 agent 与用户显式确认后 node 执行。不允许自动 npm install。目标探测见 scripts/detect-target.mjs，覆盖率门禁（含执行类覆盖率）见 scripts/coverage-gate.mjs。
+  summary_zh: 事前-事中-事后三阶段闭环的质量/架构综合验收（CODE/ARCH/SMOKE/BUSINESS/NF 五类），主 agent 按文档规则探测项目目标后分派 frontend-checks 或 backend-checks 子流程，含 mjs 脚本与 HTML 报告模板。
+  notes: 本 skill 有 scripts/，但 pomaster 不主动调用；由主 agent 与用户显式确认后 node 执行。不允许自动 npm install。目标探测是 SKILL.md §2.5 的主 agent 文档规则；覆盖率门禁（含执行类覆盖率）见 scripts/coverage-gate.mjs。
+
+- id: replay-against-spec
+  path: components/what-tester-should-do/skills/replay-against-spec
+  sop_node: N5
+  triggers:
+    - 对照 spec 复盘
+    - 复盘代码对照 spec
+    - 规范一致性复盘
+    - 条款复盘
+    - MUST NOT 复盘
+    - MUST 复盘
+    - replay against spec
+    - spec compliance replay
+    - code versus spec
+    - code vs spec
+  owner_component: what-tester-should-do
+  external_dependencies: []
+  overlaps_with:
+    - quality-architecture-gate
+  execution_hint: manual_invoke_only
+  summary_zh: 对照当前 .trellis/spec 条款、代码与证据执行语义复盘，输出 MUST/MUST NOT、责任矩阵和测试覆盖 checklist，最终裁决仍由主 agent 与用户完成。
+  notes: 与 quality-architecture-gate 的 ARCH 结构检查互补；脚本只收集清单并写统一 skill invocation 根，不自动给出 closeout 裁决。
 ```
 
 ### X-DBG · 调试诊断

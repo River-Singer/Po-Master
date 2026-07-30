@@ -23,6 +23,31 @@ class RouterContractTests(unittest.TestCase):
         self.assertIn("debug-mode", ids)
         self.assertIn("backend-lifecycle", ids)
         self.assertIn("backend-contract-review", ids)
+        self.assertIn("replay-against-spec", ids)
+
+    def test_physical_role_subskills_have_exact_index_path_and_owner(self) -> None:
+        indexed = load_skills()
+        physical: dict[str, tuple[str, str]] = {}
+        for skill_md in sorted(PACKAGE_ROOT.glob("components/*/skills/*/SKILL.md")):
+            role = skill_md.parents[2].name
+            skill_id = skill_md.parent.name
+            path = skill_md.parent.relative_to(PACKAGE_ROOT).as_posix()
+            self.assertNotIn(skill_id, physical, f"duplicate physical role skill id: {skill_id}")
+            physical[skill_id] = (path, role)
+
+        role_entries = [
+            skill
+            for skill in indexed
+            if str(skill.get("path", "")).startswith("components/")
+            and "/skills/" in str(skill.get("path", ""))
+        ]
+        self.assertEqual(set(physical), {skill["id"] for skill in role_entries})
+        for skill_id, (path, role) in physical.items():
+            matches = [skill for skill in role_entries if skill["id"] == skill_id]
+            self.assertEqual(1, len(matches), f"{skill_id} must have exactly one index entry")
+            self.assertEqual(path, matches[0]["path"])
+            self.assertEqual(role, matches[0]["owner_component"])
+            self.assertTrue((PACKAGE_ROOT / matches[0]["path"] / "SKILL.md").is_file())
 
     def test_every_skill_has_required_fields(self) -> None:
         required = {

@@ -10,6 +10,8 @@ These tests verify:
 from __future__ import annotations
 
 import json
+import importlib.util
+import os
 import subprocess
 import sys
 import tempfile
@@ -29,6 +31,15 @@ SKILL_MD = SKILL_ROOT / "SKILL.md"
 CATALOG_MD = SKILL_ROOT / "references" / "spec-violation-catalog.md"
 OUTPUT_CONTRACT_MD = SKILL_ROOT / "references" / "output-contract.md"
 REPLAY_SCRIPT = SKILL_ROOT / "scripts" / "replay.py"
+
+
+def load_replay_module():
+    spec = importlib.util.spec_from_file_location("replay_against_spec_script", REPLAY_SCRIPT)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 class ReplayAgainstSpecStructureTest(unittest.TestCase):
@@ -61,7 +72,7 @@ class ReplayAgainstSpecStructureTest(unittest.TestCase):
     def test_output_contract_defines_required_files(self) -> None:
         self.assertTrue(OUTPUT_CONTRACT_MD.exists(), msg=str(OUTPUT_CONTRACT_MD))
         text = OUTPUT_CONTRACT_MD.read_text(encoding="utf-8")
-        for token in ("report.md", "report-data.json", "evidence/"):
+        for token in ("report.md", "summary.html", "report-data.json", "evidence/"):
             self.assertIn(token, text)
         # Closeout recommendation vocabulary
         for token in ("allow-closeout", "block-closeout", "needs-user-confirmation"):
@@ -100,6 +111,7 @@ class ReplayScriptSmokeTest(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, msg=result.stdout + result.stderr)
             self.assertTrue((out_dir / "report.md").exists())
+            self.assertTrue((out_dir / "summary.html").exists())
             self.assertTrue((out_dir / "report-data.json").exists())
             self.assertTrue((out_dir / "evidence").is_dir())
 
@@ -113,6 +125,9 @@ class ReplayScriptSmokeTest(unittest.TestCase):
                 payload["summary"]["closeout_recommendation"],
                 "needs-user-confirmation",
             )
+            summary = (out_dir / "summary.html").read_text(encoding="utf-8")
+            self.assertIn("replay-against-spec 复盘摘要", summary)
+            self.assertIn('href="report.md"', summary)
 
     def test_replay_picks_up_matrix_action_ids(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -150,6 +165,87 @@ class ReplayScriptSmokeTest(unittest.TestCase):
             ids = [entry["action_id"] for entry in payload["checklist"]["matrix"]["entries"]]
             self.assertIn("create-session", ids)
             self.assertIn("revoke-session", ids)
+
+    def _run_invalid_output(self, root: Path, output_dir: Path) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [
+                sys.executable,
+                str(REPLAY_SCRIPT),
+                "--project-root",
+                str(root),
+                "--output-dir",
+                str(output_dir),
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+
+    def test_output_containment_rejects_root_sibling_parent_and_absolute_outside(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "project"
+            (root / ".trellis/spec").mkdir(parents=True)
+            invocation_root = root / "outputs/skill-invocations"
+            invalid = [
+                invocation_root,
+                root / "outputs/skill-invocations-sibling/report",
+                Path("outputs/skill-invocations/../escaped"),
+                base / "outside-report",
+            ]
+            for output_dir in invalid:
+                with self.subTest(output_dir=output_dir):
+                    result = self._run_invalid_output(root, output_dir)
+                    self.assertNotEqual(0, result.returncode, result.stdout + result.stderr)
+            self.assertFalse(invocation_root.exists())
+            self.assertFalse((base / "outside-report").exists())
+
+    def test_output_containment_rejects_symlink_escape(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "project"
+            (root / ".trellis/spec").mkdir(parents=True)
+            invocation_root = root / "outputs/skill-invocations"
+            invocation_root.mkdir(parents=True)
+            outside = base / "outside"
+            outside.mkdir()
+            link = invocation_root / "linked"
+            try:
+                os.symlink(outside, link, target_is_directory=True)
+            except OSError as exc:
+                self.skipTest(f"directory symlink unavailable: {exc}")
+            result = self._run_invalid_output(root, link / "report")
+            self.assertNotEqual(0, result.returncode, result.stdout + result.stderr)
+            self.assertEqual([], list(outside.iterdir()))
+
+    def test_existing_nonempty_output_is_rejected_without_overwrite(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".trellis/spec").mkdir(parents=True)
+            out_dir = root / "outputs/skill-invocations/existing"
+            out_dir.mkdir(parents=True)
+            sentinel = out_dir / "sentinel.txt"
+            sentinel.write_text("keep", encoding="utf-8")
+            result = self._run_invalid_output(root, out_dir)
+            self.assertNotEqual(0, result.returncode, result.stdout + result.stderr)
+            self.assertEqual("keep", sentinel.read_text(encoding="utf-8"))
+            self.assertEqual(["sentinel.txt"], [path.name for path in out_dir.iterdir()])
+
+    def test_summary_html_is_deterministic_and_escapes_fields(self) -> None:
+        module = load_replay_module()
+        report = module.ReplayReport(
+            task_id="<task & one>",
+            review_range='"main"',
+            project_root="C:/repo/<unsafe>",
+            generated_at="2026-07-30T12:00:00",
+        )
+        first = module._render_summary_html(report)
+        second = module._render_summary_html(report)
+        self.assertEqual(first, second)
+        self.assertIn("&lt;task &amp; one&gt;", first)
+        self.assertIn("&quot;main&quot;", first)
+        self.assertIn("C:/repo/&lt;unsafe&gt;", first)
+        self.assertNotIn("<task & one>", first)
 
 
 if __name__ == "__main__":

@@ -41,6 +41,14 @@ BACKEND_RELATIVE = Path(".trellis") / "spec" / "backend"
 BACKEND_OVERLAY_RELATIVE = Path(".trellis") / "spec" / "backend-project"
 MANIFEST_RELATIVE = Path(".trellis") / "spec" / "spec-manifest.jsonl"
 PROTOCOL_FILE_RE = re.compile(r"^\d{2,3}-[a-z0-9-]+-protocol\.md$")
+FRONTEND_META_FILES = frozenset(
+    {
+        "meta/authority-and-priority.md",
+        "meta/dev-checklist.md",
+        "meta/global-prohibitions.md",
+        "meta/lifecycle.md",
+    }
+)
 
 
 class GovernanceSyncError(RuntimeError):
@@ -65,7 +73,7 @@ PROVIDERS = {
         component_id="frontend-hard-spec",
         managed_relative=FRONTEND_RELATIVE,
         overlay_relative=OVERLAY_RELATIVE,
-        recursive=False,
+        recursive=True,
     ),
     "backend-hard-spec": ProviderDescriptor(
         component_id="backend-hard-spec",
@@ -150,10 +158,24 @@ def _validate_frontend_baseline(incoming: dict[str, str]) -> None:
     """Validate the provider shape without freezing a protocol count."""
     if "index.md" not in incoming:
         raise GovernanceSyncError("incoming universal baseline is missing index.md")
-    protocol_names = sorted(name for name in incoming if name != "index.md")
+    missing_meta = sorted(FRONTEND_META_FILES - set(incoming))
+    if missing_meta:
+        raise GovernanceSyncError(
+            "incoming universal baseline is missing required meta files: "
+            + ", ".join(missing_meta)
+        )
+    protocol_names = sorted(
+        name
+        for name in incoming
+        if name != "index.md" and "/" not in name
+    )
     if not protocol_names:
         raise GovernanceSyncError("incoming universal baseline contains no protocols")
     invalid = [name for name in protocol_names if not PROTOCOL_FILE_RE.fullmatch(name)]
+    unexpected = sorted(
+        set(incoming) - {"index.md"} - set(protocol_names) - FRONTEND_META_FILES
+    )
+    invalid.extend(unexpected)
     if invalid:
         raise GovernanceSyncError(
             "incoming universal baseline contains unexpected markdown files: " + ", ".join(invalid)
@@ -410,7 +432,7 @@ def governance_sync(
             state,
             incoming,
             current_hashes,
-            reject_untracked=descriptor.recursive and state is not None,
+            reject_untracked=descriptor.recursive,
         )
         if conflicts:
             return {
@@ -436,6 +458,12 @@ def governance_sync(
         state_bytes = (json.dumps(new_state, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8")
         state_before = state_path.read_bytes() if state_path.is_file() else None
         changed_files = sorted(name for name in incoming if current_hashes.get(name) != incoming[name])
+        previous_files = state.get("files", {}) if state else {}
+        newly_tracked_files = sorted(
+            name
+            for name in incoming
+            if name not in previous_files and current_hashes.get(name) == incoming[name]
+        )
         changed = bool(changed_files or state_before != state_bytes or manifest_before != manifest_after)
         report: dict[str, Any] = {
             "ok": True,
@@ -445,6 +473,7 @@ def governance_sync(
             "provider": descriptor.component_id,
             "changed": changed,
             "changed_baseline_files": changed_files,
+            "newly_tracked_files": newly_tracked_files,
             "state_path": descriptor.state_relative.as_posix(),
             "overlay_untouched": descriptor.overlay_relative.as_posix(),
             "provider_tree_sha256": incoming_tree["tree_sha256"],

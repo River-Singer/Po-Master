@@ -1,6 +1,6 @@
 ---
 name: pomaster
-description: "Orchestrate enterprise product delivery across BP blueprint normalization, universal frontend governance, frontend preparation and post-development anatomy maintenance, parallel frontend-to-backend handoff, and pre-closeout knowledge review. Use when a Trellis task involves BP materials or blueprint deltas, enterprise Web frontend planning/implementation/maintenance, frontend-hard-spec injection, API contract coordination, project handoff, or explicit $pomaster maintain. PoMaster keeps Trellis upgradeable: it does not modify Trellis runtime, hooks, commands, workflow, or configuration."
+description: "Orchestrate enterprise product delivery across BP blueprint normalization, universal frontend governance, frontend preparation and post-development anatomy maintenance, parallel frontend-to-backend handoff, and pre-closeout knowledge review. Use when a Trellis task involves BP materials or blueprint deltas, enterprise Web frontend planning/implementation/maintenance, frontend-hard-spec injection, API contract coordination, project handoff, or explicit $pomaster maintain. PoMaster keeps Trellis upgradeable: it does not modify Trellis runtime, hooks, commands, workflow, or configuration, except for the controlled, explicit scripts/install_spec_enforcement.py --confirm patch described by this package."
 ---
 
 # PoMaster
@@ -13,17 +13,24 @@ Route nine fixed product-development components as one package without blending 
 2. From the authoritative `pomaster/` package, run `python scripts/verify_directory_lock.py` before loading a vendored component.
 3. Classify all nine fixed slots as `loaded`, `not_applicable`, or `unavailable`. `placeholder` remains a historical receipt value only.
 4. For each loaded component, read its complete `SKILL.md`, then apply its adapter. Never replace an original workflow with an adapter summary.
-5. Keep BP facts, planned frontend artifacts, verified anatomy, handoffs, code rules, and task receipts in their declared owners. Role components own no `outputs/**`; their sub-skill invocations write only to paths the invoking user or sub-skill contract chooses.
+5. Keep BP facts, planned frontend artifacts, verified anatomy, handoffs, code rules, and task receipts in their declared owners. Role components own no `outputs/**`; their sub-skill invocations write only below `outputs/skill-invocations/**`, except for an explicitly documented narrow runtime-log exception.
 
 ## 意图路由与 SOP 推荐
 
-PoMaster v5 引入外部 skill 索引与意图路由器。用户描述需求后，主 agent 可以：
+PoMaster 使用统一 skill 索引与意图路由器。用户描述需求后，主 agent 可以：
 
 1. 运行 `python scripts/router.py --intent "<用户原话>"`，得到候选 SOP 节点（`sop-node-map.md` 定义的 9 纵向 + 4 横向切面之一）与推荐 skill 列表。
 2. 把推荐结果与用户确认；**router 永不自动调用 skill**（`execution_hint: manual_invoke_only`）。
-3. 用户同意后，主 agent 显式打开 `references/skills/<node>/<skill>/SKILL.md` 或 `SKILL.zh.md`，按 skill 自己的 workflow 执行。
+3. 用户同意后，主 agent 显式打开 role-owned
+   `components/<role>/skills/<skill>/SKILL.md`，或无 role owner 的
+   `references/skills/<node>/<skill>/SKILL.md`，按 skill 自己的 workflow
+   执行。
 
-`references/skills/**` 是**只读参考镜像**，不改变 `fixed_component_ids` 五槽契约、不进 `output_ownership`、不参与 `governance_sync.py` 流水线（详见 `references/skill-catalog-contract.md`）。skill 目录内附的 scripts 只能由主 agent 显式调用，PoMaster 自身不代跑。
+这两类 sub-skill 目录都是**只读参考内容**，不改变九个
+`fixed_component_ids`（五个 core + 四个 role）、不进 role component 的
+`output_ownership`、不参与 `governance_sync.py` 流水线（详见
+`references/skill-catalog-contract.md`）。skill 目录内附的 scripts 只能由
+主 agent 显式调用，PoMaster 自身不代跑。
 
 ## Route components
 
@@ -69,12 +76,19 @@ outcomes, and receiver receipts under
 `outputs/handoffs/backend-to-frontend/**`. Receiver-only mode never initializes
 backend lifecycle outputs or compiles backend guides.
 
-### Role components（v5 新增，共 4 个）
+### Role components（共 4 个）
 
-Role components 是 v5 新引入的组件类型：**它们没有 `outputs/**` 写权限**，只作为 SOP-节点-scoped 的 sub-skill 目录持有者。当意图路由（`scripts/router.py`）命中某个 role 时，主 agent 先读该 role 的 `SKILL.md` 获得上下文，再打开具体 sub-skill 的 `SKILL.md` 或 `SKILL.zh.md`。
+Role components **没有 `outputs/**` 写权限**，只作为 SOP-节点-scoped 的
+sub-skill 目录持有者。当意图路由（`scripts/router.py`）命中某个 role
+时，主 agent 先读该 role 的 `SKILL.md` 获得上下文，再打开具体
+sub-skill 的 `SKILL.md`。
 
 - **`what-architect-should-do`**（N0 + N3）：架构选型、仓库结构审查、技术评估。当前挂载 `check-project-structure`。读 `components/what-architect-should-do/SKILL.md`，然后应用 `adapters/what-architect-should-do.md`。
-- **`what-tester-should-do`**（N5 + X-DBG）：质量门禁、测试计划、调试 SOP。当前挂载 `quality-architecture-gate`、`debug-mode`。读 `components/what-tester-should-do/SKILL.md`，然后应用 `adapters/what-tester-should-do.md`。
+- **`what-tester-should-do`**（N5 + X-DBG）：质量门禁、测试计划、spec
+  replay 与调试 SOP。当前挂载 `quality-architecture-gate`、
+  `replay-against-spec`、`debug-mode`。读
+  `components/what-tester-should-do/SKILL.md`，然后应用
+  `adapters/what-tester-should-do.md`。
 - **`what-designer-should-do`**（N2）：视觉设计与 handoff。PR-1 骨架，`skills/` 为空。读 `components/what-designer-should-do/SKILL.md`，然后应用 `adapters/what-designer-should-do.md`。
 - **`what-documenter-should-do`**（N7）：文档与交付物。PR-1 骨架，`skills/` 为空。读 `components/what-documenter-should-do/SKILL.md`，然后应用 `adapters/what-documenter-should-do.md`。
 
@@ -94,7 +108,7 @@ $pomaster maintain
 
 The frontend component must produce same-task/same-review-range Anatomy and backend-handoff lane receipts. Its P7 documentation closeout needs both lanes current; P6 integration/release remains independent. `changed_outputs` lists only files actually rewritten.
 
-Direct native Trellis work must invoke `$pomaster maintain` explicitly when non-spec product or delivery knowledge may have changed. Do not modify, wrap, hook, shadow, or duplicate `trellis-finish-work`, `trellis-update-spec`, `.trellis/workflow.md`, commands, runtime, or configuration.
+Direct native Trellis work must invoke `$pomaster maintain` explicitly when non-spec product or delivery knowledge may have changed. Do not modify, wrap, hook, shadow, or duplicate `trellis-finish-work`, `trellis-update-spec`, `.trellis/workflow.md`, commands, runtime, or configuration. The sole controlled exception is a user-approved `python scripts/install_spec_enforcement.py --project-root <consumer> --confirm`, whose marker-scoped Trellis runtime/hook patches follow the package upgrade-and-rollback contract.
 
 ## Enforce authority and ownership
 

@@ -2,26 +2,27 @@
 
 ## 1. 根目录
 
-所有测试产物必须写入被测项目根目录下的 `outputs/`：
+所有测试产物必须写入被测项目根目录下的统一 skill invocation 根：
 
 ```text
-<project-root>/outputs/
+<project-root>/outputs/skill-invocations/
 ```
 
-若 `outputs/` 不存在，允许新建。不得把报告散落到项目根目录、`src/`、`tests/` 或临时下载目录。
+若该目录不存在，允许新建。不得把报告散落到项目根目录、`outputs/` 的
+其他子树、`src/`、`tests/` 或临时下载目录。
 
 ## 2. 执行目录命名
 
 每次执行必须新建独立目录：
 
 ```text
-YYYYMMDD-HHmmss-frontend-test-report
+YYYYMMDD-HHmmss-quality-architecture-gate
 ```
 
 示例：
 
 ```text
-outputs/20260728-103015-frontend-test-report/
+outputs/skill-invocations/20260728-103015-quality-architecture-gate/
 ```
 
 规则：
@@ -35,7 +36,7 @@ outputs/20260728-103015-frontend-test-report/
 ## 3. 强制文件
 
 ```text
-outputs/<timestamp>-frontend-test-report/
+outputs/skill-invocations/<timestamp>-quality-architecture-gate/
 ├── planning/
 │   ├── pre-test-analysis.md
 │   ├── test-cases.md
@@ -118,7 +119,7 @@ outputs/<timestamp>-frontend-test-report/
 有证据时使用以下结构；没有对应证据时可以不创建空文件，但建议保留目录：
 
 ```text
-outputs/<timestamp>-frontend-test-report/
+outputs/skill-invocations/<timestamp>-quality-architecture-gate/
 └── evidence/
     ├── logs/          # lint、typecheck、build、test、E2E 等日志
     ├── coverage/      # coverage-summary、lcov、HTML coverage
@@ -161,6 +162,9 @@ outputs/<timestamp>-frontend-test-report/
 ## 7. Git 和清理策略
 
 - 默认不擅自修改 `.gitignore`；
-- 若项目不希望提交报告，可建议加入 `outputs/`；
+- 若项目不希望提交 skill 调用报告，可建议忽略
+  `outputs/skill-invocations/` 或本次
+  `*-quality-architecture-gate/` invocation 目录；不得因此笼统忽略由
+  BP/frontend/backend owner 管理的其他 `outputs/**`；
 - 若报告属于发布审计证据，可由项目 Owner 决定纳入制品库或归档系统；
 - Skill 不得自动删除历史报告。

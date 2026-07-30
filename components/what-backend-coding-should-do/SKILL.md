@@ -93,9 +93,10 @@ python <pomaster>/scripts/audit_spec_intrusion.py --project-root . --component-o
 Exit codes: `0` proceeds; `1` warnings must be acknowledged by main agent
 before closeout resumes; `2` hard-fail BLOCKS closeout until the offending
 content is removed from `.trellis/spec/backend/**` or
-`.trellis/spec/guides/backend/**` (see GUIDES-GOVERNANCE.md §3). Until the
-future backend anatomy compiler activates, this audit primarily protects the
-`spec/backend` universal baseline from accidental edits.
+`.trellis/spec/guides/backend/**` (see GUIDES-GOVERNANCE.md §3). The current
+Backend Anatomy compiler is active; this audit protects both the universal
+`spec/backend` baseline and the compiler-owned Backend guides from accidental
+edits or evidence intrusion.
 
 Lifecycle commands are dry-run by default. Only explicit `--confirm` may
 create templates or replace a canonical guide. Initializer excludes both
