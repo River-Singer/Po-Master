@@ -41,9 +41,11 @@ order:
   initialization never writes receiver artifacts, and receiver review never
   initializes lifecycle outputs.
 
-The five backend authority layers are fixed: BP facts → universal baseline →
-project overlay → outputs/handoffs evidence → deterministic backend guides.
-`.trellis/spec/backend-project/**` remains project/native-Trellis owned and is
-not a PoMaster component root.
+The backend authority classes are fixed: BP facts → managed backend code
+baseline → outputs/handoffs evidence → guides/lifecycle manuals.
+`.trellis/spec/guides/**` is a shared project knowledge surface: exact
+component-owned living manual files are declared in the manifest, while
+top-level thinking guides and PoMaster guide contracts remain native Trellis
+owned.
 
 For role components, main-agent behaviour is: read the role's `SKILL.md` for role positioning and sub-skill index, then open the specific sub-skill's canonical Chinese `SKILL.md`. Parallel `SKILL.zh.md` shadow files are not part of the current model. Sub-skill scripts (e.g. `quality-architecture-gate` Node scripts) may only execute after main-agent + user explicit confirmation; the adapter never invokes them autonomously (`execution_hint: manual_invoke_only` in every router recommendation).

@@ -36,9 +36,8 @@ from verify_directory_lock import verify_package  # noqa: E402
 
 BASELINE_STATE_NAME = ".pomaster-baseline.json"
 FRONTEND_RELATIVE = Path(".trellis") / "spec" / "frontend"
-OVERLAY_RELATIVE = Path(".trellis") / "spec" / "frontend-project"
 BACKEND_RELATIVE = Path(".trellis") / "spec" / "backend"
-BACKEND_OVERLAY_RELATIVE = Path(".trellis") / "spec" / "backend-project"
+GUIDES_RELATIVE = Path(".trellis") / "spec" / "guides"
 MANIFEST_RELATIVE = Path(".trellis") / "spec" / "spec-manifest.jsonl"
 PROTOCOL_FILE_RE = re.compile(r"^\d{2,3}-[a-z0-9-]+-protocol\.md$")
 FRONTEND_META_FILES = frozenset(
@@ -59,7 +58,7 @@ class GovernanceSyncError(RuntimeError):
 class ProviderDescriptor:
     component_id: str
     managed_relative: Path
-    overlay_relative: Path
+    protected_relative: Path
     recursive: bool
     requires_provider_lock: bool = False
 
@@ -72,13 +71,13 @@ PROVIDERS = {
     "frontend-hard-spec": ProviderDescriptor(
         component_id="frontend-hard-spec",
         managed_relative=FRONTEND_RELATIVE,
-        overlay_relative=OVERLAY_RELATIVE,
+        protected_relative=GUIDES_RELATIVE,
         recursive=True,
     ),
     "backend-hard-spec": ProviderDescriptor(
         component_id="backend-hard-spec",
         managed_relative=BACKEND_RELATIVE,
-        overlay_relative=BACKEND_OVERLAY_RELATIVE,
+        protected_relative=GUIDES_RELATIVE,
         recursive=True,
         requires_provider_lock=True,
     ),
@@ -365,7 +364,7 @@ def governance_sync(
         package_root / "components" / descriptor.component_id / "scripts" / "inject.py"
     )
     target = project_root / descriptor.managed_relative
-    overlay = project_root / descriptor.overlay_relative
+    protected_root = project_root / descriptor.protected_relative
     manifest_path = project_root / MANIFEST_RELATIVE
     state_path = target / BASELINE_STATE_NAME
     state = _load_state(state_path)
@@ -409,7 +408,7 @@ def governance_sync(
                 "provider": descriptor.component_id,
                 "project_root": str(project_root),
                 "state_path": descriptor.state_relative.as_posix(),
-                "overlay_untouched": descriptor.overlay_relative.as_posix(),
+                "protected_root_untouched": descriptor.protected_relative.as_posix(),
                 "existing_files": [
                     {"path": name, "current": current_hashes[name]}
                     for name in sorted(current_hashes)
@@ -443,7 +442,7 @@ def governance_sync(
                 "provider": descriptor.component_id,
                 "project_root": str(project_root),
                 "state_path": descriptor.state_relative.as_posix(),
-                "overlay_untouched": descriptor.overlay_relative.as_posix(),
+                "protected_root_untouched": descriptor.protected_relative.as_posix(),
                 "conflicts": conflicts,
             }
 
@@ -475,7 +474,7 @@ def governance_sync(
             "changed_baseline_files": changed_files,
             "newly_tracked_files": newly_tracked_files,
             "state_path": descriptor.state_relative.as_posix(),
-            "overlay_untouched": descriptor.overlay_relative.as_posix(),
+            "protected_root_untouched": descriptor.protected_relative.as_posix(),
             "provider_tree_sha256": incoming_tree["tree_sha256"],
             "provider_stdout": (provider_stdout or "").strip(),
         }
@@ -524,7 +523,7 @@ def governance_sync(
                 shutil.rmtree(staged_target)
         report["dry_run"] = False
         report["project_root"] = str(project_root)
-        report["overlay_present_and_untouched"] = overlay.exists()
+        report["protected_root_present_and_untouched"] = protected_root.exists()
         return report
 
 

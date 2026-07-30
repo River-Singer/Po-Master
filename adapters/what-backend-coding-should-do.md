@@ -27,9 +27,9 @@ accountable owner/scope, and trusted receipts. Write only
 outputs or compile guides. Keep architecture dimensions independent.
 
 In both modes, read but never rewrite BP truth, frontend proposal bytes,
-`.trellis/spec/backend/**`, `.trellis/spec/backend-project/**`, another
-component's outputs, or Trellis runtime. Return `load_state: loaded` and the
-normal maintenance decision.
+`.trellis/spec/backend/**`, non-backend guides, another component's outputs, or
+Trellis runtime. Return `load_state: loaded` and the normal maintenance
+decision.
 
 ## Future hook: effective_code (not implemented in stage 1)
 

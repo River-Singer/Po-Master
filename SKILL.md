@@ -46,7 +46,11 @@ Read `components/frontend-hard-spec/SKILL.md`, then `adapters/frontend-hard-spec
 
 Use `scripts/governance_sync.py` to install the embedded universal protocols safely into `.trellis/spec/frontend/**`. The original injector runs only against staging; three-way hash comparison blocks local baseline drift. At implementation, select default plus task-matched semantic IDs and let the original `inject.py --curate-task` call native `task.py add-context`.
 
-Frontend-hard-spec owns universal implementation rules. Project-specific learned rules remain under `.trellis/spec/frontend-project/**` and are maintained only by native `trellis-update-spec`.
+Frontend-hard-spec owns universal frontend code rules. Project-facing knowledge
+such as business facts, project overview, architecture decisions, and stable
+local contracts belongs under `.trellis/spec/guides/**` or `outputs/**`
+according to the guides governance contract; the managed baseline under
+`.trellis/spec/frontend/**` is not a project-knowledge surface.
 
 ### Enterprise Web frontend
 
@@ -64,10 +68,10 @@ UI/UX providers are optional. BP owns business meaning; Frontend owns technical 
 For ordinary backend implementation or maintenance, load
 `components/backend-hard-spec/SKILL.md` and
 `components/what-backend-coding-should-do/SKILL.md`, then apply both adapters.
-Install the provider-managed universal baseline only under
-`.trellis/spec/backend/**`; keep project conventions under
-`.trellis/spec/backend-project/**`, task evidence under backend output/handoff
-lanes, and compile only the two exact backend living manuals.
+Install the provider-managed universal backend code baseline only under
+`.trellis/spec/backend/**`; keep project-facing backend knowledge and current
+state under `.trellis/spec/guides/**`, task evidence under backend
+output/handoff lanes, and compile only the two exact backend living manuals.
 
 For frontend-proposal contract intake/review, load only the backend lifecycle
 component in receiver-only mode. Preserve proposal ID/version/semantic hash,

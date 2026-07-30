@@ -18,11 +18,10 @@ If `.trellis/spec/backend/**` already exists without trusted state, stop at
 migration preflight. Never silently adopt, overwrite, or move those bytes.
 
 The only active root is the provider-managed file set under
-`.trellis/spec/backend/**`. Never write `.trellis/spec/backend-project/**`,
-`.trellis/spec/guides/**`, `outputs/**`, Trellis hooks/runtime, or provider
-authoring templates. The five-layer chain is BP facts → universal backend
-baseline → project backend overlay → outputs/handoffs evidence → lifecycle-
-compiled backend guides.
+`.trellis/spec/backend/**`. Never write `.trellis/spec/guides/**`,
+`outputs/**`, Trellis hooks/runtime, or provider authoring templates. The
+authority chain is BP facts → universal backend code baseline →
+outputs/handoffs evidence → guides/lifecycle manuals.
 
 ## Runtime enforcement (structure v9)
 

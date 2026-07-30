@@ -19,8 +19,8 @@ Governance sync is the only confirmed install/upgrade path for a managed
 consumer. Preview first. A pre-existing `.trellis/spec/backend/**` without
 trusted `.pomaster-baseline.json` blocks for migration classification; local
 drift or incoming removal also blocks. Never overwrite or auto-move project
-rules, and never touch `.trellis/spec/backend-project/**`, guides, outputs, or
-the preserved backend receiver lane.
+knowledge, and never touch guides, outputs, hooks/runtime, or the preserved
+backend receiver lane.
 
 ## Structure-v7 rollback
 
@@ -30,7 +30,7 @@ last-installed hashes; drift blocks deletion. Remove canonical backend guides
 only after marker/frontmatter/source/body verification. Restore legacy guide
 bytes only from the migration archive/hash manifest, and preserve
 `outputs/handoffs/backend-to-frontend/**`, BP truth, frontend proposals,
-receiver receipts, project overlays, and all drifted evidence.
+receiver receipts, project guides, and all drifted evidence.
 
 Package rollback restores the complete structure-v6 snapshot as one revision:
 provider placeholder, receiver-only lifecycle tree, manifest ownership and
@@ -54,8 +54,9 @@ To upgrade an existing consumer from v8 to v9:
    --provider backend-hard-spec` (dry-run). If the project has a pre-v9
    backend directory without `.pomaster-baseline.json`, this blocks with
    `migration_required: true` and lists every existing file — treat that as
-   a manual migration checklist (move project-specific bytes into
-   `.trellis/spec/backend-project/**`, then delete the rest).
+   a manual migration checklist (move stable project knowledge into
+   `.trellis/spec/guides/**`, move task evidence into `outputs/**`, then delete
+   or replace the rest).
 2. Run the same command with `--confirm` — installs 33 protocols + 14
    overlays + 1 profile + `.provider-lock.json` + `.pomaster-baseline.json`.
 3. Run `python .../pomaster/scripts/install_spec_enforcement.py

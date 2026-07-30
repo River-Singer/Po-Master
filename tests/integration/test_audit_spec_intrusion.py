@@ -227,18 +227,18 @@ class AuditSpecIntrusionTest(unittest.TestCase):
                     "frontend/pollution.md": (
                         "# Baseline\n\ntenant_acme001 uses /api/v1/orders/42.\n"
                     ),
-                    "frontend-project/overlay.md": (
-                        "# Overlay\n\ntenant_acme001 uses /api/v1/orders/42.\n"
+                    "guides/project/overview.md": (
+                        "# Project Overview\n\ntenant_acme001 uses /api/v1/orders/42.\n"
                     ),
                 },
             )
             code, out = _run(root, "--json")
             self.assertEqual(code, 1, msg=out)
             payload = json.loads(out)
-            # Universal baseline root must fire; project overlay must not.
+            # Universal baseline root must fire; project guides must not.
             files = {item["file"] for item in payload["warning"] if item["pattern"] == "baseline_pollution"}
             self.assertIn(".trellis/spec/frontend/pollution.md", files)
-            self.assertNotIn(".trellis/spec/frontend-project/overlay.md", files)
+            self.assertNotIn(".trellis/spec/guides/project/overview.md", files)
 
     def test_json_output_is_valid(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

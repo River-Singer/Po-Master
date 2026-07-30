@@ -22,15 +22,15 @@ import governance_sync as governance_module  # noqa: E402
 class GovernanceSyncTests(unittest.TestCase):
     def make_project(self, root: Path) -> Path:
         project = root / "consumer"
-        overlay = project / ".trellis/spec/frontend-project"
-        overlay.mkdir(parents=True)
-        (overlay / "project.md").write_bytes(b"project-overlay\r\n")
+        guides = project / ".trellis/spec/guides/project"
+        guides.mkdir(parents=True)
+        (guides / "overview.md").write_bytes(b"project-guide\r\n")
         return project
 
     def make_backend_project(self, root: Path) -> tuple[Path, dict[Path, bytes]]:
         project = root / "consumer"
         protected = {
-            project / ".trellis/spec/backend-project/project.md": b"project-backend\r\n",
+            project / ".trellis/spec/guides/project/backend.md": b"project-backend\r\n",
             project / ".trellis/spec/guides/backend/manual.md": b"compiled-guide\r\n",
             project / "outputs/backend/evidence.txt": b"task-evidence\r\n",
             project / ".trellis/tasks/runtime/trace.txt": b"task-runtime\r\n",
@@ -49,11 +49,11 @@ class GovernanceSyncTests(unittest.TestCase):
             provider="backend-hard-spec",
         )
 
-    def test_dry_run_writes_nothing_then_confirm_is_idempotent_and_preserves_overlay(self) -> None:
+    def test_dry_run_writes_nothing_then_confirm_is_idempotent_and_preserves_guides(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             project = self.make_project(Path(temporary))
-            overlay = project / ".trellis/spec/frontend-project/project.md"
-            before = overlay.read_bytes()
+            guide = project / ".trellis/spec/guides/project/overview.md"
+            before = guide.read_bytes()
             preview = governance_module.governance_sync(PACKAGE_ROOT, project, False)
             self.assertTrue(preview["dry_run"])
             self.assertFalse((project / ".trellis/spec/frontend").exists())
@@ -88,7 +88,7 @@ class GovernanceSyncTests(unittest.TestCase):
             self.assertTrue(
                 governance_module.FRONTEND_META_FILES.issubset(set(state["files"]))
             )
-            self.assertEqual(before, overlay.read_bytes())
+            self.assertEqual(before, guide.read_bytes())
 
             state_mtime = (frontend / governance_module.BASELINE_STATE_NAME).stat().st_mtime_ns
             repeated = governance_module.governance_sync(PACKAGE_ROOT, project, True)
@@ -96,7 +96,7 @@ class GovernanceSyncTests(unittest.TestCase):
             self.assertEqual([], repeated["changed_baseline_files"])
             self.assertEqual([], repeated["newly_tracked_files"])
             self.assertEqual(state_mtime, (frontend / governance_module.BASELINE_STATE_NAME).stat().st_mtime_ns)
-            self.assertEqual(before, overlay.read_bytes())
+            self.assertEqual(before, guide.read_bytes())
 
     def test_local_baseline_drift_blocks_without_overwrite(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

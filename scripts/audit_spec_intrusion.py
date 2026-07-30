@@ -148,10 +148,10 @@ TIMESTAMP_LINE = re.compile(r"^\s*\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}")
 
 DIALOG_TURN = re.compile(r"^\s*(User|Assistant|Human|AI|Claude)\s*:\s+\S")
 
-# Baseline pollution: tokens that only make sense in a project overlay.  We
+# Baseline pollution: tokens that only make sense in a project guide.  We
 # only fire when scanning `.trellis/spec/frontend/**` or
-# `.trellis/spec/backend/**` universal baselines (never frontend-project,
-# backend-project or guides).
+# `.trellis/spec/backend/**` universal baselines (never guides,
+# guides or guides).
 BASELINE_TENANT = re.compile(r"\btenant_[a-z0-9]{2,}\b")
 BASELINE_API_ENDPOINT = re.compile(r"/api/v\d+/[a-z][a-z0-9\-]*/\d+")
 
@@ -426,7 +426,7 @@ def _resolve_scan_dirs(project_root: Path, component_owner: str | None) -> list[
 def _is_universal_baseline(rel_posix: str) -> bool:
     """Return true when the file sits under a universal-baseline root that
     forbids project-specific facts (frontend/**, backend/**, but NOT
-    frontend-project, backend-project, or guides)."""
+    guides or pomaster structure docs)."""
     parts = rel_posix.split("/")
     if len(parts) < 4:
         return False

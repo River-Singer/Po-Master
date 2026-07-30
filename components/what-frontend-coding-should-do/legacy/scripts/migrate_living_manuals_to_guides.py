@@ -89,10 +89,11 @@ EXPECTED_ACTIVE_ADDITIONS: tuple[str, ...] = (
 
 EXPECTED_FORBIDDEN_NARROWED: tuple[str, ...] = (
     ".trellis/spec/frontend",
-    ".trellis/spec/frontend-project",
+    ".trellis/spec/backend",
     ".trellis/spec/pomaster",
     ".trellis/spec/guides/product",
     ".trellis/spec/guides/backend",
+    ".trellis/spec/guides/pomaster",
     ".trellis/spec/guides/index.md",
     ".trellis/spec/guides/code-reuse-thinking-guide.md",
     ".trellis/spec/guides/cross-layer-thinking-guide.md",

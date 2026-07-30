@@ -38,7 +38,7 @@ Po-Master 协调九个固定组件：五个核心组件承载真实交付权责�
 
 - BP 只负责业务真相。
 - Frontend 负责技术推导、实现证据、UI/content truth 与 Anatomy。
-- Backend 分五层权威：BP 事实、`.trellis/spec/backend/**` 通用基线、`.trellis/spec/backend-project/**` 项目约定、`outputs/backend/**` 与 handoff 机器证据、两个确定性后端 living manual。
+- Backend 分四类权威：BP 事实、`.trellis/spec/backend/**` 后端代码规范基线、`outputs/backend/**` 与 handoff 机器证据、`.trellis/spec/guides/**` 中的项目说明/架构/后端 living manual。
 - Backend/API owner 通过显式 receiver response 确认或拒绝 frontend contract baseline。
 - Trellis 仍然是任务流转权威。
 
@@ -165,7 +165,7 @@ The goal is simple: a handoff must not look complete while the database, API, UI
 
 The backend provider publication is byte-locked to `README.md`, `SKILL.md`, `assets/**`, and `scripts/inject.py`. Consumer installation is narrower: only `assets/universal/**` and `assets/stacks/**` are installed under `.trellis/spec/backend/**`.
 
-Preview governance installation first. A pre-existing unmanaged `.trellis/spec/backend/**` tree is a migration blocker; project rules belong in `.trellis/spec/backend-project/**`, and task facts belong in outputs or handoffs.
+Preview governance installation first. A pre-existing unmanaged `.trellis/spec/backend/**` tree is a migration blocker; project knowledge belongs in `.trellis/spec/guides/**`, and task facts belong in outputs or handoffs.
 
 Backend lifecycle compiles exactly two human-facing manuals:
 
@@ -269,7 +269,7 @@ The ownership model is intentionally explicit:
 
 - BP owns business truth.
 - Frontend owns technical derivation, implementation evidence, UI/content truth, and Anatomy.
-- Backend has five authority layers: BP facts, `.trellis/spec/backend/**` universal baseline, `.trellis/spec/backend-project/**` project conventions, `outputs/backend/**` plus handoff machine evidence, and two deterministic backend living manuals.
+- Backend has four authority classes: BP facts, `.trellis/spec/backend/**` backend code-spec baseline, `outputs/backend/**` plus handoff machine evidence, and `.trellis/spec/guides/**` project guides / architecture / backend living manuals.
 - Backend/API owners confirm or reject frontend contract baselines through explicit receiver responses.
 - Trellis remains the task workflow authority.
 
@@ -396,7 +396,7 @@ The goal is simple: a handoff must not look complete while the database, API, UI
 
 The backend provider publication is byte-locked to `README.md`, `SKILL.md`, `assets/**`, and `scripts/inject.py`. Consumer installation is narrower: only `assets/universal/**` and `assets/stacks/**` are installed under `.trellis/spec/backend/**`.
 
-Preview governance installation first. A pre-existing unmanaged `.trellis/spec/backend/**` tree is a migration blocker; project rules belong in `.trellis/spec/backend-project/**`, and task facts belong in outputs or handoffs.
+Preview governance installation first. A pre-existing unmanaged `.trellis/spec/backend/**` tree is a migration blocker; project knowledge belongs in `.trellis/spec/guides/**`, and task facts belong in outputs or handoffs.
 
 Backend lifecycle compiles exactly two human-facing manuals:
 

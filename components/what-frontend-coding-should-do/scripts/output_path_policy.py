@@ -14,8 +14,8 @@ in the project root:
       - .trellis/spec/guides/product/BP-BLUEPRINT.md
     forbidden_roots:
       - .trellis/spec/frontend
-      - .trellis/spec/frontend-project
       - .trellis/spec/pomaster
+      - .trellis/spec/backend
       - outputs/backend-anatomy
       - outputs/handoffs/backend-to-frontend
 
@@ -44,10 +44,11 @@ ACTIVE_OUTPUT_ROOTS = (
 )
 FORBIDDEN_OUTPUT_ROOTS = (
     ".trellis/spec/frontend",
-    ".trellis/spec/frontend-project",
+    ".trellis/spec/backend",
     ".trellis/spec/pomaster",
     ".trellis/spec/guides/product",
     ".trellis/spec/guides/backend",
+    ".trellis/spec/guides/pomaster",
     ".trellis/spec/guides/index.md",
     ".trellis/spec/guides/code-reuse-thinking-guide.md",
     ".trellis/spec/guides/cross-layer-thinking-guide.md",

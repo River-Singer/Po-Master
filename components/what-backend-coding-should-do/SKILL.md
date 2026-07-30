@@ -53,9 +53,9 @@ Use lifecycle mode for ordinary backend development and maintenance. Read:
 - [backend-guide-contract.md](references/backend-guide-contract.md)
 
 The authority chain is BP baseline/delta → `.trellis/spec/backend/**`
-universal baseline → `.trellis/spec/backend-project/**` project conventions →
-`outputs/backend/**` implementation sources/evidence →
-`.trellis/spec/guides/backend/*.md` deterministic living manuals.
+backend code-spec baseline → `outputs/backend/**` implementation
+sources/evidence → `.trellis/spec/guides/**` project guides and deterministic
+living manuals.
 
 Run `prepare` before implementation:
 

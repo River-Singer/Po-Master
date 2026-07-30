@@ -81,10 +81,11 @@
     "migration_roots": ["outputs/frontend-anatomy"],
     "forbidden_roots": [
       ".trellis/spec/frontend",
-      ".trellis/spec/frontend-project",
       ".trellis/spec/pomaster",
+      ".trellis/spec/backend",
       ".trellis/spec/guides/product",
       ".trellis/spec/guides/backend",
+      ".trellis/spec/guides/pomaster",
       ".trellis/spec/guides/code-reuse-thinking-guide.md",
       ".trellis/spec/guides/cross-layer-thinking-guide.md",
       ".trellis/spec/guides/de-versioning-policy.md",
