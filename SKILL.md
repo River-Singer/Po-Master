@@ -267,7 +267,11 @@ pomaster/
    │  │     ├─ contract-index.json
    │  │     ├─ document-contracts.json
    │  │     ├─ frontend-delivery.schema.json
-   │  │     └─ component-selection-register.schema.json
+   │  │     ├─ component-selection-register.schema.json
+   │  │     ├─ architecture-constraints.schema.json
+   │  │     ├─ state-ownership-matrix.schema.json
+   │  │     ├─ vendor-adapter-registry.schema.json
+   │  │     └─ migration-ledger.schema.json
    │  ├─ assets/
    │  │  └─ frontend-to-backend/
    │  ├─ scripts/

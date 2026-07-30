@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/architecture-constraints.schema.json",
+  "title": "PoMaster Frontend Architecture Constraints",
+  "description": "Machine-readable factsource for the single canonical frontend directory architecture. Lives at outputs/frontend/10_planned/architecture-constraints.yaml (JSON-formatted YAML, like the other 10_planned artifacts). Pins the one architecture name + version, per-layer responsibility / public API / forbidden imports, the deep-import ban rule, and the new-file creation rule (which layer / which slice / why not extend an existing file). The frontend planner gate hook reads this register and blocks page development when it is missing (fail-closed) or any declared layer lacks responsibility / public_api. Drives the directory-drift control defined in doc/log-20260730-2.md section 2 (architecture drift) + log-1 Q4 governance domain.",
+  "type": "object",
+  "required": ["document_type", "schema_version", "architecture_name", "layers"],
+  "properties": {
+    "document_type": {"const": "architecture-constraints"},
+    "schema_version": {"const": 1},
+    "blueprint_sha256": {"$ref": "#/$defs/sha256"},
+    "updated_at": {"type": "string"},
+    "architecture_name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The single canonical directory architecture name, e.g. FSD, feature-sliced, src/components+pages+services. Frontend tasks MUST declare exactly one; multiple parallel structures (part FSD + part pages/components) is the drift anti-pattern."
+    },
+    "architecture_version": {
+      "type": "string",
+      "description": "Architecture version / revision label, e.g. 1.0.0 or ADR-007."
+    },
+    "layers": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/layer"},
+      "description": "Per-layer responsibility contract. Every layer MUST declare responsibility + public_api; a layer missing either is a blocking drift."
+    },
+    "deep_import_rule": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Deep-import ban rule: only a layer's Public API (barrel) may be imported; reaching into internal directories is forbidden. e.g. 'only @/shared/ui is importable; @/shared/ui/AppCheckbox/internal/* is forbidden'."
+    },
+    "new_file_rule": {
+      "type": "string",
+      "minLength": 1,
+      "description": "New-file creation rule: before creating a new file, declare which layer it belongs to, which slice, and why it cannot extend an existing file. (log-2 section 2 gate 1 + log-1 six-gate gate 1.)"
+    },
+    "public_api": {
+      "type": "string",
+      "description": "Top-level Public API declaration: the canonical import roots exposed to consumers, e.g. '@/shared/ui', '@/shared/grid'. Distinct from per-layer public_api."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "layer": {
+      "type": "object",
+      "required": ["layer", "responsibility", "public_api"],
+      "properties": {
+        "layer": {"type": "string", "minLength": 1, "description": "Layer / slice name, e.g. shared/ui, features/buc-analysis, pages, app."},
+        "responsibility": {"type": "string", "minLength": 1, "description": "What this layer owns and is responsible for. Empty/missing responsibility is blocking drift."},
+        "public_api": {"type": "string", "minLength": 1, "description": "The importable Public API of this layer (barrel path or declared exports). Empty/missing public_api is blocking drift."},
+        "forbidden_imports": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Imports this layer MUST NOT make (dependency-direction guard). e.g. shared MUST NOT import features/pages/entities."
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

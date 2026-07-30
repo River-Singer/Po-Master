@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/vendor-adapter-registry.schema.json",
+  "title": "PoMaster Frontend Vendor Adapter Registry",
+  "description": "Machine-readable factsource for third-party library adapters. Lives at outputs/frontend/10_planned/vendor-adapter-registry.yaml (JSON-formatted YAML, like the other 10_planned artifacts). One row per third-party library with {library, version, purpose, adapter_dir (the unique importable directory), direct_usage_in_business_pages: forbidden, token_mapping}. Business pages MUST NOT import the vendor directly; only the adapter_dir may. The frontend planner gate hook reads this register and blocks page development when it is missing (fail-closed) or any library has direct_usage_in_business_pages != forbidden or is missing adapter_dir. Drives the vendor-direct-usage control defined in doc/log-20260730.md Q1 (third-party integration) + log-2 section 10 (third-party libraries intruding business pages).",
+  "type": "object",
+  "required": ["document_type", "schema_version", "libraries"],
+  "properties": {
+    "document_type": {"const": "vendor-adapter-registry"},
+    "schema_version": {"const": 1},
+    "blueprint_sha256": {"$ref": "#/$defs/sha256"},
+    "updated_at": {"type": "string"},
+    "libraries": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/library"},
+      "description": "One row per third-party library. Every library MUST set direct_usage_in_business_pages=forbidden and declare adapter_dir. A library allowing direct usage or missing adapter_dir is blocking drift."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "direct-usage": {
+      "enum": ["forbidden", "allowed", "required"],
+      "description": "Whether business pages may import the vendor directly. MUST be 'forbidden' for all declared libraries - only the adapter_dir may import the vendor."
+    },
+    "library": {
+      "type": "object",
+      "required": ["library", "adapter_dir", "direct_usage_in_business_pages"],
+      "properties": {
+        "library": {"type": "string", "minLength": 1, "description": "Third-party library name, e.g. ag-grid, echarts, monaco-editor, element-plus."},
+        "version": {"type": "string", "description": "Pinned version / range, e.g. ^33.0.0."},
+        "purpose": {"type": "string", "description": "What the library is used for, e.g. 'complex editable data grid'."},
+        "adapter_dir": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The UNIQUE importable adapter directory - the only path allowed to import the vendor directly, e.g. src/shared/grid. Business pages MUST import the project wrapper (e.g. MasterEditableGrid), never the vendor."
+        },
+        "direct_usage_in_business_pages": {"$ref": "#/$defs/direct-usage"},
+        "token_mapping": {
+          "type": "object",
+          "additionalProperties": {"type": "string"},
+          "description": "Map of vendor theme parameter -> project design token, e.g. {\"accentColor\": \"var(--color-action-primary)\"}."
+        },
+        "wrapper_component": {"type": "string", "description": "Project standard component that wraps this vendor, e.g. MasterEditableGrid."},
+        "theme": {"type": "string", "description": "Vendor theme name / mode, e.g. MasterGridTheme (themeQuartz.withParams)."}
+      },
+      "additionalProperties": true
+    }
+  }
+}

@@ -17,7 +17,7 @@
     "what-documenter-should-do"
   ],
   "structure": {
-    "canonical_tree_sha256": "466014f10e6f1aa4a8e618b59bf5515c7728a4304585c88bc5d9ac6aa5beb6b2",
+    "canonical_tree_sha256": "6b12166d9e52187841304b33ca7c6749be062eeb95b331089a96b1cf0ce24689",
     "controlled_children": [
       {
         "path": ".",
@@ -421,13 +421,21 @@
           "contract-index.json",
           "document-contracts.json",
           "frontend-delivery.schema.json",
-          "component-selection-register.schema.json"
+          "component-selection-register.schema.json",
+          "architecture-constraints.schema.json",
+          "state-ownership-matrix.schema.json",
+          "vendor-adapter-registry.schema.json",
+          "migration-ledger.schema.json"
         ],
         "required": [
           "contract-index.json",
           "document-contracts.json",
           "frontend-delivery.schema.json",
-          "component-selection-register.schema.json"
+          "component-selection-register.schema.json",
+          "architecture-constraints.schema.json",
+          "state-ownership-matrix.schema.json",
+          "vendor-adapter-registry.schema.json",
+          "migration-ledger.schema.json"
         ]
       },
       {

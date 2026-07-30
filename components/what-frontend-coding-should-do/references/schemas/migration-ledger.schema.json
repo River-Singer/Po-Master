@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/migration-ledger.schema.json",
+  "title": "PoMaster Frontend Migration Ledger",
+  "description": "Machine-readable factsource for migration / deprecation tracking. Lives at outputs/frontend/10_planned/migration-ledger.yaml (JSON-formatted YAML, like the other 10_planned artifacts). One row per migration item with {item, planned, actual, legacy_remaining, zero_reference_verified, deprecation_date, removal_date, affected_consumers[]}. UNLIKE the other three P0-risk factsources, this ledger is OPTIONAL: it is only needed when the task actually performs a migration / replacement (the gate does NOT fail-closed on a missing ledger). The frontend planner gate hook reads this ledger only when it exists, and blocks when any item has legacy_remaining > 0 AND zero_reference_verified != true (an unfinished migration whose zero-reference proof is missing). Drives the migration-closure control defined in doc/log-20260730-2.md section 24 (dead code) + section 6 (migration closure).",
+  "type": "object",
+  "required": ["document_type", "schema_version", "items"],
+  "properties": {
+    "document_type": {"const": "migration-ledger"},
+    "schema_version": {"const": 1},
+    "blueprint_sha256": {"$ref": "#/$defs/sha256"},
+    "updated_at": {"type": "string"},
+    "items": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/migration-item"},
+      "description": "One row per migration item. An item with legacy_remaining > 0 MUST have zero_reference_verified=true, otherwise page development is blocked (an unfinished migration without a zero-reference proof)."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "migration-item": {
+      "type": "object",
+      "required": ["item", "planned", "actual", "legacy_remaining"],
+      "properties": {
+        "item": {"type": "string", "minLength": 1, "description": "What is being migrated / replaced, e.g. 'legacy Table component -> MasterEditableGrid (AG Grid)'."},
+        "planned": {"type": "string", "description": "Planned migration scope / steps."},
+        "actual": {"type": "string", "description": "Actual progress so far."},
+        "legacy_remaining": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Count of legacy references still remaining (old component / old CSS / old composable / old mock / old test / old type / old route). 0 = migration closed. When > 0, zero_reference_verified MUST be true or the gate blocks."
+        },
+        "zero_reference_verified": {
+          "type": "boolean",
+          "description": "True only after a zero-reference proof has been produced (search confirmed no remaining references to the old implementation). Required-true when legacy_remaining > 0 to pass the gate."
+        },
+        "deprecation_date": {"type": "string", "description": "Date the old implementation was marked deprecated (protocol 06: delete requires prior deprecation + no consumers)."},
+        "removal_date": {"type": "string", "description": "Planned / actual date the old implementation is fully removed."},
+        "affected_consumers": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Consumers affected by this migration (protocol 06 Contract AffectedConsumers[]), e.g. ['pages/buc-analysis', 'features/buc-edit']."
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

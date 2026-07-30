@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/state-ownership-matrix.schema.json",
+  "title": "PoMaster Frontend State Ownership Matrix",
+  "description": "Machine-readable factsource for frontend state ownership. Lives at outputs/frontend/10_planned/state-ownership-matrix.yaml (JSON-formatted YAML, like the other 10_planned artifacts). One row per declared state with {state_id, category, owner (unique), storage, lifecycle, cleanup}. Categories align to log-2 section 4 seven classes + protocol 18 extension (permission/workflow/async promoted to first-class categories). The frontend planner gate hook reads this register and blocks page development when it is missing (fail-closed) or any state lacks an owner or has a non-unique owner. Drives the state-ownership control defined in doc/log-20260730-2.md section 4 + frontend-hard-spec protocol 18.",
+  "type": "object",
+  "required": ["document_type", "schema_version", "states"],
+  "properties": {
+    "document_type": {"const": "state-ownership-matrix"},
+    "schema_version": {"const": 1},
+    "blueprint_sha256": {"$ref": "#/$defs/sha256"},
+    "updated_at": {"type": "string"},
+    "states": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/state"},
+      "description": "One row per declared state. Every state MUST declare owner; owners MUST be unique across the matrix. A state missing owner or a duplicated owner is blocking drift."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "state-category": {
+      "enum": ["server", "editing", "ui", "form", "permission", "workflow", "async"],
+      "description": "State category (log-2 section 4 seven classes + protocol 18 extension). server = backend-persisted record; editing = unsaved user edits; ui = tab/dialog/expand/selected-row; form = field values/validation/touched; permission = can-view/can-edit/can-execute; workflow = draft/submit/approve/archive; async = queued/running/complete/failed task state."
+    },
+    "state": {
+      "type": "object",
+      "required": ["state_id", "category", "owner"],
+      "properties": {
+        "state_id": {"type": "string", "minLength": 1, "description": "Stable state identifier, e.g. buc-record.server, buc-edit.editing-session, ui.active-tab."},
+        "category": {"$ref": "#/$defs/state-category"},
+        "owner": {"type": "string", "minLength": 1, "description": "The single owner of this state, e.g. ServerState / EditingSession / page-ref / Pinia:bucStore / URL-query. Owners MUST be unique across the matrix - a duplicated owner means two states share one authority, which is the drift anti-pattern."},
+        "storage": {"type": "string", "description": "Where the state lives, e.g. server-cache, pinia-store, page-ref, url-query, localStorage."},
+        "lifecycle": {"type": "string", "description": "Lifecycle: creation / mutation / invalidation rules. e.g. 'invalidated on save success'."},
+        "cleanup": {"type": "string", "description": "Cleanup trigger on unmount / route-leave / save, per protocol 18. e.g. 'cleared on dialog close'."}
+      },
+      "additionalProperties": true
+    }
+  }
+}

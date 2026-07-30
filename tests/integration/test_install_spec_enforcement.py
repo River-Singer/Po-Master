@@ -919,7 +919,15 @@ class PlannerGateEvalTests(unittest.TestCase):
         )
 
     def _write_register(self, selections=None):
-        """Write a passing component-selection-register (empty by default)."""
+        """Write a passing component-selection-register (empty by default).
+
+        Also writes the three fail-closed P0-risk factsources (architecture /
+        state / vendor) as empty-but-valid passing artifacts, so a passing
+        register scenario satisfies the full gate chain (component_selection ->
+        architecture_constraints -> state_ownership -> vendor_adapter). Tests
+        that need a BLOCKING factsource overwrite the specific file afterwards;
+        tests that need a MISSING factsource unlink it afterwards.
+        """
         reg = self.root / "outputs" / "frontend" / "10_planned" / "component-selection-register.yaml"
         reg.parent.mkdir(parents=True, exist_ok=True)
         reg.write_text(
@@ -930,6 +938,62 @@ class PlannerGateEvalTests(unittest.TestCase):
                     "component_selections": selections if selections is not None else [],
                 }
             ),
+            encoding="utf-8",
+        )
+        self._write_passing_factsources()
+
+    def _write_passing_factsources(self):
+        """Write empty-but-valid passing architecture / state / vendor artifacts."""
+        self._write_architecture()
+        self._write_state_ownership()
+        self._write_vendor_adapter()
+
+    def _write_architecture(self, layers=None):
+        path = self.root / "outputs" / "frontend" / "10_planned" / "architecture-constraints.yaml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps({
+                "document_type": "architecture-constraints",
+                "schema_version": 1,
+                "architecture_name": "FSD",
+                "layers": layers if layers is not None else [],
+            }),
+            encoding="utf-8",
+        )
+
+    def _write_state_ownership(self, states=None):
+        path = self.root / "outputs" / "frontend" / "10_planned" / "state-ownership-matrix.yaml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps({
+                "document_type": "state-ownership-matrix",
+                "schema_version": 1,
+                "states": states if states is not None else [],
+            }),
+            encoding="utf-8",
+        )
+
+    def _write_vendor_adapter(self, libraries=None):
+        path = self.root / "outputs" / "frontend" / "10_planned" / "vendor-adapter-registry.yaml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps({
+                "document_type": "vendor-adapter-registry",
+                "schema_version": 1,
+                "libraries": libraries if libraries is not None else [],
+            }),
+            encoding="utf-8",
+        )
+
+    def _write_migration_ledger(self, items=None):
+        path = self.root / "outputs" / "frontend" / "10_planned" / "migration-ledger.yaml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps({
+                "document_type": "migration-ledger",
+                "schema_version": 1,
+                "items": items if items is not None else [],
+            }),
             encoding="utf-8",
         )
 
@@ -1068,6 +1132,223 @@ class PlannerGateEvalTests(unittest.TestCase):
         # Chinese + English halves both present.
         self.assertIn("高风险组件未获 APPROVED", r["reason"])
         self.assertIn("high-risk component(s) not APPROVED", r["reason"])
+
+    # --- architecture_constraints check ---------------------------------
+
+    def test_architecture_missing_fails_closed(self) -> None:
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        self._write_lifecycle(p2_state="passed")
+        self._write_register()  # writes register + passing state/vendor, then arch
+        # Remove the architecture factsource -> fail-closed.
+        (self.root / "outputs" / "frontend" / "10_planned" / "architecture-constraints.yaml").unlink()
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertFalse(r["passed"])
+        self.assertEqual(r["failed_check"], "architecture_constraints")
+
+    def test_architecture_unparseable_fails_closed(self) -> None:
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        self._write_lifecycle(p2_state="passed")
+        self._write_register()
+        (self.root / "outputs" / "frontend" / "10_planned" / "architecture-constraints.yaml").write_text(
+            "{not valid json", encoding="utf-8"
+        )
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertFalse(r["passed"])
+        self.assertEqual(r["failed_check"], "architecture_constraints")
+
+    def test_architecture_blocks_when_layer_missing_responsibility(self) -> None:
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        self._write_lifecycle(p2_state="passed")
+        self._write_register()
+        # Overwrite with a layer that lacks responsibility + public_api.
+        self._write_architecture([
+            {"layer": "shared/ui", "responsibility": "", "public_api": ""},
+        ])
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertFalse(r["passed"])
+        self.assertEqual(r["failed_check"], "architecture_constraints")
+        self.assertIn("shared/ui", r["reason"])
+
+    def test_architecture_passes_when_layers_complete(self) -> None:
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        self._write_lifecycle(p2_state="passed")
+        self._write_register()
+        self._write_architecture([
+            {"layer": "shared/ui", "responsibility": "global UI components",
+             "public_api": "@/shared/ui", "forbidden_imports": ["features", "pages"]},
+            {"layer": "pages", "responsibility": "page composition",
+             "public_api": "@/pages"},
+        ])
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertTrue(r["passed"])
+
+    def test_architecture_reason_is_bilingual(self) -> None:
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        self._write_lifecycle(p2_state="passed")
+        self._write_register()
+        self._write_architecture([{"layer": "pages", "responsibility": "", "public_api": ""}])
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertIn("架构层缺 responsibility/public_api", r["reason"])
+        self.assertIn("architecture layer(s) missing", r["reason"])
+
+    # --- state_ownership check ------------------------------------------
+
+    def test_state_ownership_missing_fails_closed(self) -> None:
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        self._write_lifecycle(p2_state="passed")
+        self._write_register()
+        (self.root / "outputs" / "frontend" / "10_planned" / "state-ownership-matrix.yaml").unlink()
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertFalse(r["passed"])
+        self.assertEqual(r["failed_check"], "state_ownership")
+
+    def test_state_ownership_blocks_when_state_missing_owner(self) -> None:
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        self._write_lifecycle(p2_state="passed")
+        self._write_register()
+        self._write_state_ownership([
+            {"state_id": "buc.server", "category": "server", "owner": "ServerCache"},
+            {"state_id": "ui.active-tab", "category": "ui"},  # owner missing
+        ])
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertFalse(r["passed"])
+        self.assertEqual(r["failed_check"], "state_ownership")
+        self.assertIn("ui.active-tab", r["reason"])
+
+    def test_state_ownership_blocks_when_owner_non_unique(self) -> None:
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        self._write_lifecycle(p2_state="passed")
+        self._write_register()
+        self._write_state_ownership([
+            {"state_id": "buc.server", "category": "server", "owner": "BucStore"},
+            {"state_id": "buc.editing", "category": "editing", "owner": "BucStore"},  # dup owner
+        ])
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertFalse(r["passed"])
+        self.assertEqual(r["failed_check"], "state_ownership")
+        self.assertIn("BucStore", r["reason"])
+        self.assertIn("non-unique", r["reason"])
+
+    def test_state_ownership_passes_when_owners_unique(self) -> None:
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        self._write_lifecycle(p2_state="passed")
+        self._write_register()
+        self._write_state_ownership([
+            {"state_id": "buc.server", "category": "server", "owner": "ServerCache",
+             "storage": "server-cache", "lifecycle": "invalidated on save", "cleanup": "on save"},
+            {"state_id": "ui.active-tab", "category": "ui", "owner": "PageRef"},
+        ])
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertTrue(r["passed"])
+
+    # --- vendor_adapter check -------------------------------------------
+
+    def test_vendor_adapter_missing_fails_closed(self) -> None:
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        self._write_lifecycle(p2_state="passed")
+        self._write_register()
+        (self.root / "outputs" / "frontend" / "10_planned" / "vendor-adapter-registry.yaml").unlink()
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertFalse(r["passed"])
+        self.assertEqual(r["failed_check"], "vendor_adapter")
+
+    def test_vendor_adapter_blocks_when_direct_usage_not_forbidden(self) -> None:
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        self._write_lifecycle(p2_state="passed")
+        self._write_register()
+        self._write_vendor_adapter([
+            {"library": "ag-grid", "version": "^33", "purpose": "grid",
+             "adapter_dir": "src/shared/grid", "direct_usage_in_business_pages": "allowed"},
+        ])
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertFalse(r["passed"])
+        self.assertEqual(r["failed_check"], "vendor_adapter")
+        self.assertIn("ag-grid", r["reason"])
+        self.assertIn("direct_usage", r["reason"])
+
+    def test_vendor_adapter_blocks_when_adapter_dir_missing(self) -> None:
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        self._write_lifecycle(p2_state="passed")
+        self._write_register()
+        self._write_vendor_adapter([
+            {"library": "echarts", "version": "^5", "purpose": "charts",
+             "direct_usage_in_business_pages": "forbidden"},  # no adapter_dir
+        ])
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertFalse(r["passed"])
+        self.assertEqual(r["failed_check"], "vendor_adapter")
+        self.assertIn("echarts", r["reason"])
+        self.assertIn("adapter_dir", r["reason"])
+
+    def test_vendor_adapter_passes_when_all_forbidden_with_adapter(self) -> None:
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        self._write_lifecycle(p2_state="passed")
+        self._write_register()
+        self._write_vendor_adapter([
+            {"library": "ag-grid", "version": "^33", "purpose": "grid",
+             "adapter_dir": "src/shared/grid", "direct_usage_in_business_pages": "forbidden"},
+        ])
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertTrue(r["passed"])
+
+    # --- migration_ledger check (NOT fail-closed) -----------------------
+
+    def test_migration_ledger_missing_is_not_fail_closed(self) -> None:
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        self._write_lifecycle(p2_state="passed")
+        self._write_register()  # no migration-ledger.yaml written
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertTrue(r["passed"])  # missing ledger -> pass
+
+    def test_migration_ledger_blocks_when_legacy_remaining_unverified(self) -> None:
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        self._write_lifecycle(p2_state="passed")
+        self._write_register()
+        self._write_migration_ledger([
+            {"item": "legacy Table -> MasterEditableGrid", "planned": "replace",
+             "actual": "partial", "legacy_remaining": 3,
+             "zero_reference_verified": False},
+        ])
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertFalse(r["passed"])
+        self.assertEqual(r["failed_check"], "migration_ledger")
+        self.assertIn("MasterEditableGrid", r["reason"])
+        self.assertIn("zero_reference_verified", r["reason"])
+
+    def test_migration_ledger_passes_when_legacy_remaining_zero(self) -> None:
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        self._write_lifecycle(p2_state="passed")
+        self._write_register()
+        self._write_migration_ledger([
+            {"item": "legacy Table -> MasterEditableGrid", "planned": "replace",
+             "actual": "done", "legacy_remaining": 0, "zero_reference_verified": True},
+        ])
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertTrue(r["passed"])
+
+    def test_migration_ledger_passes_when_remaining_but_verified(self) -> None:
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        self._write_lifecycle(p2_state="passed")
+        self._write_register()
+        self._write_migration_ledger([
+            {"item": "legacy Table -> MasterEditableGrid", "planned": "replace",
+             "actual": "mostly done", "legacy_remaining": 2,
+             "zero_reference_verified": True},  # remaining but proven zero-ref
+        ])
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertTrue(r["passed"])
+
+    def test_migration_ledger_reason_is_bilingual(self) -> None:
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        self._write_lifecycle(p2_state="passed")
+        self._write_register()
+        self._write_migration_ledger([
+            {"item": "old-impl", "planned": "p", "actual": "a",
+             "legacy_remaining": 1, "zero_reference_verified": False},
+        ])
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertIn("迁移未闭环", r["reason"])
+        self.assertIn("migration not closed", r["reason"])
 
 
 class PlannerGateRecorderTests(unittest.TestCase):
@@ -1230,6 +1511,21 @@ class PlannerGateInstallTests(unittest.TestCase):
                         "schema_version": 1, "component_selections": []}),
             encoding="utf-8",
         )
+        # The three fail-closed P0-risk factsources must also exist (empty-but-valid).
+        planned = reg.parent
+        (planned / "architecture-constraints.yaml").write_text(
+            json.dumps({"document_type": "architecture-constraints", "schema_version": 1,
+                        "architecture_name": "FSD", "layers": []}),
+            encoding="utf-8",
+        )
+        (planned / "state-ownership-matrix.yaml").write_text(
+            json.dumps({"document_type": "state-ownership-matrix", "schema_version": 1, "states": []}),
+            encoding="utf-8",
+        )
+        (planned / "vendor-adapter-registry.yaml").write_text(
+            json.dumps({"document_type": "vendor-adapter-registry", "schema_version": 1, "libraries": []}),
+            encoding="utf-8",
+        )
         completed = subprocess.run(
             [sys.executable, str(self.task_path), "start", "fe-ok"],
             cwd=self.root, capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -1263,6 +1559,50 @@ class PlannerGateInstallTests(unittest.TestCase):
         data = json.loads((task_dir / "task.json").read_text(encoding="utf-8"))
         self.assertEqual(data["status"], "planning")
         self.assertIn("component_selection", completed.stdout)
+
+    def test_cmd_start_blocks_when_architecture_missing(self) -> None:
+        """P2 + gate_status + register passed but no architecture factsource ->
+        blocked on architecture_constraints (proves the new fail-closed check
+        blocks cmd_start end-to-end, not just the eval helper)."""
+        self.assertEqual(self._run_installer("--confirm").returncode, 0)
+        task_dir = self.root / "fe-noarch"
+        task_dir.mkdir()
+        (task_dir / "task.json").write_text(
+            json.dumps({
+                "status": "planning",
+                "spec_binding": {"protocols": ["master:x-protocol"]},
+                "frontend_planner": {"gate_status": "passed", "stage": "P2"},
+            }),
+            encoding="utf-8",
+        )
+        planned = self.root / "outputs" / "frontend" / "10_planned"
+        planned.mkdir(parents=True, exist_ok=True)
+        (planned / "00_lifecycle.yaml").write_text(
+            json.dumps({"gates": {"P2": {"state": "passed"}}}), encoding="utf-8"
+        )
+        # Register passes (empty), state + vendor present (passing), but NO
+        # architecture-constraints.yaml -> gate blocks on architecture_constraints.
+        (planned / "component-selection-register.yaml").write_text(
+            json.dumps({"document_type": "component-selection-register",
+                        "schema_version": 1, "component_selections": []}),
+            encoding="utf-8",
+        )
+        (planned / "state-ownership-matrix.yaml").write_text(
+            json.dumps({"document_type": "state-ownership-matrix", "schema_version": 1, "states": []}),
+            encoding="utf-8",
+        )
+        (planned / "vendor-adapter-registry.yaml").write_text(
+            json.dumps({"document_type": "vendor-adapter-registry", "schema_version": 1, "libraries": []}),
+            encoding="utf-8",
+        )
+        completed = subprocess.run(
+            [sys.executable, str(self.task_path), "start", "fe-noarch"],
+            cwd=self.root, capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+        self.assertEqual(completed.returncode, 1, completed.stdout + completed.stderr)
+        data = json.loads((task_dir / "task.json").read_text(encoding="utf-8"))
+        self.assertEqual(data["status"], "planning")
+        self.assertIn("architecture_constraints", completed.stdout)
 
     def test_planner_gate_subcommand_records_status(self) -> None:
         """The planner-gate subcommand works via the hardcoded dispatch dict."""

@@ -56,6 +56,10 @@ description: Frontend lifecycle stage-gate planner - the 4-stage gate checklists
 - P2 authorization：`outputs/frontend/10_planned/00_lifecycle.yaml` 的 `gates.P2.state=="passed"` 或 `implementation_authorization.state=="authorized"`
 - `task.json.frontend_planner.gate_status == "passed"`（由 `task.py planner-gate --status passed` 录入）
 - **组件选型/POC gate**：`outputs/frontend/10_planned/component-selection-register.yaml` 存在（fail-closed），且所有高风险组件（Data Grid / 图表 / 富文本 / 代码编辑器 / 文件上传 / PDF / 日期 / 树）状态为 `APPROVED`
+- **架构约束**：`outputs/frontend/10_planned/architecture-constraints.yaml` 存在（fail-closed），声明唯一目录架构名 + 每层职责；任一层缺 `responsibility`/`public_api` -> block（目录漂移，log-2 §2）
+- **状态归属**：`outputs/frontend/10_planned/state-ownership-matrix.yaml` 存在（fail-closed），每类状态有唯一 `owner`；任一状态缺 owner 或 owner 非唯一 -> block（状态归属漂移，log-2 §4 + 协议 18）
+- **第三方适配**：`outputs/frontend/10_planned/vendor-adapter-registry.yaml` 存在（fail-closed），每个第三方库 `direct_usage_in_business_pages==forbidden` 且有 `adapter_dir`；违者 -> block（第三方直用，log-1 Q1 + log-2 §10）
+- **迁移台账**（非 fail-closed）：`outputs/frontend/10_planned/migration-ledger.yaml` 仅迁移任务需要；台账存在且任一项 `legacy_remaining>0` 且 `zero_reference_verified!=true` -> block（旧实现未删除，log-2 §24 + §6）
 - backend 相关 scope 至少有 current proposal（contract-first-parallel 允许 P3/P7 过而 P6 阻塞）
 - `11_predevelopment-confirmation.yaml` + `10_action-responsibility-matrix.yaml` 已生成且 P2 绑定其字节
 
@@ -66,6 +70,10 @@ description: Frontend lifecycle stage-gate planner - the 4-stage gate checklists
 - gate_status：运行 `task.py planner-gate <task> --status passed --stage <stage>`
 - 组件选型：在 `component-selection-register.yaml` 中为每个高风险组件完成 `UNASSESSED -> REQUIREMENTS_DEFINED -> CANDIDATE -> POC_REQUIRED -> POC_PASSED -> APPROVED` 状态机；POC 必须验证项目最困难场景（不能只验证"能显示一个表格"）；非高风险组件不拦
 - COMPONENT-GAP：注册表无合适组件时，创建 gap 记录，不得自行创造组件；阻断性 gap 必须先解决
+- 架构约束：在 `architecture-constraints.yaml` 声明唯一目录架构名 + 每层 `{layer, responsibility, public_api, forbidden_imports}` + 禁止深层导入规则 + 新文件创建规则
+- 状态归属：在 `state-ownership-matrix.yaml` 为每类状态（server/editing/ui/form/permission/workflow/async）声明唯一 `owner` + `storage`/`lifecycle`/`cleanup`
+- 第三方适配：在 `vendor-adapter-registry.yaml` 为每个第三方库声明 `{library, version, purpose, adapter_dir, direct_usage_in_business_pages: forbidden, token_mapping}`；业务页面只 import 适配组件（如 `MasterEditableGrid`），不 import 第三方库
+- 迁移台账：迁移任务在 `migration-ledger.yaml` 为每个迁移项声明 `{item, planned, actual, legacy_remaining, zero_reference_verified, deprecation_date, removal_date, affected_consumers[]}`；`legacy_remaining>0` 必须提供零引用证明
 
 ## 阶段 4：前端治理（Governance, N5–N8）
 
@@ -91,6 +99,10 @@ description: Frontend lifecycle stage-gate planner - the 4-stage gate checklists
 2. `outputs/frontend/10_planned/00_lifecycle.yaml` —— P2 state（缺失/不可解析 fail-closed）
 3. `task.json.frontend_planner.gate_status` —— 须为 `passed`
 4. `outputs/frontend/10_planned/component-selection-register.yaml` —— 高风险组件须 APPROVED（缺失/不可解析 fail-closed）
+5. `outputs/frontend/10_planned/architecture-constraints.yaml` —— 每层须有 responsibility/public_api（缺失/不可解析 fail-closed）
+6. `outputs/frontend/10_planned/state-ownership-matrix.yaml` —— 每状态须有唯一 owner（缺失/不可解析 fail-closed）
+7. `outputs/frontend/10_planned/vendor-adapter-registry.yaml` —— 每库须禁直用且有 adapter_dir（缺失/不可解析 fail-closed）
+8. `outputs/frontend/10_planned/migration-ledger.yaml` —— 迁移项 `legacy_remaining>0` 须 `zero_reference_verified==true`（**非 fail-closed**：缺失=放行，仅迁移任务需要）
 
 **hook 何时阻断**：
 - 非前端任务 / 无 active task → 两道门 no-op（allow）

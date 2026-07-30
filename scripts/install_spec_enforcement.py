@@ -512,15 +512,22 @@ def _pomaster_eval_frontend_planner_gate(repo_root, task_dir):
 
     Returns a dict: {"frontend": bool, "passed": bool, "failed_check": str|None,
     "reason": str}. Non-frontend tasks -> {frontend: False, passed: True} (no-op).
-    Frontend tasks pass only when ALL wired checks pass:
+    Frontend tasks pass only when ALL wired checks pass (in order, short-circuit):
       - "P2 authorization": lifecycle 00_lifecycle.yaml shows P2 passed/authorized.
       - "frontend_planner gate_status": task.json.frontend_planner.gate_status
         == "passed".
       - "component_selection": outputs/frontend/10_planned/
         component-selection-register.yaml exists (fail-closed) and every
         high-risk component selection has status == APPROVED.
-    The first failing check is reported; future checks (POC / entropy) are
-    appended here in later subtasks.
+      - "architecture_constraints": architecture-constraints.yaml exists
+        (fail-closed) and every declared layer has responsibility + public_api.
+      - "state_ownership": state-ownership-matrix.yaml exists (fail-closed)
+        and every declared state has a unique owner.
+      - "vendor_adapter": vendor-adapter-registry.yaml exists (fail-closed)
+        and every declared library forbids direct usage + has adapter_dir.
+      - "migration_ledger": OPTIONAL (NOT fail-closed); if a ledger exists,
+        any item with legacy_remaining > 0 must have zero_reference_verified == true.
+    The first failing check is reported.
     """
     from pathlib import Path as _Path
     import json
@@ -606,6 +613,189 @@ def _pomaster_eval_frontend_planner_gate(repo_root, task_dir):
             " 更新 outputs/frontend/10_planned/component-selection-register.yaml 后重试。"
         )
         return result
+    # architecture_constraints check: every declared layer must have
+    # responsibility + public_api (directory-drift guard, log-2 section 2).
+    # Fail-closed: frontend tasks MUST declare the canonical architecture.
+    arch = _Path(repo_root) / "outputs" / "frontend" / "10_planned" / "architecture-constraints.yaml"
+    arch_data = None
+    if arch.is_file():
+        try:
+            _d = json.loads(arch.read_text(encoding="utf-8"))
+            if isinstance(_d, dict):
+                arch_data = _d
+        except (json.JSONDecodeError, OSError, UnicodeDecodeError):
+            arch_data = None
+    if arch_data is None:
+        result["passed"] = False
+        result["failed_check"] = "architecture_constraints"
+        result["reason"] = (
+            "架构约束事实源缺失或不可解析 (outputs/frontend/10_planned/"
+            "architecture-constraints.yaml) / architecture constraints register "
+            "missing or unparseable. 前端任务必须声明唯一目录架构名 + 每层职责 "
+            "(responsibility/public_api) (fail-closed)。schema 见 "
+            "architecture-constraints.schema.json。"
+        )
+        return result
+    bad_layers = []
+    _layers = arch_data.get("layers")
+    if isinstance(_layers, list):
+        for _lyr in _layers:
+            if not isinstance(_lyr, dict):
+                continue
+            _lname = _lyr.get("layer") or "?"
+            _resp = _lyr.get("responsibility")
+            _pub = _lyr.get("public_api")
+            _resp_ok = isinstance(_resp, str) and _resp.strip()
+            _pub_ok = isinstance(_pub, str) and _pub.strip()
+            if not _resp_ok or not _pub_ok:
+                bad_layers.append(str(_lname))
+    if bad_layers:
+        result["passed"] = False
+        result["failed_check"] = "architecture_constraints"
+        result["reason"] = (
+            "架构层缺 responsibility/public_api / architecture layer(s) missing "
+            "responsibility or public_api: " + ", ".join(bad_layers) + ". "
+            "每层必须声明唯一职责与 Public API，否则视为目录漂移 (log-2 §2)。"
+            " 更新 outputs/frontend/10_planned/architecture-constraints.yaml 后重试。"
+        )
+        return result
+    # state_ownership check: every declared state must have a unique owner
+    # (state-ownership drift guard, log-2 section 4 + protocol 18).
+    # Fail-closed: frontend tasks MUST declare state ownership.
+    som = _Path(repo_root) / "outputs" / "frontend" / "10_planned" / "state-ownership-matrix.yaml"
+    som_data = None
+    if som.is_file():
+        try:
+            _d = json.loads(som.read_text(encoding="utf-8"))
+            if isinstance(_d, dict):
+                som_data = _d
+        except (json.JSONDecodeError, OSError, UnicodeDecodeError):
+            som_data = None
+    if som_data is None:
+        result["passed"] = False
+        result["failed_check"] = "state_ownership"
+        result["reason"] = (
+            "状态归属矩阵缺失或不可解析 (outputs/frontend/10_planned/"
+            "state-ownership-matrix.yaml) / state ownership matrix missing or "
+            "unparseable. 前端任务必须为每类状态声明唯一 owner (fail-closed)。"
+            " schema 见 state-ownership-matrix.schema.json。"
+        )
+        return result
+    missing_owner = []
+    _owners = {}
+    dup_owners = []
+    _states = som_data.get("states")
+    if isinstance(_states, list):
+        for _st in _states:
+            if not isinstance(_st, dict):
+                continue
+            _sid = _st.get("state_id") or "?"
+            _owner = _st.get("owner")
+            if not (isinstance(_owner, str) and _owner.strip()):
+                missing_owner.append(str(_sid))
+            else:
+                if _owner in _owners:
+                    dup_owners.append(str(_owner))
+                else:
+                    _owners[_owner] = True
+    if missing_owner or dup_owners:
+        result["passed"] = False
+        result["failed_check"] = "state_ownership"
+        _parts = []
+        if missing_owner:
+            _parts.append("缺 owner / missing owner: " + ", ".join(missing_owner))
+        if dup_owners:
+            _parts.append("owner 非唯一 / non-unique owner: " + ", ".join(sorted(set(dup_owners))))
+        result["reason"] = (
+            "状态归属不满足 / state ownership violation: " + "; ".join(_parts) + ". "
+            "每个状态必须有唯一 owner (log-2 §4 + 协议 18)，多状态共享同一 owner 或缺 owner 即为归属漂移。"
+            " 更新 outputs/frontend/10_planned/state-ownership-matrix.yaml 后重试。"
+        )
+        return result
+    # vendor_adapter check: every declared third-party library must forbid
+    # direct usage in business pages and declare an adapter_dir
+    # (vendor-direct-usage guard, log-1 Q1 + log-2 section 10).
+    # Fail-closed: frontend tasks MUST declare vendor adapters.
+    var = _Path(repo_root) / "outputs" / "frontend" / "10_planned" / "vendor-adapter-registry.yaml"
+    var_data = None
+    if var.is_file():
+        try:
+            _d = json.loads(var.read_text(encoding="utf-8"))
+            if isinstance(_d, dict):
+                var_data = _d
+        except (json.JSONDecodeError, OSError, UnicodeDecodeError):
+            var_data = None
+    if var_data is None:
+        result["passed"] = False
+        result["failed_check"] = "vendor_adapter"
+        result["reason"] = (
+            "第三方适配注册表缺失或不可解析 (outputs/frontend/10_planned/"
+            "vendor-adapter-registry.yaml) / vendor adapter registry missing or "
+            "unparseable. 前端任务必须声明所用第三方库的适配目录与禁直用规则 "
+            "(fail-closed)。schema 见 vendor-adapter-registry.schema.json。"
+        )
+        return result
+    bad_vendors = []
+    _libs = var_data.get("libraries")
+    if isinstance(_libs, list):
+        for _lib in _libs:
+            if not isinstance(_lib, dict):
+                continue
+            _lname = _lib.get("library") or "?"
+            _direct = _lib.get("direct_usage_in_business_pages")
+            _adir = _lib.get("adapter_dir")
+            if not (isinstance(_direct, str) and _direct.lower() == "forbidden"):
+                bad_vendors.append(str(_lname) + "(direct_usage=" + str(_direct) + ")")
+            elif not (isinstance(_adir, str) and _adir.strip()):
+                bad_vendors.append(str(_lname) + "(missing adapter_dir)")
+    if bad_vendors:
+        result["passed"] = False
+        result["failed_check"] = "vendor_adapter"
+        result["reason"] = (
+            "第三方库未禁直用或缺适配目录 / vendor library allows direct usage or "
+            "missing adapter_dir: " + ", ".join(bad_vendors) + ". "
+            "业务页面禁止直接 import 第三方库，仅唯一 adapter_dir 可 import (log-1 Q1 + log-2 §10)。"
+            " 更新 outputs/frontend/10_planned/vendor-adapter-registry.yaml 后重试。"
+        )
+        return result
+    # migration_ledger check: OPTIONAL (only needed for migration tasks).
+    # NOT fail-closed: a missing ledger is allowed (no migration in this task).
+    # If a ledger exists, any item with legacy_remaining > 0 MUST have
+    # zero_reference_verified == true (migration-closure guard, log-2 §24 + §6).
+    mig = _Path(repo_root) / "outputs" / "frontend" / "10_planned" / "migration-ledger.yaml"
+    mig_data = None
+    if mig.is_file():
+        try:
+            _d = json.loads(mig.read_text(encoding="utf-8"))
+            if isinstance(_d, dict):
+                mig_data = _d
+        except (json.JSONDecodeError, OSError, UnicodeDecodeError):
+            mig_data = None
+    if mig_data is not None:
+        unfinished = []
+        _items = mig_data.get("items")
+        if isinstance(_items, list):
+            for _it in _items:
+                if not isinstance(_it, dict):
+                    continue
+                _remaining = _it.get("legacy_remaining")
+                try:
+                    _remaining = int(_remaining)
+                except (TypeError, ValueError):
+                    _remaining = 0
+                if _remaining > 0:
+                    if _it.get("zero_reference_verified") is not True:
+                        unfinished.append(str(_it.get("item") or "?"))
+        if unfinished:
+            result["passed"] = False
+            result["failed_check"] = "migration_ledger"
+            result["reason"] = (
+                "迁移未闭环且未提供零引用证明 / migration not closed and "
+                "zero_reference_verified != true: " + ", ".join(unfinished) + ". "
+                "legacy_remaining > 0 的迁移项必须提供零引用证明 (log-2 §24 + §6)，"
+                "否则视为旧实现未删除。更新 outputs/frontend/10_planned/migration-ledger.yaml 后重试。"
+            )
+            return result
     return result
 '''
 
