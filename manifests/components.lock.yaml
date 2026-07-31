@@ -1029,18 +1029,18 @@
           },
           "source_revision": "sha256-tree:d323c70ff747a5c8898b3b4532bf5af41bbf2cb99fce4b3b5e754f3aed7321c9",
           "file_count": 69,
-          "byte_count": 279499,
-          "tree_sha256": "f4c795dae30aa2fc15023dc22e0ac0e0f646742bf511aeab682b66fe4ebb87e6",
+          "byte_count": 285061,
+          "tree_sha256": "403768931bfb11e1bef8c63547e92cd9d5bc184cadfb0294ebc75bf692e60827",
           "files": [
             {
               "path": "README.md",
-              "sha256": "d1e3c60f1a5922221f30583fa7294986a43c39947661e182398c2c609ab97f5a",
-              "size": 5813
+              "sha256": "ca2468b117e4ba15dbf774064a4ad8a1f55439c89ea015606c609412ba5df7b6",
+              "size": 7680
             },
             {
               "path": "SKILL.md",
-              "sha256": "ea7c67ecfd6010c83f8d6b7ef3f5506d1614736b80c109267ad3c5507b721d02",
-              "size": 7021
+              "sha256": "e6bb0aa302d0445de6d84d347a14248a9419e59fbf4c29f163fb99bb504e097e",
+              "size": 10716
             },
             {
               "path": "assets/stacks/css-modules/css-modules-overlay.md",
