@@ -844,19 +844,41 @@
       {
         "path": "components/what-architect-should-do/skills/architecture-advisor",
         "allowed": [
-          "SKILL.md"
+          "SKILL.md",
+          "scripts"
         ],
         "required": [
-          "SKILL.md"
+          "SKILL.md",
+          "scripts"
+        ]
+      },
+      {
+        "path": "components/what-architect-should-do/skills/architecture-advisor/scripts",
+        "allowed": [
+          "architecture_ready.py"
+        ],
+        "required": [
+          "architecture_ready.py"
         ]
       },
       {
         "path": "components/what-architect-should-do/skills/entropy-audit",
         "allowed": [
-          "SKILL.md"
+          "SKILL.md",
+          "scripts"
         ],
         "required": [
-          "SKILL.md"
+          "SKILL.md",
+          "scripts"
+        ]
+      },
+      {
+        "path": "components/what-architect-should-do/skills/entropy-audit/scripts",
+        "allowed": [
+          "entropy_scan.py"
+        ],
+        "required": [
+          "entropy_scan.py"
         ]
       },
       {
