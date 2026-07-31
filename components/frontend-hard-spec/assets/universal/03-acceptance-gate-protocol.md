@@ -1,6 +1,10 @@
 ---
 id: master:acceptance-gate-protocol
 priority: P0
+criticality: critical
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 每个阶段输出 pass、fail 或有期限的 exception，并附证据
   - P0 门禁失败时禁止进入下一阶段

@@ -1,6 +1,10 @@
 ---
 id: master:engineering-tooling-protocol
 priority: P0
+criticality: critical
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 项目明确 TypeScript/类型、Lint、Format、样式、测试和构建工具
   - 本地与 CI 使用相同标准命令

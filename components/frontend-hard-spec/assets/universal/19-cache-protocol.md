@@ -1,6 +1,10 @@
 ---
 id: master:cache-protocol
 priority: P1
+criticality: standard
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 每个缓存声明 key、参数、身份/权限隔离、stale、保留和失效规则
   - Query Key 包含所有影响结果的筛选和上下文

@@ -1,6 +1,10 @@
 ---
 id: master:development-checklist-protocol
 priority: P0
+criticality: critical
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 开发前完成变更分类、协议选择、复用搜索和影响范围
   - 写代码前列出 Must Change、Must Sync、Must Not Change

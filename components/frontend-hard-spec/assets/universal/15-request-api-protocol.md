@@ -1,6 +1,10 @@
 ---
 id: master:request-api-protocol
 priority: P1
+criticality: standard
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 页面只调用封装的 Domain API
   - HTTP Client 统一处理 base URL、认证、超时、取消、trace 和 envelope

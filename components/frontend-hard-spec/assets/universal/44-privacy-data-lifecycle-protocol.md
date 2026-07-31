@@ -1,6 +1,10 @@
 ---
 id: master:privacy-data-lifecycle-protocol
 priority: P0
+criticality: critical
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 每类受保护数据必须声明分类、目的、来源、接收方、客户端存储、保留期、删除触发器、用户控制和 Owner
   - 请求、缓存、日志、埋点和第三方共享必须限制为已批准目的所需的最小字段和最小精度

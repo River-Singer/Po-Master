@@ -1,6 +1,10 @@
 ---
 id: master:browser-runtime-lifecycle-protocol
 priority: P1
+criticality: standard
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 每个 Runtime Resource 必须声明 Owner、创建条件、释放动作、暂停/恢复策略和失效触发器
   - "`addEventListener`、计时器、动画帧、Observer、订阅、流、WebSocket、EventSource、BroadcastChannel、Worker 和对…"

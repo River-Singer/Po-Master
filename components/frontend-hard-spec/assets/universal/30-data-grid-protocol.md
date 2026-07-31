@@ -1,6 +1,10 @@
 ---
 id: master:data-grid-protocol
 priority: P1
+criticality: standard
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 表格通过统一壳和 typed Column Schema 渲染
   - 每列有稳定 key、标题、值类型、宽度策略、权限和导出规则

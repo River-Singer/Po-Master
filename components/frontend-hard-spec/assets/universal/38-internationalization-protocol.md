@@ -1,6 +1,10 @@
 ---
 id: master:internationalization-protocol
 priority: P2
+criticality: advisory
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 明确支持 locale、默认值和回退
   - 业务文案使用稳定 key，不用翻译文本做逻辑判断

@@ -1,6 +1,10 @@
 ---
 id: master:monetary-precision-protocol
 priority: P1
+criticality: standard
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 金额声明 amount、currency、scale 和舍入规则
   - 传输使用十进制字符串或无歧义最小单位整数

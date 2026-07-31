@@ -1,6 +1,10 @@
 ---
 id: master:browser-device-compatibility-protocol
 priority: P2
+criticality: advisory
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 明确浏览器及最低版本、操作系统、设备和输入方式
   - 明确关键分辨率和 100%/125%/150% 等缩放矩阵

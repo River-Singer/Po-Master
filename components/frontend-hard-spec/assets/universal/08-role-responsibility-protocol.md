@@ -1,6 +1,10 @@
 ---
 id: master:role-responsibility-protocol
 priority: P0
+criticality: critical
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 每个协议、公共组件、接口、业务规则和发布都有 Accountable Owner
   - 跨团队变更开发前确定 Reviewer 和通知范围

@@ -1,6 +1,10 @@
 ---
 id: master:frontend-backend-communication-protocol
 priority: P0
+criticality: critical
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 每个 endpoint 定义 URL、Method、参数位置、类型、响应、错误、权限和 owner
   - 分页、筛选、排序、空值、枚举、单位和时间语义必须明确

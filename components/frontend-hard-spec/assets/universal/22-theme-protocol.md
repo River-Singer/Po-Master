@@ -1,6 +1,10 @@
 ---
 id: master:theme-protocol
 priority: P1
+criticality: standard
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 明确支持的主题列表和默认主题
   - 所有主题覆盖完整语义 token，而非只换背景

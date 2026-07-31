@@ -1,6 +1,10 @@
 ---
 id: master:dependency-package-management-protocol
 priority: P1
+criticality: standard
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 固定包管理器、锁文件和受信 registry
   - 固定 runtime 与包管理器版本

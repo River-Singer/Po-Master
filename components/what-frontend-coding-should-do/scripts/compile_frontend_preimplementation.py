@@ -254,15 +254,28 @@ def _canonical_hard_spec_catalog() -> dict[str, Path]:
         raise PreparationError(f"PoMaster frontend-hard-spec catalog is unavailable: {exc}") from exc
     catalog: dict[str, Path] = {"universal:index": index_path}
     filenames: set[str] = {"index.md"}
+    header: dict[str, int] | None = None
     for line in text.splitlines():
         stripped = line.strip()
         if not stripped.startswith("|"):
             continue
         cells = [cell.strip() for cell in stripped.strip("|").split("|")]
-        if len(cells) < 5 or not re.fullmatch(r"\d{1,3}", cells[0]):
+        if header is None:
+            # First |-prefixed row is the table header; resolve core columns by
+            # name so v11 criticality/injection_mode/stages/triggers columns
+            # (sitting after 优先级) do not shift the doc-id/filename positions.
+            header = {name: idx for idx, name in enumerate(cells)}
             continue
-        semantic_id = cells[2].strip("`").strip()
-        filename = cells[3].strip("`").strip()
+        try:
+            number = cells[header["编号"]]
+            semantic_id = cells[header["文档 id"]]
+            filename = cells[header["固定文件名"]]
+        except (KeyError, IndexError):
+            continue
+        if not re.fullmatch(r"\d{1,3}", number):
+            continue
+        semantic_id = semantic_id.strip("`").strip()
+        filename = filename.strip("`").strip()
         if not HARD_SPEC_ID_RE.fullmatch(semantic_id) or not re.fullmatch(
             r"\d{2,3}-[a-z0-9-]+-protocol\.md", filename
         ):

@@ -1,6 +1,10 @@
 ---
 id: master:rendering-state-protocol
 priority: P1
+criticality: standard
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 页面覆盖非理想状态并定义优先级
   - 首屏骨架保持主要布局尺寸

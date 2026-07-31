@@ -1,6 +1,10 @@
 ---
 id: master:form-protocol
 priority: P1
+criticality: standard
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 使用独立 FormModel 和 typed schema
   - 必填、只读、自动计算、回填和无权限字段可区分

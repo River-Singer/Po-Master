@@ -1,6 +1,10 @@
 ---
 id: master:routing-url-protocol
 priority: P1
+criticality: standard
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 每个页面路由有稳定 name、path、page key、title、权限和布局 meta
   - 分页、筛选、排序、tab 等 Shareable State 进入 URL

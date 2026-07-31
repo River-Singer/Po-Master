@@ -1,6 +1,10 @@
 ---
 id: master:ai-generated-code-protocol
 priority: P0
+criticality: critical
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - AI 写代码前读取适用协议并输出 Change Plan
   - AI 必须先搜索已有组件、抽象、契约、工具和同类实现

@@ -1,6 +1,10 @@
 ---
 id: master:performance-protocol
 priority: P1
+criticality: standard
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 定义首屏、包体、交互和核心页面预算
   - 路由、图表和重组件按需加载

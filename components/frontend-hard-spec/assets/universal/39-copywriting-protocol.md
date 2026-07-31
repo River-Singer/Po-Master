@@ -1,6 +1,10 @@
 ---
 id: master:copywriting-protocol
 priority: P2
+criticality: advisory
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 按钮使用明确动作和对象
   - 错误说明发生内容、可恢复性和下一步

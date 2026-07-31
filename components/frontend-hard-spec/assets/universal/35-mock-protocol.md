@@ -1,6 +1,10 @@
 ---
 id: master:mock-protocol
 priority: P2
+criticality: advisory
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - Mock 字段符合正式接口契约
   - 覆盖 success、empty、large、slow、timeout、permission、conflict、error 和 partial success

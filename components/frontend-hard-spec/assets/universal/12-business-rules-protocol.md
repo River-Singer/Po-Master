@@ -1,6 +1,10 @@
 ---
 id: master:business-rules-protocol
 priority: P1
+criticality: standard
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 规则集中存放、命名、测试并有 Owner
   - 页面和组件调用规则函数，不复制表达式

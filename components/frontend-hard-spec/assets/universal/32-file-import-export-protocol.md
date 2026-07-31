@@ -1,6 +1,10 @@
 ---
 id: master:file-import-export-protocol
 priority: P1
+criticality: standard
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 上传声明类型、大小、数量、文件名和安全校验
   - 导入流程包含模板、上传、校验、任务、进度、结果和错误明细

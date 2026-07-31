@@ -1,6 +1,10 @@
 ---
 id: master:data-model-protocol
 priority: P1
+criticality: standard
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 使用 `DTO -> Adapter -> Domain Model -> View/Form/Row Model` 链路
   - 明确类型命名、位置、Owner 和公开边界

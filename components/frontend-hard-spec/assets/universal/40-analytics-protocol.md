@@ -1,6 +1,10 @@
 ---
 id: master:analytics-protocol
 priority: P2
+criticality: advisory
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 事件使用稳定 key，不使用显示文案
   - 定义公共字段、业务白名单、触发时机和去重

@@ -1,6 +1,10 @@
 ---
 id: master:release-versioning-protocol
 priority: P2
+criticality: advisory
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 每个构建有可观测版本和来源
   - 发布前契约、测试、安全、配置、监控和回滚满足门禁

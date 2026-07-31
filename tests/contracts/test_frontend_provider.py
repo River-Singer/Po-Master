@@ -94,7 +94,7 @@ class InjectTests(unittest.TestCase):
         # 45 protocols + index.md + 4 meta files = 50
         self.assertEqual(50, len(install_files))
         self.assertEqual(
-            "0f4a428d013cc50fbff965d6afb1037ed071bfd84f3618b813b255960500de84",
+            "8c4d4219ceb10b6a5728e7b61ee149d4644ae30835093e0e1f3c4eb3a10f3226",
             provider_sha256,
         )
 
@@ -203,6 +203,9 @@ class InjectTests(unittest.TestCase):
                 self.assertTrue(row["file"].startswith(".trellis/spec/frontend/"))
                 match = inject.REASON_RE.fullmatch(row["reason"])
                 self.assertIsNotNone(match, row["reason"])
+                # v11 reason carries stage + source (default curate => implement/default-baseline)
+                self.assertEqual("implement", match.group("stage"))
+                self.assertEqual("default-baseline", match.group("source"))
                 # provider_sha256 in reason matches current catalog
                 baseline_rows = inject.parse_universal_index(
                     (REPO_ROOT / "assets/universal/index.md").read_text(encoding="utf-8")
@@ -228,6 +231,59 @@ class InjectTests(unittest.TestCase):
         self.assertEqual("validate-catalog", summary["mode"])
         self.assertEqual(50, summary["install_files"])
         self.assertNotIn(".trellis", list(self.project.iterdir()))
+
+    def test_select_protocols_returns_baseline_plus_index_for_every_stage(self) -> None:
+        # All 45 protocols default to stages=[prepare,implement,check,release],
+        # so every stage selects the full default baseline (index + 9 protocols)
+        # with source=default-baseline (mirrors backend test_stage_filter_keeps_*).
+        catalog = inject.load_catalog()
+        expected_ids = list(catalog.baseline_ids)
+        for stage in inject.STAGES:
+            selected = inject._select_protocols(catalog, stage, [], [])
+            self.assertEqual([sid for sid, _ in selected], expected_ids, stage)
+            self.assertTrue(all(src == "default-baseline" for _, src in selected), stage)
+        self.assertEqual(selected[0][0], "universal:index")
+
+    def test_explicit_protocol_carries_task_match_source(self) -> None:
+        catalog = inject.load_catalog()
+        selected = inject._select_protocols(
+            catalog, "implement", [], ["universal:state-management-protocol"]
+        )
+        pairs = dict(selected)
+        self.assertIn("universal:state-management-protocol", pairs)
+        self.assertEqual(pairs["universal:state-management-protocol"], "task-match")
+        self.assertEqual(pairs["universal:index"], "default-baseline")
+
+    def test_unknown_trigger_and_unknown_protocol_are_rejected(self) -> None:
+        catalog = inject.load_catalog()
+        with self.assertRaises(inject.FrontendProviderError):
+            inject._select_protocols(catalog, "implement", ["nonexistent-trigger"], [])
+        with self.assertRaises(inject.FrontendProviderError):
+            inject._select_protocols(
+                catalog, "implement", [], ["universal:no-such-protocol"]
+            )
+
+    def test_every_protocol_body_contains_chinese(self) -> None:
+        # v11 validate_catalog enforces Chinese in every protocol body; a
+        # successful load_catalog implies it, and here we assert it explicitly.
+        catalog = inject.load_catalog()
+        self.assertGreater(len(catalog.protocols), 0)
+        for protocol in catalog.protocols.values():
+            text = protocol.path.read_text(encoding="utf-8")
+            _, body = inject.strip_frontmatter(text)
+            self.assertIsNotNone(inject.CHINESE_RE.search(body), protocol.filename)
+
+    def test_curate_with_stage_flag_emits_stage_in_reason(self) -> None:
+        self.install()
+        task_dir = self.prepare_task()
+        self.run_cli("--curate-task", str(task_dir), "--stage", "check", "--confirm")
+        rows = self.real_rows(task_dir / "implement.jsonl")
+        self.assertGreater(len(rows), 0)
+        for row in rows:
+            match = inject.REASON_RE.fullmatch(row["reason"])
+            self.assertIsNotNone(match, row["reason"])
+            self.assertEqual("check", match.group("stage"))
+            self.assertEqual("default-baseline", match.group("source"))
 
 
 def _frontend_content_lock_tree_sha256() -> str:

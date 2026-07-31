@@ -1,6 +1,10 @@
 ---
 id: master:error-handling-protocol
 priority: P1
+criticality: standard
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 将原始错误归一化为稳定 code、trace、fieldErrors、retryable 和 recoverAction
   - 401、403、404、409、422、429、5xx 和网络错误分别处理

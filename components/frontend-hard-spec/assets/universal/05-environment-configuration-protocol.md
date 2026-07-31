@@ -1,6 +1,10 @@
 ---
 id: master:environment-configuration-protocol
 priority: P0
+criticality: critical
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 配置必须有 schema、类型、默认值、必填校验和环境矩阵
   - API、Mock、日志和环境标识从统一配置模块读取

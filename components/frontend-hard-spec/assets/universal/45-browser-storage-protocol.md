@@ -1,6 +1,10 @@
 ---
 id: master:browser-storage-protocol
 priority: P1
+criticality: standard
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 每个持久化项必须声明用途、Storage Class、Isolation Key、schema 版本、大小预算、过期时间、迁移/重置策略、清理触发器和 Owner
   - 从浏览器存储读取的数据必须执行 schema、版本、身份、租户和权限校验

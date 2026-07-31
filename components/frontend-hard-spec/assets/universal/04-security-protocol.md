@@ -1,6 +1,10 @@
 ---
 id: master:security-protocol
 priority: P0
+criticality: critical
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 统一定义 token、cookie、CSRF、退出和刷新策略
   - 所有输入、URL、文件名、消息和 HTML 默认不可信

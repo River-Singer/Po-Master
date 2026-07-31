@@ -1,6 +1,10 @@
 ---
 id: master:accessibility-protocol
 priority: P1
+criticality: standard
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 默认目标必须达到 WCAG 2.2 AA
   - 所有交互键盘可达，焦点顺序与视觉顺序一致

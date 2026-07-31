@@ -1,4 +1,4 @@
-"""Universal-protocol YAML frontmatter helper (5-field schema).
+"""Universal-protocol YAML frontmatter helper (9-field schema).
 
 Every ``assets/universal/NN-*.md`` protocol MUST start with a YAML
 frontmatter block that carries the machine-readable TL;DR consumed by the
@@ -8,6 +8,10 @@ downstream SessionStart hook installer.  The schema:
 ---
 id: master:<slug>-protocol
 priority: P0 | P1 | P2
+criticality: critical | standard | advisory
+injection_mode: always | triggered | reference
+stages: [prepare, implement, check, release]
+triggers: [keyword, ...]
 must:
   - <clause>
 must_not:
@@ -16,6 +20,13 @@ scope_hint:
   - <keyword>
 ---
 ```
+
+``criticality`` / ``injection_mode`` / ``stages`` / ``triggers`` were added
+in structure v11 (v3 snapshot batch 2) and are optional for backward
+compatibility with pre-v11 protocols; ``priority`` is retained (TL;DR
+historically displays it) and ``criticality`` is the aligned vocabulary.
+``stages`` / ``triggers`` use inline flow-list form ``[a, b, c]``; ``must`` /
+``must_not`` / ``scope_hint`` use block-sequence form (two-space indent).
 
 Stdlib-only.  Not to be confused with what-frontend-coding-should-do's
 ``_guide_frontmatter.py``, which is a 3-field living-manual helper.
@@ -27,6 +38,8 @@ from typing import Any
 
 ALLOWED_PRIORITY = ("P0", "P1", "P2")
 LIST_FIELDS = ("must", "must_not", "scope_hint")
+FLOW_LIST_FIELDS = ("stages", "triggers")
+SCALAR_FIELDS = ("criticality", "injection_mode")
 
 
 def render_protocol_frontmatter(
@@ -36,14 +49,20 @@ def render_protocol_frontmatter(
     must: list[str],
     must_not: list[str],
     scope_hint: list[str],
+    criticality: str | None = None,
+    injection_mode: str | None = None,
+    stages: list[str] | None = None,
+    triggers: list[str] | None = None,
 ) -> str:
     """Render the deterministic frontmatter block (opening ``---`` to
     closing ``---`` + trailing newline).
 
-    Key order is fixed: id, priority, must, must_not, scope_hint.  Bullets
-    render as ``  - <text>`` with two-space indent (YAML block sequence).
-    Bullet strings are stripped and quoted only when they need escaping;
-    the audit generator emits plain text so quoting is rare in practice.
+    Key order is fixed: id, priority, criticality?, injection_mode?, stages?,
+    triggers?, must, must_not, scope_hint.  The v11 fields (criticality /
+    injection_mode / stages / triggers) are optional; when omitted the
+    rendered block is the pre-v11 5-field shape.  Block-sequence fields
+    (must/must_not/scope_hint) render as ``  - <text>``; flow-list fields
+    (stages/triggers) render as ``[a, b, c]`` inline.
     """
     if not isinstance(doc_id, str) or ":" not in doc_id:
         raise ValueError(f"doc_id must be 'namespace:slug', got {doc_id!r}")
@@ -75,6 +94,14 @@ def render_protocol_frontmatter(
     lines = ["---"]
     lines.append(f"id: {_render_scalar(doc_id)}")
     lines.append(f"priority: {priority}")
+    if criticality is not None:
+        lines.append(f"criticality: {criticality}")
+    if injection_mode is not None:
+        lines.append(f"injection_mode: {injection_mode}")
+    if stages is not None:
+        lines.append("stages: [" + ", ".join(stages) + "]")
+    if triggers is not None:
+        lines.append("triggers: [" + ", ".join(triggers) + "]")
     for name, seq in (("must", must), ("must_not", must_not), ("scope_hint", scope_hint)):
         lines.append(f"{name}:")
         for item in seq:
@@ -84,10 +111,13 @@ def render_protocol_frontmatter(
 
 
 def parse_protocol_frontmatter(text: str) -> dict[str, Any] | None:
-    """Return the parsed 5-field mapping, or None if the block is missing.
+    """Return the parsed field mapping, or None if the block is missing.
 
-    Supports the exact shape emitted by ``render_protocol_frontmatter``:
-    scalar keys on one line, list keys followed by ``  - <value>`` rows.
+    Supports the shape emitted by ``render_protocol_frontmatter``: scalar
+    keys on one line, block-list keys (must/must_not/scope_hint) followed
+    by ``  - <value>`` rows, and inline flow-list keys (stages/triggers)
+    as ``[a, b, c]``.  The v11 fields (criticality/injection_mode/stages/
+    triggers) are optional; pre-v11 5-field blocks still parse.
     Quoted scalars use double quotes with ``\\`` escapes; single-quoted or
     folded values are not supported (the generator never emits them).
     """
@@ -120,9 +150,17 @@ def parse_protocol_frontmatter(text: str) -> dict[str, Any] | None:
         if tail == "":
             current_list_key = key
             result[key] = []
-        else:
-            current_list_key = None
-            result[key] = _unquote_scalar(tail)
+            continue
+        current_list_key = None
+        # inline flow list: stages: [prepare, implement, check, release]
+        if tail.startswith("[") and tail.endswith("]"):
+            inner = tail[1:-1].strip()
+            items = [item.strip().strip("\"'") for item in inner.split(",")] if inner else []
+            if any(not item for item in items):
+                return None
+            result[key] = items
+            continue
+        result[key] = _unquote_scalar(tail)
     return result
 
 

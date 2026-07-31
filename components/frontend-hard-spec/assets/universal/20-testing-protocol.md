@@ -1,6 +1,10 @@
 ---
 id: master:testing-protocol
 priority: P1
+criticality: standard
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 公共函数/组件、复杂表单、关键流程、权限和错误态必须测试
   - 页面覆盖 loading、empty、error、permission、normal 和大数据

@@ -243,9 +243,18 @@ def _pomaster_build_tldr(project_dir):
                 musts = [m for m in raw_musts if isinstance(m, str)]
             if isinstance(raw_nots, list):
                 must_nots = [m for m in raw_nots if isinstance(m, str)]
+            scope_parts = []
             scopes = fm.get("scope_hint") or []
             if isinstance(scopes, list) and scopes:
-                scope_line = "scope: " + ", ".join(str(s) for s in scopes)
+                scope_parts.append("scope: " + ", ".join(str(s) for s in scopes))
+            stages = fm.get("stages") or []
+            triggers = fm.get("triggers") or []
+            if isinstance(stages, list) and stages:
+                scope_parts.append("stages: " + ",".join(str(s) for s in stages))
+            if isinstance(triggers, list) and triggers:
+                scope_parts.append("triggers: " + ",".join(str(t) for t in triggers))
+            if scope_parts:
+                scope_line = " | ".join(scope_parts)
         elif pid.startswith("backend:"):
             crit = str(fm.get("criticality", "?"))
             prio = _POMASTER_CRITICALITY_TO_PRIORITY.get(crit, "P?")

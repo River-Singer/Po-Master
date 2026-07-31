@@ -1,6 +1,10 @@
 ---
 id: master:change-governance-protocol
 priority: P0
+criticality: critical
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 公共变更前列出直接/间接调用方和受影响场景
   - 保持兼容或提供迁移方案、版本范围和回滚

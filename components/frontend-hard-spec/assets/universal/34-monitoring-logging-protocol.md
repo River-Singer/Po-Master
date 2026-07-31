@@ -1,6 +1,10 @@
 ---
 id: master:monitoring-logging-protocol
 priority: P2
+criticality: advisory
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 采集运行错误、Promise rejection、资源失败、接口错误和白屏
   - 日志包含版本、环境、页面、操作、TraceId、浏览器和时间

@@ -72,13 +72,26 @@ REQUIRED_SECTIONS = [
     "Ownership",
     "Change Policy",
 ]
-# frontend has no selection dimensions (no stage/trigger/overlay/profile); the
-# reason records how the spec entered the task context (default-baseline vs
-# task-match) plus full byte/sha/provider integrity for byte-exact replay.
+# v3 snapshot batch 2 (structure v11) adds stage/trigger/criticality/injection_mode
+# selection dimensions to the frontend protocol frontmatter (mirroring backend).
+# criticality aligns with the backend vocabulary; priority (P0/P1/P2) is retained
+# alongside it for TL;DR display. stages/triggers drive _select_protocols filtering.
+STAGES = ("prepare", "implement", "check", "release")
+INJECTION_MODES = ("always", "triggered", "reference")
+CRITICALITIES = ("critical", "standard", "advisory")
+CRITICALITY_TO_PRIORITY = {"critical": "P0", "standard": "P1", "advisory": "P2"}
+TRIGGER_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+CHINESE_RE = re.compile(r"[㐀-鿿]")
+# The reason carries stage + source plus full byte/sha/provider integrity for
+# byte-exact replay. source records how the spec entered the task context:
+# default-baseline (baseline protocol, stage matches), task-match (explicit
+# --protocol), trigger:<hits> (triggered protocol whose triggers fired), or
+# always/explicit (forward-compat vocabulary aligned with backend REASON_RE).
 REASON_RE = re.compile(
     r"^frontend-hard-spec "
     r"id=(?P<id>[A-Za-z0-9:._-]+) "
-    r"source=(?P<source>default-baseline|task-match) "
+    r"stage=(?P<stage>prepare|implement|check|release) "
+    r"source=(?P<source>default-baseline|task-match|always|explicit|trigger:[a-z0-9,-]+) "
     r"bytes=(?P<bytes>\d+) "
     r"sha256=(?P<sha256>[0-9a-f]{64}) "
     r"provider_sha256=(?P<provider_sha256>[0-9a-f]{64})$"
@@ -131,18 +144,38 @@ def safety_check_root(path: Path):
 
 
 def parse_protocol_map(index_text: str):
-    """Return and validate doc-id metadata parsed from the protocol map."""
+    """Return and validate doc-id metadata parsed from the protocol map.
+
+    Column-position tolerant (v11): the header row names the columns, so the
+    new criticality/injection_mode/stages/triggers columns can sit anywhere
+    (e.g. after 优先级) without breaking number/priority/doc-id/filename/reason
+    extraction. Only the five core columns are consumed; extra columns are for
+    human readability and ignored here.
+    """
     docmap = {}
     numbers = set()
     filenames = set()
+    header: dict[str, int] | None = None
     for line in index_text.splitlines():
         s = line.strip()
         if not s.startswith("|"):
             continue
         cells = [c.strip() for c in s.strip("|").split("|")]
-        if len(cells) < 5:
+        if header is None:
+            # First |-prefixed row is the table header.
+            header = {name: idx for idx, name in enumerate(cells)}
             continue
-        num, prio, docid_cell, fname_cell, resp = cells[:5]
+        # Skip the ``|---|:---:|...|`` separator and any row whose core
+        # columns cannot be resolved by header index (e.g. the per-task
+        # append-injection table, which has a different shape).
+        try:
+            num = cells[header["编号"]]
+            prio = cells[header["优先级"]]
+            docid_cell = cells[header["文档 id"]]
+            fname_cell = cells[header["固定文件名"]]
+            resp = cells[header["核心职责"]]
+        except (KeyError, IndexError):
+            continue
         if not (TABLE_NUM_RE.match(num) and TABLE_PRIO_RE.match(prio)):
             continue
         docid = docid_cell.strip("`").strip()
@@ -239,8 +272,130 @@ def _read_canonical(path: Path) -> bytes:
     return raw
 
 
+def _validate_chinese_markdown(path: Path, body: str) -> None:
+    """Fail closed when a markdown body carries no Chinese (mirrors backend)."""
+    if not CHINESE_RE.search(body):
+        _fail(f"Markdown 正文必须包含中文: {path}")
+
+
+@dataclass(frozen=True)
+class Protocol:
+    """A universal frontend protocol with its v11 selection dimensions."""
+
+    semantic_id: str
+    filename: str
+    number: str
+    priority: str
+    criticality: str
+    injection_mode: str
+    stages: tuple[str, ...]
+    triggers: tuple[str, ...]
+    path: Path
+
+
+@dataclass(frozen=True)
+class Catalog:
+    """Validated provider catalog: protocols by id + baseline + install files."""
+
+    protocols: Mapping[str, Protocol]
+    baseline_ids: tuple[str, ...]
+    triggers: frozenset[str]
+    install_files: tuple[InstallFile, ...]
+    provider_sha256: str
+
+
+def _parse_protocol(path: Path, docmap) -> Protocol:
+    """Read, validate, and parse a single universal protocol into a Protocol.
+
+    The semantic id is the ``universal:<slug>-protocol`` doc id from the
+    protocol map (the namespace used by the default baseline + reasons); the
+    frontmatter ``id`` is validated as ``master:<slug>-protocol`` (the
+    bind-spec / TL;DR namespace) and must share the same slug.
+    """
+    match = PROTOCOL_FILE_RE.match(path.name)
+    if not match:
+        _fail(f"非法协议文件名: {path.name}")
+    number = match.group("number")
+    semantic_id = next(
+        (did for did, meta in docmap.items() if meta["filename"] == path.name), None
+    )
+    if semantic_id is None:
+        _fail(f"协议文件不在 index 协议地图中: {path.name}")
+    _read_canonical(path)
+    text = path.read_text(encoding="utf-8")
+    block, body = strip_frontmatter(text)
+    if block is None:
+        _fail(f"协议缺少 YAML frontmatter: {path.name}")
+    parsed = parse_protocol_frontmatter(block)
+    if parsed is None:
+        _fail(f"frontmatter 解析失败: {path.name}")
+    for key in (
+        "id", "priority", "must", "must_not", "scope_hint",
+        "criticality", "injection_mode", "stages", "triggers",
+    ):
+        if key not in parsed:
+            _fail(f"frontmatter 缺少字段 {key}: {path.name}")
+    frontmatter_id = str(parsed["id"])
+    if not re.match(r"^master:[a-z0-9-]+-protocol$", frontmatter_id):
+        _fail(f"frontmatter id 非法: {path.name}: {frontmatter_id}")
+    if frontmatter_id.split(":", 1)[1] != semantic_id.split(":", 1)[1]:
+        _fail(
+            f"frontmatter id 与协议地图 doc id 不一致: {path.name}: "
+            f"{frontmatter_id} vs {semantic_id}"
+        )
+    priority = str(parsed["priority"])
+    if priority not in ("P0", "P1", "P2"):
+        _fail(f"frontmatter priority 非法: {path.name}: {priority}")
+    criticality = str(parsed["criticality"])
+    if criticality not in CRITICALITIES:
+        _fail(f"非法 criticality: {path.name}: {criticality}")
+    injection_mode = str(parsed["injection_mode"])
+    if injection_mode not in INJECTION_MODES:
+        _fail(f"非法 injection_mode: {path.name}: {injection_mode}")
+    stages_raw = parsed["stages"]
+    if not isinstance(stages_raw, list) or not stages_raw:
+        _fail(f"非法或空 stages: {path.name}: {stages_raw}")
+    if len(stages_raw) != len(set(stages_raw)):
+        _fail(f"stages 存在重复值: {path.name}: {stages_raw}")
+    stages = tuple(str(item) for item in stages_raw)
+    if any(stage not in STAGES for stage in stages):
+        _fail(f"stages 含非法值: {path.name}: {stages}")
+    triggers_raw = parsed["triggers"]
+    if not isinstance(triggers_raw, list):
+        _fail(f"非法 triggers: {path.name}: {triggers_raw}")
+    if len(triggers_raw) != len(set(triggers_raw)):
+        _fail(f"triggers 存在重复值: {path.name}: {triggers_raw}")
+    triggers = tuple(str(item) for item in triggers_raw)
+    if any(not TRIGGER_RE.match(trigger) for trigger in triggers):
+        _fail(f"非法 trigger: {path.name}: {triggers}")
+    if injection_mode == "triggered" and not triggers:
+        _fail(f"triggered 协议至少需要一个 trigger: {path.name}")
+    if injection_mode == "always" and triggers:
+        _fail(f"always 协议不得依赖 trigger: {path.name}")
+    _validate_chinese_markdown(path, body)
+    sections = [line[3:].strip() for line in body.splitlines() if line.startswith("## ")]
+    if sections != REQUIRED_SECTIONS:
+        _fail(f"协议章节不完整或顺序错误: {path.name}: {sections}")
+    return Protocol(
+        semantic_id=semantic_id,
+        filename=path.name,
+        number=number,
+        priority=priority,
+        criticality=criticality,
+        injection_mode=injection_mode,
+        stages=stages,
+        triggers=triggers,
+        path=path,
+    )
+
+
 def validate_catalog(assets, index_text: str):
-    """Fail closed when index, files, encoding, or protocol structure drift."""
+    """Fail closed when index, files, encoding, or protocol structure drift.
+
+    Returns the parsed protocol map (docid -> metadata). Per-protocol field,
+    section, and Chinese-body validation is delegated to ``_parse_protocol``
+    (the same path ``load_catalog`` uses to build Protocol objects).
+    """
     docmap = parse_protocol_map(index_text)
     actual = {path.name for path in assets if path.name != "index.md"}
     expected = {meta["filename"] for meta in docmap.values()}
@@ -252,26 +407,11 @@ def validate_catalog(assets, index_text: str):
         orphaned = sorted(actual - expected)
         _fail(f"index 与协议文件不一致；缺失={missing}，孤儿={orphaned}")
     for path in assets:
-        _read_canonical(path)
         if path.name == "index.md":
+            _read_canonical(path)
+            _validate_chinese_markdown(path, path.read_text(encoding="utf-8"))
             continue
-        text = path.read_text(encoding="utf-8")
-        block, body = strip_frontmatter(text)
-        if block is None:
-            _fail(f"协议缺少 YAML frontmatter: {path.name}")
-        parsed = parse_protocol_frontmatter(block)
-        if parsed is None:
-            _fail(f"frontmatter 解析失败: {path.name}")
-        for key in ("id", "priority", "must", "must_not", "scope_hint"):
-            if key not in parsed:
-                _fail(f"frontmatter 缺少字段 {key}: {path.name}")
-        if not re.match(r"^master:[a-z0-9-]+-protocol$", str(parsed["id"])):
-            _fail(f"frontmatter id 非法: {path.name}: {parsed['id']}")
-        if str(parsed["priority"]) not in ("P0", "P1", "P2"):
-            _fail(f"frontmatter priority 非法: {path.name}")
-        sections = [line[3:].strip() for line in body.splitlines() if line.startswith("## ")]
-        if sections != REQUIRED_SECTIONS:
-            _fail(f"协议章节不完整或顺序错误: {path.name}: {sections}")
+        _parse_protocol(path, docmap)
     parse_universal_index(index_text)
     return docmap
 
@@ -284,7 +424,7 @@ class InstallFile:
     sha256: str
 
 
-def _build_install_files(baseline_rows):
+def _build_install_files():
     """Build the ordered install-file set: protocols (flat) + meta (meta/)."""
     records: list[InstallFile] = []
     targets: set[str] = set()
@@ -322,13 +462,123 @@ def _provider_hash(records) -> str:
     return digest.hexdigest()
 
 
-def build_catalog(baseline_rows):
-    """Validate assets + build the install-file catalog with provider_sha256."""
+def load_catalog() -> Catalog:
+    """Validate assets and build the full provider catalog (mirrors backend).
+
+    Re-uses ``_parse_protocol`` for per-protocol validation so the public
+    ``validate_catalog`` and this path enforce identical rules. Returns a
+    Catalog carrying protocols (by semantic id), the ordered baseline ids, the
+    declared trigger vocabulary, and the byte-exact install-file set.
+    """
     index_text = (ASSETS_DIR / "index.md").read_text(encoding="utf-8")
     assets = iter_assets()
-    validate_catalog(assets, index_text)
-    install_files = _build_install_files(baseline_rows)
-    return install_files, _provider_hash(install_files)
+    docmap = parse_protocol_map(index_text)
+    actual = {path.name for path in assets if path.name != "index.md"}
+    expected = {meta["filename"] for meta in docmap.values()}
+    invalid_names = sorted(name for name in actual if not PROTOCOL_FILE_RE.match(name))
+    if invalid_names:
+        _fail(f"非法协议文件名: {invalid_names}")
+    if actual != expected:
+        missing = sorted(expected - actual)
+        orphaned = sorted(actual - expected)
+        _fail(f"index 与协议文件不一致；缺失={missing}，孤儿={orphaned}")
+    protocols: dict[str, Protocol] = {}
+    numbers: set[str] = set()
+    filenames: set[str] = set()
+    for path in assets:
+        if path.name == "index.md":
+            _read_canonical(path)
+            _validate_chinese_markdown(path, path.read_text(encoding="utf-8"))
+            continue
+        protocol = _parse_protocol(path, docmap)
+        if (
+            protocol.semantic_id in protocols
+            or protocol.number in numbers
+            or protocol.filename in filenames
+        ):
+            _fail(f"协议 ID、编号或文件名重复: {path.name}")
+        protocols[protocol.semantic_id] = protocol
+        numbers.add(protocol.number)
+        filenames.add(protocol.filename)
+    baseline_ids = tuple(parse_baseline_ids(index_text))
+    parse_universal_index(index_text)
+    install_files = _build_install_files()
+    triggers = frozenset(
+        trigger for protocol in protocols.values() for trigger in protocol.triggers
+    )
+    return Catalog(
+        protocols=protocols,
+        baseline_ids=baseline_ids,
+        triggers=triggers,
+        install_files=install_files,
+        provider_sha256=_provider_hash(install_files),
+    )
+
+
+def build_catalog(baseline_rows):
+    """Validate assets + build the install-file catalog with provider_sha256.
+
+    Backward-compatible 2-tuple entry point retained for governance_sync /
+    tests. The richer Catalog (protocols + baseline_ids + triggers) is
+    available via ``load_catalog()``.
+    """
+    catalog = load_catalog()
+    return catalog.install_files, catalog.provider_sha256
+
+
+def _select_protocols(catalog: Catalog, stage, triggers, explicit_ids):
+    """Select ``(semantic_id, source)`` pairs for a task stage.
+
+    Mirrors backend ``_select_protocols`` minus the requires check (frontend
+    protocols declare no requires). ``universal:index`` is always first.
+    Baseline protocols are included when ``stage`` matches, with
+    source=``default-baseline`` (preserving the pre-v11 default reason).
+    Triggered protocols whose triggers fire are added with
+    source=``trigger:<hits>``. Explicit ``--protocol`` ids are added with
+    source=``task-match``. Since all 45 protocols default to
+    stages=[prepare,implement,check,release], the default curate
+    (stage=implement, no triggers, no explicit) injects the full baseline,
+    matching pre-v11 behavior.
+    """
+    unknown_triggers = sorted(set(triggers) - catalog.triggers)
+    if unknown_triggers:
+        _fail(f"未知 trigger: {unknown_triggers}")
+    unknown_ids = sorted(
+        semantic_id
+        for semantic_id in explicit_ids
+        if semantic_id != "universal:index" and semantic_id not in catalog.protocols
+    )
+    if unknown_ids:
+        _fail(f"未知协议 ID: {unknown_ids}")
+    selected: list[tuple[str, str]] = []
+    selected_ids: set[str] = set()
+    selected.append(("universal:index", "default-baseline"))
+    selected_ids.add("universal:index")
+    for semantic_id in catalog.baseline_ids[1:]:
+        protocol = catalog.protocols[semantic_id]
+        if stage in protocol.stages and semantic_id not in selected_ids:
+            selected.append((semantic_id, "default-baseline"))
+            selected_ids.add(semantic_id)
+    trigger_set = set(triggers)
+    for protocol in sorted(catalog.protocols.values(), key=lambda item: int(item.number)):
+        if protocol.semantic_id in selected_ids:
+            continue
+        hits = sorted(trigger_set.intersection(protocol.triggers))
+        if (
+            protocol.injection_mode == "triggered"
+            and stage in protocol.stages
+            and hits
+        ):
+            selected.append((protocol.semantic_id, f"trigger:{','.join(hits)}"))
+            selected_ids.add(protocol.semantic_id)
+    for semantic_id in explicit_ids:
+        if semantic_id == "universal:index":
+            continue
+        protocol = catalog.protocols[semantic_id]
+        if stage in protocol.stages and semantic_id not in selected_ids:
+            selected.append((semantic_id, "task-match"))
+            selected_ids.add(semantic_id)
+    return selected
 
 
 def _atomic_write(path: Path, raw: bytes) -> None:
@@ -514,50 +764,52 @@ def verify_installed(root: Path, install_files, provider_sha256: str) -> dict[st
 def curate_task_context(
     root: Path,
     task_dir: str,
+    stage: str,
+    triggers,
     requested_ids,
     confirm: bool,
     context_mode: str,
-    install_files,
-    provider_sha256: str,
+    catalog: Catalog,
 ):
     """Add baseline and task-matched specs via native Trellis ``task.py add-context``.
 
-    The reason string carries full byte/sha/provider integrity so a later
-    ``--validate-context`` can prove the curated entry is byte-exact to the
-    provider snapshot that installed it.
+    Protocols are selected by ``_select_protocols`` (stage + triggers +
+    explicit ids). The reason string carries stage + source plus full
+    byte/sha/provider integrity so a later ``--validate-context`` can prove
+    the curated entry is byte-exact to the provider snapshot that installed it.
     """
-    index_text = (ASSETS_DIR / "index.md").read_text(encoding="utf-8")
-    docmap = parse_protocol_map(index_text)
-    baseline_ids = parse_baseline_ids(index_text)
+    selected = _select_protocols(catalog, stage, triggers, requested_ids)
     # install_files target_relative is the path *inside* FRONTEND_TARGET
     # (e.g. "index.md", "meta/authority-and-priority.md"); curate selects by
     # filename so key the lookup the same way.
-    by_target = {item.target_relative: item for item in install_files}
-    selected_ids = []
-    for did in [*baseline_ids, *requested_ids]:
-        if did != "universal:index" and did not in docmap:
-            _fail(f"未知协议 ID: {did}")
-        if did not in selected_ids:
-            selected_ids.append(did)
+    by_target = {item.target_relative: item for item in catalog.install_files}
 
     task_script = root / ".trellis" / "scripts" / "task.py"
     if not task_script.is_file():
         _fail(f"未找到 Trellis 原生 task.py: {task_script}")
     modes = ["implement", "check"] if context_mode == "both" else [context_mode]
     plan = []
-    for did in selected_ids:
-        filename = "index.md" if did == "universal:index" else docmap[did]["filename"]
+    for did, source_kind in selected:
+        filename = "index.md" if did == "universal:index" else catalog.protocols[did].filename
         installed = root / FRONTEND_TARGET / filename
         if not installed.is_file():
             _fail(f"规范尚未安装或缺失: {installed}")
         relative = (FRONTEND_TARGET / filename).as_posix()
-        source_kind = "default-baseline" if did in baseline_ids else "task-match"
         record = by_target.get(filename)
         if record is None:
             _fail(f"curate 命中的 spec 不在 install catalog 中: {filename}")
-        reason = _reason(did, source_kind, record, provider_sha256)
+        reason = _reason(did, stage, source_kind, record, catalog.provider_sha256)
         for mode in modes:
-            plan.append({"mode": mode, "id": did, "path": relative, "reason": reason})
+            plan.append({
+                "mode": mode,
+                "id": did,
+                "path": relative,
+                "reason": reason,
+                "source": source_kind,
+                "stage": stage,
+                "bytes": record.size,
+                "sha256": record.sha256,
+            })
 
     print(json.dumps({"task_dir": task_dir, "dry_run": not confirm, "entries": plan}, ensure_ascii=False, indent=2))
     if not confirm:
@@ -589,10 +841,10 @@ def curate_task_context(
     eprint(validated.stdout.rstrip())
 
 
-def _reason(semantic_id: str, source_kind: str, record: InstallFile, provider_sha256: str) -> str:
+def _reason(semantic_id: str, stage: str, source_kind: str, record: InstallFile, provider_sha256: str) -> str:
     return (
         f"frontend-hard-spec "
-        f"id={semantic_id} source={source_kind} "
+        f"id={semantic_id} stage={stage} source={source_kind} "
         f"bytes={record.size} sha256={record.sha256} "
         f"provider_sha256={provider_sha256}"
     )
@@ -626,6 +878,8 @@ def _validate_context_row(row: Mapping[str, object], entry, provider_sha256: str
     values = match.groupdict()
     expected_integrity = {
         "id": str(entry["id"]),
+        "stage": str(entry["stage"]),
+        "source": str(entry["source"]),
         "bytes": str(entry["bytes"]),
         "sha256": str(entry["sha256"]),
         "provider_sha256": provider_sha256,
@@ -633,13 +887,8 @@ def _validate_context_row(row: Mapping[str, object], entry, provider_sha256: str
     actual_integrity = {key: values[key] for key in expected_integrity}
     if actual_integrity != expected_integrity:
         _fail(
-            f"任务 context bytes/hash/provider 绑定错误: {entry['path']}: "
+            f"任务 context stage/source/bytes/hash/provider 绑定错误: {entry['path']}: "
             f"expected={expected_integrity}, actual={actual_integrity}"
-        )
-    if values["source"] != entry["source"]:
-        _fail(
-            f"任务 context source 与 curate 不一致: {entry['path']}: "
-            f"expected={entry['source']}, actual={values['source']}"
         )
 
 
@@ -692,6 +941,18 @@ def main():
     ap.add_argument("--verify-installed", action="store_true", help="只读校验已安装 provider bytes/hash")
     ap.add_argument("--curate-task", help="不安装；为指定 Trellis task 编排 implement/check 上下文")
     ap.add_argument(
+        "--stage",
+        choices=STAGES,
+        default="implement",
+        help="当前任务阶段（默认 implement；仅 --curate-task 使用）",
+    )
+    ap.add_argument(
+        "--trigger",
+        action="append",
+        default=[],
+        help="任务命中的稳定 trigger；可重复（仅 --curate-task 使用）",
+    )
+    ap.add_argument(
         "--protocol",
         action="append",
         default=[],
@@ -713,14 +974,21 @@ def main():
             _fail("--validate-catalog、--verify-installed 与 --curate-task 不能组合")
         if args.confirm and (args.validate_catalog or args.verify_installed):
             _fail("--validate-catalog 与 --verify-installed 是只读模式，不接受 --confirm")
-        if not args.curate_task and (args.protocol or args.context_mode != "both"):
-            _fail("--protocol/--context-mode 选择只用于 --curate-task")
+        if not args.curate_task and (
+            args.stage != "implement"
+            or args.trigger
+            or args.protocol
+            or args.context_mode != "both"
+        ):
+            _fail("stage/trigger/protocol/context-mode 选择只用于 --curate-task")
 
         root = find_project_root(args.project_root)
         safety_check_root(root)
 
         baseline_rows = parse_universal_index((ASSETS_DIR / "index.md").read_text(encoding="utf-8"))
-        install_files, provider_sha256 = build_catalog(baseline_rows)
+        catalog = load_catalog()
+        install_files = catalog.install_files
+        provider_sha256 = catalog.provider_sha256
 
         if args.validate_catalog:
             print(json.dumps({
@@ -740,11 +1008,12 @@ def main():
             curate_task_context(
                 root,
                 args.curate_task,
+                args.stage,
+                args.trigger,
                 args.protocol,
                 args.confirm,
                 args.context_mode,
-                install_files,
-                provider_sha256,
+                catalog,
             )
             return 0
 

@@ -1,6 +1,10 @@
 ---
 id: master:state-management-protocol
 priority: P1
+criticality: standard
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 每个状态声明 owner、更新者、存储位置、生命周期和清理策略
   - server state 由查询缓存层管理

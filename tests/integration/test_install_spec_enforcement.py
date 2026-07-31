@@ -161,6 +161,10 @@ def _plant_frontend_protocol(root: Path, slug: str = "development-checklist"):
             ---
             id: master:{slug}-protocol
             priority: P0
+            criticality: critical
+            injection_mode: always
+            stages: [prepare, implement, check, release]
+            triggers: []
             must:
               - always run tests before merge
             must_not:
@@ -612,6 +616,7 @@ class HookInjectionDualSchemaTests(unittest.TestCase):
         tldr = self.ns["_pomaster_build_tldr"](str(self.root))
         self.assertIn("<spec-tldr>", tldr)
         self.assertIn("## master:development-checklist-protocol (P0)", tldr)
+        self.assertIn("scope: dev | stages: prepare,implement,check,release", tldr)
         self.assertIn("## backend:security-protocol (P0, critical)", tldr)
         self.assertIn("MUST: server-side validation at every trust boundary; least privilege everywhere", tldr)
         self.assertIn("## backend-stack:mysql (overlay, cap=relational-database)", tldr)

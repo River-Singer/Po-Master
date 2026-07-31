@@ -1,6 +1,10 @@
 ---
 id: master:feature-flag-protocol
 priority: P2
+criticality: advisory
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 每个 flag 有 owner、目的、默认值、目标范围、期限和清理日期
   - 入口、路由和后台请求在关闭时一致停用

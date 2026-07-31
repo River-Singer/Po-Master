@@ -1,6 +1,10 @@
 ---
 id: master:design-handoff-protocol
 priority: P2
+criticality: advisory
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 交付页面类型、组件来源、token、关键视口和交互流程
   - 提供完整 State Matrix，不只理想态

@@ -1,6 +1,10 @@
 ---
 id: master:time-temporal-protocol
 priority: P1
+criticality: standard
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 每个时间字段必须分类为 Instant、Local Date、Wall-clock Time、Zoned Schedule 或 Duration，并在契约中记录精度、时区、日历和…
   - 跨系统传输必须使用无歧义、版本化的机器格式

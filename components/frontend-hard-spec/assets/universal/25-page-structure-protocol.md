@@ -1,6 +1,10 @@
 ---
 id: master:page-structure-protocol
 priority: P1
+criticality: standard
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 新页面先选择 Page Type 和 Page Contract
   - 每类页面定义标题、面包屑、筛选、工具栏、主体、分页和详情位置

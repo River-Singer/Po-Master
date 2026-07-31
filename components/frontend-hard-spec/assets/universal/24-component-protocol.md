@@ -1,6 +1,10 @@
 ---
 id: master:component-protocol
 priority: P1
+criticality: standard
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 新建前搜索现有组件并记录不能复用的原因
   - 高风险组件引入前必须做 POC 验证最困难场景

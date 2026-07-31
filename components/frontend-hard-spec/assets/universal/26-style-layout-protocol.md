@@ -1,6 +1,10 @@
 ---
 id: master:style-layout-protocol
 priority: P1
+criticality: standard
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 明确全局、组件、主题和第三方样式边界
   - 外层负责布局与 overflow，内层不得反向撑爆

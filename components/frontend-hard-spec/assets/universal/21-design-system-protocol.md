@@ -1,6 +1,10 @@
 ---
 id: master:design-system-protocol
 priority: P1
+criticality: standard
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 定义颜色、字体、间距、圆角、阴影、层级、断点、状态和动效 token
   - UI 只能从 token 和批准组件取得视觉规则

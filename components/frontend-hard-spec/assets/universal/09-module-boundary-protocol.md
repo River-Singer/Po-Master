@@ -1,6 +1,10 @@
 ---
 id: master:module-boundary-protocol
 priority: P0
+criticality: critical
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 顶层目录和模块职责必须文档化
   - 依赖方向和禁止方向必须可检查

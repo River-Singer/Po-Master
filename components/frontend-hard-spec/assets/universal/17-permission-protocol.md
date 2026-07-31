@@ -1,6 +1,10 @@
 ---
 id: master:permission-protocol
 priority: P1
+criticality: standard
+injection_mode: always
+stages: [prepare, implement, check, release]
+triggers: []
 must:
   - 菜单、路由、按钮、字段和接口使用同一权限语义
   - 直达 URL 仍经过页面权限守卫
