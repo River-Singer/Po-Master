@@ -1,27 +1,3 @@
----
-id: master:ai-generated-code-protocol
-priority: P0
-criticality: critical
-injection_mode: always
-stages: [prepare, implement, check, release]
-triggers: []
-must:
-  - AI 写代码前读取适用协议并输出 Change Plan
-  - AI 必须先搜索已有组件、抽象、契约、工具和同类实现
-  - AI 必须区分事实、推断和待确认项
-  - AI 必须说明为什么修改这些文件、为什么不修改其他层
-  - AI 必须运行可用检查并如实报告未验证项
-must_not:
-  - 发明正式字段、枚举、公式、权限码、接口、路由或配置
-  - 重复创建已有能力
-  - 删除测试、降低断言、关闭规则或用类型逃逸掩盖问题
-  - 声称执行了实际未运行的验证
-scope_hint:
-  - 所有开发任务
-  - AI 生成代码
-  - 新建/修改组件
-  - 契约与事实核对
----
 # 02 AI 生成代码协议
 
 ## Scope

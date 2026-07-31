@@ -1,28 +1,3 @@
----
-id: master:time-temporal-protocol
-priority: P1
-criticality: standard
-injection_mode: always
-stages: [prepare, implement, check, release]
-triggers: []
-must:
-  - 每个时间字段必须分类为 Instant、Local Date、Wall-clock Time、Zoned Schedule 或 Duration，并在契约中记录精度、时区、日历和…
-  - 跨系统传输必须使用无歧义、版本化的机器格式
-  - Local Date 不得隐式转换为午夜 Instant
-  - 解析必须使用明确格式，不依赖浏览器 locale、宿主默认时区或实现相关的字符串猜测
-  - 比较、排序、筛选和计算必须使用规范化原始值，不得使用本地化显示文本
-must_not:
-  - 用字符串截断、手工 offset 加减或固定 24 小时替代日历/时区运算
-  - 把无时区值静默解释为浏览器本地时区或 UTC
-  - 混用秒与毫秒、日期与时间点、经过时长与日历天数
-  - 将格式化后的日期时间用于计算、排序、缓存键或接口提交
-  - 在业务代码中直接读取不可控的系统当前时间
-scope_hint:
-  - 日期与时间
-  - 时区
-  - 持续时长
-  - 定时器
----
 # 43 时间、日期与时区协议
 
 ## Scope

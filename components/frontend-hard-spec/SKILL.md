@@ -1,87 +1,11 @@
 ---
 name: frontend-hard-spec
-description: 将自包含、框架无关且跨项目通用的前端硬约束协议库安装到目标项目的 .trellis/spec/frontend/，并在开发前按任务选择 semantic ID（含 stage/trigger 选择维度与可组合 stack overlay/profile），通过 Trellis 原生 task.py add-context 编排 implement/check 上下文。适用于新项目建立通用基线、已有项目安全升级基线，以及持续追加新的通用协议；不生成项目事实、不维护项目专用规范、不修改 Trellis 本体。默认 dry-run，显式 --confirm 才写入。
+description: 将自包含、框架无关且跨项目通用的前端硬约束协议库安装到目标项目的 .trellis/spec/frontend/，并在开发前按任务选择 semantic ID，通过 Trellis 原生 task.py add-context 编排 implement/check 上下文。适用于新项目建立通用基线、已有项目安全升级基线，以及持续追加新的通用协议；不生成项目事实、不维护项目专用规范、不修改 Trellis 本体。默认 dry-run，显式 --confirm 才写入。
 ---
 
 # 通用前端硬约束
 
-本 Skill 内置 `assets/universal/` 协议目录与 `assets/stacks/` 可组合 overlay。universal 目录由 `index.md`、45 个 append-only 编号协议以及 `meta/` 四份元规则组成；stacks 目录含 7 个 stack overlay 与命名 profile。数量不是运行时常量,脚本始终从索引和实际文件校验目录。
-
-## 每个协议必须有 YAML frontmatter
-
-自 structure_version 8 起,每个 `NN-*.md` 协议以 `---` 起头的 YAML frontmatter 声明；structure_version 11 起追加四个选择维度字段（criticality / injection_mode / stages / triggers）:
-
-```yaml
----
-id: master:<slug>-protocol
-priority: P0 | P1 | P2
-criticality: critical | standard | advisory   # v11；与 priority 对齐（P0->critical/P1->standard/P2->advisory）
-injection_mode: always | triggered | reference  # v11；当前全部为 always
-stages: [prepare, implement, check, release]  # v11；inline flow-list，声明本协议注入哪些阶段
-triggers: []                                  # v11；inline flow-list，命中即注入的稳定关键词
-must:            # 3-5 条从 ## MUST 段提炼的可执行条款
-  - <...>
-must_not:        # 3-5 条从 ## MUST NOT 段提炼的可执行条款
-  - <...>
-scope_hint:     # 命中本 protocol 的任务类型关键词
-  - <...>
----
-```
-
-`scripts/_protocol_frontmatter.py` 提供 `render_protocol_frontmatter()` 和 `parse_protocol_frontmatter()`(stdlib-only)；v11 四字段可选，缺省时按 v10 5-field 解析以保持向后兼容。`stages` / `triggers` 用 inline flow-list `[a, b, c]`；`must` / `must_not` / `scope_hint` 用块列表。安装脚本 `inject.py` 在写入前校验 9 字段齐全、id 命中 `master:*-protocol`、正文含中文（CHINESE_RE，fail-closed）。
-
-### 选择维度（v11）
-
-`inject.py --curate-task` 按 stage / trigger / 显式 ID 选协议，镜像 backend：
-
-- 默认基线始终注入（`universal:index` + 45 个协议，因其 `stages` 全含四阶段）,source=`default-baseline`。
-- `--trigger <kw>`（可重复）命中某协议 `triggers` 时注入该协议,source=`trigger:<hits>`。
-- `--protocol universal:<slug>-protocol`（可重复）显式追加,source=`task-match`。
-- `--stage prepare|implement|check|release`（默认 implement）决定 stage 过滤并写入 reason。
-
-curate 写入的 reason 形如 `frontend-hard-spec id=<id> stage=<stage> source=<source> bytes=N sha256=.. provider_sha256=..`，供 `--validate-context` 证明字节级一致。
-
-## meta/ 元规则子目录
-
-`assets/universal/meta/` 存放从原 `index.md` 拆出的重规则:
-
-- `authority-and-priority.md` — 维护来源、优先级、冲突优先级、重复职责边界
-- `lifecycle.md` — Spec 生命周期与冻结含义
-- `dev-checklist.md` — 开发前后清单
-- `global-prohibitions.md` — 目录硬约束、使用方式、单个协议标准结构
-
-`inject.py --confirm` 会把 meta/ 复制到目标项目 `.trellis/spec/frontend/meta/`,消费项目里视作 baseline 的一部分,`.pomaster-baseline.json` / governance-sync 三方哈希继续覆盖它。
-
-## stacks/ 可组合 Overlay 与 Profile（v12）
-
-`assets/stacks/` 存放可组合的 stack overlay，把框架/工具特定规则层叠在通用基线之上，镜像 backend-hard-spec 的 overlay/profile 层。当前含 7 个 overlay 目录（`css-modules` / `nextjs` / `react` / `storybook` / `tailwind` / `vite` / `vue`）,每个含 `<slug>-overlay.md` + `index.md`，外加 `profiles/react-web-default.yaml`（react + tailwind + vite + storybook）。
-
-每个 overlay 用 7 字段 frontmatter 声明，正文含 `## Scope` / `## Rules` / `## Checklist` 中文段：
-
-```yaml
----
-id: frontend-stack:<slug>
-capability: ui-library | application-framework | styling-* | component-workbench | build-tooling
-applies_to: [frontend]
-requires: []            # 依赖的 frontend-stack:<id>，缺失即 fail-closed（不自动补）
-conflicts: []           # 冲突的 frontend-stack:<id>，双向检查（react <-> vue）
-coexistence: independent | explicit-*
-stages: [prepare, implement, check, release]
----
-```
-
-`--curate-task` 时按 `--overlay <slug>`（可重复）、`--exclude-overlay <slug>`、`--profile <name>` 解析出最终 overlay 集（profile includes/excludes ∪ 显式 − 排除，requires 闭包 + 冲突校验，确定性依赖序）。overlay 条目按 `stage in overlay.stages` 过滤后注入,source=`overlay:<slug>`。overlay 文件安装到 `.trellis/spec/frontend/stacks/<slug>/`，与 universal 协议同受 provider-lock 字节校验。
-
-新增 overlay 只追加新目录，不改动既有 overlay；overlay 可具体化通用规则，但不得静默削弱安全、隐私、正确性和可访问性底线。
-
-## 主 agent context 增强(install_spec_enforcement.py)
-
-pomaster 顶级 `scripts/install_spec_enforcement.py` 在**消费项目**上打补丁:
-
-1. `.claude/hooks/session-start.py` 追加 `<spec-tldr>` + `<spec-bound>` 注入,把所有 protocol 的 frontmatter 摘要与当前任务绑定 protocol 的正文放进 SessionStart `additionalContext`。
-2. `.trellis/scripts/task.py` 追加 `bind-spec <task> <protocol-id>...` 子命令,把命中 protocol 写进 `task.json.spec_binding.protocols`,供上面的 hook 消费。
-
-两处都用 `# pomaster:spec-enforcement-start` / `# pomaster:spec-enforcement-end` 标记边界,幂等,默认 `--dry-run`。install 脚本不改 pomaster 自身。
+本 Skill 内置 `assets/universal/` 协议目录。当前目录由 `index.md` 与 45 个 append-only 编号协议组成；数量不是运行时常量，脚本始终从索引和实际文件校验目录。
 
 ## 职责边界
 
@@ -121,10 +45,8 @@ python <inject.py绝对路径> --project-root <项目绝对路径> --confirm
 python <inject.py绝对路径> \
   --project-root <项目绝对路径> \
   --curate-task <Trellis任务目录> \
-  --stage implement \
   --protocol universal:data-model-protocol \
   --protocol universal:testing-protocol \
-  --profile react-web-default \
   --context-mode both \
   --dry-run
 ```
@@ -132,8 +54,6 @@ python <inject.py绝对路径> \
 确认清单后把同一命令改为 `--confirm`。脚本调用项目现有的 `.trellis/scripts/task.py add-context` 和 `validate`，不改造 Trellis。
 
 如果只需实现或检查上下文，使用 `--context-mode implement` 或 `--context-mode check`。重复运行必须幂等。
-
-可选的选择维度（仅 `--curate-task` 生效）：`--stage prepare|implement|check|release`（默认 implement）、`--trigger <kw>`（可重复）、`--overlay <slug>` / `--exclude-overlay <slug>`（可重复）、`--profile <name>`。基线始终自动注入；显式 `--protocol` 用于任务追加,`--profile`/`--overlay` 用于叠加 stack 规则。
 
 ## legacy compatibility catalog
 

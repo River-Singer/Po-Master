@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "structure_version": 12,
+  "structure_version": 14,
   "package_name": "pomaster",
   "tree_hash_algorithm": "sha256(concat(sort(relative-posix-path + ':' + file-sha256 + LF)))",
   "authoritative_source": "pomaster",
@@ -17,7 +17,7 @@
     "what-documenter-should-do"
   ],
   "structure": {
-    "canonical_tree_sha256": "f8d38c5331047ed48e07172c58e65bb2bf8060bfb52570002ae4aeefbdbc0740",
+    "canonical_tree_sha256": "7e4222220507d42c1200d821f0e0b5db9fcb7bfaa3f18305b33b28288bae2869",
     "controlled_children": [
       {
         "path": ".",
@@ -215,11 +215,9 @@
       {
         "path": "components/frontend-hard-spec/scripts",
         "allowed": [
-          "_protocol_frontmatter.py",
           "inject.py"
         ],
         "required": [
-          "_protocol_frontmatter.py",
           "inject.py"
         ]
       },
@@ -338,14 +336,12 @@
       {
         "path": "components/what-bp-should-do/original/scripts",
         "allowed": [
-          "_guide_frontmatter.py",
           "bp_contract.py",
           "compile_bp_blueprint.py",
           "emit_bp_maintenance_receipt.py",
           "validate_bp_decision_delta.py"
         ],
         "required": [
-          "_guide_frontmatter.py",
           "bp_contract.py",
           "compile_bp_blueprint.py",
           "emit_bp_maintenance_receipt.py",
@@ -1049,355 +1045,255 @@
             "provenance_path": "D:\\Vscode Documents\\po-master\\doc\\frontend-hard-spec-main",
             "runtime_dependency": false
           },
-          "source_revision": "sha256-tree:d323c70ff747a5c8898b3b4532bf5af41bbf2cb99fce4b3b5e754f3aed7321c9",
-          "file_count": 69,
-          "byte_count": 285061,
-          "tree_sha256": "403768931bfb11e1bef8c63547e92cd9d5bc184cadfb0294ebc75bf692e60827",
+          "source_revision": "sha256-tree:688e4cffe5fdcb0dcd29bea6213f6c8febf310599021d6168baf7213491e4241",
+          "file_count": 49,
+          "byte_count": 166963,
+          "tree_sha256": "011c3dca0bc58546c6f12e5e72086959d6f87e11a399208699bcb38fa2232d0b",
           "files": [
             {
               "path": "README.md",
-              "sha256": "ca2468b117e4ba15dbf774064a4ad8a1f55439c89ea015606c609412ba5df7b6",
-              "size": 7680
+              "sha256": "d1e3c60f1a5922221f30583fa7294986a43c39947661e182398c2c609ab97f5a",
+              "size": 5813
             },
             {
               "path": "SKILL.md",
-              "sha256": "e6bb0aa302d0445de6d84d347a14248a9419e59fbf4c29f163fb99bb504e097e",
-              "size": 10716
-            },
-            {
-              "path": "assets/stacks/css-modules/css-modules-overlay.md",
-              "sha256": "f7d16fa7fa1e21a8183dd74b7ea4416e2b25a3e0c53fa0c06fd9d8b25f04184a",
-              "size": 1085
-            },
-            {
-              "path": "assets/stacks/css-modules/index.md",
-              "sha256": "ed59afef5ea3064fa20d3474c61a88cf6c1e1483e4831277e66696f6a75b01b7",
-              "size": 252
-            },
-            {
-              "path": "assets/stacks/nextjs/index.md",
-              "sha256": "2c66e723692517d3391d77c7480cc5d22edaacb0305718dbc7e21d5b42bb9689",
-              "size": 239
-            },
-            {
-              "path": "assets/stacks/nextjs/nextjs-overlay.md",
-              "sha256": "299dbcc196f336a0999a04e3bf73c7f5beb2a95dc48c71203116ed5d099dea5d",
-              "size": 1216
-            },
-            {
-              "path": "assets/stacks/profiles/react-web-default.yaml",
-              "sha256": "191263826fb1cb46e5af240d370781ce5d25fc7acd71d369e0c8ef50ab27f01c",
-              "size": 96
-            },
-            {
-              "path": "assets/stacks/react/index.md",
-              "sha256": "1230898cff1d48892b044be31f782224987efeecab31b3b3f28baf7fe220ac72",
-              "size": 222
-            },
-            {
-              "path": "assets/stacks/react/react-overlay.md",
-              "sha256": "b01f1e23035492983be06ae9d94a47c41b4852a257018b13e7c6ec22383d7371",
-              "size": 1191
-            },
-            {
-              "path": "assets/stacks/storybook/index.md",
-              "sha256": "fc3ae484e35054c8519eb0e611972185cac5e93e044a4cead0b95bb778909908",
-              "size": 247
-            },
-            {
-              "path": "assets/stacks/storybook/storybook-overlay.md",
-              "sha256": "defe8dffbc5e6f25dd4053430a5eac5079f20454f06185a275843c4adc0f5740",
-              "size": 1061
-            },
-            {
-              "path": "assets/stacks/tailwind/index.md",
-              "sha256": "01c88fa9e38f9a67d74bcbaac8ac18576c9443b627e6afe9b903063add580fd8",
-              "size": 247
-            },
-            {
-              "path": "assets/stacks/tailwind/tailwind-overlay.md",
-              "sha256": "f0fccd528aeb2911f5b019a82ec377d4e67343f54860939dc7a95b449bdf3e03",
-              "size": 1140
-            },
-            {
-              "path": "assets/stacks/vite/index.md",
-              "sha256": "adc397b2799c471c9a89ccf6a42f1c228210c9d6d83549fd891ac3fff5db9f7b",
-              "size": 221
-            },
-            {
-              "path": "assets/stacks/vite/vite-overlay.md",
-              "sha256": "2d3873f474d2a2b69588ea74fdcca7dd142ffea38c10ae1b3f3dc5cf44ca9f40",
-              "size": 1120
-            },
-            {
-              "path": "assets/stacks/vue/index.md",
-              "sha256": "39e7ed1d0f857da99775fba4dc4664fa1c81cade20c9e8080e335ee376573811",
-              "size": 214
-            },
-            {
-              "path": "assets/stacks/vue/vue-overlay.md",
-              "sha256": "e34cffb61fa57911e95811cc161a6c9c2bd3026d5ea9bd779321261fe32a8f89",
-              "size": 1228
+              "sha256": "421b2dad8233ba01cca3428bb564637d3b2673145c77d87fc2f421266b587fec",
+              "size": 5048
             },
             {
               "path": "assets/universal/01-development-checklist-protocol.md",
-              "sha256": "9c917e6d4ce9d67c62f9955b763b10fb74af09275d1e1762e8cb9135ec2d2a9e",
-              "size": 3544
+              "sha256": "fa8914b29dbf7af25c8128aa1b8936fd658e37854e0a4f457175e2e3c82c3a03",
+              "size": 2691
             },
             {
               "path": "assets/universal/02-ai-generated-code-protocol.md",
-              "sha256": "b19e82f6556226ccda9166e57d033fe92aba9cd3a404bc49512b208f42a3c49a",
-              "size": 2965
+              "sha256": "a80ea1c51c9afc0b96001cfffa0675edafb1572563652840bcf88770d81203c8",
+              "size": 2130
             },
             {
               "path": "assets/universal/03-acceptance-gate-protocol.md",
-              "sha256": "3fb7648b75713745db89e503413826de1bccac32c4e29d6348ec54b304fe46d2",
-              "size": 3425
+              "sha256": "646dcbd7035d43d84ca592218a356c08a4baca36619109797322d90ba3d99b73",
+              "size": 2550
             },
             {
               "path": "assets/universal/04-security-protocol.md",
-              "sha256": "2fd84a5578f6d9687d00c784618b5fb82b25faaabb765af63d0fa9c4eada2dd9",
-              "size": 5092
+              "sha256": "326c626758289996c22a13bc71c50d69a8575f79316646151d1748a9ed4acb25",
+              "size": 4055
             },
             {
               "path": "assets/universal/05-environment-configuration-protocol.md",
-              "sha256": "b1d00cc147a982cf40a6aa1ec67469b1d93a16d8d43ddc2d633e3fea6845f11e",
-              "size": 2664
+              "sha256": "3affc23c84d64d10c8911b84bd9db82a34fcb9b675f7365672d554ecf34c8fb6",
+              "size": 1887
             },
             {
               "path": "assets/universal/06-change-governance-protocol.md",
-              "sha256": "0ade44d9854b230501d8dc6d03d6fba61272fb5c7c5a79450b4f2cf400ca3256",
-              "size": 4073
+              "sha256": "2f19b46e451153cab35e9fb511d9da0f072f86424e7d3f7a6b307cd17a9d1b32",
+              "size": 2972
             },
             {
               "path": "assets/universal/07-frontend-backend-communication-protocol.md",
-              "sha256": "f8f8e688dbb666c323f3fb89a14ff44dd2d9cc365bac816e0a80dead96d28106",
-              "size": 9314
+              "sha256": "b14d2f8281198ff663e6e21e58df2e429c4683907cb77b6ebcdb6609d37f72d2",
+              "size": 9260
             },
             {
               "path": "assets/universal/08-role-responsibility-protocol.md",
-              "sha256": "326a652d6eeb785b5b64b0f0b9668b317384a35074476e9dc2292b9f3d584594",
-              "size": 2641
+              "sha256": "732ac305cd16207e4a7bd4c95a6774d1aca33fb4e45cf29991ac0f6475605d6f",
+              "size": 1894
             },
             {
               "path": "assets/universal/09-module-boundary-protocol.md",
-              "sha256": "ae8c636eec73a272d3029f4ebcdb74e339260117c0fcdfa970aac150b5b62fd7",
-              "size": 2660
+              "sha256": "f9a3c194910bbb31cd322849cb277db5d2ae0fd74773eef7df34197b8ad89c4f",
+              "size": 1974
             },
             {
               "path": "assets/universal/10-engineering-tooling-protocol.md",
-              "sha256": "3bd601fbd6a86cb477abee708d6dc94ed1cf4f501e6d9bd188ddc2ba4977def0",
-              "size": 3998
+              "sha256": "c628d47dcae1ddd58ea3651eeae9dd84ff5157365a3892a367bd7b5bf0af2b9d",
+              "size": 2782
             },
             {
               "path": "assets/universal/11-dependency-package-management-protocol.md",
-              "sha256": "2c35aefa6887b9e11bfe0a7df7b81b2020fb68c6078e273956a86fe109d5fd5b",
-              "size": 4137
+              "sha256": "a0cc135edaf0dfd1f5122d2ff7298866143ef3a273ad4d45f5e1eff763691867",
+              "size": 2906
             },
             {
               "path": "assets/universal/12-business-rules-protocol.md",
-              "sha256": "9c6d52a711d508ac256ff0d6e1eb23b73cc0cbe088cc9149c03e660317d9cb04",
-              "size": 2571
+              "sha256": "dda683a7c907989032c82a2c1c3e552b51226e0e0cd5bdf3b6068cc7f649c525",
+              "size": 1828
             },
             {
               "path": "assets/universal/13-monetary-precision-protocol.md",
-              "sha256": "8744d86e60ba27738ec586dad7ff43b71d7182869e83ae28672173ce25939197",
-              "size": 4648
+              "sha256": "4930246c7dfed2751d3a71d617a21e24b46b376131723451b39152582c7a3d4f",
+              "size": 1918
             },
             {
               "path": "assets/universal/14-data-model-protocol.md",
-              "sha256": "194df640b348be21cbdb6f926e884cac1e98983795128af74bde16b731f91f00",
-              "size": 3457
+              "sha256": "7d4e31ef04a1f57d88e982c01dabc22c421bafc850b7295a73d084ec3c6fc838",
+              "size": 2444
             },
             {
               "path": "assets/universal/15-request-api-protocol.md",
-              "sha256": "2fd88c72ee6be37ae58fe8252c6fe9b33965ec796d9986789aae5bc430cfdf7a",
-              "size": 3500
+              "sha256": "b9489d69e35a19b8d5ba2442108190e7b99989ef471c8cf413d9e4e408ca2969",
+              "size": 2666
             },
             {
               "path": "assets/universal/16-error-handling-protocol.md",
-              "sha256": "7d4849ac01bdbb03851b041d31c25406b5bbb0b5a75f691c5137f8fbc4890597",
-              "size": 2680
+              "sha256": "0c6adc425e01a003e1f3c83fcf51f1d287767c95a4da50c15f5f639d9104f07f",
+              "size": 1896
             },
             {
               "path": "assets/universal/17-permission-protocol.md",
-              "sha256": "d4a256f31b8f7db96899c20c1be7110f2c35253bdd4a848a1daef9d31934887b",
-              "size": 2461
+              "sha256": "3f51aeb30497c07a3b552c8f21ecff22730d276c85fd504fde16e9e17b622ec0",
+              "size": 1746
             },
             {
               "path": "assets/universal/18-state-management-protocol.md",
-              "sha256": "9e9eb91976e300af00e7451badd96dcb5490e9454a66362e7c6411c42bc6e6e8",
-              "size": 4452
+              "sha256": "72445fcd0ac7e21ebea38a5f72849543f936c7a96eee54eb99330226acaaf400",
+              "size": 2720
             },
             {
               "path": "assets/universal/19-cache-protocol.md",
-              "sha256": "8836925fa92531bcc7c07884308276a300bcdcc265ea114cbc6407cedfd26fff",
-              "size": 2559
+              "sha256": "893d5651016233eec36333775441a935746fe1202c8924dc2edf753d61523daf",
+              "size": 1817
             },
             {
               "path": "assets/universal/20-testing-protocol.md",
-              "sha256": "d5645002f6754abb7d92ae3f2b3ed2a650405d6d2f941f8824f0fa8f3d54584f",
-              "size": 3649
+              "sha256": "477dc049d1e1ec72898a07615655ee374924c7796a0210741e8c97474644a4d6",
+              "size": 2831
             },
             {
               "path": "assets/universal/21-design-system-protocol.md",
-              "sha256": "161355026bdcfa44d68223b5e07e5429f5934474fc2a69b1655e5f940ac78574",
-              "size": 2599
+              "sha256": "317d4086949eb7d26ea2465adc6521ba6ebb611dca0d2f32aec2c57a985be4f3",
+              "size": 1827
             },
             {
               "path": "assets/universal/22-theme-protocol.md",
-              "sha256": "b6802567faf19c517347681a0757684d7c570388dacd1191f48db2bd766e28b4",
-              "size": 2446
+              "sha256": "b93ed272a0def5abc689fe66d939b87cacf6f38cce5d6278cfd5c94d1754b3ec",
+              "size": 1739
             },
             {
               "path": "assets/universal/23-accessibility-protocol.md",
-              "sha256": "962eef55eddee3f9b3d15a2e89ffe3441374de79c261a10fe7148b945403620d",
-              "size": 3573
+              "sha256": "542b8843ef53ae6446c84be72f6f76a402d22afc9e55d405a4f1de4c0add0d41",
+              "size": 2804
             },
             {
               "path": "assets/universal/24-component-protocol.md",
-              "sha256": "abc02fcf2b75c13074a1f9ab4591abacab575e62eb2fa76b42e6b782c779c8fb",
-              "size": 8185
+              "sha256": "5ed49550278ae263d7b4f3914c20c31a3005dc101d45bbd48c025a444f7441c4",
+              "size": 1964
             },
             {
               "path": "assets/universal/25-page-structure-protocol.md",
-              "sha256": "ffa021b1f597bf7cbc0d819c9bc95986119be3fc4e9b829d84a94a9893df0661",
-              "size": 2591
+              "sha256": "5fb926a798842262d7f87555e3e63e104c868a401eb27f3c1f899e677fdf5f4f",
+              "size": 1846
             },
             {
               "path": "assets/universal/26-style-layout-protocol.md",
-              "sha256": "6e8fe0ff0d4838b6ead7cfd1e87776f2dc51f9aeb88cd06b17ffb8ca817f24e8",
-              "size": 5104
+              "sha256": "a66b216ca119c7296431233fb2bb6db9affd1f71ba011e5394aaaafdab9e8240",
+              "size": 1863
             },
             {
               "path": "assets/universal/27-rendering-state-protocol.md",
-              "sha256": "f80bf21965af73381cdb53597f4869532bcbf514a0d1750d319846193686aa6d",
-              "size": 2485
+              "sha256": "a640bacd811e05a35075d96ffb99ba51b8b6e11cc2a5443e3bbca0eb124738e4",
+              "size": 1823
             },
             {
               "path": "assets/universal/28-form-protocol.md",
-              "sha256": "2d28c727d82407a7d4c4b4b0dd177cba042ae363ec2f59e30f079bffd117a494",
-              "size": 3410
+              "sha256": "1359f0b753ece0f633b1aadea11e4ffd03dfc38f5b1f59e8cd869eba502e4807",
+              "size": 2649
             },
             {
               "path": "assets/universal/29-routing-url-protocol.md",
-              "sha256": "b517a6d86652be9696e9c4351b51df6751ab4b4ce79ee5f7479480f3585d8085",
-              "size": 4019
+              "sha256": "3066c383489e1cb72271fe48d4a716860c58381d90e46ee1b2f114c61010949e",
+              "size": 1888
             },
             {
               "path": "assets/universal/30-data-grid-protocol.md",
-              "sha256": "a92c34c7d6ba92764123759c09fe63ced0c688a92209ba186a3afb538da9dc44",
-              "size": 5939
+              "sha256": "e80999300d657215e723e17bc95051b811174d1e4697e2dc4764d25823b1c53e",
+              "size": 2033
             },
             {
               "path": "assets/universal/31-performance-protocol.md",
-              "sha256": "cd8ff7816251e60f9d45b2aa60de47ea9b4954bd8023e1b0da35a77ae38564bd",
-              "size": 3409
+              "sha256": "411164937d0f1495a55dce1ffb177bbf58f2d1cc501c01b6f55765a521eaafb1",
+              "size": 2653
             },
             {
               "path": "assets/universal/32-file-import-export-protocol.md",
-              "sha256": "42333b9f610b61f4f23598d0f69675770be13312eb152b985feef047be4c9d58",
-              "size": 2690
+              "sha256": "2262d7ce2e910e4d64b0c6f3ef1af0b72c3cafc31d6cb1a796a8fb8b1801cbbc",
+              "size": 1959
             },
             {
               "path": "assets/universal/33-release-versioning-protocol.md",
-              "sha256": "f870c0a95af43822d3036efea974993a5204dc55bb6bad314b32b3e12613f331",
-              "size": 2459
+              "sha256": "aae0557f4935bac24d04e37ebde5638471b709ff568fea0d13de35bd5dd404af",
+              "size": 1764
             },
             {
               "path": "assets/universal/34-monitoring-logging-protocol.md",
-              "sha256": "e33ea8cb2ced9af0f7b627c82fbba60c1dc90fd1be810c15fd9660648fa4ac6e",
-              "size": 3351
+              "sha256": "560b67216954ae48d44d469dfd5aaa921c687512f2ae1dd4ac89b479dad344a8",
+              "size": 2496
             },
             {
               "path": "assets/universal/35-mock-protocol.md",
-              "sha256": "688953fb6f8c4920676c16b6293e0bfacbb51ce6994d22e3360706af7b29feef",
-              "size": 4177
+              "sha256": "c9288fe227cb26633d23c5d0e2e710b9cde716371f66cf3157c63b3ec8a58342",
+              "size": 2609
             },
             {
               "path": "assets/universal/36-feature-flag-protocol.md",
-              "sha256": "c5ef1064059d1674c1d6df5d156ea328ac376e23a70fa31b20db227901d62a87",
-              "size": 2381
+              "sha256": "ba6cf2d5607ba54d9864cd6c07899d2e13a8d33ea248fbd7469b92c23474f474",
+              "size": 1699
             },
             {
               "path": "assets/universal/37-browser-device-compatibility-protocol.md",
-              "sha256": "21f5ea99bdad14d42488ce52624b9714cf2cfe2a3ef8bcb19124fefd1b5d9aba",
-              "size": 3102
+              "sha256": "81c0d4bf8996f6cf6b38d1c8514385065785728011222b524d73d8135703a3b3",
+              "size": 2337
             },
             {
               "path": "assets/universal/38-internationalization-protocol.md",
-              "sha256": "fa1411597f23453a0f31a2ea0a383ad431740b8fc017e26d720e132a3df36921",
-              "size": 2499
+              "sha256": "aa0286611970f7ca308a453be48ec978b03e242591276a1afb3343df008bcd73",
+              "size": 2568
             },
             {
               "path": "assets/universal/39-copywriting-protocol.md",
-              "sha256": "553d93d27eff563c6f878977669f1480c1d85672e1cd92a8cb622abd536901f1",
-              "size": 2462
+              "sha256": "5df3a2ddcd1140b2e62dd80f547cf6c0197c44a91ebbdda02ded44bcaefed351",
+              "size": 1756
             },
             {
               "path": "assets/universal/40-analytics-protocol.md",
-              "sha256": "eb95f3e5ec4178a4a21c696da0e76b5af929cbd3a5bf89267acf6b21c65aed2c",
-              "size": 3116
+              "sha256": "8ae427deabcb4c1b544a5ccca9301c5537fe031decc2db3adbb27c2e276d0c7c",
+              "size": 2357
             },
             {
               "path": "assets/universal/41-design-handoff-protocol.md",
-              "sha256": "c31e8a8a06aabc07c396a0dc06ad98deb0fb4526cd26fe097fc87d9561d93362",
-              "size": 2800
+              "sha256": "335df4991a29eb77222b0596de5db7fcc0bd5d9019ecf9bf882a08cea74c1937",
+              "size": 2048
             },
             {
               "path": "assets/universal/42-browser-runtime-lifecycle-protocol.md",
-              "sha256": "ae3156d156c0cba33f49404304b5808ff633f967207287685892dca01b606906",
-              "size": 5265
+              "sha256": "b328c8b3bab2006254587143c634e17ff554d2f0103056d07edba5ffaba29fe1",
+              "size": 3824
             },
             {
               "path": "assets/universal/43-time-temporal-protocol.md",
-              "sha256": "fefc8ad5b7b6f08eba5b6b8ebaa2d437e7c04e8adc186e3657a545e91571635f",
-              "size": 4724
+              "sha256": "4669cc3d927289f99bbd66c3e906f97d548f0cf8ea9e94b66e8b21cb24d00afb",
+              "size": 3600
             },
             {
               "path": "assets/universal/44-privacy-data-lifecycle-protocol.md",
-              "sha256": "455fdfd5402d908e1fca79334efe826648ec16a80d6830a71d726b1b135f41ec",
-              "size": 5356
+              "sha256": "5b3472bba296c1bb437c3ce41e1c937b636605e39b78cf06747d1010e46ba08e",
+              "size": 3989
             },
             {
               "path": "assets/universal/45-browser-storage-protocol.md",
-              "sha256": "da0f7db4ff0800e5331882fd300c0ca6eabba12ad48e296291c4041b55f46122",
-              "size": 5095
+              "sha256": "01d0d3cb618519c94c939658526a97ad1df851a8f820a22a9b4595bef03cc2cb",
+              "size": 3816
             },
             {
               "path": "assets/universal/index.md",
-              "sha256": "11058c31f26d700c352f235156f07c70110e222a0f7a5ccd29b3b0be4d41eb62",
-              "size": 11528
-            },
-            {
-              "path": "assets/universal/meta/authority-and-priority.md",
-              "sha256": "60ae0932482b84aee5b97d73878c368bcccef3a3086b845f114226d4e8bef643",
-              "size": 4166
-            },
-            {
-              "path": "assets/universal/meta/dev-checklist.md",
-              "sha256": "874ca3544cd90f7da052652389ac3e93666ddb4a8cefd79c570825503573f59d",
-              "size": 1482
-            },
-            {
-              "path": "assets/universal/meta/global-prohibitions.md",
-              "sha256": "591eaa5e42cbc08dc71288d60da58608543002aab24681e9f3177bd0addfc0bc",
-              "size": 2716
-            },
-            {
-              "path": "assets/universal/meta/lifecycle.md",
-              "sha256": "1450625a1d854f923535adc06340d694cb4c446e3ec93324d145abc3aed2767a",
-              "size": 1267
-            },
-            {
-              "path": "scripts/_protocol_frontmatter.py",
-              "sha256": "21d87ce068fc2ce880b25eb38af58dcb7b89fd51bf3cf9450ec6cec569a6748a",
-              "size": 7277
+              "sha256": "0d5b14f7d28bcad80dc67950415d304e7373644b54041dbc9a9fef160a14169c",
+              "size": 16999
             },
             {
               "path": "scripts/inject.py",
-              "sha256": "be1670b0a95651b66771be12d1bdcf13c46b0f27aa007f3b4e3497dbda1d6943",
-              "size": 60723
+              "sha256": "e9c15b2f051749a95236b05fab515bfcfbcbc090a0927ffa64c0795c80ba6b6f",
+              "size": 24225
             }
           ]
         }
@@ -1824,10 +1720,10 @@
             "provenance_path": "D:\\Vscode Documents\\what-bp-should-do\\core\\what-bp-should-do",
             "runtime_dependency": false
           },
-          "source_revision": "sha256-tree:af1c7747fa3c363fae6509e58fb751009551466d35c063b46e7b2cc64af406c7",
-          "file_count": 30,
-          "byte_count": 116939,
-          "tree_sha256": "af1c7747fa3c363fae6509e58fb751009551466d35c063b46e7b2cc64af406c7",
+          "source_revision": "sha256-tree:d16926677b93c5b003e57ccae8a9766e75b6509f1a58ee488f855e5cdc7dc923",
+          "file_count": 29,
+          "byte_count": 112953,
+          "tree_sha256": "d16926677b93c5b003e57ccae8a9766e75b6509f1a58ee488f855e5cdc7dc923",
           "files": [
             {
               "path": "BACKLOG.md",
@@ -1836,8 +1732,8 @@
             },
             {
               "path": "SKILL.md",
-              "sha256": "60f44271f0e6843b9c2223046288a7d4bcfaf6ba685a706f71f5a685f0be4a0c",
-              "size": 7547
+              "sha256": "1efcb999a2b228c91f8a6abbdcb603e16a36d5908413a347173f14f739e499ee",
+              "size": 6720
             },
             {
               "path": "agents/openai.yaml",
@@ -1861,8 +1757,8 @@
             },
             {
               "path": "references/bp-machine-contract-v1.md",
-              "sha256": "7365cc9ff5bebd92697874e602cd7d561b99513d304b7cd8addfd263c6790ade",
-              "size": 5795
+              "sha256": "419cb1cd787559a8b4dcc9f1289db24fba5045729c561516d82f46a7378e1a52",
+              "size": 5777
             },
             {
               "path": "references/deep-dive-guide.md",
@@ -1881,8 +1777,8 @@
             },
             {
               "path": "references/document-structure.md",
-              "sha256": "a7bec0c4346ac348898fa66574dd33e74786b7157e1ae7e88503b578b57778c6",
-              "size": 4073
+              "sha256": "f7790ed4b47471986f0ebc4968a22b4e75e2007dee68dc62e63531edb570c4a4",
+              "size": 3605
             },
             {
               "path": "references/evidence-gate.md",
@@ -1911,8 +1807,8 @@
             },
             {
               "path": "references/hard-rules.md",
-              "sha256": "f56b8a336a730140bb6387e55c7b00a474f83cb1702eeea05de710063dcd08a5",
-              "size": 2279
+              "sha256": "10c9999e8696703c41ea22496a35ae5bf088f17b5a47cfd1b49ff7701ed6fc77",
+              "size": 2261
             },
             {
               "path": "references/inference-matrix.md",
@@ -1950,14 +1846,9 @@
               "size": 1243
             },
             {
-              "path": "scripts/_guide_frontmatter.py",
-              "sha256": "541012778ccc3165faed92b108b08569e4561caa2d272ce8fc7ba8ac7e0a0f37",
-              "size": 2150
-            },
-            {
               "path": "scripts/bp_contract.py",
-              "sha256": "a1087bfbedbce3c5f42a195c03e7749dc62d400666bdc5eeaf907eb31d10b8ae",
-              "size": 39965
+              "sha256": "76b199c40af320c2d664b83380e1602bb8a212c60dfef54f28ac15d19b4aeba9",
+              "size": 39460
             },
             {
               "path": "scripts/compile_bp_blueprint.py",

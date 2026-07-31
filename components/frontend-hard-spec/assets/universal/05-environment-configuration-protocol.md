@@ -1,28 +1,3 @@
----
-id: master:environment-configuration-protocol
-priority: P0
-criticality: critical
-injection_mode: always
-stages: [prepare, implement, check, release]
-triggers: []
-must:
-  - 配置必须有 schema、类型、默认值、必填校验和环境矩阵
-  - API、Mock、日志和环境标识从统一配置模块读取
-  - 生产默认关闭 Mock、调试日志和开发工具
-  - 缺少必填配置时启动失败或安全降级，不得猜值
-  - 所有客户端配置均按公开信息处理
-must_not:
-  - 在业务代码硬编码环境 URL、密钥或凭据
-  - 让组件读取底层环境变量
-  - 意外跨环境连接数据
-  - 将环境文件当密钥保险箱提交
-scope_hint:
-  - 所有开发任务
-  - 环境配置
-  - API 地址
-  - Mock 开关
-  - 日志等级
----
 # 05 环境与配置协议
 
 ## Scope

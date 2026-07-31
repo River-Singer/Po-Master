@@ -1,15 +1,16 @@
 """Integration tests for compile_frontend_governance_factsources.py.
 
 Verifies the producer that closes the "必须有 artifact 但没人产 artifact" gap in
-the frontend planner gate: it derives + scaffolds the five governance factsources
+the frontend planner gate: it derives + scaffolds the eight governance factsources
 (component-selection / architecture / state-ownership / vendor-adapter /
-migration-ledger) from upstream 10_planned facts, validates them against
-document-contracts.json, and writes them atomically with byte-identical reruns.
+migration-ledger / api-error-mapping / mock-contract / formatter-registry) from
+upstream 10_planned facts, validates them against document-contracts.json, and
+writes them atomically with byte-identical reruns.
 
 The closed-loop test proves the key behavior: once the producer has run, the
 planner-gate eval no longer fails on "missing artifact" - it fails on the
-unfilled human decision fields (e.g. state_ownership missing owner), which is
-the intended derive+scaffold contract.
+unfilled human decision fields (e.g. api-error-mapping empty mappings,
+state_ownership missing owner), which is the intended derive+scaffold contract.
 """
 from __future__ import annotations
 
@@ -164,7 +165,7 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
     def test_missing_upstream_still_produces_valid_scaffolds(self) -> None:
         # baseline only - no process-interface, no package.json, no src/
         docs = self.module.compile_governance_factsources(self.fixture.root)
-        self.assertEqual(len(docs), 5)
+        self.assertEqual(len(docs), 8)
         for path, doc in docs.items():
             self.assertEqual(doc["blueprint_sha256"], BASELINE_SHA)
         # state-ownership empty (no process model), vendor empty (no package.json)
@@ -196,14 +197,15 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         payload = json.loads(result.stdout)
         self.assertTrue(payload["ok"])
         self.assertTrue(payload["dry_run"])
-        self.assertEqual(len(payload["changes"]), 5)
+        self.assertEqual(len(payload["changes"]), 8)
         self.assertTrue(all(c["status"] == "added" for c in payload["changes"]))
 
-    def test_confirm_writes_five_files(self) -> None:
+    def test_confirm_writes_eight_files(self) -> None:
         result = _run_cli("--confirm", env_root=self.fixture.root)
         self.assertEqual(result.returncode, 0, result.stderr)
         for name in ("component-selection-register.yaml", "architecture-constraints.yaml",
-                     "state-ownership-matrix.yaml", "vendor-adapter-registry.yaml", "migration-ledger.yaml"):
+                     "state-ownership-matrix.yaml", "vendor-adapter-registry.yaml", "migration-ledger.yaml",
+                     "api-error-mapping.yaml", "mock-contract.yaml", "formatter-registry.yaml"):
             self.assertTrue(self.fixture.governance_path(name).is_file(), name)
 
     def test_confirm_is_byte_identical_and_preserves_mtime(self) -> None:
@@ -232,12 +234,15 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
 
     def test_closed_loop_gate_fails_on_decision_not_on_missing_artifact(self) -> None:
         """After the producer runs, the gate no longer reports 'missing artifact';
-        it reports the unfilled decision field (state_ownership missing owner).
+        it reports the first unfilled human decision field.
 
         With the process-interface present, the producer derives state rows (with
-        no owner) so the gate advances past the missing-artifact checks and fails
-        at state_ownership - the human decision. This is the derive+scaffold
-        contract: the missing-artifact gap is closed; only the decision remains.
+        no owner). After producing all eight artifacts, the gate advances past the
+        missing-artifact checks and past component_selection (empty) and
+        architecture_constraints (TODO placeholders are non-empty), and fails at
+        state_ownership because the derived states have no owner (human decision).
+        This is the derive+scaffold contract: the missing-artifact gap is closed;
+        only the decisions remain.
         """
         ns = _load_gate_helpers()
         root = self.fixture.root
@@ -259,10 +264,10 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         self.assertFalse(r["passed"])
         self.assertEqual(r["failed_check"], "component_selection")
 
-        # Produce the five factsources (derives state rows from the process model).
+        # Produce the eight factsources (derives state rows from the process model).
         _run_cli("--confirm", env_root=root)
 
-        # After producing: the five artifacts exist + parse, so the gate advances
+        # After producing: the eight artifacts exist + parse, so the gate advances
         # past component_selection (empty -> no high-risk block) and past
         # architecture_constraints (TODO responsibility is non-empty), and fails at
         # state_ownership because the derived states have no owner (human decision).
@@ -293,6 +298,22 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
             layer["responsibility"] = "owns UI composition"
             layer["public_api"] = "@/shared/ui"
         arch.write_text(json.dumps(arch_doc), encoding="utf-8")
+        aem = self.fixture.governance_path("api-error-mapping.yaml")
+        aem.write_text(json.dumps({
+            "document_type": "api-error-mapping", "schema_version": 1,
+            "mappings": [{"error_code": "GENERIC_500", "ui_state": "error"}],
+        }), encoding="utf-8")
+        mct = self.fixture.governance_path("mock-contract.yaml")
+        mct.write_text(json.dumps({
+            "document_type": "mock-contract", "schema_version": 1,
+            "scenarios": [{"endpoint": "/api/example", "scenario_id": "success",
+                           "contract_version": "v1", "status": "active"}],
+        }), encoding="utf-8")
+        frg = self.fixture.governance_path("formatter-registry.yaml")
+        frg.write_text(json.dumps({
+            "document_type": "formatter-registry", "schema_version": 1,
+            "formatters": [{"category": "money", "policy_id": "money-formatter"}],
+        }), encoding="utf-8")
         som = self.fixture.governance_path("state-ownership-matrix.yaml")
         som.write_text(json.dumps({
             "document_type": "state-ownership-matrix", "schema_version": 1,

@@ -1,26 +1,3 @@
----
-id: master:internationalization-protocol
-priority: P2
-criticality: advisory
-injection_mode: always
-stages: [prepare, implement, check, release]
-triggers: []
-must:
-  - 明确支持 locale、默认值和回退
-  - 业务文案使用稳定 key，不用翻译文本做逻辑判断
-  - 日期、时间、数字、金额、百分比、币种和单位统一格式化
-  - 枚举有翻译 key、未知值和废弃值策略
-  - 布局适应最长目标语言和文本方向
-must_not:
-  - 各页面自行格式化数据
-  - 用中文/英文标题作为程序 key
-  - 复制组件实现多语言
-  - 将格式化字符串用于计算或排序
-scope_hint:
-  - 新建/修改页面
-  - 国际化
-  - 日期/数字/币种/枚举本地化
----
 # 38 国际化协议
 
 ## Scope
@@ -41,7 +18,9 @@ P2。定义文案 key、语言、日期时间、数字、金额、币种、单�
 
 - 明确支持 locale、默认值和回退。
 - 业务文案使用稳定 key，不用翻译文本做逻辑判断。
-- 日期、时间、数字、金额、百分比、币种和单位统一格式化。
+- 日期、时间、数字、金额、百分比、币种、单位和枚举统一格式化。
+- 空值、缺省值的显示文案必须纳入 formatter registry，禁止各页面自行硬编码。
+- formatter registry 是日期、时间、数字、金额、百分比、币种、单位、枚举和空值显示的唯一来源。
 - 枚举有翻译 key、未知值和废弃值策略。
 - 布局适应最长目标语言和文本方向。
 
@@ -61,15 +40,29 @@ P2。定义文案 key、语言、日期时间、数字、金额、币种、单�
 
 ```text
 Locale, Fallback, KeyNamespace, DateTimePolicy,
-NumberPolicy, CurrencyPolicy, UnitPolicy, EnumPolicy
+NumberPolicy, CurrencyPolicy, UnitPolicy, EnumPolicy, EmptyPolicy
 ```
+
+### Formatter Registry
+
+`outputs/frontend/10_planned/formatter-registry.yaml` 记录项目级 formatter 策略：
+
+```text
+Category, PolicyId, DefaultValue, UnknownValue, DeprecatedValue,
+Examples, Owner, Version
+```
+
+- Category 至少覆盖 date、time、datetime、number、money、percent、currency、unit、enum、empty。
+- 每个页面或组件必须通过 registry 中声明的 formatter 输出值，禁止本地拼接格式。
 
 ## Checklist
 
 - [ ] locale 与回退明确。
 - [ ] 文案来源统一。
 - [ ] 格式化和枚举统一。
+- [ ] 空值/缺省值显示在 formatter registry 中定义。
 - [ ] 长文案布局通过。
+- [ ] formatter-registry.yaml 已维护。
 
 ## Examples
 

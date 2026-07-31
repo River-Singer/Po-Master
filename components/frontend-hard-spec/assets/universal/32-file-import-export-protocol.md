@@ -1,26 +1,3 @@
----
-id: master:file-import-export-protocol
-priority: P1
-criticality: standard
-injection_mode: always
-stages: [prepare, implement, check, release]
-triggers: []
-must:
-  - 上传声明类型、大小、数量、文件名和安全校验
-  - 导入流程包含模板、上传、校验、任务、进度、结果和错误明细
-  - 错误明细至少包含行、列、字段、原值、错误码和修复建议
-  - 导出明确范围、字段、权限和有效期
-  - 大文件使用后台任务，完成后刷新依赖数据
-must_not:
-  - 静默导入失败
-  - 大文件同步阻塞页面
-  - 页面自行拼导出字段或绕过权限
-  - 成功后遗漏缓存刷新
-scope_hint:
-  - 导入导出
-  - 异步任务
-  - 文件模板
----
 # 32 文件、导入与导出协议
 
 ## Scope

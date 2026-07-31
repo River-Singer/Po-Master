@@ -38,6 +38,9 @@
     "architecture-constraints": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "architecture_name", "layers"], "enum_paths": {"document_type": ["architecture-constraints"]}},
     "state-ownership-matrix": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "states"], "enum_paths": {"document_type": ["state-ownership-matrix"], "states[].category": ["server", "editing", "ui", "form", "permission", "workflow", "async"]}},
     "vendor-adapter-registry": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "libraries"], "enum_paths": {"document_type": ["vendor-adapter-registry"], "libraries[].direct_usage_in_business_pages": ["forbidden", "allowed", "required"]}},
-    "migration-ledger": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "items"], "enum_paths": {"document_type": ["migration-ledger"]}}
+    "migration-ledger": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "items"], "enum_paths": {"document_type": ["migration-ledger"]}},
+    "api-error-mapping": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "mappings"], "enum_paths": {"document_type": ["api-error-mapping"], "mappings[].ui_state": ["idle", "loading", "error", "success", "retry", "conflict", "permission"]}},
+    "mock-contract": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "scenarios"], "enum_paths": {"document_type": ["mock-contract"], "scenarios[].status": ["active", "deprecated", "removed"]}},
+    "formatter-registry": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "formatters"], "enum_paths": {"document_type": ["formatter-registry"], "formatters[].category": ["date", "time", "datetime", "number", "money", "percent", "currency", "unit", "enum", "empty"]}}
   }
 }

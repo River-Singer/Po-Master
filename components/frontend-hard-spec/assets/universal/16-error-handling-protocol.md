@@ -1,27 +1,3 @@
----
-id: master:error-handling-protocol
-priority: P1
-criticality: standard
-injection_mode: always
-stages: [prepare, implement, check, release]
-triggers: []
-must:
-  - 将原始错误归一化为稳定 code、trace、fieldErrors、retryable 和 recoverAction
-  - 401、403、404、409、422、429、5xx 和网络错误分别处理
-  - 字段错误定位字段，部分失败提供逐项明细
-  - 分层设置错误边界，局部失败不得导致整页白屏
-  - 用户知道发生什么、能否恢复和下一步
-must_not:
-  - 用一个 Toast 处理所有错误
-  - 吞掉字段错误、冲突或 TraceId
-  - 展示技术堆栈、敏感参数或原始 HTML
-  - 自动重试不安全 mutation
-scope_hint:
-  - 错误处理
-  - 错误呈现与恢复
-  - API 错误
-  - 导入导出
----
 # 16 错误处理协议
 
 ## Scope

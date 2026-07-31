@@ -25,7 +25,7 @@ description: "把访谈、纪要、制度、草稿和业务样本编译为可追
 - 宣布 UIUX、Frontend、Backend 或 Test readiness。
 - 把原始聊天、批量答复、AI 推断或外部知识直接提升为业务事实。
 
-BP 可以记录下游必须保留的业务约束：参与者、目标、触发、上下文、业务对象/动作、前置条件、规则、业务状态、权责、失败、权限语义、审计要求、业务量、业务验收、流程、能力范围、业务级页面能力（例如某业务视图存在、业务 Tab/模块划分、可编辑字段的业务语义、枚举码值的业务含义）、工作环境约束和逻辑外部系统期望。不得替下游选择实现形式。
+BP 可以记录下游必须保留的业务约束：参与者、目标、触发、上下文、业务对象/动作、前置条件、规则、业务状态、权责、失败、权限语义、审计要求、业务量、业务验收、流程、能力范围、工作环境约束和逻辑外部系统期望。不得替下游选择实现形式。
 
 ## 唯一输出契约
 
@@ -49,10 +49,11 @@ outputs/bp/
 │  ├─ decision-deltas/
 │  │  └─ <delta-id>.yaml
 │  └─ bp-maintenance-receipt.yaml
+├─ BP-BLUEPRINT.md
 └─ 90_archive/
 ```
 
-- `.trellis/spec/guides/product/BP-BLUEPRINT.md` 是唯一人类 handoff（阶段 1 从旧 `outputs/bp/BP-BLUEPRINT.md` 迁入 spec 树的活手册）。必须自包含目录、业务正文、证据摘要、缺口、决定、状态和追踪索引。
+- `outputs/bp/BP-BLUEPRINT.md` 是唯一人类 handoff。必须自包含目录、业务正文、证据摘要、缺口、决定、状态和追踪索引。
 - `outputs/bp/10_working/**` 是维护源，不作为额外人类交付。
 - `outputs/bp/30_publish/bp-blueprint.yaml` 是下游唯一完整业务输入。
 - `decision-deltas/<delta-id>.yaml` 只能由 BP 权威流程发布。消费方的 acceptance receipt 由对应 Frontend/Backend 输入目录拥有，BP 不生成或回写。
@@ -100,7 +101,3 @@ outputs/bp/
 - 总规则：`hard-rules.md`
 - 机器契约与 CLI：`bp-machine-contract-v1.md`
 - 后续增强：`BACKLOG.md`
-
-## Frontmatter block (stage 1)
-
-`.trellis/spec/guides/product/BP-BLUEPRINT.md` opens with a YAML frontmatter block: `id: guide:product:blueprint`, `owner: what-bp-should-do`, `authority: canonical`, `status` in {planned, verified, drift, blocked} (typically `verified` after compile). The frontmatter is followed by the existing `POMASTER-GENERATED`, `Source-Digest`, and `Body-SHA256` headers, then the manual body. `bp_contract.py --check` fails closed if the frontmatter is missing, if `owner` diverges from the manifest active_roots for this file, or if `status`/`authority` is outside the allowed set.

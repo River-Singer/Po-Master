@@ -41,14 +41,7 @@ BACKEND_RELATIVE = Path(".trellis") / "spec" / "backend"
 GUIDES_RELATIVE = Path(".trellis") / "spec" / "guides"
 MANIFEST_RELATIVE = Path(".trellis") / "spec" / "spec-manifest.jsonl"
 PROTOCOL_FILE_RE = re.compile(r"^\d{2,3}-[a-z0-9-]+-protocol\.md$")
-FRONTEND_META_FILES = frozenset(
-    {
-        "meta/authority-and-priority.md",
-        "meta/dev-checklist.md",
-        "meta/global-prohibitions.md",
-        "meta/lifecycle.md",
-    }
-)
+FRONTEND_META_FILES = frozenset()
 
 
 class GovernanceSyncError(RuntimeError):
@@ -156,24 +149,16 @@ def _managed_hashes(managed_root: Path, *, recursive: bool) -> dict[str, str]:
 
 
 def _validate_frontend_baseline(incoming: dict[str, str]) -> None:
-    """Validate the provider shape without freezing a protocol count.
+    """Validate the v14 flat no-frontmatter provider shape.
 
     Provider-managed non-markdown files (.provider-lock.json, .pomaster-baseline.json)
-    are excluded from the protocol/meta shape check - they are governed by the
-    provider-lock byte-exact path, not the markdown catalog shape. The v12
-    stacks/ overlays + profiles are likewise excluded from the flat-protocol
-    name check (they carry "/" in their path and are validated by inject.py's
-    overlay/profile parsers + the provider lock); only universal/*.md +
-    meta/*.md names are shape-checked here.
+    are excluded from the protocol shape check - they are governed by the
+    provider-lock byte-exact path, not the markdown catalog shape. v14 removed
+    the meta/ subdirectory and stacks/ overlays; only index.md + flat
+    universal/*.md protocol files remain under the managed baseline.
     """
     if "index.md" not in incoming:
         raise GovernanceSyncError("incoming universal baseline is missing index.md")
-    missing_meta = sorted(FRONTEND_META_FILES - set(incoming))
-    if missing_meta:
-        raise GovernanceSyncError(
-            "incoming universal baseline is missing required meta files: "
-            + ", ".join(missing_meta)
-        )
     protocol_names = sorted(
         name
         for name in incoming
@@ -182,20 +167,12 @@ def _validate_frontend_baseline(incoming: dict[str, str]) -> None:
     if not protocol_names:
         raise GovernanceSyncError("incoming universal baseline contains no protocols")
     invalid = [name for name in protocol_names if not PROTOCOL_FILE_RE.fullmatch(name)]
-    # stacks/ overlay + profile files (structure v12) carry "/" in their path
-    # and are governed byte-exact by the provider lock + their own frontmatter
-    # validation in inject.py; exclude them from the flat-protocol shape check
-    # so only universal/*.md + meta/*.md names are validated here.
     unexpected = sorted(
-        name
-        for name in (
-            set(incoming)
-            - {"index.md"}
-            - set(protocol_names)
-            - FRONTEND_META_FILES
-            - {PROVIDER_LOCK_NAME, BASELINE_STATE_NAME}
-        )
-        if not name.startswith("stacks/")
+        set(incoming)
+        - {"index.md"}
+        - set(protocol_names)
+        - FRONTEND_META_FILES
+        - {PROVIDER_LOCK_NAME, BASELINE_STATE_NAME}
     )
     invalid.extend(unexpected)
     if invalid:

@@ -1,27 +1,3 @@
----
-id: master:form-protocol
-priority: P1
-criticality: standard
-injection_mode: always
-stages: [prepare, implement, check, release]
-triggers: []
-must:
-  - 使用独立 FormModel 和 typed schema
-  - 必填、只读、自动计算、回填和无权限字段可区分
-  - 前端先做格式校验，后端字段错误定位并聚焦字段
-  - 提交防重复并保留失败输入
-  - 联动规则集中可测试，隐藏字段清值策略明确
-must_not:
-  - 直接绑定 DTO
-  - 在 template 临时写业务校验
-  - 提交失败清空输入
-  - 用大量互相触发 watcher 实现联动
-  - 只用颜色、图标、toast 或页面顶部文案表达字段错误
-scope_hint:
-  - 表单和编辑流程
-  - 校验/提交/草稿/冲突
-  - 新建/修改组件
----
 # 28 表单协议
 
 ## Scope

@@ -94,11 +94,9 @@ HOOK_INJECTION = '''# ----------------------------------------------------------
 # additionalContext payload so the main agent always has the MUST /
 # MUST NOT clauses of installed frontend + backend protocols in context.
 #
-# Supports four ID families:
-#   master:*-protocol           (frontend hard-spec, 5-field frontmatter with
-#                                must/must_not bullet lists)
-#   frontend-stack:*            (frontend overlays, 7-field frontmatter;
-#                                Rules section is folded into MUST bullets)
+# Supports three ID families:
+#   master:*-protocol           (frontend hard-spec, no frontmatter; MUST/MUST NOT
+#                                parsed from body H2 sections, priority from Scope)
 #   backend:*-protocol          (backend hard-spec, 6-field frontmatter;
 #                                MUST/MUST NOT come from body H2 sections)
 #   backend-stack:*             (backend overlays, 7-field frontmatter;
@@ -202,8 +200,8 @@ def _pomaster_parse_must_sections(text, extra_headings=()):
 def _pomaster_iter_spec_files(project_dir):
     """Yield (Path, layer) for every installed hard-spec protocol/overlay.
 
-    frontend: ``.trellis/spec/frontend/**/*.md`` (recursive, skip index.md at
-    any depth; covers flat protocols + stacks/<slug>/* overlays).
+    frontend: ``.trellis/spec/frontend/*.md`` (flat, v14 removed stacks/;
+    skip index.md).
     backend:  ``.trellis/spec/backend/**/*.md`` (recursive, skip index.md at
     any depth; body-level filtering by id prefix happens at the caller).
     """
@@ -211,7 +209,7 @@ def _pomaster_iter_spec_files(project_dir):
     root = _Path(project_dir)
     frontend_dir = root / ".trellis" / "spec" / "frontend"
     if frontend_dir.is_dir():
-        for md in sorted(frontend_dir.rglob("*.md")):
+        for md in sorted(frontend_dir.glob("*.md")):
             if md.name == "index.md":
                 continue
             yield md, "frontend"
@@ -230,67 +228,82 @@ def _pomaster_build_tldr(project_dir):
              "Full protocol bodies live under .trellis/spec/frontend/*.md and",
              ".trellis/spec/backend/**/*.md; bind the ones you need with task.py bind-spec.", ""]
     any_row = False
-    for md, _layer in _pomaster_iter_spec_files(project_dir):
+    for md, layer in _pomaster_iter_spec_files(project_dir):
         try:
             text = md.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
         fm = _pomaster_parse_frontmatter(text)
-        if not fm or not isinstance(fm.get("id"), str):
-            continue
-        pid = fm["id"]
+        pid = None
         header_tag = None
         musts = []
         must_nots = []
         scope_line = None
-        if pid.startswith("master:"):
-            header_tag = str(fm.get("priority", "?"))
-            raw_musts = fm.get("must") or []
-            raw_nots = fm.get("must_not") or []
-            if isinstance(raw_musts, list):
-                musts = [m for m in raw_musts if isinstance(m, str)]
-            if isinstance(raw_nots, list):
-                must_nots = [m for m in raw_nots if isinstance(m, str)]
-            scope_parts = []
-            scopes = fm.get("scope_hint") or []
-            if isinstance(scopes, list) and scopes:
-                scope_parts.append("scope: " + ", ".join(str(s) for s in scopes))
-            stages = fm.get("stages") or []
-            triggers = fm.get("triggers") or []
-            if isinstance(stages, list) and stages:
-                scope_parts.append("stages: " + ",".join(str(s) for s in stages))
-            if isinstance(triggers, list) and triggers:
-                scope_parts.append("triggers: " + ",".join(str(t) for t in triggers))
-            if scope_parts:
-                scope_line = " | ".join(scope_parts)
-        elif pid.startswith("backend:"):
-            crit = str(fm.get("criticality", "?"))
-            prio = _POMASTER_CRITICALITY_TO_PRIORITY.get(crit, "P?")
-            header_tag = "{}, {}".format(prio, crit)
+        if layer == "frontend":
+            # v14: flat no-frontmatter frontend protocols.
+            stem = md.stem
+            semantic = stem.split("-", 1)[1] if "-" in stem else stem
+            pid = "master:{}".format(semantic)
+            # Priority from first non-empty line under ## Scope.
+            in_scope = False
+            for line in text.split("\\n"):
+                stripped = line.strip()
+                if stripped.startswith("## "):
+                    in_scope = stripped[3:].strip() == "Scope"
+                    continue
+                if in_scope and stripped:
+                    first = stripped.split("。", 1)[0].strip()
+                    if first in ("P0", "P1", "P2"):
+                        header_tag = first
+                    break
+            if header_tag is None:
+                header_tag = "?"
             musts, must_nots = _pomaster_parse_must_sections(text)
-            stages = fm.get("stages") or []
-            triggers = fm.get("triggers") or []
-            parts = []
-            if isinstance(stages, list) and stages:
-                parts.append("stages: " + ",".join(str(s) for s in stages))
-            if isinstance(triggers, list) and triggers:
-                parts.append("triggers: " + ",".join(str(t) for t in triggers))
-            if parts:
-                scope_line = " | ".join(parts)
-        elif pid.startswith("backend-stack:"):
-            cap = str(fm.get("capability", "?"))
-            header_tag = "overlay, cap=" + cap
-            musts, must_nots = _pomaster_parse_must_sections(text, extra_headings=("Rules",))
-            applies = fm.get("applies_to") or []
-            if isinstance(applies, list) and applies:
-                scope_line = "applies_to: " + ",".join(str(a) for a in applies)
-        elif pid.startswith("frontend-stack:"):
-            cap = str(fm.get("capability", "?"))
-            header_tag = "overlay, cap=" + cap
-            musts, must_nots = _pomaster_parse_must_sections(text, extra_headings=("Rules",))
-            applies = fm.get("applies_to") or []
-            if isinstance(applies, list) and applies:
-                scope_line = "applies_to: " + ",".join(str(a) for a in applies)
+        elif fm and isinstance(fm.get("id"), str):
+            pid = fm["id"]
+            if pid.startswith("master:"):
+                header_tag = str(fm.get("priority", "?"))
+                raw_musts = fm.get("must") or []
+                raw_nots = fm.get("must_not") or []
+                if isinstance(raw_musts, list):
+                    musts = [m for m in raw_musts if isinstance(m, str)]
+                if isinstance(raw_nots, list):
+                    must_nots = [m for m in raw_nots if isinstance(m, str)]
+                scope_parts = []
+                scopes = fm.get("scope_hint") or []
+                if isinstance(scopes, list) and scopes:
+                    scope_parts.append("scope: " + ", ".join(str(s) for s in scopes))
+                stages = fm.get("stages") or []
+                triggers = fm.get("triggers") or []
+                if isinstance(stages, list) and stages:
+                    scope_parts.append("stages: " + ",".join(str(s) for s in stages))
+                if isinstance(triggers, list) and triggers:
+                    scope_parts.append("triggers: " + ",".join(str(t) for t in triggers))
+                if scope_parts:
+                    scope_line = " | ".join(scope_parts)
+            elif pid.startswith("backend:"):
+                crit = str(fm.get("criticality", "?"))
+                prio = _POMASTER_CRITICALITY_TO_PRIORITY.get(crit, "P?")
+                header_tag = "{}, {}".format(prio, crit)
+                musts, must_nots = _pomaster_parse_must_sections(text)
+                stages = fm.get("stages") or []
+                triggers = fm.get("triggers") or []
+                parts = []
+                if isinstance(stages, list) and stages:
+                    parts.append("stages: " + ",".join(str(s) for s in stages))
+                if isinstance(triggers, list) and triggers:
+                    parts.append("triggers: " + ",".join(str(t) for t in triggers))
+                if parts:
+                    scope_line = " | ".join(parts)
+            elif pid.startswith("backend-stack:"):
+                cap = str(fm.get("capability", "?"))
+                header_tag = "overlay, cap=" + cap
+                musts, must_nots = _pomaster_parse_must_sections(text, extra_headings=("Rules",))
+                applies = fm.get("applies_to") or []
+                if isinstance(applies, list) and applies:
+                    scope_line = "applies_to: " + ",".join(str(a) for a in applies)
+            else:
+                continue
         else:
             continue
         any_row = True
@@ -311,16 +324,15 @@ def _pomaster_build_tldr(project_dir):
 def _pomaster_find_spec_file(project_dir, pid):
     """Return the Path of the installed protocol file for *pid*, or None.
 
-    Frontend IDs (``master:`` / ``frontend-stack:``) search
-    ``.trellis/spec/frontend/**/*.md`` (recursive so stacks/ overlays resolve).
-    Backend / backend-stack IDs search ``.trellis/spec/backend/**/*.md``.
-    Falls back to filename-stem-endswith slug when no frontmatter id
-    matches exactly.
+    Frontend IDs (``master:``) search ``.trellis/spec/frontend/*.md`` (flat,
+    v14 removed stacks/). Backend / backend-stack IDs search
+    ``.trellis/spec/backend/**/*.md``. Falls back to filename-stem-endswith
+    slug when no frontmatter id matches exactly.
     """
     from pathlib import Path as _Path
-    if pid.startswith("master:") or pid.startswith("frontend-stack:"):
+    if pid.startswith("master:"):
         search_root = _Path(project_dir) / ".trellis" / "spec" / "frontend"
-        recursive = True
+        recursive = False
     elif pid.startswith("backend:") or pid.startswith("backend-stack:"):
         search_root = _Path(project_dir) / ".trellis" / "spec" / "backend"
         recursive = True
@@ -339,6 +351,9 @@ def _pomaster_find_spec_file(project_dir, pid):
         except (OSError, UnicodeDecodeError):
             continue
         if fm and fm.get("id") == pid:
+            return md
+        # v14 frontend files have no frontmatter id; match by stem suffix.
+        if pid.startswith("master:") and md.stem.endswith(slug):
             return md
         if fallback is None and md.stem.endswith(slug):
             fallback = md
@@ -550,6 +565,13 @@ def _pomaster_eval_frontend_planner_gate(repo_root, task_dir):
         and every declared state has a unique owner.
       - "vendor_adapter": vendor-adapter-registry.yaml exists (fail-closed)
         and every declared library forbids direct usage + has adapter_dir.
+      - "api_error_mapping": api-error-mapping.yaml exists (fail-closed) and
+        has at least one valid error_code -> ui_state mapping.
+      - "mock_contract": mock-contract.yaml exists (fail-closed) and has at
+        least one scenario bound to endpoint, scenario_id, contract_version and
+        status.
+      - "formatter_registry": formatter-registry.yaml exists (fail-closed)
+        and every required formatter category has a non-TODO policy_id.
       - "migration_ledger": OPTIONAL (NOT fail-closed); if a ledger exists,
         any item with legacy_remaining > 0 must have zero_reference_verified == true.
     The first failing check is reported.
@@ -783,6 +805,154 @@ def _pomaster_eval_frontend_planner_gate(repo_root, task_dir):
             " 更新 outputs/frontend/10_planned/vendor-adapter-registry.yaml 后重试。"
         )
         return result
+    # api_error_mapping check: fail-closed; every frontend task MUST maintain an
+    # error-code-to-UI-state mapping (protocol 07 row 11 strengthen).
+    aem = _Path(repo_root) / "outputs" / "frontend" / "10_planned" / "api-error-mapping.yaml"
+    aem_data = None
+    if aem.is_file():
+        try:
+            _d = json.loads(aem.read_text(encoding="utf-8"))
+            if isinstance(_d, dict):
+                aem_data = _d
+        except (json.JSONDecodeError, OSError, UnicodeDecodeError):
+            aem_data = None
+    if aem_data is None:
+        result["passed"] = False
+        result["failed_check"] = "api_error_mapping"
+        result["reason"] = (
+            "API 错误码到 UI 状态映射缺失或不可解析 (outputs/frontend/10_planned/"
+            "api-error-mapping.yaml) / api-error-mapping missing or unparseable. "
+            "前端任务必须为每个稳定业务错误码维护唯一 UI 状态映射 (protocol 07, fail-closed)。"
+        )
+        return result
+    _mappings = aem_data.get("mappings")
+    if not isinstance(_mappings, list) or not _mappings:
+        result["passed"] = False
+        result["failed_check"] = "api_error_mapping"
+        result["reason"] = (
+            "api-error-mapping.mappings 为空 / api-error-mapping mappings list is empty. "
+            "至少维护一个错误码到 UI 状态的映射 (protocol 07 row 11)。"
+        )
+        return result
+    bad_mappings = []
+    for _m in _mappings:
+        if not isinstance(_m, dict):
+            continue
+        _code = _m.get("error_code")
+        _state = _m.get("ui_state")
+        if not (isinstance(_code, str) and _code.strip()) or not (isinstance(_state, str) and _state.strip()):
+            bad_mappings.append(str(_code) + "->" + str(_state))
+    if bad_mappings:
+        result["passed"] = False
+        result["failed_check"] = "api_error_mapping"
+        result["reason"] = (
+            "错误码映射缺 error_code 或 ui_state / api-error-mapping entries missing "
+            "error_code or ui_state: " + ", ".join(bad_mappings) + "."
+        )
+        return result
+    # mock_contract check: fail-closed; every frontend task MUST maintain a
+    # mock scenario contract bound to the formal OpenAPI/contract version
+    # (protocol 35 row 12 strengthen).
+    mct = _Path(repo_root) / "outputs" / "frontend" / "10_planned" / "mock-contract.yaml"
+    mct_data = None
+    if mct.is_file():
+        try:
+            _d = json.loads(mct.read_text(encoding="utf-8"))
+            if isinstance(_d, dict):
+                mct_data = _d
+        except (json.JSONDecodeError, OSError, UnicodeDecodeError):
+            mct_data = None
+    if mct_data is None:
+        result["passed"] = False
+        result["failed_check"] = "mock_contract"
+        result["reason"] = (
+            "Mock 契约事实源缺失或不可解析 (outputs/frontend/10_planned/"
+            "mock-contract.yaml) / mock-contract missing or unparseable. "
+            "前端任务必须维护 Mock 场景清单并与正式契约版本绑定 (protocol 35, fail-closed)。"
+        )
+        return result
+    _scenarios = mct_data.get("scenarios")
+    if not isinstance(_scenarios, list) or not _scenarios:
+        result["passed"] = False
+        result["failed_check"] = "mock_contract"
+        result["reason"] = (
+            "mock-contract.scenarios 为空 / mock-contract scenarios list is empty. "
+            "至少维护一个与正式契约版本绑定的 Mock 场景 (protocol 35 row 12)。"
+        )
+        return result
+    bad_scenarios = []
+    for _s in _scenarios:
+        if not isinstance(_s, dict):
+            continue
+        _endpoint = _s.get("endpoint")
+        _sid = _s.get("scenario_id")
+        _cv = _s.get("contract_version")
+        _status = _s.get("status")
+        if not (isinstance(_endpoint, str) and _endpoint.strip()):
+            bad_scenarios.append("missing endpoint")
+        elif not (isinstance(_sid, str) and _sid.strip()):
+            bad_scenarios.append(str(_endpoint) + "=missing scenario_id")
+        elif not (isinstance(_cv, str) and _cv.strip()):
+            bad_scenarios.append(str(_endpoint) + "=" + str(_sid) + "=missing contract_version")
+        elif not (isinstance(_status, str) and _status.strip()):
+            bad_scenarios.append(str(_endpoint) + "=" + str(_sid) + "=missing status")
+    if bad_scenarios:
+        result["passed"] = False
+        result["failed_check"] = "mock_contract"
+        result["reason"] = (
+            "Mock 契约场景不完整 / mock-contract scenarios incomplete: "
+            + ", ".join(bad_scenarios) + ". 每个场景必须有 endpoint、scenario_id、"
+            "contract_version 和 status。"
+        )
+        return result
+    # formatter_registry check: fail-closed; every frontend task MUST declare a
+    # single-source formatter policy (protocol 38 row 13 strengthen).
+    frg = _Path(repo_root) / "outputs" / "frontend" / "10_planned" / "formatter-registry.yaml"
+    frg_data = None
+    if frg.is_file():
+        try:
+            _d = json.loads(frg.read_text(encoding="utf-8"))
+            if isinstance(_d, dict):
+                frg_data = _d
+        except (json.JSONDecodeError, OSError, UnicodeDecodeError):
+            frg_data = None
+    if frg_data is None:
+        result["passed"] = False
+        result["failed_check"] = "formatter_registry"
+        result["reason"] = (
+            "Formatter Registry 缺失或不可解析 (outputs/frontend/10_planned/"
+            "formatter-registry.yaml) / formatter-registry missing or unparseable. "
+            "前端任务必须为日期、时间、数字、金额、百分比、币种、单位、枚举和空值声明统一 formatter "
+            "策略 (protocol 38, fail-closed)。"
+        )
+        return result
+    _formatters = frg_data.get("formatters")
+    if not isinstance(_formatters, list) or not _formatters:
+        result["passed"] = False
+        result["failed_check"] = "formatter_registry"
+        result["reason"] = (
+            "formatter-registry.formatters 为空 / formatter-registry formatters list is empty. "
+            "至少声明一个 formatter 策略 (protocol 38 row 13)。"
+        )
+        return result
+    bad_formatters = []
+    for _f in _formatters:
+        if not isinstance(_f, dict):
+            continue
+        _cat = _f.get("category")
+        _policy = _f.get("policy_id")
+        if not (isinstance(_cat, str) and _cat.strip()):
+            bad_formatters.append("missing category")
+        elif not (isinstance(_policy, str) and _policy.strip() and not _policy.startswith("TODO:")):
+            bad_formatters.append(str(_cat) + "=TODO")
+    if bad_formatters:
+        result["passed"] = False
+        result["failed_check"] = "formatter_registry"
+        result["reason"] = (
+            "formatter registry 未填写 / formatter-registry entries incomplete: "
+            + ", ".join(bad_formatters) + ". 每个 category 必须有非 TODO 的 policy_id。"
+        )
+        return result
     # migration_ledger check: OPTIONAL (only needed for migration tasks).
     # NOT fail-closed: a missing ledger is allowed (no migration in this task).
     # If a ledger exists, any item with legacy_remaining > 0 MUST have
@@ -862,16 +1032,14 @@ TASK_PY_INJECTION = '''# -------------------------------------------------------
 # SessionStart hook reads this field to decide which protocol bodies to
 # inject into the main agent's context.
 #
-# Accepts four ID families:
+# Accepts three ID families:
 #   master:<slug>-protocol         (frontend hard-spec)
-#   frontend-stack:<slug>          (frontend hard-spec overlay)
 #   backend:<slug>-protocol        (backend hard-spec universal)
 #   backend-stack:<slug>           (backend hard-spec overlay)
 # ---------------------------------------------------------------------------
 
 _POMASTER_ACCEPTED_PREFIXES = (
     ("master:",         "-protocol"),
-    ("frontend-stack:", None),
     ("backend:",        "-protocol"),
     ("backend-stack:",  None),
 )
@@ -901,9 +1069,9 @@ def _pomaster_bind_frontmatter_id(path):
 def _pomaster_find_installed_spec(repo_root, pid):
     """Locate the installed spec file for *pid*, or return None."""
     from pathlib import Path as _Path
-    if pid.startswith("master:") or pid.startswith("frontend-stack:"):
+    if pid.startswith("master:"):
         search_root = _Path(repo_root) / ".trellis" / "spec" / "frontend"
-        recursive = True
+        recursive = False
     else:
         search_root = _Path(repo_root) / ".trellis" / "spec" / "backend"
         recursive = True
@@ -915,7 +1083,11 @@ def _pomaster_find_installed_spec(repo_root, pid):
     for md in candidates:
         if md.name == "index.md":
             continue
-        if _pomaster_bind_frontmatter_id(md) == pid:
+        frontmatter_id = _pomaster_bind_frontmatter_id(md)
+        if frontmatter_id == pid:
+            return md
+        # v14 frontend files have no frontmatter id; match by stem suffix.
+        if pid.startswith("master:") and md.stem.endswith(slug):
             return md
         if fallback is None and md.stem.endswith(slug):
             fallback = md
@@ -963,7 +1135,7 @@ def cmd_bind_spec(args):
                 break
         if matched_prefix is None:
             print(colored(
-                f"Refusing protocol id with unknown prefix (accepted: master:/frontend-stack:/backend:/backend-stack:): {pid}",
+                f"Refusing protocol id with unknown prefix (accepted: master:/backend:/backend-stack:): {pid}",
                 Colors.RED,
             ))
             return 1
@@ -1160,11 +1332,11 @@ TASK_PY_SUBPARSER_INJECTION = '''
     # pomaster:spec-enforcement-call — bind-spec subparser
     bind_parser = subparsers.add_parser(
         "bind-spec",
-        help="Bind master:*/frontend-stack:*/backend:*/backend-stack:* protocol IDs to a task (records in task.json.spec_binding).",
+        help="Bind master:*/backend:*/backend-stack:* protocol IDs to a task (records in task.json.spec_binding).",
     )
     bind_parser.add_argument("dir", help="Task directory or task name")
     bind_parser.add_argument(
-        "protocol_ids", nargs="+", help="Protocol IDs like master:security-protocol, frontend-stack:react, backend:security-protocol or backend-stack:java"
+        "protocol_ids", nargs="+", help="Protocol IDs like master:security-protocol, backend:security-protocol or backend-stack:java"
     )
     bind_parser.add_argument("--bound-at", default=None, help="Phase name; default 'brainstorm'")
     bind_parser.add_argument("--bound-by", default=None, help="Caller name; default 'trellis-brainstorm'")

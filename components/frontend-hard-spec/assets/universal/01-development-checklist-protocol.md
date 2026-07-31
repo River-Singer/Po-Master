@@ -1,28 +1,3 @@
----
-id: master:development-checklist-protocol
-priority: P0
-criticality: critical
-injection_mode: always
-stages: [prepare, implement, check, release]
-triggers: []
-must:
-  - 开发前完成变更分类、协议选择、复用搜索和影响范围
-  - 写代码前列出 Must Change、Must Sync、Must Not Change
-  - 缺少正式字段、状态、权限、接口或业务规则时先补契约或阻塞确认
-  - 开发中发现范围扩大时重新分类并更新计划
-  - 开发后提供检查结果、影响说明和残余风险
-must_not:
-  - 先实现后补范围
-  - 用“应该没问题”代替证据
-  - 混入无关清理、升级或重构
-  - 跳过 Spec Update Review 后直接归档、finish 或发布
-  - 将一次性实现细节写入长期 spec
-scope_hint:
-  - 所有开发任务
-  - 开发前检查
-  - 开发后检查
-  - spec 更新
----
 # 01 开发检查项协议
 
 ## Scope

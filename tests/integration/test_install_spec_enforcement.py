@@ -158,22 +158,58 @@ def _plant_frontend_protocol(root: Path, slug: str = "development-checklist"):
     (fe / f"01-{slug}-protocol.md").write_text(
         textwrap.dedent(
             f"""\
-            ---
-            id: master:{slug}-protocol
-            priority: P0
-            criticality: critical
-            injection_mode: always
-            stages: [prepare, implement, check, release]
-            triggers: []
-            must:
-              - always run tests before merge
-            must_not:
-              - skip code review
-            scope_hint:
-              - dev
-            ---
-            # Checklist
-            body content
+            # {slug.replace('-', ' ').title()}
+
+            ## Scope
+
+            P0。开发检查清单必须在每次合并前执行。
+
+            ## Non-Scope
+
+            不替代 CI 流水线。
+
+            ## Terms
+
+            - Checklist：可复用的检查项集合。
+
+            ## MUST
+
+            - always run tests before merge
+
+            ## MUST NOT
+
+            - skip code review
+
+            ## SHOULD
+
+            - automate checklist where possible
+
+            ## Contract
+
+            ```text
+            Checklist, Owner, Frequency
+            ```
+
+            ## Checklist
+
+            - [ ] tests pass
+            - [ ] review done
+
+            ## Examples
+
+            每次 PR 自动跑 checklist。
+
+            ## Anti-patterns
+
+            手动跳过 checklist。
+
+            ## Ownership
+
+            前端 Owner。
+
+            ## Change Policy
+
+            新增检查项需评审。
             """
         ),
         encoding="utf-8",
@@ -821,6 +857,16 @@ class WriteGateHookRuntimeTests(unittest.TestCase):
             json.dumps({"states": []}), encoding="utf-8")
         (planned / "vendor-adapter-registry.yaml").write_text(
             json.dumps({"libraries": []}), encoding="utf-8")
+        (planned / "api-error-mapping.yaml").write_text(
+            json.dumps({"mappings": [{"error_code": "GENERIC_500", "ui_state": "error"}]}),
+            encoding="utf-8")
+        (planned / "mock-contract.yaml").write_text(
+            json.dumps({"scenarios": [{"endpoint": "/api/example", "scenario_id": "success",
+                                       "contract_version": "v1", "status": "active"}]}),
+            encoding="utf-8")
+        (planned / "formatter-registry.yaml").write_text(
+            json.dumps({"formatters": [{"category": "money", "policy_id": "money-formatter"}]}),
+            encoding="utf-8")
         out = self._run_hook(self.root / "src" / "app.ts")
         self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "allow")
 
@@ -914,7 +960,7 @@ class HookInjectionDualSchemaTests(unittest.TestCase):
         tldr = self.ns["_pomaster_build_tldr"](str(self.root))
         self.assertIn("<spec-tldr>", tldr)
         self.assertIn("## master:development-checklist-protocol (P0)", tldr)
-        self.assertIn("scope: dev | stages: prepare,implement,check,release", tldr)
+        self.assertIn("MUST: always run tests before merge", tldr)
         self.assertIn("## backend:security-protocol (P0, critical)", tldr)
         self.assertIn("MUST: server-side validation at every trust boundary; least privilege everywhere", tldr)
         self.assertIn("## backend-stack:mysql (overlay, cap=relational-database)", tldr)
@@ -926,16 +972,6 @@ class HookInjectionDualSchemaTests(unittest.TestCase):
         _plant_backend_protocol(self.root, slug="advisory-example", crit="advisory")
         tldr = self.ns["_pomaster_build_tldr"](str(self.root))
         self.assertIn("(P2, advisory)", tldr)
-
-    def test_tldr_covers_frontend_stack_overlay(self) -> None:
-        _plant_frontend_overlay(self.root)
-        tldr = self.ns["_pomaster_build_tldr"](str(self.root))
-        self.assertIn("<spec-tldr>", tldr)
-        self.assertIn("## frontend-stack:react (overlay, cap=ui-library)", tldr)
-        # Rules fold into MUST lines
-        self.assertIn("MUST: function components plus hooks only; stable unique keys for lists", tldr)
-        self.assertIn("applies_to: frontend", tldr)
-        self.assertIn("</spec-tldr>", tldr)
 
     def test_tldr_returns_empty_when_no_specs(self) -> None:
         tldr = self.ns["_pomaster_build_tldr"](str(self.root))
@@ -970,20 +1006,6 @@ class HookInjectionDualSchemaTests(unittest.TestCase):
         bound = self.ns["_pomaster_build_bound"](str(self.root), str(task_dir))
         self.assertIn("## backend-stack:mysql", bound)
         self.assertIn("innodb only", bound)
-
-    def test_bound_resolves_frontend_stack_overlay(self) -> None:
-        _plant_frontend_overlay(self.root)
-        task_dir = self.root / ".trellis" / "tasks" / "demo"
-        task_dir.mkdir(parents=True)
-        (task_dir / "task.json").write_text(
-            json.dumps(
-                {"id": "demo", "spec_binding": {"protocols": ["frontend-stack:react"]}}
-            ),
-            encoding="utf-8",
-        )
-        bound = self.ns["_pomaster_build_bound"](str(self.root), str(task_dir))
-        self.assertIn("## frontend-stack:react", bound)
-        self.assertIn("stable unique keys for lists", bound)
 
     def test_bound_respects_byte_budget(self) -> None:
         be = self.root / ".trellis" / "spec" / "backend"
@@ -1086,12 +1108,10 @@ class BindSpecCommandTests(unittest.TestCase):
         self.assertIn("bound_by", data["spec_binding"])
         self.assertIn("updated_at", data["spec_binding"])
 
-    def test_accepts_frontend_stack(self) -> None:
+    def test_rejects_frontend_stack_prefix_after_v14(self) -> None:
         _plant_frontend_overlay(self.root)
         rc = self._bind("frontend-stack:react")
-        self.assertEqual(rc, 0)
-        data = json.loads((self.task_dir / "task.json").read_text(encoding="utf-8"))
-        self.assertEqual(data["spec_binding"]["protocols"], ["frontend-stack:react"])
+        self.assertEqual(rc, 1)
 
     def test_rejects_nonexistent_frontend_stack_when_layer_present(self) -> None:
         _plant_frontend_overlay(self.root)  # frontend layer exists
@@ -1286,6 +1306,56 @@ class PlannerGateEvalTests(unittest.TestCase):
         self._write_architecture()
         self._write_state_ownership()
         self._write_vendor_adapter()
+        self._write_api_error_mapping()
+        self._write_mock_contract()
+        self._write_formatter_registry()
+
+    def _write_api_error_mapping(self, mappings=None):
+        path = self.root / "outputs" / "frontend" / "10_planned" / "api-error-mapping.yaml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps({
+                "document_type": "api-error-mapping",
+                "schema_version": 1,
+                "mappings": mappings if mappings is not None else [
+                    {"error_code": "GENERIC_500", "ui_state": "error"},
+                ],
+            }),
+            encoding="utf-8",
+        )
+
+    def _write_mock_contract(self, scenarios=None):
+        path = self.root / "outputs" / "frontend" / "10_planned" / "mock-contract.yaml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps({
+                "document_type": "mock-contract",
+                "schema_version": 1,
+                "scenarios": scenarios if scenarios is not None else [
+                    {
+                        "endpoint": "/api/example",
+                        "scenario_id": "success",
+                        "contract_version": "v1",
+                        "status": "active",
+                    },
+                ],
+            }),
+            encoding="utf-8",
+        )
+
+    def _write_formatter_registry(self, formatters=None):
+        path = self.root / "outputs" / "frontend" / "10_planned" / "formatter-registry.yaml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps({
+                "document_type": "formatter-registry",
+                "schema_version": 1,
+                "formatters": formatters if formatters is not None else [
+                    {"category": "money", "policy_id": "money-formatter"},
+                ],
+            }),
+            encoding="utf-8",
+        )
 
     def _write_architecture(self, layers=None):
         path = self.root / "outputs" / "frontend" / "10_planned" / "architecture-constraints.yaml"
@@ -1893,7 +1963,7 @@ class PlannerGateInstallTests(unittest.TestCase):
                         "schema_version": 1, "component_selections": []}),
             encoding="utf-8",
         )
-        # The three fail-closed P0-risk factsources must also exist (empty-but-valid).
+        # The fail-closed P0-risk factsources must also exist (empty-but-valid where allowed).
         planned = reg.parent
         (planned / "architecture-constraints.yaml").write_text(
             json.dumps({"document_type": "architecture-constraints", "schema_version": 1,
@@ -1906,6 +1976,22 @@ class PlannerGateInstallTests(unittest.TestCase):
         )
         (planned / "vendor-adapter-registry.yaml").write_text(
             json.dumps({"document_type": "vendor-adapter-registry", "schema_version": 1, "libraries": []}),
+            encoding="utf-8",
+        )
+        (planned / "api-error-mapping.yaml").write_text(
+            json.dumps({"document_type": "api-error-mapping", "schema_version": 1,
+                        "mappings": [{"error_code": "GENERIC_500", "ui_state": "error"}]}),
+            encoding="utf-8",
+        )
+        (planned / "mock-contract.yaml").write_text(
+            json.dumps({"document_type": "mock-contract", "schema_version": 1,
+                        "scenarios": [{"endpoint": "/api/example", "scenario_id": "success",
+                                       "contract_version": "v1", "status": "active"}]}),
+            encoding="utf-8",
+        )
+        (planned / "formatter-registry.yaml").write_text(
+            json.dumps({"document_type": "formatter-registry", "schema_version": 1,
+                        "formatters": [{"category": "money", "policy_id": "money-formatter"}]}),
             encoding="utf-8",
         )
         completed = subprocess.run(

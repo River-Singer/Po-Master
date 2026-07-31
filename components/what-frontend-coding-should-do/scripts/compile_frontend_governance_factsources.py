@@ -64,6 +64,9 @@ OUTPUTS: dict[str, str] = {
     "outputs/frontend/10_planned/state-ownership-matrix.yaml": "state-ownership-matrix",
     "outputs/frontend/10_planned/vendor-adapter-registry.yaml": "vendor-adapter-registry",
     "outputs/frontend/10_planned/migration-ledger.yaml": "migration-ledger",
+    "outputs/frontend/10_planned/api-error-mapping.yaml": "api-error-mapping",
+    "outputs/frontend/10_planned/mock-contract.yaml": "mock-contract",
+    "outputs/frontend/10_planned/formatter-registry.yaml": "formatter-registry",
 }
 
 # State dimension -> state-ownership category (log-2 section 4 seven-class model).
@@ -276,6 +279,52 @@ def _scaffold_migration_ledger(baseline_sha: str) -> dict[str, Any]:
     }
 
 
+def _scaffold_api_error_mapping(baseline_sha: str) -> dict[str, Any]:
+    """Scaffold api-error-mapping with an empty mappings list.
+
+    Error-code-to-UI-state mappings are project-specific and must be filled by
+    the API owner / frontend owner. The planner gate is fail-closed on an empty
+    or invalid mapping (protocol 07 row 11 strengthen).
+    """
+    return {
+        "schema_version": 1,
+        "document_type": "api-error-mapping",
+        "blueprint_sha256": baseline_sha,
+        "mappings": [],
+    }
+
+
+def _scaffold_mock_contract(baseline_sha: str) -> dict[str, Any]:
+    """Scaffold mock-contract with an empty scenarios list.
+
+    Mock scenarios are project-specific. The planner gate treats an empty list
+    as a violation once any Mock is in use (protocol 35 row 12 strengthen).
+    """
+    return {
+        "schema_version": 1,
+        "document_type": "mock-contract",
+        "blueprint_sha256": baseline_sha,
+        "scenarios": [],
+    }
+
+
+def _scaffold_formatter_registry(baseline_sha: str) -> dict[str, Any]:
+    """Scaffold formatter-registry with the required category rows.
+
+    The human fills the policy_id/default_value per project. The planner gate
+    fail-closes on missing policy_id (protocol 38 row 13 strengthen).
+    """
+    return {
+        "schema_version": 1,
+        "document_type": "formatter-registry",
+        "blueprint_sha256": baseline_sha,
+        "formatters": [
+            {"category": category, "policy_id": f"TODO: declare {category} formatter policy"}
+            for category in ("date", "time", "datetime", "number", "money", "percent", "currency", "unit", "enum", "empty")
+        ],
+    }
+
+
 def _load_contracts() -> dict[str, Any]:
     path = SCHEMA_ROOT / "document-contracts.json"
     try:
@@ -310,6 +359,9 @@ def compile_governance_factsources(root: Path) -> dict[str, dict[str, Any]]:
         "outputs/frontend/10_planned/state-ownership-matrix.yaml": _derive_state_ownership(baseline_sha, process_model),
         "outputs/frontend/10_planned/vendor-adapter-registry.yaml": _derive_vendor_adapters(baseline_sha, root),
         "outputs/frontend/10_planned/migration-ledger.yaml": _scaffold_migration_ledger(baseline_sha),
+        "outputs/frontend/10_planned/api-error-mapping.yaml": _scaffold_api_error_mapping(baseline_sha),
+        "outputs/frontend/10_planned/mock-contract.yaml": _scaffold_mock_contract(baseline_sha),
+        "outputs/frontend/10_planned/formatter-registry.yaml": _scaffold_formatter_registry(baseline_sha),
     }
     contracts = _load_contracts()
     errors: list[str] = []

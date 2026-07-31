@@ -260,11 +260,13 @@ def _canonical_hard_spec_catalog() -> dict[str, Path]:
         if not stripped.startswith("|"):
             continue
         cells = [cell.strip() for cell in stripped.strip("|").split("|")]
-        if header is None:
-            # First |-prefixed row is the table header; resolve core columns by
-            # name so v11 criticality/injection_mode/stages/triggers columns
-            # (sitting after 优先级) do not shift the doc-id/filename positions.
+        # Treat any row that contains the required protocol-map columns as a
+        # header. This skips earlier tables (e.g. the spec-lifecycle table)
+        # that appear before the protocol map in v14 index.md.
+        if {"编号", "文档 id", "固定文件名"} <= set(cells):
             header = {name: idx for idx, name in enumerate(cells)}
+            continue
+        if header is None:
             continue
         try:
             number = cells[header["编号"]]

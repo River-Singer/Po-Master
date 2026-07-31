@@ -78,10 +78,8 @@ class ComponentIntegrityTests(unittest.TestCase):
         index_text = (provider / "assets/universal/index.md").read_text(encoding="utf-8")
         catalog = module.validate_catalog(assets, index_text)
         self.assertEqual(len(assets) - 1, len(catalog))
-        # Pre-Development Checklist lives under meta/ since structure_version 8;
-        # index.md now only carries the map + baseline + task-append table.
-        checklist = (provider / "assets/universal/meta/dev-checklist.md").read_text(encoding="utf-8")
-        self.assertIn("## Pre-Development Checklist", checklist.splitlines())
+        # v14 removed the meta/ elaboration subdirectory; index.md carries the
+        # map + baseline + task-append table, and universal protocols are flat.
         self.assertEqual(10, len(module.parse_baseline_ids(index_text)))
 
     def test_vendor_byte_mutation_is_detected(self) -> None:
@@ -120,7 +118,7 @@ class ComponentIntegrityTests(unittest.TestCase):
         components = {item["component_id"]: item for item in self.manifest["components"]}
         hard_spec = components["backend-hard-spec"]
         lifecycle = components["what-backend-coding-should-do"]
-        self.assertEqual(12, self.manifest["structure_version"])
+        self.assertEqual(14, self.manifest["structure_version"])
         self.assertEqual("vendored", hard_spec["status"])
         self.assertEqual([".trellis/spec/backend"], hard_spec["output_ownership"]["active_roots"])
         self.assertEqual("active", lifecycle["status"])

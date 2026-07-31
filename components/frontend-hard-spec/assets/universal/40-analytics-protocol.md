@@ -1,27 +1,3 @@
----
-id: master:analytics-protocol
-priority: P2
-criticality: advisory
-injection_mode: always
-stages: [prepare, implement, check, release]
-triggers: []
-must:
-  - 事件使用稳定 key，不使用显示文案
-  - 定义公共字段、业务白名单、触发时机和去重
-  - attempt 与 result 通过 OperationId 关联
-  - 页面重渲染、自动刷新和重试不得误记为用户操作
-  - 敏感字段、搜索原文和业务原值默认不上传
-must_not:
-  - 同一行为多次上报或多名称
-  - 页面自行扩展不受控公共字段
-  - 用埋点代替审计
-  - 上报权限外数据
-  - 通过抓取 DOM、可见文本、URL 查询参数或用户输入来临时拼装分析数据
-scope_hint:
-  - 埋点
-  - 行为事件
-  - 隐私合规
----
 # 40 埋点协议
 
 ## Scope

@@ -1,29 +1,3 @@
----
-id: master:browser-storage-protocol
-priority: P1
-criticality: standard
-injection_mode: always
-stages: [prepare, implement, check, release]
-triggers: []
-must:
-  - 每个持久化项必须声明用途、Storage Class、Isolation Key、schema 版本、大小预算、过期时间、迁移/重置策略、清理触发器和 Owner
-  - 从浏览器存储读取的数据必须执行 schema、版本、身份、租户和权限校验
-  - 必须处理不可用、隐私模式、配额不足、写入失败、被驱逐和数据损坏，并为关键流程提供非持久化降级路径
-  - 注销、切换账号/租户、权限变化和数据目的撤回必须清除或重新隔离相关数据
-  - 跨标签页共享的数据必须定义冲突、通知、版本和最终一致性策略
-must_not:
-  - 使用客户端存储值证明身份、权限、价格、审批或其他权威业务事实
-  - 多个用户、租户或权限范围复用未隔离的 key、数据库或缓存条目
-  - 无限期持久化草稿、文件、接口响应或敏感偏好
-  - 在 schema 变化后静默读取旧结构并猜测字段语义
-  - 假设客户端存储可靠、保密、不会被修改或永不被驱逐
-scope_hint:
-  - Cookie
-  - Web Storage
-  - IndexedDB
-  - 离线缓存
-  - 配额与迁移
----
 # 45 浏览器存储协议
 
 ## Scope

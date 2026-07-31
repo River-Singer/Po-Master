@@ -1,27 +1,3 @@
----
-id: master:module-boundary-protocol
-priority: P0
-criticality: critical
-injection_mode: always
-stages: [prepare, implement, check, release]
-triggers: []
-must:
-  - 顶层目录和模块职责必须文档化
-  - 依赖方向和禁止方向必须可检查
-  - 模块外部只能通过 Public API 引用
-  - 跨模块流程进入明确的 orchestration/feature 层
-  - shared 下沉必须证明稳定复用和低业务耦合
-must_not:
-  - 引用其他模块内部文件
-  - 把页面代码作为其他模块依赖
-  - 因方便把业务能力放进 shared
-  - 新建无职责说明的顶层目录
-scope_hint:
-  - 所有开发任务
-  - 目录职责
-  - 依赖方向
-  - 公开入口
----
 # 09 模块边界协议
 
 ## Scope

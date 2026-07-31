@@ -1,27 +1,3 @@
----
-id: master:frontend-backend-communication-protocol
-priority: P0
-criticality: critical
-injection_mode: always
-stages: [prepare, implement, check, release]
-triggers: []
-must:
-  - 每个 endpoint 定义 URL、Method、参数位置、类型、响应、错误、权限和 owner
-  - 分页、筛选、排序、空值、枚举、单位和时间语义必须明确
-  - 写操作定义幂等、并发版本和缓存影响
-  - 文件、异步任务和实时消息使用正式 schema
-  - 破坏性变更必须版本化并提供迁移期
-must_not:
-  - 用口头、截图、Mock 或示例替代正式契约
-  - 依赖 message 文本表达业务错误
-  - 用按钮 loading 代替后端幂等
-  - 未版本化地修改字段、枚举、分页或错误语义
-scope_hint:
-  - 所有开发任务
-  - API 契约
-  - 前后端联调
-  - 版本与幂等
----
 # 07 前后端通信协议
 
 ## Scope
@@ -47,6 +23,7 @@ P0。定义前后端共同确认的接口、认证、错误、幂等、并发、
 - 文件、异步任务和实时消息使用正式 schema。
 - 破坏性变更必须版本化并提供迁移期。
 - 所有错误和任务链路可通过 TraceId 追踪。
+- 错误码到 UI 状态的映射必须维护在单一事实源 `outputs/frontend/10_planned/api-error-mapping.yaml`，并与契约版本同步。
 
 ## MUST NOT
 
@@ -188,6 +165,18 @@ Job {
 
 客户端操作、HTTP 请求、异步任务、实时消息、后端日志和用户可见错误应能关联 TraceId/OperationId。TraceId 不携带敏感信息，并在跨服务时保持或建立明确父子关系。
 
+### 错误码到 UI 状态映射
+
+`outputs/frontend/10_planned/api-error-mapping.yaml` 是每个项目必须维护的事实源，字段包括：
+
+```text
+ErrorCode, HttpStatus, UIState, RecoverAction, DefaultMessage, TraceIdRequired, ContractVersion
+```
+
+- 每个稳定业务 code 必须映射到唯一 UI 状态（idle/loading/error/success/retry/conflict/permission）。
+- 映射必须随契约版本升级；破坏性 code 变化属于契约变更。
+- UI 不得直接按 message 文本或 HTTP status 推导状态；未映射 code 必须进入兜底状态并记录。
+
 ## Checklist
 
 - [ ] 请求/响应和错误完整。
@@ -197,6 +186,7 @@ Job {
 - [ ] 文件/任务/实时契约完整。
 - [ ] 兼容和 TraceId 可验证。
 - [ ] 类型、Adapter、Mock 和错误场景随契约同步。
+- [ ] api-error-mapping.yaml 已维护并与契约版本一致。
 
 ## Examples
 

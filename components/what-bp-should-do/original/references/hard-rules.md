@@ -12,7 +12,7 @@
 10. 不设计页面、路由、菜单、布局、视觉、交互或 UI 状态。
 11. 不定义 API transport、代码结构/坐标、物理表或其他技术实现。
 12. 外部系统只记录业务目的、责任方、交换语义、方向、时效和业务失败后果。
-13. working sources 是维护事实源；只生成一份 `.trellis/spec/guides/product/BP-BLUEPRINT.md` 人类 handoff。
+13. working sources 是维护事实源；只生成一份 `outputs/bp/BP-BLUEPRINT.md` 人类 handoff。
 14. 只向下游发布 `30_publish/bp-blueprint.yaml` 或正式 decision delta；裸答复不是业务事实。
 15. 所有变更先更新决定/claim，再计算影响闭包并发布新版本或 delta。
 16. 默认 dry-run；确认写入必须原子、幂等、可回滚，并生成 receipt。

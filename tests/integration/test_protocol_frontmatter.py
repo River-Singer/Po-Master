@@ -1,11 +1,9 @@
-"""Integration tests for the protocol-frontmatter helper + generator output.
+"""Integration tests for the v14 no-frontmatter frontend protocol format.
 
 Verifies:
-  1. render_protocol_frontmatter emits the expected 5-field block (byte-stable).
-  2. parse_protocol_frontmatter round-trips render output.
-  3. Every ``assets/universal/NN-*.md`` protocol currently ships with a valid
-     frontmatter (id matches ``master:*-protocol``, priority in P0/P1/P2,
-     must / must_not / scope_hint non-empty).
+  1. Every ``assets/universal/NN-*.md`` protocol ships without YAML frontmatter.
+  2. Every protocol body contains the required 12 H2 sections in order.
+  3. The protocol map in index.md is consistent with the 45 flat protocol files.
 """
 from __future__ import annotations
 
@@ -19,104 +17,28 @@ COMPONENT = PACKAGE_ROOT / "components" / "frontend-hard-spec"
 ASSETS = COMPONENT / "assets" / "universal"
 sys.path.insert(0, str(COMPONENT / "scripts"))
 
-from _protocol_frontmatter import (  # noqa: E402
-    parse_protocol_frontmatter,
-    render_protocol_frontmatter,
-    strip_frontmatter,
-)
+import inject  # noqa: E402
 
 
-PROTOCOL_FILE_RE = re.compile(r"^\d{2}-[a-z0-9-]+-protocol\.md$")
+PROTOCOL_FILE_RE = re.compile(r"^\d{2,3}-[a-z0-9-]+-protocol\.md$")
+REQUIRED_SECTIONS = [
+    "Scope",
+    "Non-Scope",
+    "Terms",
+    "MUST",
+    "MUST NOT",
+    "SHOULD",
+    "Contract",
+    "Checklist",
+    "Examples",
+    "Anti-patterns",
+    "Ownership",
+    "Change Policy",
+]
 
 
-class RenderTests(unittest.TestCase):
-    def test_render_emits_ordered_five_fields(self) -> None:
-        block = render_protocol_frontmatter(
-            doc_id="master:security-protocol",
-            priority="P0",
-            must=["do X", "do Y"],
-            must_not=["never Z"],
-            scope_hint=["security", "auth"],
-        )
-        self.assertTrue(block.startswith("---\n"))
-        self.assertTrue(block.endswith("---\n"))
-        # Field order: id, priority, must, must_not, scope_hint.
-        idx_id = block.index("id:")
-        idx_prio = block.index("priority:")
-        idx_must = block.index("must:")
-        idx_mn = block.index("must_not:")
-        idx_scope = block.index("scope_hint:")
-        self.assertLess(idx_id, idx_prio)
-        self.assertLess(idx_prio, idx_must)
-        self.assertLess(idx_must, idx_mn)
-        self.assertLess(idx_mn, idx_scope)
-
-    def test_render_rejects_bad_priority(self) -> None:
-        with self.assertRaises(ValueError):
-            render_protocol_frontmatter(
-                doc_id="master:foo-protocol",
-                priority="P3",
-                must=["a"],
-                must_not=["b"],
-                scope_hint=["c"],
-            )
-
-    def test_render_rejects_empty_list(self) -> None:
-        with self.assertRaises(ValueError):
-            render_protocol_frontmatter(
-                doc_id="master:foo-protocol",
-                priority="P1",
-                must=[],
-                must_not=["b"],
-                scope_hint=["c"],
-            )
-
-    def test_render_rejects_id_without_namespace(self) -> None:
-        with self.assertRaises(ValueError):
-            render_protocol_frontmatter(
-                doc_id="bad-id-no-colon",
-                priority="P1",
-                must=["a"],
-                must_not=["b"],
-                scope_hint=["c"],
-            )
-
-
-class RoundTripTests(unittest.TestCase):
-    def test_parse_reverses_render(self) -> None:
-        block = render_protocol_frontmatter(
-            doc_id="master:testing-protocol",
-            priority="P1",
-            must=["run tests", "record evidence"],
-            must_not=["skip failing tests"],
-            scope_hint=["testing", "CI"],
-        )
-        parsed = parse_protocol_frontmatter(block)
-        self.assertEqual(parsed["id"], "master:testing-protocol")
-        self.assertEqual(parsed["priority"], "P1")
-        self.assertEqual(parsed["must"], ["run tests", "record evidence"])
-        self.assertEqual(parsed["must_not"], ["skip failing tests"])
-        self.assertEqual(parsed["scope_hint"], ["testing", "CI"])
-
-    def test_parse_returns_none_when_no_frontmatter(self) -> None:
-        self.assertIsNone(parse_protocol_frontmatter("# heading\nno block\n"))
-
-    def test_strip_frontmatter_split(self) -> None:
-        block = render_protocol_frontmatter(
-            doc_id="master:cache-protocol",
-            priority="P1",
-            must=["invalidate on write"],
-            must_not=["cache secrets"],
-            scope_hint=["cache"],
-        )
-        text = block + "# 19 Cache Protocol\n\n## Scope\n\nBody.\n"
-        head, body = strip_frontmatter(text)
-        self.assertEqual(head, block)
-        self.assertTrue(body.startswith("# 19"))
-
-
-class VendoredProtocolTests(unittest.TestCase):
-    """Every shipped protocol must have a well-formed frontmatter block."""
+class NoFrontmatterProtocolTests(unittest.TestCase):
+    """Every shipped protocol must have no frontmatter and valid H2 structure."""
 
     def setUp(self) -> None:
         self.protocols = sorted(
@@ -128,49 +50,50 @@ class VendoredProtocolTests(unittest.TestCase):
             45,
             f"expected 45 protocol files, saw {len(self.protocols)}",
         )
+        self.index_text = (ASSETS / "index.md").read_text(encoding="utf-8")
 
-    def test_every_protocol_has_valid_frontmatter(self) -> None:
+    def test_every_protocol_has_no_frontmatter(self) -> None:
         for path in self.protocols:
             with self.subTest(protocol=path.name):
                 text = path.read_text(encoding="utf-8")
-                head, body = strip_frontmatter(text)
-                self.assertIsNotNone(head, f"{path.name}: missing frontmatter")
-                parsed = parse_protocol_frontmatter(head)
-                self.assertIsNotNone(parsed, f"{path.name}: unparseable frontmatter")
-                for key in ("id", "priority", "must", "must_not", "scope_hint"):
-                    self.assertIn(key, parsed, f"{path.name}: missing {key}")
-                self.assertRegex(
-                    parsed["id"],
-                    r"^master:[a-z0-9-]+-protocol$",
-                    f"{path.name}: id {parsed['id']!r}",
+                self.assertFalse(
+                    text.startswith("---\n"),
+                    f"{path.name}: v14 protocols must not have YAML frontmatter",
                 )
-                self.assertIn(parsed["priority"], ("P0", "P1", "P2"))
-                self.assertIsInstance(parsed["must"], list)
-                self.assertIsInstance(parsed["must_not"], list)
-                self.assertIsInstance(parsed["scope_hint"], list)
-                self.assertGreaterEqual(len(parsed["must"]), 1)
-                self.assertGreaterEqual(len(parsed["must_not"]), 1)
-                self.assertGreaterEqual(len(parsed["scope_hint"]), 1)
-                # Body preserves the required 12-section structure.
+
+    def test_every_protocol_has_required_h2_sections(self) -> None:
+        for path in self.protocols:
+            with self.subTest(protocol=path.name):
+                text = path.read_text(encoding="utf-8")
                 sections = [
-                    line[3:].strip() for line in body.splitlines()
+                    line[3:].strip() for line in text.splitlines()
                     if line.startswith("## ")
                 ]
-                self.assertEqual(sections[0], "Scope")
-                self.assertEqual(sections[-1], "Change Policy")
+                self.assertEqual(
+                    REQUIRED_SECTIONS,
+                    sections,
+                    f"{path.name}: unexpected H2 sections",
+                )
 
-    def test_meta_directory_ships_four_files(self) -> None:
+    def test_protocol_map_matches_files(self) -> None:
+        docmap = inject.parse_protocol_map(self.index_text)
+        self.assertEqual(len(self.protocols), len(docmap))
+        expected_filenames = {p.name for p in self.protocols}
+        actual_filenames = {meta["filename"] for meta in docmap.values()}
+        self.assertEqual(expected_filenames, actual_filenames)
+
+    def test_meta_directory_is_absent(self) -> None:
         meta = ASSETS / "meta"
-        self.assertTrue(meta.is_dir(), "meta/ subdirectory missing")
-        names = sorted(p.name for p in meta.iterdir() if p.is_file())
-        self.assertEqual(
-            names,
-            [
-                "authority-and-priority.md",
-                "dev-checklist.md",
-                "global-prohibitions.md",
-                "lifecycle.md",
-            ],
+        self.assertFalse(
+            meta.exists(),
+            "v14 removed the meta/ elaboration subdirectory",
+        )
+
+    def test_stacks_directory_is_absent(self) -> None:
+        stacks = COMPONENT / "assets" / "stacks"
+        self.assertFalse(
+            stacks.exists(),
+            "v14 removed the stacks/ overlay/profile layer",
         )
 
 

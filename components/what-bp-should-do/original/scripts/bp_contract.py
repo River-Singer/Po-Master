@@ -8,15 +8,11 @@ import json
 import os
 import re
 import shutil
-import sys
 import tempfile
 from copy import deepcopy
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import Any, Iterable
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _guide_frontmatter import render_frontmatter  # noqa: E402
 
 
 ID_RE = re.compile(r"^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+$")
@@ -89,15 +85,9 @@ WORKING_FILES = {
     "business-readiness": "outputs/bp/10_working/07_business-readiness.yaml",
 }
 BLUEPRINT_OUTPUT = "outputs/bp/30_publish/bp-blueprint.yaml"
-MANUAL_OUTPUT = ".trellis/spec/guides/product/BP-BLUEPRINT.md"
+MANUAL_OUTPUT = "outputs/bp/BP-BLUEPRINT.md"
 RECEIPT_OUTPUT = "outputs/bp/30_publish/bp-maintenance-receipt.yaml"
 MARKER = "<!-- POMASTER-GENERATED: BP-BLUEPRINT-V1; DO NOT EDIT -->"
-FRONTMATTER = render_frontmatter(
-    guide_id="guide:product:blueprint",
-    owner="what-bp-should-do",
-    authority="canonical",
-    status="verified",
-)
 
 
 class ContractError(ValueError):
@@ -625,8 +615,7 @@ def render_manual(document: dict[str, Any]) -> bytes:
     ])
     body_text = "\n".join(body).rstrip() + "\n"
     header = (
-        FRONTMATTER
-        + MARKER + "\n"
+        MARKER + "\n"
         + f"<!-- Blueprint-SHA256: {document['blueprint']['sha256']} -->\n"
         + f"<!-- Body-SHA256: {hashlib.sha256(body_text.encode('utf-8')).hexdigest()} -->\n"
         + "<!-- BODY -->\n"
@@ -638,7 +627,7 @@ def build_publish_outputs(project_root: Path) -> tuple[dict[Path, bytes], dict[s
     root = project_root.resolve()
     document = compile_blueprint(load_working_bundle(root))
     blueprint_target, _ = project_path(root, BLUEPRINT_OUTPUT, ("outputs/bp",))
-    manual_target, _ = project_path(root, MANUAL_OUTPUT, (".trellis/spec/guides/product/BP-BLUEPRINT.md",))
+    manual_target, _ = project_path(root, MANUAL_OUTPUT, ("outputs/bp",))
     return {blueprint_target: canonical_bytes(document), manual_target: render_manual(document)}, document
 
 
@@ -651,7 +640,7 @@ def atomic_write_set(files: dict[Path, bytes], *, protect_generated: bool = True
         for path in files:
             if not path.exists():
                 continue
-            if path.suffix == ".md" and MARKER.encode("utf-8") not in path.read_bytes()[:512]:
+            if path.suffix == ".md" and MARKER.encode("utf-8") not in path.read_bytes()[:256]:
                 raise ContractError(f"refusing to overwrite non-generated Markdown: {path}")
             if path.name == "bp-blueprint.yaml":
                 current = load_object(path)
@@ -780,12 +769,8 @@ def build_maintenance_receipt(
             raise ContractError("BP maintenance must not own Trellis files")
     for index, value in enumerate(changed_outputs):
         safe_relative(value, f"changed_outputs[{index}]")
-        if (
-            value != "outputs/bp"
-            and not value.startswith("outputs/bp/")
-            and value != ".trellis/spec/guides/product/BP-BLUEPRINT.md"
-        ):
-            raise ContractError("changed_outputs must stay under outputs/bp or be the guides BP-BLUEPRINT.md")
+        if value != "outputs/bp" and not value.startswith("outputs/bp/"):
+            raise ContractError("changed_outputs must stay under outputs/bp")
     normalized_ids = id_list(affected_ids, "affected_ids")
     if decision == "changed" and not changed_outputs:
         raise ContractError("changed maintenance receipt requires changed_outputs")

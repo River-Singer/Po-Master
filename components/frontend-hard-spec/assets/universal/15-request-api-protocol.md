@@ -1,29 +1,3 @@
----
-id: master:request-api-protocol
-priority: P1
-criticality: standard
-injection_mode: always
-stages: [prepare, implement, check, release]
-triggers: []
-must:
-  - 页面只调用封装的 Domain API
-  - HTTP Client 统一处理 base URL、认证、超时、取消、trace 和 envelope
-  - 请求函数使用稳定领域动词命名并有类型
-  - 查询可取消和丢弃过期响应
-  - mutation 明确幂等和重试边界
-must_not:
-  - 在页面直接写 fetch/axios 或拼 endpoint
-  - 多处重复 token、错误码和重试逻辑
-  - 对非幂等 mutation 默认自动重试
-  - 让组件解析原始响应 envelope
-  - 把“网络在线”提示当成请求成功证明，或假设 HTTP 404/500 一定以 Promise rejection 表现
-scope_hint:
-  - API
-  - 请求封装
-  - 取消/重试
-  - 错误归一化
-  - 表单提交
----
 # 15 请求与 API 协议
 
 ## Scope

@@ -1,26 +1,3 @@
----
-id: master:permission-protocol
-priority: P1
-criticality: standard
-injection_mode: always
-stages: [prepare, implement, check, release]
-triggers: []
-must:
-  - 菜单、路由、按钮、字段和接口使用同一权限语义
-  - 直达 URL 仍经过页面权限守卫
-  - 字段权限明确可见、脱敏、只读和编辑策略
-  - 数据范围由后端过滤并影响查询、详情和导出
-  - 权限不足提供一致、可解释状态
-must_not:
-  - 只隐藏菜单或按钮而省略后端鉴权
-  - 前端获取全量数据后自行过滤敏感内容
-  - 按角色名称硬编码权限
-  - 将 Feature Flag 当权限
-scope_hint:
-  - 权限
-  - 菜单/按钮/字段/数据范围
-  - 表单提交鉴权
----
 # 17 权限协议
 
 ## Scope

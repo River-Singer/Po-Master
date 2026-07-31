@@ -27,7 +27,7 @@ Trace nodes may resolve to evidence fragments, claims, semantic records, gaps, c
 
 ```text
 outputs/bp/30_publish/bp-blueprint.yaml
-.trellis/spec/guides/product/BP-BLUEPRINT.md
+outputs/bp/BP-BLUEPRINT.md
 ```
 
 The machine blueprint contains versioned metadata, a canonical payload hash, non-empty scope, inherited six-dimensional statuses, business-only semantics, provenance, gaps, conflicts, decisions, business readiness, and traceability. Markdown is a deterministic self-contained view and has no independent authority.

@@ -1,26 +1,3 @@
----
-id: master:page-structure-protocol
-priority: P1
-criticality: standard
-injection_mode: always
-stages: [prepare, implement, check, release]
-triggers: []
-must:
-  - 新页面先选择 Page Type 和 Page Contract
-  - 每类页面定义标题、面包屑、筛选、工具栏、主体、分页和详情位置
-  - 主次操作、批量操作和状态信息位置一致
-  - 抽屉、弹窗和路由跳转有选择规则
-  - 同类页面共性问题在共享结构层修复
-must_not:
-  - 新页面临场创造区域顺序
-  - 把筛选、操作、表格和分页揉成不可复用单体
-  - 让不同页面类型共享含糊结构
-  - 绕过 Page Contract 创建路由页面
-scope_hint:
-  - 新建/修改页面
-  - Page Contract
-  - 区域顺序
----
 # 25 页面结构协议
 
 ## Scope

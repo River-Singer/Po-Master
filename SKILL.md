@@ -127,15 +127,18 @@ Read `references/component-contract.md` for slot states, `references/output-owne
 
 ## Directory Lock
 
-This exact `structure_version: 9` tree is the package contract. Version 9
-extends the v8 spec-enforcement injection path to the vendored 71-file backend
-provider — the SessionStart hook's `<spec-tldr>` and `<spec-bound>` blocks now
-cover `master:*-protocol` (frontend), `backend:*-protocol` (backend universal),
-and `backend-stack:*` (backend overlays), and `task.py bind-spec` accepts all
-three ID families with installed-file existence checking. v9 preserves v7's
-backend hard-spec activation, v8's frontmatter TL;DR summary layer and
-`.pomaster-backup` snapshot semantics, and the nine fixed component IDs and
-role-component model. Changes require the controlled migration policy in
+This exact `structure_version: 14` tree is the package contract. Version 14
+removes the frontend-hard-spec protocol YAML frontmatter layer, the `meta/`
+elaboration subdirectory, and the `assets/stacks/` overlay/profile layer in
+favor of a flat, no-frontmatter universal protocol directory. Selection
+dimensions (stage/trigger/criticality/injection_mode) and stack overlays are
+abandoned to eliminate source-side drift and keep the provider aligned with its
+external source. Runtime enforcement (`<spec-tldr>`, `<spec-bound>`, `bind-spec`)
+continues to derive MUST/MUST NOT bullets from the H2 body sections and
+priority from the protocol map. v14 preserves the v9 dual-layer scope
+(frontend `master:*-protocol`, backend `backend:*-protocol`,
+backend `backend-stack:*`) and the nine fixed component IDs / role-component
+model. Changes require the controlled migration policy in
 `.trellis/spec/pomaster/structure-migration-policy.md` (with historical entries
 in `.trellis/spec/pomaster/structure-history.md`), matching
 `manifests/components.lock.yaml`, full validation, and republishing. Files
@@ -198,10 +201,8 @@ pomaster/
    │  ├─ SKILL.md
    │  ├─ README.md
    │  ├─ scripts/
-   │  │  ├─ _protocol_frontmatter.py
    │  │  └─ inject.py
-   │  ├─ assets/universal/
-   │  └─ assets/stacks/
+   │  └─ assets/universal/
    ├─ backend-hard-spec/
    │  ├─ README.md
    │  ├─ SKILL.md
@@ -240,7 +241,6 @@ pomaster/
    │  │  │  ├─ status-model.md
    │  │  │  └─ traceability.md
    │  │  ├─ scripts/
-   │  │  │  ├─ _guide_frontmatter.py
    │  │  │  ├─ bp_contract.py
    │  │  │  ├─ compile_bp_blueprint.py
    │  │  │  ├─ validate_bp_decision_delta.py

@@ -1,26 +1,3 @@
----
-id: master:copywriting-protocol
-priority: P2
-criticality: advisory
-injection_mode: always
-stages: [prepare, implement, check, release]
-triggers: []
-must:
-  - 按钮使用明确动作和对象
-  - 错误说明发生内容、可恢复性和下一步
-  - 空态区分无数据与筛选无结果
-  - 高风险确认明确对象、后果和是否可恢复
-  - 导入导出说明范围、进度、部分成功和结果有效期
-must_not:
-  - 直接展示后端原始 message 或技术堆栈
-  - 高风险操作只写“确定吗”
-  - 用颜色或感叹号代替清晰说明
-  - 用模糊“操作”“处理”隐藏动作
-scope_hint:
-  - 新建/修改页面
-  - 文案
-  - 空态/错误/风险提示
----
 # 39 文案协议
 
 ## Scope

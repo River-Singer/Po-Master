@@ -1,26 +1,3 @@
----
-id: master:design-system-protocol
-priority: P1
-criticality: standard
-injection_mode: always
-stages: [prepare, implement, check, release]
-triggers: []
-must:
-  - 定义颜色、字体、间距、圆角、阴影、层级、断点、状态和动效 token
-  - UI 只能从 token 和批准组件取得视觉规则
-  - hover、active、focus、disabled、loading、empty、error 状态完整
-  - token 到代码和设计工具的映射有唯一来源
-  - 新视觉规则有复用语义和 Owner
-must_not:
-  - 写孤立色值、魔法间距和临时阴影
-  - 用“看起来差不多”代替 token
-  - 在业务页面创建第二套视觉语言
-  - 用设计稿临时样式覆盖 Design Token
-scope_hint:
-  - 新建/修改页面
-  - 新建/修改组件
-  - Design Token
----
 # 21 设计系统协议
 
 ## Scope

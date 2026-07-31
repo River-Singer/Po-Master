@@ -1,28 +1,3 @@
----
-id: master:testing-protocol
-priority: P1
-criticality: standard
-injection_mode: always
-stages: [prepare, implement, check, release]
-triggers: []
-must:
-  - 公共函数/组件、复杂表单、关键流程、权限和错误态必须测试
-  - 页面覆盖 loading、empty、error、permission、normal 和大数据
-  - 公共变更扩大到全部受影响调用方
-  - 接口变化同步 contract、adapter、Mock 和页面测试
-  - 测试必须稳定、可重复并断言用户可观察行为
-must_not:
-  - 只测试成功场景
-  - 只靠人工点页面验收公共变更
-  - 为通过测试删除用例、降低断言或跳过风险状态
-  - 让测试依赖随机时间和不稳定外部数据
-  - 用固定 sleep 等待异步完成
-scope_hint:
-  - 测试
-  - 契约测试
-  - E2E
-  - 视觉与性能测试
----
 # 20 测试协议
 
 ## Scope

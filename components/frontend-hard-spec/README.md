@@ -10,8 +10,7 @@
 
 - `index.md`：协议地图、默认基线、任务选择矩阵、责任边界和维护规则。
 - 45 个编号协议：治理、安全、依赖、数据、请求、状态、测试、可访问性、性能、监控、浏览器生命周期、时间、隐私、浏览器存储等。
-- `assets/stacks/`：7 个可组合 stack overlay（react / vue / nextjs / tailwind / css-modules / storybook / vite）+ 命名 profile（如 `react-web-default`），把框架/工具特定规则层叠在通用基线之上。
-- `scripts/inject.py`：无第三方依赖的安装、目录校验和任务上下文编排器；`scripts/_protocol_frontmatter.py` 负责 9 字段 frontmatter 渲染/解析。
+- `scripts/inject.py`：无第三方依赖的安装、目录校验和任务上下文编排器。
 
 协议数会持续增加，因此运行时不写死数量。编号、文件名和 semantic ID 只追加不复用；P0/P1/P2 优先级不由编号决定。
 
@@ -35,28 +34,17 @@ frontend-hard-spec/
 ├── SKILL.md
 ├── README.md
 ├── scripts/
-│   ├── _protocol_frontmatter.py
 │   └── inject.py
 └── assets/
-    ├── universal/
-    │   ├── index.md
-    │   ├── 01-development-checklist-protocol.md
-    │   ├── ...
-    │   ├── 41-design-handoff-protocol.md
-    │   ├── 42-browser-runtime-lifecycle-protocol.md
-    │   ├── 43-time-temporal-protocol.md
-    │   ├── 44-privacy-data-lifecycle-protocol.md
-    │   ├── 45-browser-storage-protocol.md
-    │   └── meta/
-    └── stacks/
-        ├── react/react-overlay.md
-        ├── vue/vue-overlay.md
-        ├── nextjs/nextjs-overlay.md
-        ├── tailwind/tailwind-overlay.md
-        ├── css-modules/css-modules-overlay.md
-        ├── storybook/storybook-overlay.md
-        ├── vite/vite-overlay.md
-        └── profiles/react-web-default.yaml
+    └── universal/
+        ├── index.md
+        ├── 01-development-checklist-protocol.md
+        ├── ...
+        ├── 41-design-handoff-protocol.md
+        ├── 42-browser-runtime-lifecycle-protocol.md
+        ├── 43-time-temporal-protocol.md
+        ├── 44-privacy-data-lifecycle-protocol.md
+        └── 45-browser-storage-protocol.md
 ```
 
 每个编号协议都固定使用 12 个章节：
@@ -99,10 +87,8 @@ python pomaster/scripts/governance_sync.py --project-root /path/to/project --con
 python scripts/inject.py \
   --project-root /path/to/project \
   --curate-task .trellis/tasks/07-15-example \
-  --stage implement \
   --protocol universal:data-model-protocol \
   --protocol universal:testing-protocol \
-  --profile react-web-default \
   --context-mode both \
   --dry-run
 ```
@@ -116,19 +102,6 @@ python .trellis/scripts/task.py validate <task-dir>
 ```
 
 它不会修改 Trellis 本体。重复编排应保持幂等。
-
-#### 选择维度（仅 `--curate-task` 生效）
-
-- `--stage prepare|implement|check|release`（默认 implement）：按协议 `stages` 过滤并写入 reason。
-- `--trigger <kw>`（可重复）：命中某协议 `triggers` 即注入该协议。
-- `--protocol universal:<slug>-protocol`（可重复）：显式追加任务协议；默认基线始终自动注入。
-
-#### 叠加 stack overlay / profile
-
-- `--overlay <slug>`（可重复）：显式选择 overlay；`--exclude-overlay <slug>` 从集合中排除。
-- `--profile <name>`：解析命名 profile 的 overlay 集（如 `react-web-default` = react + tailwind + vite + storybook）。
-
-解析按 profile includes/excludes ∪ 显式 − 排除求并集，再做 requires 闭包（缺失即 fail-closed）与冲突双向检查（如 `frontend-stack:react` ↔ `frontend-stack:vue` 互斥）。overlay 按 `stage in stages` 过滤后注入，reason 标 `source=overlay:<slug>`；overlay 文件安装到 `.trellis/spec/frontend/stacks/<slug>/`，与 universal 同受字节级校验。
 
 ## 关于 spec-manifest.jsonl
 

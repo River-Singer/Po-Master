@@ -1,7 +1,0 @@
-profile: react-web-default
-includes:
-  - react
-  - tailwind
-  - vite
-  - storybook
-excludes: []
