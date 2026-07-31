@@ -89,9 +89,11 @@ HOOK_INJECTION = '''# ----------------------------------------------------------
 # additionalContext payload so the main agent always has the MUST /
 # MUST NOT clauses of installed frontend + backend protocols in context.
 #
-# Supports three ID families:
+# Supports four ID families:
 #   master:*-protocol           (frontend hard-spec, 5-field frontmatter with
 #                                must/must_not bullet lists)
+#   frontend-stack:*            (frontend overlays, 7-field frontmatter;
+#                                Rules section is folded into MUST bullets)
 #   backend:*-protocol          (backend hard-spec, 6-field frontmatter;
 #                                MUST/MUST NOT come from body H2 sections)
 #   backend-stack:*             (backend overlays, 7-field frontmatter;
@@ -195,7 +197,8 @@ def _pomaster_parse_must_sections(text, extra_headings=()):
 def _pomaster_iter_spec_files(project_dir):
     """Yield (Path, layer) for every installed hard-spec protocol/overlay.
 
-    frontend: ``.trellis/spec/frontend/*.md`` (non-recursive, skip index.md).
+    frontend: ``.trellis/spec/frontend/**/*.md`` (recursive, skip index.md at
+    any depth; covers flat protocols + stacks/<slug>/* overlays).
     backend:  ``.trellis/spec/backend/**/*.md`` (recursive, skip index.md at
     any depth; body-level filtering by id prefix happens at the caller).
     """
@@ -203,7 +206,7 @@ def _pomaster_iter_spec_files(project_dir):
     root = _Path(project_dir)
     frontend_dir = root / ".trellis" / "spec" / "frontend"
     if frontend_dir.is_dir():
-        for md in sorted(frontend_dir.glob("*.md")):
+        for md in sorted(frontend_dir.rglob("*.md")):
             if md.name == "index.md":
                 continue
             yield md, "frontend"
@@ -276,6 +279,13 @@ def _pomaster_build_tldr(project_dir):
             applies = fm.get("applies_to") or []
             if isinstance(applies, list) and applies:
                 scope_line = "applies_to: " + ",".join(str(a) for a in applies)
+        elif pid.startswith("frontend-stack:"):
+            cap = str(fm.get("capability", "?"))
+            header_tag = "overlay, cap=" + cap
+            musts, must_nots = _pomaster_parse_must_sections(text, extra_headings=("Rules",))
+            applies = fm.get("applies_to") or []
+            if isinstance(applies, list) and applies:
+                scope_line = "applies_to: " + ",".join(str(a) for a in applies)
         else:
             continue
         any_row = True
@@ -296,15 +306,16 @@ def _pomaster_build_tldr(project_dir):
 def _pomaster_find_spec_file(project_dir, pid):
     """Return the Path of the installed protocol file for *pid*, or None.
 
-    Frontend IDs search ``.trellis/spec/frontend/*.md`` (non-recursive).
+    Frontend IDs (``master:`` / ``frontend-stack:``) search
+    ``.trellis/spec/frontend/**/*.md`` (recursive so stacks/ overlays resolve).
     Backend / backend-stack IDs search ``.trellis/spec/backend/**/*.md``.
     Falls back to filename-stem-endswith slug when no frontmatter id
     matches exactly.
     """
     from pathlib import Path as _Path
-    if pid.startswith("master:"):
+    if pid.startswith("master:") or pid.startswith("frontend-stack:"):
         search_root = _Path(project_dir) / ".trellis" / "spec" / "frontend"
-        recursive = False
+        recursive = True
     elif pid.startswith("backend:") or pid.startswith("backend-stack:"):
         search_root = _Path(project_dir) / ".trellis" / "spec" / "backend"
         recursive = True
@@ -816,16 +827,18 @@ TASK_PY_INJECTION = '''# -------------------------------------------------------
 # SessionStart hook reads this field to decide which protocol bodies to
 # inject into the main agent's context.
 #
-# Accepts three ID families:
+# Accepts four ID families:
 #   master:<slug>-protocol         (frontend hard-spec)
+#   frontend-stack:<slug>          (frontend hard-spec overlay)
 #   backend:<slug>-protocol        (backend hard-spec universal)
 #   backend-stack:<slug>           (backend hard-spec overlay)
 # ---------------------------------------------------------------------------
 
 _POMASTER_ACCEPTED_PREFIXES = (
-    ("master:",        "-protocol"),
-    ("backend:",       "-protocol"),
-    ("backend-stack:", None),
+    ("master:",         "-protocol"),
+    ("frontend-stack:", None),
+    ("backend:",        "-protocol"),
+    ("backend-stack:",  None),
 )
 
 
@@ -853,9 +866,9 @@ def _pomaster_bind_frontmatter_id(path):
 def _pomaster_find_installed_spec(repo_root, pid):
     """Locate the installed spec file for *pid*, or return None."""
     from pathlib import Path as _Path
-    if pid.startswith("master:"):
+    if pid.startswith("master:") or pid.startswith("frontend-stack:"):
         search_root = _Path(repo_root) / ".trellis" / "spec" / "frontend"
-        recursive = False
+        recursive = True
     else:
         search_root = _Path(repo_root) / ".trellis" / "spec" / "backend"
         recursive = True
@@ -915,13 +928,13 @@ def cmd_bind_spec(args):
                 break
         if matched_prefix is None:
             print(colored(
-                f"Refusing protocol id with unknown prefix (accepted: master:/backend:/backend-stack:): {pid}",
+                f"Refusing protocol id with unknown prefix (accepted: master:/frontend-stack:/backend:/backend-stack:): {pid}",
                 Colors.RED,
             ))
             return 1
         resolved = _pomaster_find_installed_spec(repo_root, pid)
         if resolved is None:
-            layer = "frontend" if matched_prefix == "master:" else "backend"
+            layer = "backend" if matched_prefix.startswith("backend") else "frontend"
             print(colored(
                 f"No installed spec matches {pid} under .trellis/spec/{layer}/ - "
                 f"run governance_sync first.",
@@ -1051,11 +1064,11 @@ TASK_PY_SUBPARSER_INJECTION = '''
     # pomaster:spec-enforcement-call — bind-spec subparser
     bind_parser = subparsers.add_parser(
         "bind-spec",
-        help="Bind master:*/backend:*/backend-stack:* protocol IDs to a task (records in task.json.spec_binding).",
+        help="Bind master:*/frontend-stack:*/backend:*/backend-stack:* protocol IDs to a task (records in task.json.spec_binding).",
     )
     bind_parser.add_argument("dir", help="Task directory or task name")
     bind_parser.add_argument(
-        "protocol_ids", nargs="+", help="Protocol IDs like master:security-protocol or backend:security-protocol"
+        "protocol_ids", nargs="+", help="Protocol IDs like master:security-protocol, frontend-stack:react, backend:security-protocol or backend-stack:java"
     )
     bind_parser.add_argument("--bound-at", default=None, help="Phase name; default 'brainstorm'")
     bind_parser.add_argument("--bound-by", default=None, help="Caller name; default 'trellis-brainstorm'")

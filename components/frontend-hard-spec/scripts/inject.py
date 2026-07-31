@@ -26,7 +26,7 @@ import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Mapping
+from typing import Iterable, Mapping, Sequence
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _protocol_frontmatter import parse_protocol_frontmatter, strip_frontmatter  # noqa: E402
@@ -40,7 +40,10 @@ if sys.platform.startswith("win"):
 
 # --- locations relative to this script (do NOT hardcode project paths) ---
 SKILL_DIR = Path(__file__).resolve().parent.parent
-ASSETS_DIR = SKILL_DIR / "assets" / "universal"
+ASSETS_ROOT = SKILL_DIR / "assets"
+ASSETS_DIR = ASSETS_ROOT / "universal"
+STACKS_DIR = ASSETS_ROOT / "stacks"
+PROFILES_DIR = STACKS_DIR / "profiles"
 
 # --- target layout inside the project ---
 FRONTEND_LAYER = "frontend"
@@ -81,17 +84,34 @@ INJECTION_MODES = ("always", "triggered", "reference")
 CRITICALITIES = ("critical", "standard", "advisory")
 CRITICALITY_TO_PRIORITY = {"critical": "P0", "standard": "P1", "advisory": "P2"}
 TRIGGER_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+PROFILE_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 CHINESE_RE = re.compile(r"[㐀-鿿]")
+# v3 snapshot batch 4 (structure v12) adds the stack overlay/profile composition
+# layer (mirroring backend-hard-spec): 7 frontend-stack overlays + 1 profile.
+# Overlay frontmatter id is ``frontend-stack:<slug>`` (7-field schema); the
+# overlay ``## Rules`` body section folds into the TL;DR MUST bullets.
+OVERLAY_ID_RE = re.compile(r"^frontend-stack:[a-z0-9]+(?:-[a-z0-9]+)*$")
+OVERLAY_METADATA_KEYS = {
+    "id",
+    "capability",
+    "applies_to",
+    "requires",
+    "conflicts",
+    "coexistence",
+    "stages",
+}
+OVERLAY_REQUIRED_SECTIONS = ("Scope", "Rules", "Checklist")
 # The reason carries stage + source plus full byte/sha/provider integrity for
 # byte-exact replay. source records how the spec entered the task context:
 # default-baseline (baseline protocol, stage matches), task-match (explicit
-# --protocol), trigger:<hits> (triggered protocol whose triggers fired), or
+# --protocol), trigger:<hits> (triggered protocol whose triggers fired),
+# overlay:<slug> (selected stack overlay, via --profile/--overlay), or
 # always/explicit (forward-compat vocabulary aligned with backend REASON_RE).
 REASON_RE = re.compile(
     r"^frontend-hard-spec "
     r"id=(?P<id>[A-Za-z0-9:._-]+) "
     r"stage=(?P<stage>prepare|implement|check|release) "
-    r"source=(?P<source>default-baseline|task-match|always|explicit|trigger:[a-z0-9,-]+) "
+    r"source=(?P<source>default-baseline|task-match|always|explicit|trigger:[a-z0-9,-]+|overlay:[a-z0-9-]+) "
     r"bytes=(?P<bytes>\d+) "
     r"sha256=(?P<sha256>[0-9a-f]{64}) "
     r"provider_sha256=(?P<provider_sha256>[0-9a-f]{64})$"
@@ -278,6 +298,81 @@ def _validate_chinese_markdown(path: Path, body: str) -> None:
         _fail(f"Markdown 正文必须包含中文: {path}")
 
 
+def _parse_scalar(value: str, *, path: Path, key: str) -> str | list[str]:
+    value = value.strip()
+    if value.startswith("["):
+        if not value.endswith("]"):
+            _fail(f"元数据列表缺少右括号: {path}: {key}")
+        inner = value[1:-1].strip()
+        if not inner:
+            return []
+        result = [item.strip().strip("\"'") for item in inner.split(",")]
+        if any(not item for item in result):
+            _fail(f"元数据列表含空值: {path}: {key}")
+        return result
+    return value.strip("\"'")
+
+
+def _parse_frontmatter(path: Path) -> tuple[dict[str, str | list[str]], str]:
+    """Parse a YAML frontmatter block (scalars + inline flow lists + block lists).
+
+    Mirrors backend ``_parse_frontmatter`` but works against the frontend
+    ``_read_canonical`` (bytes) validator. Returns ``(metadata, body)``.
+    """
+    text = _read_canonical(path).decode("utf-8")
+    lines = text.splitlines()
+    if not lines or lines[0] != "---":
+        _fail(f"缺少 YAML frontmatter: {path}")
+    try:
+        end = lines.index("---", 1)
+    except ValueError:
+        _fail(f"frontmatter 未闭合: {path}")
+    metadata: dict[str, str | list[str]] = {}
+    for line_number, line in enumerate(lines[1:end], start=2):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if ":" not in line:
+            _fail(f"不支持的 frontmatter 语法: {path}:{line_number}")
+        key, value = line.split(":", 1)
+        key = key.strip()
+        if not key or key in metadata:
+            _fail(f"frontmatter key 为空或重复: {path}:{line_number}")
+        metadata[key] = _parse_scalar(value, path=path, key=key)
+    body = "\n".join(lines[end + 1 :]) + "\n"
+    return metadata, body
+
+
+def _string(metadata: Mapping[str, str | list[str]], key: str, path: Path) -> str:
+    value = metadata.get(key)
+    if not isinstance(value, str) or not value:
+        _fail(f"元数据 {key} 必须是非空字符串: {path}")
+    return value
+
+
+def _list(metadata: Mapping[str, str | list[str]], key: str, path: Path) -> tuple[str, ...]:
+    value = metadata.get(key)
+    if not isinstance(value, list):
+        _fail(f"元数据 {key} 必须使用行内列表: {path}")
+    if len(value) != len(set(value)):
+        _fail(f"元数据 {key} 存在重复值: {path}")
+    return tuple(value)
+
+
+def _require_metadata_keys(
+    metadata: Mapping[str, str | list[str]],
+    expected: set[str],
+    path: Path,
+) -> None:
+    actual = set(metadata)
+    if actual != expected:
+        missing = sorted(expected - actual)
+        unexpected = sorted(actual - expected)
+        _fail(
+            f"frontmatter 字段集合不正确: {path}: "
+            f"missing={missing}, unexpected={unexpected}"
+        )
+
+
 @dataclass(frozen=True)
 class Protocol:
     """A universal frontend protocol with its v11 selection dimensions."""
@@ -294,10 +389,38 @@ class Protocol:
 
 
 @dataclass(frozen=True)
+class Overlay:
+    """A composable frontend-stack overlay (7-field frontmatter)."""
+
+    slug: str
+    semantic_id: str
+    filename: str
+    capability: str
+    applies_to: tuple[str, ...]
+    requires: tuple[str, ...]
+    conflicts: tuple[str, ...]
+    coexistence: str
+    stages: tuple[str, ...]
+    path: Path
+
+
+@dataclass(frozen=True)
+class Profile:
+    """A named bundle of overlay slugs (includes/excludes)."""
+
+    name: str
+    includes: tuple[str, ...]
+    excludes: tuple[str, ...]
+    path: Path
+
+
+@dataclass(frozen=True)
 class Catalog:
-    """Validated provider catalog: protocols by id + baseline + install files."""
+    """Validated provider catalog: protocols + overlays + profiles + install files."""
 
     protocols: Mapping[str, Protocol]
+    overlays: Mapping[str, Overlay]
+    profiles: Mapping[str, Profile]
     baseline_ids: tuple[str, ...]
     triggers: frozenset[str]
     install_files: tuple[InstallFile, ...]
@@ -416,6 +539,129 @@ def validate_catalog(assets, index_text: str):
     return docmap
 
 
+def _parse_overlay(path: Path) -> Overlay:
+    """Read, validate, and parse a frontend-stack overlay (7-field frontmatter).
+
+    Mirrors backend ``_parse_overlay`` with the ``frontend-stack:<slug>`` id
+    namespace. The body must carry ``## Scope`` + ``## Rules`` + ``## Checklist``
+    (Chinese); ``## Rules`` folds into the TL;DR MUST bullets downstream.
+    """
+    metadata, body = _parse_frontmatter(path)
+    _require_metadata_keys(metadata, OVERLAY_METADATA_KEYS, path)
+    _validate_chinese_markdown(path, body)
+    slug = path.parent.name
+    semantic_id = _string(metadata, "id", path)
+    capability = _string(metadata, "capability", path)
+    applies_to = _list(metadata, "applies_to", path)
+    requires = _list(metadata, "requires", path)
+    conflicts = _list(metadata, "conflicts", path)
+    coexistence = _string(metadata, "coexistence", path)
+    stages = _list(metadata, "stages", path)
+    if semantic_id != f"frontend-stack:{slug}" or not OVERLAY_ID_RE.fullmatch(semantic_id):
+        _fail(f"Overlay ID 与目录不一致: {path}: {semantic_id}")
+    if path.name != f"{slug}-overlay.md" and not path.name.endswith("-overlay.md"):
+        _fail(f"Overlay canonical filename 非法: {path.name}")
+    if not TRIGGER_RE.fullmatch(capability):
+        _fail(f"Overlay capability 非法: {path}: {capability}")
+    if not applies_to or any(not TRIGGER_RE.fullmatch(item) for item in applies_to):
+        _fail(f"Overlay applies_to 非法: {path}: {applies_to}")
+    if any(not OVERLAY_ID_RE.fullmatch(item) for item in (*requires, *conflicts)):
+        _fail(f"Overlay requires/conflicts 含非法 ID: {path}")
+    if semantic_id in requires or semantic_id in conflicts or set(requires) & set(conflicts):
+        _fail(f"Overlay 依赖或冲突自相矛盾: {path}")
+    if not TRIGGER_RE.fullmatch(coexistence):
+        _fail(f"Overlay coexistence 非法: {path}: {coexistence}")
+    if not stages or any(stage not in STAGES for stage in stages):
+        _fail(f"Overlay stages 非法: {path}: {stages}")
+    sections = tuple(line[3:].strip() for line in body.splitlines() if line.startswith("## "))
+    if sections != OVERLAY_REQUIRED_SECTIONS:
+        _fail(f"Overlay 章节不完整或顺序错误: {path.name}: {sections}")
+    index_path = path.parent / "index.md"
+    index_text = _read_canonical(index_path).decode("utf-8")
+    _validate_chinese_markdown(index_path, index_text)
+    if semantic_id not in index_text or path.name not in index_text:
+        _fail(f"Overlay index 未引用 ID 或 canonical filename: {index_path}")
+    return Overlay(
+        slug=slug,
+        semantic_id=semantic_id,
+        filename=path.name,
+        capability=capability,
+        applies_to=applies_to,
+        requires=requires,
+        conflicts=conflicts,
+        coexistence=coexistence,
+        stages=stages,
+        path=path,
+    )
+
+
+def _parse_profile(path: Path) -> Profile:
+    """Read and validate a stack profile yaml (profile/includes/excludes)."""
+    text = _read_canonical(path).decode("utf-8")
+    scalar_values: dict[str, str] = {}
+    list_values: dict[str, list[str]] = {}
+    active_list: str | None = None
+    for line_number, line in enumerate(text.splitlines(), start=1):
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if line.startswith("  - "):
+            if active_list is None:
+                _fail(f"Profile 列表项没有所属 key: {path}:{line_number}")
+            item = stripped[2:].strip()
+            if not PROFILE_RE.fullmatch(item):
+                _fail(f"Profile 含非法 Overlay slug: {path}:{line_number}: {item}")
+            list_values[active_list].append(item)
+            continue
+        if ":" not in line or line.startswith(" "):
+            _fail(f"不支持的 Profile YAML: {path}:{line_number}")
+        key, value = line.split(":", 1)
+        key, value = key.strip(), value.strip()
+        if key not in {"profile", "includes", "excludes"}:
+            _fail(f"Profile 含未知 key: {path}:{line_number}: {key}")
+        if key in scalar_values or key in list_values:
+            _fail(f"Profile key 重复: {path}:{line_number}: {key}")
+        if value == "[]":
+            list_values[key] = []
+            active_list = key
+        elif value:
+            scalar_values[key] = value.strip("\"'")
+            active_list = None
+        else:
+            list_values[key] = []
+            active_list = key
+    name = scalar_values.get("profile", "")
+    includes = tuple(list_values.get("includes", []))
+    excludes = tuple(list_values.get("excludes", []))
+    keys = set(scalar_values) | set(list_values)
+    if keys != {"profile", "includes", "excludes"}:
+        _fail(
+            f"Profile 必须完整声明 profile/includes/excludes: {path}: "
+            f"actual={sorted(keys)}"
+        )
+    if name != path.stem or not PROFILE_RE.fullmatch(name):
+        _fail(f"Profile 名称必须与文件名一致: {path}: {name}")
+    if not includes:
+        _fail(f"Profile includes 不得为空: {path}")
+    if len(includes) != len(set(includes)) or len(excludes) != len(set(excludes)):
+        _fail(f"Profile includes/excludes 存在重复值: {path}")
+    if set(includes) & set(excludes):
+        _fail(f"Profile includes/excludes 重叠: {path}")
+    return Profile(name=name, includes=includes, excludes=excludes, path=path)
+
+
+def _target_relative(source: Path) -> str:
+    """Install path relative to the frontend target root.
+
+    ``universal/`` files install flat (``meta/<name>`` preserved); ``stacks/``
+    files keep the ``stacks/<slug>/<name>`` prefix (mirrors backend).
+    """
+    relative = source.relative_to(ASSETS_ROOT)
+    if relative.parts[0] == "universal":
+        return Path(*relative.parts[1:]).as_posix()
+    return relative.as_posix()
+
+
 @dataclass(frozen=True)
 class InstallFile:
     source: Path
@@ -424,16 +670,43 @@ class InstallFile:
     sha256: str
 
 
-def _build_install_files():
-    """Build the ordered install-file set: protocols (flat) + meta (meta/)."""
+def _build_install_files() -> tuple[InstallFile, ...]:
+    """Build the ordered install-file set: universal (flat + meta/) + stacks.
+
+    Mirrors backend ``_build_install_files``: rglob both the universal and
+    stacks runtime roots. universal/ files install flat (meta/ preserved);
+    stacks/ files keep the ``stacks/<slug>/<name>`` prefix via ``_target_relative``.
+    """
+    if not ASSETS_DIR.is_dir():
+        _fail(f"找不到内置资产目录: {ASSETS_DIR}")
     records: list[InstallFile] = []
     targets: set[str] = set()
-
-    def _add(source: Path, target_relative: str) -> None:
+    runtime_roots = (ASSETS_DIR, STACKS_DIR)
+    for runtime_root in runtime_roots:
+        if not runtime_root.is_dir() or _is_linklike(runtime_root):
+            _fail(f"运行时资产目录不存在或不可信: {runtime_root}")
+    runtime_sources = sorted(
+        path
+        for runtime_root in runtime_roots
+        for path in runtime_root.rglob("*")
+        if path.is_file()
+    )
+    for source in runtime_sources:
+        relative_source = source.relative_to(ASSETS_ROOT)
+        invalid_parts = [
+            part
+            for part in relative_source.parts
+            if not part.isascii() or not re.fullmatch(r"[a-z0-9][a-z0-9.-]*", part)
+        ]
+        if invalid_parts:
+            _fail(f"资产目录和文件名必须使用英文小写名称: {relative_source}")
+        raw = _read_canonical(source)
+        if source.suffix == ".md":
+            _validate_chinese_markdown(source, raw.decode("utf-8"))
+        target_relative = _target_relative(source)
         if target_relative in targets:
             _fail(f"多个 provider 文件映射到同一安装路径: {target_relative}")
         targets.add(target_relative)
-        raw = _read_canonical(source)
         records.append(
             InstallFile(
                 source=source,
@@ -442,11 +715,6 @@ def _build_install_files():
                 sha256=hashlib.sha256(raw).hexdigest(),
             )
         )
-
-    for asset in iter_assets():
-        _add(asset, asset.name)
-    for meta in iter_meta_assets():
-        _add(meta, f"meta/{meta.name}")
     return tuple(records)
 
 
@@ -467,8 +735,9 @@ def load_catalog() -> Catalog:
 
     Re-uses ``_parse_protocol`` for per-protocol validation so the public
     ``validate_catalog`` and this path enforce identical rules. Returns a
-    Catalog carrying protocols (by semantic id), the ordered baseline ids, the
-    declared trigger vocabulary, and the byte-exact install-file set.
+    Catalog carrying protocols (by semantic id), the ordered baseline ids,
+    composable stack overlays, named profiles, the declared trigger
+    vocabulary, and the byte-exact install-file set.
     """
     index_text = (ASSETS_DIR / "index.md").read_text(encoding="utf-8")
     assets = iter_assets()
@@ -502,12 +771,48 @@ def load_catalog() -> Catalog:
         filenames.add(protocol.filename)
     baseline_ids = tuple(parse_baseline_ids(index_text))
     parse_universal_index(index_text)
+
+    overlay_paths = sorted(
+        path
+        for path in STACKS_DIR.glob("*/*-overlay.md")
+        if path.parent.name != "profiles"
+    )
+    overlays: dict[str, Overlay] = {}
+    overlay_ids: set[str] = set()
+    for path in overlay_paths:
+        overlay = _parse_overlay(path)
+        if overlay.slug in overlays or overlay.semantic_id in overlay_ids:
+            _fail(f"Overlay slug 或 ID 重复: {path}")
+        overlays[overlay.slug] = overlay
+        overlay_ids.add(overlay.semantic_id)
+    if not overlays:
+        _fail("stacks 至少需要一个可组合 Overlay")
+    for overlay in overlays.values():
+        unknown_refs = [
+            item for item in (*overlay.requires, *overlay.conflicts) if item not in overlay_ids
+        ]
+        if unknown_refs:
+            _fail(f"Overlay {overlay.slug} 引用未知 ID: {unknown_refs}")
+
+    profiles: dict[str, Profile] = {}
+    for path in sorted(PROFILES_DIR.glob("*.yaml")):
+        profile = _parse_profile(path)
+        if profile.name in profiles:
+            _fail(f"Profile 名称重复: {profile.name}")
+        profiles[profile.name] = profile
+    if "react-web-default" not in profiles:
+        _fail("缺少可选 Profile: react-web-default")
+    for profile in profiles.values():
+        _resolve_overlays(overlays, profile.includes, profile.excludes)
+
     install_files = _build_install_files()
     triggers = frozenset(
         trigger for protocol in protocols.values() for trigger in protocol.triggers
     )
     return Catalog(
         protocols=protocols,
+        overlays=overlays,
+        profiles=profiles,
         baseline_ids=baseline_ids,
         triggers=triggers,
         install_files=install_files,
@@ -524,6 +829,79 @@ def build_catalog(baseline_rows):
     """
     catalog = load_catalog()
     return catalog.install_files, catalog.provider_sha256
+
+
+def _resolve_overlays(
+    overlays: Mapping[str, Overlay],
+    selected_slugs: Iterable[str],
+    excluded_slugs: Iterable[str] = (),
+) -> tuple[str, ...]:
+    """Resolve a slug set: drop excludes, check requires + conflicts (both ways).
+
+    Returns slugs in dependency order (mirrors backend ``_resolve_overlays``).
+    """
+    selected = set(selected_slugs)
+    excluded = set(excluded_slugs)
+    unknown = sorted((selected | excluded) - set(overlays))
+    if unknown:
+        _fail(f"未知 Overlay: {unknown}")
+    selected -= excluded
+    selected_ids = {overlays[slug].semantic_id for slug in selected}
+    id_to_slug = {item.semantic_id: slug for slug, item in overlays.items()}
+    for slug in sorted(selected):
+        overlay = overlays[slug]
+        missing = [item for item in overlay.requires if item not in selected_ids]
+        if missing:
+            _fail(f"Overlay {slug} 缺少依赖: {missing}")
+        conflicts = [item for item in overlay.conflicts if item in selected_ids]
+        reverse_conflicts = [
+            item.semantic_id
+            for other_slug, item in overlays.items()
+            if other_slug in selected and overlay.semantic_id in item.conflicts
+        ]
+        if conflicts or reverse_conflicts:
+            _fail(f"Overlay {slug} 存在冲突: {sorted(set(conflicts + reverse_conflicts))}")
+
+    result: list[str] = []
+    visiting: set[str] = set()
+    visited: set[str] = set()
+
+    def visit(slug: str) -> None:
+        if slug in visited:
+            return
+        if slug in visiting:
+            _fail(f"Overlay 依赖形成循环: {slug}")
+        visiting.add(slug)
+        for required_id in sorted(overlays[slug].requires):
+            required_slug = id_to_slug[required_id]
+            if required_slug in selected:
+                visit(required_slug)
+        visiting.remove(slug)
+        visited.add(slug)
+        result.append(slug)
+
+    for slug in sorted(selected):
+        visit(slug)
+    return tuple(result)
+
+
+def _resolve_profile_and_overlays(
+    catalog: Catalog,
+    profile_name: str | None,
+    requested: Sequence[str],
+    excluded: Sequence[str],
+) -> tuple[str, ...]:
+    """Apply a profile's includes/excludes then explicit/excluded overlays."""
+    selected: list[str] = []
+    profile_excludes: list[str] = []
+    if profile_name:
+        profile = catalog.profiles.get(profile_name)
+        if profile is None:
+            _fail(f"未知 Profile: {profile_name}")
+        selected.extend(profile.includes)
+        profile_excludes.extend(profile.excludes)
+    selected.extend(requested)
+    return _resolve_overlays(catalog.overlays, selected, [*profile_excludes, *excluded])
 
 
 def _select_protocols(catalog: Catalog, stage, triggers, explicit_ids):
@@ -761,6 +1139,62 @@ def verify_installed(root: Path, install_files, provider_sha256: str) -> dict[st
     }
 
 
+def _installed_record(catalog: Catalog, target_relative: str) -> InstallFile:
+    """Return the install-file record for *target_relative* (mirrors backend)."""
+    for record in catalog.install_files:
+        if record.target_relative == target_relative:
+            return record
+    _fail(f"curate 命中的 spec 不在 install catalog 中: {target_relative}")
+    raise AssertionError("unreachable")
+
+
+def _context_entries(
+    catalog: Catalog,
+    stage: str,
+    protocol_selection: Sequence[tuple[str, str]],
+    overlay_slugs: Sequence[str],
+) -> list[dict[str, object]]:
+    """Build curate entries for protocols + overlays (mirrors backend).
+
+    Overlay entries are stage-filtered (``stage in overlay.stages``) and carry
+    source=``overlay:<slug>`` so the reason binds each overlay to its slug.
+    """
+    entries: list[dict[str, object]] = []
+    for semantic_id, source in protocol_selection:
+        if semantic_id == "universal:index":
+            target_relative = "index.md"
+        else:
+            target_relative = catalog.protocols[semantic_id].filename
+        record = _installed_record(catalog, target_relative)
+        entries.append(
+            {
+                "id": semantic_id,
+                "path": (FRONTEND_TARGET / target_relative).as_posix(),
+                "source": source,
+                "stage": stage,
+                "bytes": record.size,
+                "sha256": record.sha256,
+            }
+        )
+    for slug in overlay_slugs:
+        overlay = catalog.overlays[slug]
+        if stage not in overlay.stages:
+            continue
+        target_relative = _target_relative(overlay.path)
+        record = _installed_record(catalog, target_relative)
+        entries.append(
+            {
+                "id": overlay.semantic_id,
+                "path": (FRONTEND_TARGET / target_relative).as_posix(),
+                "source": f"overlay:{slug}",
+                "stage": stage,
+                "bytes": record.size,
+                "sha256": record.sha256,
+            }
+        )
+    return entries
+
+
 def curate_task_context(
     root: Path,
     task_dir: str,
@@ -770,48 +1204,57 @@ def curate_task_context(
     confirm: bool,
     context_mode: str,
     catalog: Catalog,
+    profile_name: str | None,
+    requested_overlays: Sequence[str],
+    excluded_overlays: Sequence[str],
 ):
-    """Add baseline and task-matched specs via native Trellis ``task.py add-context``.
+    """Add baseline, task-matched, and overlay specs via native Trellis ``task.py add-context``.
 
     Protocols are selected by ``_select_protocols`` (stage + triggers +
-    explicit ids). The reason string carries stage + source plus full
-    byte/sha/provider integrity so a later ``--validate-context`` can prove
-    the curated entry is byte-exact to the provider snapshot that installed it.
+    explicit ids); overlays are resolved by ``_resolve_profile_and_overlays``
+    (profile includes/excludes + explicit/excluded). The reason string carries
+    stage + source plus full byte/sha/provider integrity so a later
+    ``--validate-context`` can prove the curated entry is byte-exact to the
+    provider snapshot that installed it.
     """
-    selected = _select_protocols(catalog, stage, triggers, requested_ids)
-    # install_files target_relative is the path *inside* FRONTEND_TARGET
-    # (e.g. "index.md", "meta/authority-and-priority.md"); curate selects by
-    # filename so key the lookup the same way.
-    by_target = {item.target_relative: item for item in catalog.install_files}
+    protocols = _select_protocols(catalog, stage, triggers, requested_ids)
+    overlays = _resolve_profile_and_overlays(
+        catalog, profile_name, requested_overlays, excluded_overlays
+    )
+    entries = _context_entries(catalog, stage, protocols, overlays)
 
     task_script = root / ".trellis" / "scripts" / "task.py"
     if not task_script.is_file():
         _fail(f"未找到 Trellis 原生 task.py: {task_script}")
     modes = ["implement", "check"] if context_mode == "both" else [context_mode]
     plan = []
-    for did, source_kind in selected:
-        filename = "index.md" if did == "universal:index" else catalog.protocols[did].filename
-        installed = root / FRONTEND_TARGET / filename
+    for entry in entries:
+        installed = root / Path(str(entry["path"]))
         if not installed.is_file():
             _fail(f"规范尚未安装或缺失: {installed}")
-        relative = (FRONTEND_TARGET / filename).as_posix()
-        record = by_target.get(filename)
-        if record is None:
-            _fail(f"curate 命中的 spec 不在 install catalog 中: {filename}")
-        reason = _reason(did, stage, source_kind, record, catalog.provider_sha256)
+        reason = _reason(entry, catalog.provider_sha256)
         for mode in modes:
             plan.append({
                 "mode": mode,
-                "id": did,
-                "path": relative,
+                "id": entry["id"],
+                "path": entry["path"],
                 "reason": reason,
-                "source": source_kind,
+                "source": entry["source"],
                 "stage": stage,
-                "bytes": record.size,
-                "sha256": record.sha256,
+                "bytes": entry["bytes"],
+                "sha256": entry["sha256"],
             })
 
-    print(json.dumps({"task_dir": task_dir, "dry_run": not confirm, "entries": plan}, ensure_ascii=False, indent=2))
+    summary = {
+        "task_dir": task_dir,
+        "dry_run": not confirm,
+        "stage": stage,
+        "profile": profile_name,
+        "resolved_overlays": list(overlays),
+        "provider_sha256": catalog.provider_sha256,
+        "entries": plan,
+    }
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
     if not confirm:
         eprint("[frontend-hard-spec] DRY-RUN：未修改 Trellis task context。")
         return
@@ -841,11 +1284,11 @@ def curate_task_context(
     eprint(validated.stdout.rstrip())
 
 
-def _reason(semantic_id: str, stage: str, source_kind: str, record: InstallFile, provider_sha256: str) -> str:
+def _reason(entry: Mapping[str, object], provider_sha256: str) -> str:
     return (
         f"frontend-hard-spec "
-        f"id={semantic_id} stage={stage} source={source_kind} "
-        f"bytes={record.size} sha256={record.sha256} "
+        f"id={entry['id']} stage={entry['stage']} source={entry['source']} "
+        f"bytes={entry['bytes']} sha256={entry['sha256']} "
         f"provider_sha256={provider_sha256}"
     )
 
@@ -964,6 +1407,23 @@ def main():
         default="both",
         help="编排到 implement、check 或两者（默认 both）",
     )
+    ap.add_argument(
+        "--overlay",
+        action="append",
+        default=[],
+        help="显式选择的 Overlay slug；可重复（仅 --curate-task 使用）",
+    )
+    ap.add_argument(
+        "--exclude-overlay",
+        action="append",
+        default=[],
+        help="从 Profile 或显式集合排除的 Overlay slug；可重复",
+    )
+    ap.add_argument(
+        "--profile",
+        default=None,
+        help="可选 Stack Profile 名称（仅 --curate-task 使用）",
+    )
     args = ap.parse_args()
 
     try:
@@ -979,8 +1439,11 @@ def main():
             or args.trigger
             or args.protocol
             or args.context_mode != "both"
+            or args.overlay
+            or args.exclude_overlay
+            or args.profile
         ):
-            _fail("stage/trigger/protocol/context-mode 选择只用于 --curate-task")
+            _fail("stage/trigger/protocol/overlay/profile/context-mode 选择只用于 --curate-task")
 
         root = find_project_root(args.project_root)
         safety_check_root(root)
@@ -1014,6 +1477,9 @@ def main():
                 args.confirm,
                 args.context_mode,
                 catalog,
+                args.profile,
+                args.overlay,
+                args.exclude_overlay,
             )
             return 0
 

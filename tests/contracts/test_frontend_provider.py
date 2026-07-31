@@ -91,10 +91,10 @@ class InjectTests(unittest.TestCase):
             (REPO_ROOT / "assets/universal/index.md").read_text(encoding="utf-8")
         )
         install_files, provider_sha256 = inject.build_catalog(baseline_rows)
-        # 45 protocols + index.md + 4 meta files = 50
-        self.assertEqual(50, len(install_files))
+        # 45 protocols + index.md + 4 meta files + 7 overlays + 7 stack index.md + 1 profile = 65
+        self.assertEqual(65, len(install_files))
         self.assertEqual(
-            "8c4d4219ceb10b6a5728e7b61ee149d4644ae30835093e0e1f3c4eb3a10f3226",
+            "bd446f44e80907e22f1fe0e067dd8eabe92e4ce49cafa214d9b9bc0eef6d667e",
             provider_sha256,
         )
 
@@ -110,7 +110,7 @@ class InjectTests(unittest.TestCase):
         plan = json.loads(completed.stdout)
         self.assertTrue(plan["dry_run"])
         self.assertEqual(plan["mode"], "install")
-        self.assertEqual(50, len(plan["files"]))
+        self.assertEqual(65, len(plan["files"]))
 
     def test_read_only_modes_reject_confirm_and_combinations_are_rejected(self) -> None:
         self.run_cli("--verify-installed", "--confirm", expected=2)
@@ -127,7 +127,7 @@ class InjectTests(unittest.TestCase):
         lock = json.loads(lock_path.read_text(encoding="utf-8"))
         self.assertEqual(1, lock["schema_version"])
         self.assertEqual("frontend-hard-spec", lock["provider"])
-        self.assertEqual(50, len(lock["files"]))
+        self.assertEqual(65, len(lock["files"]))
         # every installed file is byte-exact to its provider source
         for entry in lock["files"]:
             installed = frontend / entry["path"]
@@ -137,14 +137,14 @@ class InjectTests(unittest.TestCase):
         # verify-installed reports ok
         verified = json.loads(self.run_cli("--verify-installed").stdout)
         self.assertEqual("ok", verified["status"])
-        self.assertEqual(50, verified["verified_files"])
+        self.assertEqual(65, verified["verified_files"])
 
         # idempotent: reinstall preserves lock bytes + still verifies ok
         before_bytes = lock_path.read_bytes()
         self.run_cli("--confirm")
         self.assertEqual(before_bytes, lock_path.read_bytes())
         verified_again = json.loads(self.run_cli("--verify-installed").stdout)
-        self.assertEqual(50, verified_again["verified_files"])
+        self.assertEqual(65, verified_again["verified_files"])
 
     def test_install_and_verify_reject_catalog_external_files(self) -> None:
         self.install()
@@ -229,7 +229,7 @@ class InjectTests(unittest.TestCase):
         completed = self.run_cli("--validate-catalog")
         summary = json.loads(completed.stdout)
         self.assertEqual("validate-catalog", summary["mode"])
-        self.assertEqual(50, summary["install_files"])
+        self.assertEqual(65, summary["install_files"])
         self.assertNotIn(".trellis", list(self.project.iterdir()))
 
     def test_select_protocols_returns_baseline_plus_index_for_every_stage(self) -> None:
@@ -284,6 +284,118 @@ class InjectTests(unittest.TestCase):
             self.assertIsNotNone(match, row["reason"])
             self.assertEqual("check", match.group("stage"))
             self.assertEqual("default-baseline", match.group("source"))
+
+    def test_release_snapshot_has_current_overlay_and_profile_contracts(self) -> None:
+        catalog = inject.load_catalog()
+        self.assertEqual(
+            {"css-modules", "nextjs", "react", "storybook", "tailwind", "vite", "vue"},
+            set(catalog.overlays),
+        )
+        self.assertIn("react-web-default", catalog.profiles)
+
+    def test_overlay_metadata_and_profile_match_contract(self) -> None:
+        catalog = inject.load_catalog()
+        # slug -> (filename, capability, applies_to, requires, conflicts, coexistence)
+        expected = {
+            "css-modules": (
+                "css-modules-overlay.md", "styling-solution", ("frontend",), (), (), "independent",
+            ),
+            "nextjs": (
+                "nextjs-overlay.md", "application-framework", ("frontend",),
+                ("frontend-stack:react",), (), "independent",
+            ),
+            "react": (
+                "react-overlay.md", "ui-library", ("frontend",),
+                (), ("frontend-stack:vue",), "independent",
+            ),
+            "storybook": (
+                "storybook-overlay.md", "component-workbench", ("frontend",), (), (), "independent",
+            ),
+            "tailwind": (
+                "tailwind-overlay.md", "styling-utility", ("frontend",), (), (), "independent",
+            ),
+            "vite": (
+                "vite-overlay.md", "build-tooling", ("frontend",), (), (), "independent",
+            ),
+            "vue": (
+                "vue-overlay.md", "ui-library", ("frontend",),
+                (), ("frontend-stack:react",), "independent",
+            ),
+        }
+        self.assertEqual(set(catalog.overlays), set(expected))
+        for slug, contract in expected.items():
+            with self.subTest(slug=slug):
+                overlay = catalog.overlays[slug]
+                self.assertEqual(
+                    (
+                        overlay.filename,
+                        overlay.capability,
+                        overlay.applies_to,
+                        overlay.requires,
+                        overlay.conflicts,
+                        overlay.coexistence,
+                    ),
+                    contract,
+                )
+                self.assertEqual(overlay.stages, inject.STAGES)
+                self.assertEqual(overlay.semantic_id, f"frontend-stack:{slug}")
+
+        profile = catalog.profiles["react-web-default"]
+        self.assertEqual(profile.includes, ("react", "tailwind", "vite", "storybook"))
+        self.assertEqual(profile.excludes, ())
+
+    def test_profile_resolution_is_deterministic_and_closes_requires(self) -> None:
+        catalog = inject.load_catalog()
+        profile = catalog.profiles["react-web-default"]
+        first = inject._resolve_overlays(catalog.overlays, profile.includes, profile.excludes)
+        second = inject._resolve_overlays(
+            catalog.overlays, reversed(profile.includes), profile.excludes
+        )
+        self.assertEqual(first, second)
+        self.assertEqual(set(first), set(profile.includes))
+        # requires is fail-closed: nextjs needs react; without it resolution fails
+        with self.assertRaises(inject.FrontendProviderError):
+            inject._resolve_overlays(catalog.overlays, ["nextjs"], [])
+        # with the dependency present, react orders before nextjs
+        resolved = inject._resolve_overlays(catalog.overlays, ["react", "nextjs"], [])
+        self.assertLess(resolved.index("react"), resolved.index("nextjs"))
+
+    def test_overlay_conflict_and_unknown_choices_are_fail_closed(self) -> None:
+        catalog = inject.load_catalog()
+        # react conflicts vue -> selecting both is rejected
+        with self.assertRaises(inject.FrontendProviderError):
+            inject._resolve_overlays(catalog.overlays, ["react", "vue"], [])
+        # unknown overlay slug is rejected
+        with self.assertRaises(inject.FrontendProviderError):
+            inject._resolve_overlays(catalog.overlays, ["nonexistent-stack"], [])
+        # unknown profile name is rejected
+        with self.assertRaises(inject.FrontendProviderError):
+            inject._resolve_profile_and_overlays(catalog, "nonexistent-profile", [], [])
+
+    def test_profile_excludes_remove_bundled_overlays(self) -> None:
+        catalog = inject.load_catalog()
+        resolved = inject._resolve_profile_and_overlays(
+            catalog, "react-web-default", ["nextjs"], ["storybook"]
+        )
+        self.assertIn("react", resolved)
+        self.assertIn("tailwind", resolved)
+        self.assertIn("vite", resolved)
+        self.assertIn("nextjs", resolved)  # explicit add
+        self.assertNotIn("storybook", resolved)  # excluded from the bundle
+
+    def test_overlay_files_install_under_stacks_prefix(self) -> None:
+        plan = self.install()
+        frontend = self.project / ".trellis/spec/frontend"
+        react_overlay = frontend / "stacks" / "react" / "react-overlay.md"
+        self.assertTrue(react_overlay.is_file())
+        lock = json.loads((frontend / ".provider-lock.json").read_text(encoding="utf-8"))
+        overlay_paths = [e["path"] for e in lock["files"] if e["path"].startswith("stacks/")]
+        # 7 overlays + 7 stack index.md + 1 profile = 15 stacks/ files
+        self.assertEqual(15, len(overlay_paths))
+        for entry in lock["files"]:
+            if entry["path"].startswith("stacks/"):
+                installed = frontend / entry["path"]
+                self.assertEqual(entry["bytes"], len(installed.read_bytes()), entry["path"])
 
 
 def _frontend_content_lock_tree_sha256() -> str:

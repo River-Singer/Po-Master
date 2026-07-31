@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "structure_version": 11,
+  "structure_version": 12,
   "package_name": "pomaster",
   "tree_hash_algorithm": "sha256(concat(sort(relative-posix-path + ':' + file-sha256 + LF)))",
   "authoritative_source": "pomaster",
@@ -17,7 +17,7 @@
     "what-documenter-should-do"
   ],
   "structure": {
-    "canonical_tree_sha256": "a52d70406a2ead7111e7742d0044eafef9f0554715dca548bb4a3a411d5ca43c",
+    "canonical_tree_sha256": "f8d38c5331047ed48e07172c58e65bb2bf8060bfb52570002ae4aeefbdbc0740",
     "controlled_children": [
       {
         "path": ".",
@@ -1028,9 +1028,9 @@
             "runtime_dependency": false
           },
           "source_revision": "sha256-tree:d323c70ff747a5c8898b3b4532bf5af41bbf2cb99fce4b3b5e754f3aed7321c9",
-          "file_count": 54,
-          "byte_count": 251686,
-          "tree_sha256": "6db272164d6ddd97c47df79fb4e313560c436fed4d12355e05ed137a6393d533",
+          "file_count": 69,
+          "byte_count": 279499,
+          "tree_sha256": "f4c795dae30aa2fc15023dc22e0ac0e0f646742bf511aeab682b66fe4ebb87e6",
           "files": [
             {
               "path": "README.md",
@@ -1041,6 +1041,81 @@
               "path": "SKILL.md",
               "sha256": "ea7c67ecfd6010c83f8d6b7ef3f5506d1614736b80c109267ad3c5507b721d02",
               "size": 7021
+            },
+            {
+              "path": "assets/stacks/css-modules/css-modules-overlay.md",
+              "sha256": "f7d16fa7fa1e21a8183dd74b7ea4416e2b25a3e0c53fa0c06fd9d8b25f04184a",
+              "size": 1085
+            },
+            {
+              "path": "assets/stacks/css-modules/index.md",
+              "sha256": "ed59afef5ea3064fa20d3474c61a88cf6c1e1483e4831277e66696f6a75b01b7",
+              "size": 252
+            },
+            {
+              "path": "assets/stacks/nextjs/index.md",
+              "sha256": "2c66e723692517d3391d77c7480cc5d22edaacb0305718dbc7e21d5b42bb9689",
+              "size": 239
+            },
+            {
+              "path": "assets/stacks/nextjs/nextjs-overlay.md",
+              "sha256": "299dbcc196f336a0999a04e3bf73c7f5beb2a95dc48c71203116ed5d099dea5d",
+              "size": 1216
+            },
+            {
+              "path": "assets/stacks/profiles/react-web-default.yaml",
+              "sha256": "191263826fb1cb46e5af240d370781ce5d25fc7acd71d369e0c8ef50ab27f01c",
+              "size": 96
+            },
+            {
+              "path": "assets/stacks/react/index.md",
+              "sha256": "1230898cff1d48892b044be31f782224987efeecab31b3b3f28baf7fe220ac72",
+              "size": 222
+            },
+            {
+              "path": "assets/stacks/react/react-overlay.md",
+              "sha256": "b01f1e23035492983be06ae9d94a47c41b4852a257018b13e7c6ec22383d7371",
+              "size": 1191
+            },
+            {
+              "path": "assets/stacks/storybook/index.md",
+              "sha256": "fc3ae484e35054c8519eb0e611972185cac5e93e044a4cead0b95bb778909908",
+              "size": 247
+            },
+            {
+              "path": "assets/stacks/storybook/storybook-overlay.md",
+              "sha256": "defe8dffbc5e6f25dd4053430a5eac5079f20454f06185a275843c4adc0f5740",
+              "size": 1061
+            },
+            {
+              "path": "assets/stacks/tailwind/index.md",
+              "sha256": "01c88fa9e38f9a67d74bcbaac8ac18576c9443b627e6afe9b903063add580fd8",
+              "size": 247
+            },
+            {
+              "path": "assets/stacks/tailwind/tailwind-overlay.md",
+              "sha256": "f0fccd528aeb2911f5b019a82ec377d4e67343f54860939dc7a95b449bdf3e03",
+              "size": 1140
+            },
+            {
+              "path": "assets/stacks/vite/index.md",
+              "sha256": "adc397b2799c471c9a89ccf6a42f1c228210c9d6d83549fd891ac3fff5db9f7b",
+              "size": 221
+            },
+            {
+              "path": "assets/stacks/vite/vite-overlay.md",
+              "sha256": "2d3873f474d2a2b69588ea74fdcca7dd142ffea38c10ae1b3f3dc5cf44ca9f40",
+              "size": 1120
+            },
+            {
+              "path": "assets/stacks/vue/index.md",
+              "sha256": "39e7ed1d0f857da99775fba4dc4664fa1c81cade20c9e8080e335ee376573811",
+              "size": 214
+            },
+            {
+              "path": "assets/stacks/vue/vue-overlay.md",
+              "sha256": "e34cffb61fa57911e95811cc161a6c9c2bd3026d5ea9bd779321261fe32a8f89",
+              "size": 1228
             },
             {
               "path": "assets/universal/01-development-checklist-protocol.md",
@@ -1299,8 +1374,8 @@
             },
             {
               "path": "scripts/inject.py",
-              "sha256": "b09ba957338d30fc7154060aae73905a1e7ee45fc4bdf5d9094d7574dcd0afcb",
-              "size": 42689
+              "sha256": "be1670b0a95651b66771be12d1bdcf13c46b0f27aa007f3b4e3497dbda1d6943",
+              "size": 60723
             }
           ]
         }

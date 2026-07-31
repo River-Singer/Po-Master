@@ -200,7 +200,8 @@ pomaster/
    │  ├─ scripts/
    │  │  ├─ _protocol_frontmatter.py
    │  │  └─ inject.py
-   │  └─ assets/universal/
+   │  ├─ assets/universal/
+   │  └─ assets/stacks/
    ├─ backend-hard-spec/
    │  ├─ README.md
    │  ├─ SKILL.md

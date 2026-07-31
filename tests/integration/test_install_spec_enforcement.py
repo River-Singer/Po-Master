@@ -244,6 +244,38 @@ def _plant_backend_overlay(root: Path, slug: str = "mysql", cap: str = "relation
     )
 
 
+def _plant_frontend_overlay(root: Path, slug: str = "react", cap: str = "ui-library"):
+    stack = root / ".trellis" / "spec" / "frontend" / "stacks" / slug
+    stack.mkdir(parents=True, exist_ok=True)
+    (stack / f"{slug}-overlay.md").write_text(
+        textwrap.dedent(
+            f"""\
+            ---
+            id: frontend-stack:{slug}
+            capability: {cap}
+            applies_to: [frontend]
+            requires: []
+            conflicts: []
+            coexistence: independent
+            stages: [prepare, implement, check, release]
+            ---
+            # {slug} Overlay
+
+            ## Scope
+
+            scope text
+
+            ## Rules
+
+            - function components plus hooks only
+            - stable unique keys for lists
+            """
+        ),
+        encoding="utf-8",
+        newline="\n",
+    )
+
+
 MINIMAL_HOOK = textwrap.dedent(
     """\
     #!/usr/bin/env python3
@@ -629,6 +661,16 @@ class HookInjectionDualSchemaTests(unittest.TestCase):
         tldr = self.ns["_pomaster_build_tldr"](str(self.root))
         self.assertIn("(P2, advisory)", tldr)
 
+    def test_tldr_covers_frontend_stack_overlay(self) -> None:
+        _plant_frontend_overlay(self.root)
+        tldr = self.ns["_pomaster_build_tldr"](str(self.root))
+        self.assertIn("<spec-tldr>", tldr)
+        self.assertIn("## frontend-stack:react (overlay, cap=ui-library)", tldr)
+        # Rules fold into MUST lines
+        self.assertIn("MUST: function components plus hooks only; stable unique keys for lists", tldr)
+        self.assertIn("applies_to: frontend", tldr)
+        self.assertIn("</spec-tldr>", tldr)
+
     def test_tldr_returns_empty_when_no_specs(self) -> None:
         tldr = self.ns["_pomaster_build_tldr"](str(self.root))
         self.assertEqual(tldr, "")
@@ -662,6 +704,20 @@ class HookInjectionDualSchemaTests(unittest.TestCase):
         bound = self.ns["_pomaster_build_bound"](str(self.root), str(task_dir))
         self.assertIn("## backend-stack:mysql", bound)
         self.assertIn("innodb only", bound)
+
+    def test_bound_resolves_frontend_stack_overlay(self) -> None:
+        _plant_frontend_overlay(self.root)
+        task_dir = self.root / ".trellis" / "tasks" / "demo"
+        task_dir.mkdir(parents=True)
+        (task_dir / "task.json").write_text(
+            json.dumps(
+                {"id": "demo", "spec_binding": {"protocols": ["frontend-stack:react"]}}
+            ),
+            encoding="utf-8",
+        )
+        bound = self.ns["_pomaster_build_bound"](str(self.root), str(task_dir))
+        self.assertIn("## frontend-stack:react", bound)
+        self.assertIn("stable unique keys for lists", bound)
 
     def test_bound_respects_byte_budget(self) -> None:
         be = self.root / ".trellis" / "spec" / "backend"
@@ -763,6 +819,18 @@ class BindSpecCommandTests(unittest.TestCase):
         self.assertIn("bound_at", data["spec_binding"])
         self.assertIn("bound_by", data["spec_binding"])
         self.assertIn("updated_at", data["spec_binding"])
+
+    def test_accepts_frontend_stack(self) -> None:
+        _plant_frontend_overlay(self.root)
+        rc = self._bind("frontend-stack:react")
+        self.assertEqual(rc, 0)
+        data = json.loads((self.task_dir / "task.json").read_text(encoding="utf-8"))
+        self.assertEqual(data["spec_binding"]["protocols"], ["frontend-stack:react"])
+
+    def test_rejects_nonexistent_frontend_stack_when_layer_present(self) -> None:
+        _plant_frontend_overlay(self.root)  # frontend layer exists
+        rc = self._bind("frontend-stack:nonexistent")
+        self.assertEqual(rc, 1)
 
     def test_rejects_unknown_prefix(self) -> None:
         _plant_frontend_protocol(self.root)
