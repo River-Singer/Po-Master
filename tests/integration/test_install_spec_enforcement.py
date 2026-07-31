@@ -461,7 +461,7 @@ class InstallSpecEnforcementTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         payload = json.loads(result.stdout.split("\n{")[0] if "{" not in result.stdout[:5] else result.stdout.split("\n[install")[0])
         self.assertTrue(payload["dry_run"])
-        self.assertEqual(len(payload["patches"]), 3)
+        self.assertEqual(len(payload["patches"]), 5)
         actions = {Path(p["path"]).resolve(): p["action"] for p in payload["patches"]}
         self.assertIn(self.hook_path.resolve(), actions)
         self.assertIn(self.task_path.resolve(), actions)
@@ -469,6 +469,11 @@ class InstallSpecEnforcementTests(unittest.TestCase):
         self.assertEqual(actions[self.hook_path.resolve()], "insert")
         self.assertEqual(actions[self.task_path.resolve()], "insert")
         self.assertEqual(actions[self.subagent_path.resolve()], "insert")
+        # write-gate hook is a new file -> insert; settings.json absent -> skip.
+        write_gate = (self.root / ".claude" / "hooks" / "frontend-write-gate.py").resolve()
+        settings = (self.root / ".claude" / "settings.json").resolve()
+        self.assertEqual(actions[write_gate], "insert")
+        self.assertEqual(actions[settings], "skip")
         self.assertEqual(self.hook_path.read_bytes(), original_hook)
         self.assertEqual(self.task_path.read_bytes(), original_task)
 
@@ -585,6 +590,267 @@ class InstallSpecEnforcementTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
         data = json.loads((task_dir / "task.json").read_text(encoding="utf-8"))
         self.assertEqual(data["spec_binding"]["protocols"], ["master:x-protocol"])
+
+
+class WriteGateInstallTests(unittest.TestCase):
+    """Exercise the write-blocking install: write-gate hook planner,
+    settings.json matcher registration, and the governance-signal recorder."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        (self.root / ".claude" / "hooks").mkdir(parents=True, exist_ok=True)
+        self.module = _load_installer_module()
+
+    def _write_settings(self, pre=None):
+        settings = self.root / ".claude" / "settings.json"
+        settings.write_text(
+            json.dumps({"hooks": {"PreToolUse": pre if pre is not None else []}}, indent=2),
+            encoding="utf-8",
+        )
+        return settings
+
+    # --- write-gate hook planner ---------------------------------------------
+
+    def test_write_gate_hook_inserts_when_missing(self) -> None:
+        plan = self.module.plan_write_gate_hook_patch(self.root)
+        self.assertEqual(plan["action"], "insert")
+        self.assertIn("frontend-write-gate.py", plan["path"])
+        self.assertIn("_pomaster_eval_frontend_planner_gate", plan["new_text"])
+
+    def test_write_gate_hook_is_idempotent(self) -> None:
+        target = self.root / ".claude" / "hooks" / "frontend-write-gate.py"
+        target.write_text(self.module.WRITE_GATE_HOOK_INJECTION, encoding="utf-8")
+        plan = self.module.plan_write_gate_hook_patch(self.root)
+        self.assertEqual(plan["action"], "noop")
+
+    def test_write_gate_hook_updates_when_content_differs(self) -> None:
+        target = self.root / ".claude" / "hooks" / "frontend-write-gate.py"
+        target.write_text("# stale\n", encoding="utf-8")
+        plan = self.module.plan_write_gate_hook_patch(self.root)
+        self.assertEqual(plan["action"], "update")
+
+    def test_write_gate_hook_content_is_valid_python(self) -> None:
+        import ast
+        ast.parse(self.module.WRITE_GATE_HOOK_INJECTION)
+
+    # --- settings.json registration ------------------------------------------
+
+    def test_settings_registers_matcher_when_absent(self) -> None:
+        self._write_settings()
+        plan = self.module.plan_settings_patch(self.root)
+        self.assertEqual(plan["action"], "update")
+        data = json.loads(plan["new_text"])
+        pre = data["hooks"]["PreToolUse"]
+        self.assertEqual(len(pre), 1)
+        self.assertEqual(pre[0]["matcher"], "Edit|Write|MultiEdit")
+        self.assertIn("frontend-write-gate.py", pre[0]["hooks"][0]["command"])
+
+    def test_settings_registration_is_idempotent(self) -> None:
+        self._write_settings()
+        once = json.loads(self.module.plan_settings_patch(self.root)["new_text"])
+        settings = self.root / ".claude" / "settings.json"
+        settings.write_text(json.dumps(once, indent=2), encoding="utf-8")
+        plan = self.module.plan_settings_patch(self.root)
+        self.assertEqual(plan["action"], "noop")
+        # still exactly one write-gate entry
+        data = json.loads(plan["new_text"])
+        cmds = [
+            h.get("command", "")
+            for e in data["hooks"]["PreToolUse"]
+            for h in e.get("hooks", [])
+        ]
+        self.assertEqual(sum("frontend-write-gate.py" in c for c in cmds), 1)
+
+    def test_settings_preserves_existing_entries(self) -> None:
+        self._write_settings(
+            pre=[{"matcher": "Task", "hooks": [{"type": "command", "command": "python .claude/hooks/inject-subagent-context.py"}]}]
+        )
+        plan = self.module.plan_settings_patch(self.root)
+        data = json.loads(plan["new_text"])
+        pre = data["hooks"]["PreToolUse"]
+        self.assertEqual(len(pre), 2)
+        self.assertEqual(pre[0]["matcher"], "Task")
+        self.assertEqual(pre[1]["matcher"], "Edit|Write|MultiEdit")
+
+    def test_settings_missing_is_skip_not_error(self) -> None:
+        plan = self.module.plan_settings_patch(self.root)
+        self.assertEqual(plan["action"], "skip")
+
+    def test_settings_unparseable_is_error(self) -> None:
+        (self.root / ".claude" / "settings.json").write_text("{not json", encoding="utf-8")
+        plan = self.module.plan_settings_patch(self.root)
+        self.assertEqual(plan["action"], "error")
+
+    # --- governance-signal recorder -------------------------------------------
+
+    def _recorder_ns(self):
+        return _exec_task_py_injection(
+            get_repo_root=lambda: self.root,
+            resolve_task_dir=lambda name, root: root / ".trellis" / "tasks" / name,
+        )
+
+    def _plant_task(self):
+        task_dir = self.root / ".trellis" / "tasks" / "demo"
+        task_dir.mkdir(parents=True, exist_ok=True)
+        (task_dir / "task.json").write_text('{"id": "demo"}', encoding="utf-8")
+        return task_dir
+
+    def test_recorder_architecture_ready(self) -> None:
+        ns = self._recorder_ns()
+        task_dir = self._plant_task()
+        from types import SimpleNamespace
+        rc = ns["cmd_governance_signal"](
+            SimpleNamespace(dir="demo", signal="architecture_ready", state="blocked", degraded=None, reason="no adapter")
+        )
+        self.assertEqual(rc, 0)
+        data = json.loads((task_dir / "task.json").read_text(encoding="utf-8"))
+        self.assertEqual(data["architecture_ready"]["state"], "blocked")
+        self.assertEqual(data["architecture_ready"]["reason"], "no adapter")
+
+    def test_recorder_governance_degraded(self) -> None:
+        ns = self._recorder_ns()
+        task_dir = self._plant_task()
+        from types import SimpleNamespace
+        rc = ns["cmd_governance_signal"](
+            SimpleNamespace(dir="demo", signal="governance_degraded", state=None, degraded="true", reason="entropy")
+        )
+        self.assertEqual(rc, 0)
+        data = json.loads((task_dir / "task.json").read_text(encoding="utf-8"))
+        self.assertIs(data["governance_degraded"]["degraded"], True)
+
+    def test_recorder_rejects_bad_state(self) -> None:
+        ns = self._recorder_ns()
+        self._plant_task()
+        from types import SimpleNamespace
+        rc = ns["cmd_governance_signal"](
+            SimpleNamespace(dir="demo", signal="architecture_ready", state="maybe", degraded=None, reason="")
+        )
+        self.assertEqual(rc, 1)
+
+    def test_recorder_rejects_unknown_signal(self) -> None:
+        ns = self._recorder_ns()
+        self._plant_task()
+        from types import SimpleNamespace
+        rc = ns["cmd_governance_signal"](
+            SimpleNamespace(dir="demo", signal="nonsense", state=None, degraded=None, reason="")
+        )
+        self.assertEqual(rc, 1)
+
+
+class WriteGateHookRuntimeTests(unittest.TestCase):
+    """Run the generated frontend-write-gate.py as a real PreToolUse subprocess
+    against a fabricated consumer project and assert deny/allow behavior."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.module = _load_installer_module()
+        # write the generated hook into the consumer's .claude/hooks/
+        hooks = self.root / ".claude" / "hooks"
+        hooks.mkdir(parents=True, exist_ok=True)
+        self.hook = hooks / "frontend-write-gate.py"
+        self.hook.write_text(self.module.WRITE_GATE_HOOK_INJECTION, encoding="utf-8")
+        # fabricate a git repo + trellis scripts with a controllable active task
+        (self.root / ".git").mkdir()
+        common = self.root / ".trellis" / "scripts" / "common"
+        common.mkdir(parents=True, exist_ok=True)
+        (common / "__init__.py").write_text("", encoding="utf-8")
+        self.task_dir = self.root / ".trellis" / "tasks" / "fe-task"
+        self.task_dir.mkdir(parents=True, exist_ok=True)
+        # resolver returns the active (non-stale) frontend task
+        (common / "active_task.py").write_text(
+            "class _R:\n"
+            "    def __init__(self, task_path, stale):\n"
+            "        self.task_path = task_path; self.stale = stale\n"
+            "def resolve_active_task(root, input_data, platform=None):\n"
+            "    return _R('.trellis/tasks/fe-task', False)\n",
+            encoding="utf-8",
+        )
+
+    def _write_frontend_task(self, gate_status):
+        (self.task_dir / "task.json").write_text(
+            json.dumps({
+                "spec_binding": {"protocols": ["master:x-protocol"]},
+                "frontend_planner": {"gate_status": gate_status, "stage": "P2"},
+            }),
+            encoding="utf-8",
+        )
+
+    def _write_lifecycle(self, p2_state):
+        lc = self.root / "outputs" / "frontend" / "10_planned" / "00_lifecycle.yaml"
+        lc.parent.mkdir(parents=True, exist_ok=True)
+        lc.write_text(
+            json.dumps({"gates": {"P2": {"state": p2_state}}}),
+            encoding="utf-8",
+        )
+
+    def _run_hook(self, file_path):
+        payload = json.dumps({
+            "tool_name": "Edit",
+            "tool_input": {"file_path": str(file_path)},
+            "cwd": str(self.root),
+        })
+        completed = subprocess.run(
+            [sys.executable, str(self.hook)],
+            input=payload, capture_output=True, text=True, encoding="utf-8",
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        return json.loads(completed.stdout)
+
+    def test_denies_source_write_when_gate_not_passed(self) -> None:
+        self._write_frontend_task(gate_status="pending")
+        self._write_lifecycle(p2_state="pending")  # P2 not authorized -> gate fails
+        out = self._run_hook(self.root / "src" / "app.ts")
+        decision = out["hookSpecificOutput"]["permissionDecision"]
+        self.assertEqual(decision, "deny")
+        self.assertIn("permissionDecisionReason", out["hookSpecificOutput"])
+
+    def test_allows_source_write_when_gate_passed(self) -> None:
+        self._write_frontend_task(gate_status="passed")
+        self._write_lifecycle(p2_state="passed")
+        # component-selection register (empty = no high-risk) + passing factsources
+        planned = self.root / "outputs" / "frontend" / "10_planned"
+        (planned / "component-selection-register.yaml").write_text(
+            json.dumps({"component_selections": []}), encoding="utf-8")
+        (planned / "architecture-constraints.yaml").write_text(
+            json.dumps({"layers": []}), encoding="utf-8")
+        (planned / "state-ownership-matrix.yaml").write_text(
+            json.dumps({"states": []}), encoding="utf-8")
+        (planned / "vendor-adapter-registry.yaml").write_text(
+            json.dumps({"libraries": []}), encoding="utf-8")
+        out = self._run_hook(self.root / "src" / "app.ts")
+        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "allow")
+
+    def test_allowlist_passes_trellis_task_files(self) -> None:
+        self._write_frontend_task(gate_status="pending")
+        self._write_lifecycle(p2_state="pending")
+        out = self._run_hook(self.root / ".trellis" / "tasks" / "fe-task" / "task.json")
+        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "allow")
+
+    def test_allowlist_passes_markdown(self) -> None:
+        self._write_frontend_task(gate_status="pending")
+        self._write_lifecycle(p2_state="pending")
+        out = self._run_hook(self.root / "docs" / "guide.md")
+        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "allow")
+
+    def test_allowlist_passes_outputs(self) -> None:
+        self._write_frontend_task(gate_status="pending")
+        self._write_lifecycle(p2_state="pending")
+        out = self._run_hook(self.root / "outputs" / "frontend" / "x.ts")
+        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "allow")
+
+    def test_allows_when_no_file_path(self) -> None:
+        payload = json.dumps({"tool_name": "Edit", "tool_input": {}, "cwd": str(self.root)})
+        completed = subprocess.run(
+            [sys.executable, str(self.hook)],
+            input=payload, capture_output=True, text=True, encoding="utf-8",
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        out = json.loads(completed.stdout)
+        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "allow")
 
 
 class HookInjectionDualSchemaTests(unittest.TestCase):
@@ -1422,6 +1688,49 @@ class PlannerGateEvalTests(unittest.TestCase):
         r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
         self.assertIn("迁移未闭环", r["reason"])
         self.assertIn("migration not closed", r["reason"])
+
+    # --- extended gate signals (fail-open when unset) -------------------------
+
+    def _write_passing_gate(self):
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        self._write_lifecycle(p2_state="passed")
+        self._write_register()
+
+    def _set_signal(self, key, value):
+        data = json.loads((self.task_dir / "task.json").read_text(encoding="utf-8"))
+        data[key] = value
+        (self.task_dir / "task.json").write_text(json.dumps(data), encoding="utf-8")
+
+    def test_unset_signals_do_not_block(self) -> None:
+        self._write_passing_gate()
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertTrue(r["passed"])
+
+    def test_architecture_ready_blocked_blocks(self) -> None:
+        self._write_passing_gate()
+        self._set_signal("architecture_ready", {"state": "blocked", "reason": "no adapter"})
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertFalse(r["passed"])
+        self.assertEqual(r["failed_check"], "architecture_ready")
+
+    def test_architecture_ready_ready_does_not_block(self) -> None:
+        self._write_passing_gate()
+        self._set_signal("architecture_ready", {"state": "ready"})
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertTrue(r["passed"])
+
+    def test_governance_degraded_true_blocks(self) -> None:
+        self._write_passing_gate()
+        self._set_signal("governance_degraded", {"degraded": True, "reason": "entropy high"})
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertFalse(r["passed"])
+        self.assertEqual(r["failed_check"], "governance_degraded")
+
+    def test_governance_degraded_false_does_not_block(self) -> None:
+        self._write_passing_gate()
+        self._set_signal("governance_degraded", {"degraded": False})
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertTrue(r["passed"])
 
 
 class PlannerGateRecorderTests(unittest.TestCase):

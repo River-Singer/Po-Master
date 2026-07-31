@@ -73,6 +73,8 @@ TARGETS = {
     "hook": Path(".claude") / "hooks" / "session-start.py",
     "task_py": Path(".trellis") / "scripts" / "task.py",
     "subagent_hook": Path(".claude") / "hooks" / "inject-subagent-context.py",
+    "write_gate_hook": Path(".claude") / "hooks" / "frontend-write-gate.py",
+    "settings": Path(".claude") / "settings.json",
 }
 
 # Marker used to bracket the frontend planner gate CALL sites (inside
@@ -81,6 +83,9 @@ TARGETS = {
 # touch the call-site blocks, and vice versa.
 PLANNER_GATE_MARKER_START = "# pomaster:planner-gate-start"
 PLANNER_GATE_MARKER_END = "# pomaster:planner-gate-end"
+
+WRITE_GATE_MARKER_START = "# pomaster:write-gate-start"
+WRITE_GATE_MARKER_END = "# pomaster:write-gate-end"
 
 
 HOOK_INJECTION = '''# ---------------------------------------------------------------------------
@@ -816,6 +821,36 @@ def _pomaster_eval_frontend_planner_gate(repo_root, task_dir):
                 "否则视为旧实现未删除。更新 outputs/frontend/10_planned/migration-ledger.yaml 后重试。"
             )
             return result
+    # --- OPTIONAL extended gate signals (fail-open when unset) ---------------
+    # These are recorded via ``task.py governance-signal`` by out-of-band
+    # producers (architecture-advisor / entropy-audit, currently manual). A
+    # signal left unset is treated as not-applicable and does NOT block; only
+    # an explicitly negative signal blocks. This keeps the gate fail-closed on
+    # the wired checks above while staying fail-open on not-yet-wired signals.
+    arch = data.get("architecture_ready") if isinstance(data, dict) else None
+    if isinstance(arch, dict):
+        arch_state = str(arch.get("state", "")).lower()
+        if arch_state in ("blocked", "failed"):
+            result["passed"] = False
+            result["failed_check"] = "architecture_ready"
+            result["reason"] = (
+                "组件架构门禁未就绪 / component architecture gate not ready: "
+                "architecture_ready.state=" + arch_state + " ("
+                + str(arch.get("reason", "")) + "). 需先解决 architecture-advisor "
+                "报告的阻断问题并登记 COMPONENT_ARCHITECTURE_READY。"
+            )
+            return result
+    gov = data.get("governance_degraded") if isinstance(data, dict) else None
+    if isinstance(gov, dict):
+        gov_deg = gov.get("degraded")
+        if gov_deg is True or str(gov_deg).lower() == "true":
+            result["passed"] = False
+            result["failed_check"] = "governance_degraded"
+            result["reason"] = (
+                "前端治理已降级 / frontend governance degraded (FRONTEND_GOVERNANCE_DEGRADED): "
+                + str(gov.get("reason", "")) + ". 熵增审计超阈值，需先收敛再回到页面开发。"
+            )
+            return result
     return result
 '''
 
@@ -1048,6 +1083,67 @@ def cmd_planner_gate(args):
         Colors.GREEN,
     ))
     return 0
+
+
+def cmd_governance_signal(args):
+    """Recorder: write an extended gate signal into task.json.
+
+    Two signals (consumer-side of the write-blocking multi-signal extension;
+    producers are out-of-band advisors/audits):
+      - architecture_ready    -> task.json.architecture_ready{state,reason,updated_at}
+      - governance_degraded   -> task.json.governance_degraded{degraded,reason,updated_at}
+
+    The eval gate (_pomaster_eval_frontend_planner_gate) reads these as
+    OPTIONAL fail-open checks: only an explicitly negative value blocks.
+    """
+    from datetime import datetime, timezone
+    repo_root = get_repo_root()
+    full_path = resolve_task_dir(args.dir, repo_root)
+    if not full_path.is_dir():
+        print(colored(f"Error: Task not found: {args.dir}", Colors.RED))
+        return 1
+    task_json = full_path / FILE_TASK_JSON
+    if not task_json.is_file():
+        print(colored(f"Error: task.json missing at {task_json}", Colors.RED))
+        return 1
+    data = read_json(task_json) or {}
+    if not isinstance(data, dict):
+        print(colored("Error: task.json root is not an object", Colors.RED))
+        return 1
+    signal = (args.signal or "").strip()
+    now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    if signal == "architecture_ready":
+        state = (args.state or "").strip().lower()
+        if state not in ("ready", "blocked", "failed"):
+            print(colored(
+                f"Error: --state must be one of ready|blocked|failed (got: {args.state})",
+                Colors.RED,
+            ))
+            return 1
+        data["architecture_ready"] = {
+            "state": state, "reason": args.reason or "", "updated_at": now,
+        }
+    elif signal == "governance_degraded":
+        degraded = (args.degraded or "").strip().lower()
+        if degraded not in ("true", "false"):
+            print(colored(
+                f"Error: --degraded must be true|false (got: {args.degraded})",
+                Colors.RED,
+            ))
+            return 1
+        data["governance_degraded"] = {
+            "degraded": degraded == "true",
+            "reason": args.reason or "", "updated_at": now,
+        }
+    else:
+        print(colored(
+            f"Error: unknown signal '{signal}' (expected architecture_ready|governance_degraded)",
+            Colors.RED,
+        ))
+        return 1
+    write_json(task_json, data)
+    print(colored(f"Recorded signal {signal} to {full_path.name}", Colors.GREEN))
+    return 0
 # --- end pomaster spec-enforcement -----------------------------------------
 '''
 
@@ -1092,6 +1188,25 @@ TASK_PY_SUBPARSER_INJECTION = '''
         help="A check entry as name=state (repeatable)",
     )
     planner_gate_parser.set_defaults(func=cmd_planner_gate)
+
+    # pomaster:planner-gate-call - governance-signal subparser (records extended gate signals)
+    governance_signal_parser = subparsers.add_parser(
+        "governance-signal",
+        help="Record an extended gate signal (architecture_ready / governance_degraded) in task.json.",
+    )
+    governance_signal_parser.add_argument("dir", help="Task directory or task name")
+    governance_signal_parser.add_argument(
+        "signal", choices=("architecture_ready", "governance_degraded"),
+        help="Which signal to record",
+    )
+    governance_signal_parser.add_argument(
+        "--state", default=None, help="architecture_ready state: ready|blocked|failed"
+    )
+    governance_signal_parser.add_argument(
+        "--degraded", default=None, help="governance_degraded flag: true|false"
+    )
+    governance_signal_parser.add_argument("--reason", default="", help="Optional reason note")
+    governance_signal_parser.set_defaults(func=cmd_governance_signal)
 '''
 
 
@@ -1102,6 +1217,7 @@ TASK_PY_SUBPARSER_INJECTION = '''
 TASK_PY_DISPATCH_INJECTION = (
     '        "bind-spec": cmd_bind_spec,  # pomaster:spec-enforcement-call\n'
     '        "planner-gate": cmd_planner_gate,  # pomaster:planner-gate-call\n'
+    '        "governance-signal": cmd_governance_signal,  # pomaster:planner-gate-call\n'
 )
 
 
@@ -1188,6 +1304,133 @@ def _pomaster_subagent_frontend_gate(input_data, repo_root):
         + eval_result["reason"]
     )
 '''
+
+
+# Full content of the NEW file-layer write-gate hook
+# (``.claude/hooks/frontend-write-gate.py``), PreToolUse on
+# ``Edit|Write|MultiEdit``. Reuses PLANNER_GATE_HELPERS (the same eval logic as
+# task.py + the subagent hook) so a failed frontend planner gate denies source
+# writes from the main agent too — closing the gap the dispatch-layer gate
+# cannot reach. Clean no-op (allow) on any unexpected condition so the gate
+# can never wedge development. The ENTIRE string is written verbatim to the
+# target file; the write-gate marker pair is embedded in the body so re-runs
+# can detect an existing install.
+WRITE_GATE_HOOK_INJECTION = (
+    PLANNER_GATE_HELPERS
+    + '''
+
+# --- file-layer write gate (PreToolUse on Edit|Write|MultiEdit) --------------
+
+
+def _pomaster_write_gate_hook_main():
+    """PreToolUse on Edit|Write|MultiEdit: deny source writes when the active
+    frontend task's planner gate has not passed.
+
+    Path allowlist: non-source paths (.trellis/, outputs/, .claude/, docs/,
+    *.md, and other bookkeeping/governance files) are always allowed — the gate
+    only guards real source code. Everything fails open (allow) on unexpected
+    input so the hook can never wedge development.
+    """
+    import json as _json
+    import os as _os
+    import sys as _sys
+    from pathlib import Path as _Path
+
+    # Force stdout to UTF-8 so the bilingual (Chinese) deny reason never
+    # crashes on a non-UTF-8 console (e.g. Windows GBK cp936). The hook's only
+    # output is JSON on stdout.
+    if _sys.platform.startswith("win"):
+        try:
+            _sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
+    def _allow():
+        print(_json.dumps({"hookSpecificOutput": {
+            "hookEventName": "PreToolUse", "permissionDecision": "allow"}}))
+        _sys.exit(0)
+
+    try:
+        input_data = _json.load(_sys.stdin)
+    except Exception:
+        _allow()
+    try:
+        tool_input = input_data.get("tool_input", {}) or {}
+        file_path = (
+            tool_input.get("file_path")
+            or tool_input.get("filePath")
+            or tool_input.get("path")
+            or ""
+        )
+        if not file_path:
+            _allow()
+        cwd = input_data.get("cwd", _os.getcwd())
+        p = _Path(file_path)
+        if not p.is_absolute():
+            p = (_Path(cwd) / p)
+        p = p.resolve()
+
+        # --- path allowlist: only real source code is gated -------------------
+        norm = p.as_posix().lower()
+        name = p.name.lower()
+        if name.endswith((".md", ".markdown", ".jsonl")):
+            _allow()
+        parts = [seg.lower() for seg in p.parts]
+        if any(seg in (".trellis", "outputs", ".claude", "docs", "node_modules",
+                       ".git", "dist", "build", "__pycache__")
+               for seg in parts):
+            _allow()
+        if "/.trellis/" in norm or "/outputs/" in norm:
+            _allow()
+
+        repo_root = _Path(cwd).resolve()
+        while repo_root != repo_root.parent:
+            if (repo_root / ".git").exists() or (repo_root / ".trellis").is_dir():
+                break
+            repo_root = repo_root.parent
+
+        scripts_dir = repo_root / ".trellis" / "scripts"
+        if str(scripts_dir) not in _sys.path:
+            _sys.path.insert(0, str(scripts_dir))
+        try:
+            from common.active_task import resolve_active_task  # type: ignore[import-not-found]
+        except Exception:
+            _allow()
+        try:
+            active = resolve_active_task(_Path(repo_root), input_data, platform=None)
+        except Exception:
+            _allow()
+        if not getattr(active, "task_path", None) or getattr(active, "stale", False):
+            _allow()
+        task_dir = _Path(repo_root) / active.task_path
+        if not task_dir.is_dir():
+            _allow()
+        ev = _pomaster_eval_frontend_planner_gate(repo_root, task_dir)
+        if not ev.get("frontend") or ev.get("passed"):
+            _allow()
+        reason = (
+            "前端写阻断：源码写入被拒绝（前端规划员门禁未过）/ "
+            "Frontend write gate BLOCKED: source write denied. "
+            "失败检查 / failed check: " + str(ev.get("failed_check"))
+            + ". 原因 / reason: " + str(ev.get("reason"))
+        )
+        print(_json.dumps({"hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": reason,
+        }}, ensure_ascii=False))
+        _sys.exit(0)
+    except SystemExit:
+        raise
+    except Exception:
+        _allow()
+
+
+if __name__ == "__main__":
+    _pomaster_write_gate_hook_main()
+'''
+)
+
 
 
 def _refuse_symlink(path: Path) -> None:
@@ -1481,6 +1724,137 @@ def plan_subagent_hook_patch(project_root: Path) -> dict:
     }
 
 
+def plan_write_gate_hook_patch(project_root: Path) -> dict:
+    """Plan creating/updating ``.claude/hooks/frontend-write-gate.py``.
+
+    A NEW self-contained hook file (PreToolUse on ``Edit|Write|MultiEdit``).
+    Idempotent: the whole file is regenerated from ``WRITE_GATE_HOOK_INJECTION``
+    on every run, so re-installs are byte-identical (action ``update`` only
+    when content actually differs, else ``insert``/``noop``).
+    """
+    hook_path = project_root / TARGETS["write_gate_hook"]
+    if hook_path.exists():
+        _refuse_symlink(hook_path)
+    body = WRITE_GATE_HOOK_INJECTION
+    if hook_path.is_file():
+        current = hook_path.read_text(encoding="utf-8")
+        if current == body:
+            return {
+                "path": str(hook_path),
+                "action": "noop",
+                "new_text": current,
+                "current_bytes": len(current),
+                "new_bytes": len(current),
+            }
+        return {
+            "path": str(hook_path),
+            "action": "update",
+            "new_text": body,
+            "current_bytes": len(current),
+            "new_bytes": len(body),
+        }
+    return {
+        "path": str(hook_path),
+        "action": "insert",
+        "new_text": body,
+        "current_bytes": 0,
+        "new_bytes": len(body),
+    }
+
+
+def plan_settings_patch(project_root: Path) -> dict:
+    """Plan registering the ``Edit|Write|MultiEdit`` PreToolUse matcher in
+    ``.claude/settings.json`` pointing at the write-gate hook.
+
+    This is the installer's FIRST settings.json patch (prior targets were
+    hook/task.py files only). Idempotent: an existing PreToolUse entry whose
+    command references ``frontend-write-gate.py`` is left untouched; otherwise
+    a new matcher entry is appended. Fails closed (returns action ``error``)
+    when settings.json is missing or unparseable so a silent no-registration
+    cannot mask a broken install.
+    """
+    settings_path = project_root / TARGETS["settings"]
+    if not settings_path.is_file():
+        return {
+            "path": str(settings_path),
+            "action": "skip",
+            "reason": "settings.json missing",
+        }
+    _refuse_symlink(settings_path)
+    raw = settings_path.read_text(encoding="utf-8")
+    try:
+        data = json.loads(raw)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return {
+            "path": str(settings_path),
+            "action": "error",
+            "reason": "settings.json is not parseable JSON (refusing to rewrite)",
+        }
+    if not isinstance(data, dict):
+        return {
+            "path": str(settings_path),
+            "action": "error",
+            "reason": "settings.json root is not an object",
+        }
+
+    hooks = data.setdefault("hooks", {})
+    if not isinstance(hooks, dict):
+        return {
+            "path": str(settings_path),
+            "action": "error",
+            "reason": "settings.json hooks is not an object",
+        }
+    pre = hooks.setdefault("PreToolUse", [])
+    if not isinstance(pre, list):
+        return {
+            "path": str(settings_path),
+            "action": "error",
+            "reason": "settings.json hooks.PreToolUse is not a list",
+        }
+
+    # Idempotency: already registered if any hook command references the file.
+    already = False
+    for entry in pre:
+        if not isinstance(entry, dict):
+            continue
+        for h in entry.get("hooks", []) or []:
+            if isinstance(h, dict) and "frontend-write-gate.py" in str(h.get("command", "")):
+                already = True
+                break
+        if already:
+            break
+
+    if already:
+        return {
+            "path": str(settings_path),
+            "action": "noop",
+            "new_text": raw,
+            "current_bytes": len(raw),
+            "new_bytes": len(raw),
+        }
+
+    pre.append(
+        {
+            "matcher": "Edit|Write|MultiEdit",
+            "hooks": [
+                {
+                    "type": "command",
+                    "command": "python .claude/hooks/frontend-write-gate.py",
+                    "timeout": 30,
+                }
+            ],
+        }
+    )
+    new_text = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+    return {
+        "path": str(settings_path),
+        "action": "update",
+        "new_text": new_text,
+        "current_bytes": len(raw),
+        "new_bytes": len(new_text),
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="install_spec_enforcement", description=__doc__)
     parser.add_argument("--project-root", required=True, help="Consumer project root")
@@ -1497,6 +1871,8 @@ def main() -> int:
         plan_hook_patch(root),
         plan_task_py_patch(root),
         plan_subagent_hook_patch(root),
+        plan_write_gate_hook_patch(root),
+        plan_settings_patch(root),
     ]
 
     report = {
@@ -1512,13 +1888,24 @@ def main() -> int:
         print("[install_spec_enforcement] DRY-RUN: nothing written. Pass --confirm to apply.")
         return 0
 
+    rc = 0
     for plan in plans:
-        if plan.get("action") == "skip":
+        action = plan.get("action")
+        if action in ("skip", "noop"):
+            continue
+        if action == "error":
+            # Fail closed on a broken target (e.g. unparseable settings.json)
+            # rather than silently leaving the write gate unregistered.
+            print(
+                f"[install_spec_enforcement] ERROR {plan['path']}: {plan.get('reason')}",
+                file=sys.stderr,
+            )
+            rc = 1
             continue
         target = Path(plan["path"])
         _atomic_write(target, plan["new_text"])
         print(f"[install_spec_enforcement] wrote {target}")
-    return 0
+    return rc
 
 
 if __name__ == "__main__":
