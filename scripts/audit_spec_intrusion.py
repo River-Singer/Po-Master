@@ -148,6 +148,38 @@ TIMESTAMP_LINE = re.compile(r"^\s*\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}")
 
 DIALOG_TURN = re.compile(r"^\s*(User|Assistant|Human|AI|Claude)\s*:\s+\S")
 
+# ---------------------------------------------------------------------------
+# Content-guard patterns (spec-content-guard mode)
+# Scans .trellis/spec/frontend/**, .trellis/spec/backend/**, and
+# .trellis/spec/guides/** for session/version/path/personal/TODO pollution.
+# ---------------------------------------------------------------------------
+
+CONTENT_GUARD_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
+CONTENT_GUARD_VERSION = re.compile(r"\b(structure_version|v\d+)\b", re.IGNORECASE)
+CONTENT_GUARD_SESSION_LOG = re.compile(
+    r"\b(log-202\d|session|对话|讨论)\b", re.IGNORECASE
+)
+CONTENT_GUARD_PERSONAL = re.compile(
+    r"\b(Serperior)\b|由.*提出|经.*讨论", re.IGNORECASE
+)
+CONTENT_GUARD_TODO_FIXME = re.compile(r"\b(TODO|FIXME)\b")
+
+# Path-like references that spec prose should not contain.
+CONTENT_GUARD_NON_PROJECT_PATH = re.compile(
+    r"\b(doc|outputs)/[a-zA-Z0-9_./\-]+|[A-Za-z]:\\[^\s]+|^/[^\s]+",
+    re.IGNORECASE,
+)
+
+
+CONTENT_GUARD_CATEGORIES = {
+    "date": CONTENT_GUARD_DATE,
+    "version_marker": CONTENT_GUARD_VERSION,
+    "session_log_reference": CONTENT_GUARD_SESSION_LOG,
+    "personal_attribution": CONTENT_GUARD_PERSONAL,
+    "non_project_path": CONTENT_GUARD_NON_PROJECT_PATH,
+    "todo_fixme": CONTENT_GUARD_TODO_FIXME,
+}
+
 # Baseline pollution: tokens that only make sense in a project guide.  We
 # only fire when scanning `.trellis/spec/frontend/**` or
 # `.trellis/spec/backend/**` universal baselines (never guides,
@@ -182,6 +214,33 @@ class AuditReport:
             "hard_fail_count": len(self.hard_fail),
             "warning_count": len(self.warning),
             "scanned_files": self.scanned_files,
+        }
+
+
+@dataclass
+class ContentGuardViolation:
+    file: str
+    line: int
+    category: str
+    pattern: str
+    excerpt: str
+
+
+@dataclass
+class ContentGuardReport:
+    scan_scope: str
+    scanned_files: int
+    violations: list[ContentGuardViolation] = field(default_factory=list)
+
+    @property
+    def summary(self) -> dict[str, int]:
+        return {
+            "violation_count": len(self.violations),
+            "scanned_files": self.scanned_files,
+            "by_category": {
+                category: sum(1 for v in self.violations if v.category == category)
+                for category in CONTENT_GUARD_CATEGORIES
+            },
         }
 
 
@@ -530,6 +589,81 @@ def _format_json(report: AuditReport) -> str:
     return json.dumps(payload, ensure_ascii=False, indent=2)
 
 
+# ---------------------------------------------------------------------------
+# Content-guard implementation
+# ---------------------------------------------------------------------------
+
+def _content_guard_scan_dirs(project_root: Path) -> list[Path]:
+    spec_root = project_root / ".trellis" / "spec"
+    return [
+        spec_root / "frontend",
+        spec_root / "backend",
+        spec_root / "guides",
+    ]
+
+
+def _scan_content_guard_line(
+    rel_posix: str, lineno: int, line: str
+) -> list[ContentGuardViolation]:
+    violations: list[ContentGuardViolation] = []
+    for category, pattern in CONTENT_GUARD_CATEGORIES.items():
+        for match in pattern.finditer(line):
+            violations.append(
+                ContentGuardViolation(
+                    file=rel_posix,
+                    line=lineno,
+                    category=category,
+                    pattern=pattern.pattern,
+                    excerpt=_sanitize_excerpt(match.group(0)),
+                )
+            )
+    return violations
+
+
+def content_guard(project_root: Path) -> ContentGuardReport:
+    project_root = project_root.resolve()
+    scan_dirs = _content_guard_scan_dirs(project_root)
+    scan_scope = " + ".join(
+        str(p.relative_to(project_root)).replace("\\", "/") + "/**" for p in scan_dirs
+    )
+
+    violations: list[ContentGuardViolation] = []
+    scanned_count = 0
+
+    for file_path in _iter_target_files(project_root, scan_dirs):
+        rel_posix = file_path.relative_to(project_root).as_posix()
+        try:
+            text = file_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        scanned_count += 1
+        lines = text.splitlines()
+
+        for idx, line in enumerate(lines):
+            lineno = idx + 1
+            violations.extend(_scan_content_guard_line(rel_posix, lineno, line))
+
+    return ContentGuardReport(
+        scan_scope=scan_scope,
+        scanned_files=scanned_count,
+        violations=violations,
+    )
+
+
+def _format_content_guard_json(report: ContentGuardReport) -> str:
+    payload = {
+        "scan_scope": report.scan_scope,
+        "scanned_files": report.scanned_files,
+        "violations": [asdict(item) for item in report.violations],
+        "summary": report.summary,
+    }
+    return json.dumps(payload, ensure_ascii=False, indent=2)
+
+
+def _content_guard_report_path(project_root: Path) -> Path:
+    return project_root / "outputs" / "audit" / "spec-content-guard-report.json"
+
+
 def _exit_code(report: AuditReport) -> int:
     if report.hard_fail:
         return 2
@@ -553,7 +687,33 @@ def main(argv: list[str] | None = None) -> int:
         help="Restrict scan to the component's authority subtree.",
     )
     parser.add_argument("--json", action="store_true", help="Emit JSON instead of YAML.")
+    parser.add_argument(
+        "--content-guard",
+        action="store_true",
+        help=(
+            "Run spec-content-guard mode: scan .trellis/spec/frontend/**, "
+            ".trellis/spec/backend/**, and .trellis/spec/guides/** for "
+            "dates, version markers, session/log references, personal "
+            "attribution, non-project paths, and TODO/FIXME. Writes "
+            "outputs/audit/spec-content-guard-report.json."
+        ),
+    )
     args = parser.parse_args(argv)
+
+    if args.content_guard:
+        try:
+            report = content_guard(args.project_root)
+        except ValueError as exc:
+            print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False), file=sys.stderr)
+            return 2
+
+        report_path = _content_guard_report_path(args.project_root)
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        report_text = _format_content_guard_json(report)
+        report_path.write_text(report_text, encoding="utf-8")
+
+        print(report_text)
+        return 1 if report.violations else 0
 
     try:
         report = audit(args.project_root, args.component_owner)

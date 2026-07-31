@@ -1013,6 +1013,8 @@
       "outputs/traceability/index.yaml",
       "outputs/handoffs/index.yaml",
       "outputs/.pomaster",
+      "outputs/archive/",
+      "outputs/audit/",
       "outputs/skill-invocations",
       ".trellis/tasks/<task>/delivery/pomaster"
     ]

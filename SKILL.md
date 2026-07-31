@@ -15,6 +15,49 @@ Route nine fixed product-development components as one package without blending 
 4. For each loaded component, read its complete `SKILL.md`, then apply its adapter. Never replace an original workflow with an adapter summary.
 5. Keep BP facts, planned frontend artifacts, verified anatomy, handoffs, code rules, and task receipts in their declared owners. Role components own no `outputs/**`; their sub-skill invocations write only below `outputs/skill-invocations/**`, except for an explicitly documented narrow runtime-log exception.
 
+## SPEC-CONTENT-GUARD: before routing to any component or `trellis-update-spec`
+
+PoMaster must output the following guard prompt before any content is routed to a component skill or to `trellis-update-spec`:
+
+```text
+SPEC-CONTENT-GUARD: 写入 spec 前自检
+- 本段内容属于通用代码规范？→ 只能进 .trellis/spec/frontend/ 或 .trellis/spec/backend/
+- 本段内容属于项目事实/任务影响/当前切片？→ 只能进 .trellis/spec/guides/ 或 outputs/**/
+- 是否包含版本号、session 对话痕迹、非项目引用、个人归因、临时 TODO/FIXME？→ 禁止进入任何 spec
+- 是否直接复制了某次对话或某份日志的正文？→ 必须提炼为规范语言，删除来源痕迹
+```
+
+### Three-layer boundary
+
+PoMaster enforces a strict three-layer boundary for all spec and output writes:
+
+1. **`.trellis/spec/frontend/**` and `.trellis/spec/backend/**`** — universal code rules.
+   - Content here must be project-agnostic, version-agnostic, and free of session/dialog/personal/path references.
+   - It answers "how must code be written?" not "what does this project do?".
+   - Only vendored `frontend-hard-spec` and `backend-hard-spec` installers may write these baselines.
+
+2. **`.trellis/spec/guides/frontend/*.md`, `.trellis/spec/guides/backend/*.md`, and `.trellis/spec/guides/product/*.md`** — project facts and task impact.
+   - Content here binds universal rules to the current project and task slice.
+   - It answers "what does this project decide, and how does the current task affect upstream/downstream?".
+   - Each living manual must declare exact `owner`, `authority`, and `status` frontmatter and match the manifest `active_roots` claim.
+
+3. **`outputs/**`** — dynamic planning artifacts and handoffs.
+   - Content here is generated, verified, or archived through the component lifecycle.
+   - It answers "what is planned, what is verified, what is generated, and what is handed off?".
+   - Plans go to `10_planned/`, verified code facts to `20_verified/`, generated briefs to `30_generated/`, and historical material to `outputs/archive/`.
+
+### Self-check prompts for routing decisions
+
+Before any write, ask:
+
+- Is the content a universal rule? If yes, route to `.trellis/spec/frontend/` or `.trellis/spec/backend/` and run `audit_spec_intrusion.py`.
+- Is the content a project fact or task impact? If yes, route to the exact `.trellis/spec/guides/<lane>/*.md` owned by the component and run `validate_output_ownership.py`.
+- Is the content a dynamic planning artifact, handoff, or archive? If yes, route to `outputs/<component>/` or `outputs/archive/` and update the relevant discussion receipt if applicable.
+- Does the content contain any date, version marker (`structure_version`, `vN`), `log-2026`, `session`, `对话`, `讨论`, `Serperior`, `由.*提出`, `经.*讨论`, `doc/`, `outputs/`, absolute paths, `TODO`, or `FIXME`? If yes, remove or migrate it before writing to any spec.
+- Is the content a direct copy of a discussion log or chat turn? If yes, refuse to write it to spec; extract the rule/fact/artifact and rephrase it in canonical language.
+
+PoMaster does not perform the actual spec write; it only verifies the routing decision, runs the guard script, and records the outcome in `outputs/audit/`.
+
 ## 意图路由与 SOP 推荐
 
 PoMaster 使用统一 skill 索引与意图路由器。用户描述需求后，主 agent 可以：

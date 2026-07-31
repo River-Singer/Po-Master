@@ -24,6 +24,49 @@ Treat paths in `manifests/components.lock.yaml` as repository-relative roots. Ac
 - Thinking guides (`.trellis/spec/guides/*.md`), `.trellis/spec/guides/GUIDES-GOVERNANCE.md`, `.trellis/spec/guides/pomaster/**`, and `.trellis/spec/pomaster/**` are maintained exclusively by native `trellis-update-spec`; pomaster component owners never write them. Only exact `.trellis/spec/guides/{product,frontend,backend}/<manual>.md` files declared above are component-owned.
 - PoMaster aggregation owns only navigation/index artifacts and task-local aggregate receipts; it does not own domain正文.
 
+## Orchestrator-owned roots
+
+In addition to the navigation/index artifacts above, the `pomaster` orchestrator owns the following repository-relative roots:
+
+- `outputs/archive/` — long-term retention for migrated discussions, old drafts, superseded specifications, and historical snapshots. Files moved here keep their original names and timestamps.
+- `outputs/audit/` — validation reports, discussion routing receipts, spec-content-guard reports, and other governance evidence produced by orchestrator scripts.
+- `outputs/skill-invocations/` — unified landing zone for role-component sub-skill artifacts. Role components (`what-architect-should-do`, `what-tester-should-do`, `what-designer-should-do`, `what-documenter-should-do`) do not own any `outputs/**` roots themselves, but their invoked sub-skills may write per-call artifacts under `outputs/skill-invocations/<role>/<skill>/<timestamp>/`.
+
+These roots are declared in `manifests/components.lock.yaml` under `orchestrator_ownership.active_roots` and must not overlap with any component-owned active or reserved root.
+
+## `doc/` temporary status
+
+`doc/` is intentionally excluded from all component `active_roots` and is treated as a temporary draft/scratch zone. It has no active owner.
+
+- Files placed in `doc/` must be migrated to a canonical active-root location or archived in `outputs/archive/` within 7 days.
+- `doc/README.md` documents this rule.
+- `doc/.archive/` is a staging area for unclaimed drafts awaiting canonical routing or deletion.
+- Subdirectories not covered by an explicit migration plan (for example, `doc/talkwith lvxin/`) may remain until their ownership is explicitly decided, but they do not acquire implicit ownership by staying in `doc/`.
+
+## Migration rule from `doc/` to `outputs/archive/`
+
+When a discussion log, old draft, or historical snapshot is moved from `doc/` to `outputs/archive/`:
+
+1. Preserve the original filename and any embedded timestamp (for example, `log-20260731.md` stays `log-20260731.md`).
+2. Preserve the original file modification timestamp where possible.
+3. Route the file to the appropriate subdirectory: `outputs/archive/discussions/` for logs and discussion notes, `outputs/archive/promotion-YYYYMMMDD/` for promotional material, or another purpose-named subdirectory for old specification snapshots.
+4. Do not extract and copy raw log content into spec or component outputs. If a log contains actionable governance conclusions, the owning component must re-derive them in its own canonical location and language.
+
+## Lane minimum-output rules
+
+### `what-frontend-coding-should-do`
+
+- `prepare` stage: `outputs/frontend/10_planned/` must not be empty at the end of the stage. It must contain at least the planned slice relevant to the current task (for example, screen registry, component demand, API requirement registry, or predevelopment confirmation).
+- `maintain` stage: after the first implementation and every subsequent frontend change, update `outputs/frontend/20_verified/` and synchronize the `outputs/handoffs/frontend-to-backend/` lane with the current API contract and anatomy facts.
+- Generated briefs: `outputs/frontend/30_generated/` may contain implementation briefs, but generated Markdown must never masquerade as a compiler source or verified code fact.
+- Handoffs: `outputs/handoffs/frontend-to-bp/` and `outputs/handoffs/frontend-to-backend/` must remain current with the task scope and receipted at closeout.
+
+### Role-component sub-skill artifacts
+
+Role components have no active `outputs/**` roots. When a sub-skill is invoked, its artifacts must land under `outputs/skill-invocations/<role>/<skill>/<timestamp>/`. The orchestrator does not own the content semantics of these artifacts; it only owns the directory structure and routing convention.
+
+## Output ownership overlaps
+
 Reject equal or ancestor/descendant overlaps between different active writers, and reject an active root that intrudes into another component's reserved root. Directional handoffs reference a stable `CONTRACT-ID` and one authoritative owner; PoMaster must not generate a third contract body.
 
 Every living manual requires an exact per-file `active_roots` claim. Owning a
