@@ -1609,6 +1609,59 @@ def closeout(
     }
 
 
+def _derive_post_development_output(
+    status: dict[str, Any], component_receipt: dict[str, Any],
+    handoff_lane: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Encode the 11-item post-development output checklist (log-20260730-3 #38).
+
+    The maintenance receipt structurally carries the "AI 开发后必须输出" checklist
+    so the closeout record is not missing the post-dev summary. Governance-derivable
+    items are pre-filled; code-level items are scaffolded as empty lists/dicts for
+    the developer to fill.
+
+    Derived items:
+    - ``state_changes``: lifecycle track states at closeout (from ``status.tracks``).
+    - ``api_changes``: backend handoff lane signal (contract changed this round?).
+
+    Scaffolded items (governance receipt cannot see source code): added_files,
+    modified_files, deleted_files, added_components, added_classes,
+    dependency_changes, migration_status, spec_deviations, test_results.
+    """
+    tracks = status.get("tracks") if isinstance(status.get("tracks"), dict) else {}
+    state_changes = sorted(
+        [{"track": name, "state": track.get("state")}
+         for name, track in tracks.items() if isinstance(track, dict)],
+        key=lambda item: item["track"],
+    )
+    handoff_decision = (handoff_lane or {}).get("decision")
+    if handoff_decision in {"changed", "controlled-change"}:
+        api_changes = [{
+            "lane": "backend-handoff",
+            "decision": handoff_decision,
+            "changed_outputs": [
+                path for path in component_receipt.get("changed_outputs", [])
+                if isinstance(path, str)
+                and path.startswith("outputs/handoffs/frontend-to-backend/")
+            ],
+        }]
+    else:
+        api_changes = []
+    return {
+        "added_files": [],
+        "modified_files": [],
+        "deleted_files": [],
+        "added_components": [],
+        "added_classes": [],
+        "dependency_changes": [],
+        "state_changes": state_changes,
+        "api_changes": api_changes,
+        "migration_status": {},
+        "spec_deviations": [],
+        "test_results": {},
+    }
+
+
 def _domain_maintenance_receipt(
     status: dict[str, Any], component_receipt: dict[str, Any],
     anatomy_lane: dict[str, Any] | None, handoff_lane: dict[str, Any] | None,
@@ -1645,6 +1698,9 @@ def _domain_maintenance_receipt(
             "receipt_sha256": _digest(handoff_lane) if handoff_lane else None,
         },
         "blockers": list(component_receipt["blockers"]),
+        "post_development_output": _derive_post_development_output(
+            status, component_receipt, handoff_lane,
+        ),
     }
 
 

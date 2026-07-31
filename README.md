@@ -35,7 +35,7 @@ PoMaster 协调九个固定组件：五个核心组件承载真实交付权责�
 | --- | --- | --- |
 | `what-bp-should-do` | vendored | 将访谈、纪要、制度、草稿和业务样本规范化为可追踪 BP 蓝图。 |
 | `frontend-hard-spec` | vendored | 将通用前端工程协议安装进 Trellis specs。 |
-| `what-frontend-coding-should-do` | active | 准备前端交付计划，维护开发后的 Anatomy，扫描实现证据，并协调后端 handoff。 |
+| `what-frontend-coding-should-do` | active | 准备前端交付计划（含六层页面组合治理 + API 需求登记），维护开发后的 Anatomy，扫描实现证据，并协调后端 handoff。 |
 | `what-backend-coding-should-do` | active | 准备、维护、收口后端实现指南，并保留隔离的 frontend-contract receiver 模式。 |
 | `backend-hard-spec` | vendored | 安装并验证锁定的通用后端治理基线。 |
 | `what-architect-should-do` | role | 架构选型、仓库结构审查、技术评估；当前挂载 `check-project-structure`。 |
@@ -62,7 +62,7 @@ PoMaster coordinates nine fixed components: five core components with delivery a
 | --- | --- | --- |
 | `what-bp-should-do` | vendored | Normalizes interviews, notes, policies, drafts, and samples into a traceable BP blueprint. |
 | `frontend-hard-spec` | vendored | Installs universal frontend engineering protocols into Trellis specs. |
-| `what-frontend-coding-should-do` | active | Prepares frontend delivery plans, maintains post-development Anatomy, scans implementation evidence, and coordinates backend handoffs. |
+| `what-frontend-coding-should-do` | active | Prepares frontend delivery plans (including six-layer page-composition governance + API requirement registry), maintains post-development Anatomy, scans implementation evidence, and coordinates backend handoffs. |
 | `what-backend-coding-should-do` | active | Prepares, maintains, and closes out backend implementation guides while preserving isolated frontend-contract receiver mode. |
 | `backend-hard-spec` | vendored | Installs and verifies the locked universal backend governance baseline. |
 | `what-architect-should-do` | role | Architecture selection, repository-structure review, and technical assessment; currently mounts `check-project-structure`. |
@@ -329,7 +329,9 @@ PoMaster 在证据模糊或过期时 fail closed：
 - UI content truth 从源证据扫描；
 - 自定义组件与外部渲染依赖需要已批准的适配器；
 - 前端 Anatomy source digests 必须与当前 sidecars 匹配；
-- 收尾时重新计算当前状态，而不是相信看起来陈旧的 Markdown。
+- 页面组合治理（六层 registry + 逐页 Screen Blueprint + API 需求登记）在缺登记或留有 `TODO` 占位时 fail-closed；
+- 只有 ACCEPTED 的 API 需求才流入 frontend-backend-contract（`api_requirement_traceability` 追溯）；
+- 维护回执携带 11 项开发后输出清单（`post_development_output`），closeout 不依赖看起来陈旧的 Markdown，而是重新计算当前状态。
 
 目标很简单：handoff 不能在数据库、API、UI 行为或证据链仍未明确时看起来已经完成。
 
@@ -344,9 +346,65 @@ PoMaster fails closed when evidence is ambiguous or stale:
 - UI content truth is scanned from source evidence;
 - custom components and external render dependencies require approved adapters;
 - frontend Anatomy source digests must match current sidecars;
-- closeout recomputes current state instead of trusting old-looking Markdown.
+- page-composition governance (six-layer registries + per-page Screen Blueprint + API requirement registry) fails closed when a registry is missing or carries `TODO` placeholders;
+- only ACCEPTED API requirements feed the frontend-backend contract (`api_requirement_traceability`);
+- the maintenance receipt carries an 11-item post-development output checklist (`post_development_output`), and closeout recomputes current state instead of trusting old-looking Markdown.
 
 The goal is simple: a handoff must not look complete while the database, API, UI behavior, or evidence chain is still under-specified.
+
+</details>
+
+## 输出文档体系 / Output document system
+
+<details lang="zh" open>
+<summary>中文</summary>
+
+PoMaster 把所有可验证事实写成机器 source（JSON-formed YAML），Markdown 只是这些 source 的确定性编译视图，没有独立权威。输出按职责分层：
+
+| 层 | 目录 | 含义 |
+| --- | --- | --- |
+| 输入 | `00_input/` | 不可变基线（蓝图、决策 delta） |
+| 计划 | `10_planned/` | 开发前机器事实，编译器 derive + scaffold 产出，门禁对 `TODO` fail-closed |
+| 验证 | `20_verified/` | 开发后仓库证据，只能来自扫描 / 代码哈希 |
+| 生成 | `30_generated/` | 确定性编译 Markdown |
+| 交接 | `outputs/handoffs/` | 跨角色能力 / 接口交接 |
+| 指南 | `.trellis/spec/guides/` | 活体手册（`authority: canonical`） |
+
+前端计划层（`outputs/frontend/10_planned/`）包含完整的页面组合治理：六层全局 registry（Application Shell / Page Template / Page Anatomy / Action Placement / Navigation Transition）+ 逐页 Screen Blueprint + API 需求登记 + 组件 / 模式 / 样式归属登记 + 错误映射 / Mock 契约 / 格式化器登记。前端->后端 contract 通过 `api_requirement_traceability` 追溯 ACCEPTED 需求；维护回执通过 `post_development_output` 携带 11 项开发后清单。
+
+完整的输出文档总目录（每份文档的路径 / document_type / 用途 / 结构）见：
+
+```text
+outputs/what-skill-will-output/README.md
+```
+
+该目录以 `contract-index.json`、`document-contracts.json`、`components.lock.yaml` 三份注册表为唯一事实源，覆盖前端 / 后端 / BP / 交接 / 编排器共约 115 个输出文档。
+
+</details>
+
+<details lang="en">
+<summary>English</summary>
+
+PoMaster writes every verifiable fact as a machine source (JSON-formed YAML); Markdown is only a deterministic compiled view of those sources and has no independent authority. Outputs are layered by responsibility:
+
+| Layer | Directory | Meaning |
+| --- | --- | --- |
+| Input | `00_input/` | Immutable baseline (blueprint, decision deltas) |
+| Planned | `10_planned/` | Pre-development machine facts; compilers derive + scaffold, gates fail closed on `TODO` |
+| Verified | `20_verified/` | Post-development repository evidence; only from scans / code hashes |
+| Generated | `30_generated/` | Deterministic compiled Markdown |
+| Handoffs | `outputs/handoffs/` | Cross-role capability / interface handoff |
+| Guides | `.trellis/spec/guides/` | Living manuals (`authority: canonical`) |
+
+The frontend planned layer (`outputs/frontend/10_planned/`) carries the full page-composition governance: six global registries (Application Shell / Page Template / Page Anatomy / Action Placement / Navigation Transition) + per-page Screen Blueprint + API requirement registry + component / pattern / style-ownership registries + error mapping / mock contract / formatter registry. The frontend-to-backend contract traces ACCEPTED requirements via `api_requirement_traceability`; the maintenance receipt carries the 11-item post-development checklist via `post_development_output`.
+
+The complete output document catalog (path / document_type / purpose / structure for every document) lives at:
+
+```text
+outputs/what-skill-will-output/README.md
+```
+
+That catalog is sourced exclusively from the `contract-index.json`, `document-contracts.json`, and `components.lock.yaml` registries and covers ~115 output documents across frontend / backend / BP / handoffs / orchestrator.
 
 </details>
 

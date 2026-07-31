@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/application-shell-registry.schema.json",
+  "title": "PoMaster Frontend Application Shell Registry",
+  "description": "Machine-readable factsource for the outermost application shell structure. Lives at outputs/frontend/10_planned/application-shell-registry.yaml (JSON-formatted YAML, like the other 10_planned artifacts). Declares the global chrome (top bar / side nav / breadcrumb / main content / global message / global task / user menu) and per-slot ownership. The frontend planner gate hook reads this register and blocks page development when it is missing (fail-closed). Drives the page-composition governance defined in outputs/archive/discussions/log-20260731.md section 2.1 (Application Shell Registry).",
+  "type": "object",
+  "required": ["document_type", "schema_version", "shell_name", "slots"],
+  "properties": {
+    "document_type": {"const": "application-shell-registry"},
+    "schema_version": {"const": 1},
+    "blueprint_sha256": {"$ref": "#/$defs/sha256"},
+    "updated_at": {"type": "string"},
+    "shell_name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The single canonical application shell name, e.g. master-admin-shell. Frontend tasks MUST declare exactly one global shell; multiple parallel shells is the drift anti-pattern."
+    },
+    "shell_version": {
+      "type": "string",
+      "description": "Shell version / revision label, e.g. 1.0.0."
+    },
+    "slots": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/shell-slot"},
+      "description": "Global shell slots. Every slot MUST declare an owner; a slot missing owner is blocking drift."
+    },
+    "scroll_owner": {
+      "type": "string",
+      "description": "Which slot owns page scrolling, e.g. main-content or shell."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "shell-slot": {
+      "type": "object",
+      "required": ["id", "layout", "owner"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "description": "Stable shell slot id, e.g. SHELL.TOP_BAR, SHELL.SIDE_NAV, SHELL.BREADCRUMB, SHELL.MAIN_CONTENT, SHELL.GLOBAL_MESSAGE, SHELL.GLOBAL_TASK, SHELL.USER_MENU."},
+        "layout": {"type": "string", "minLength": 1, "description": "Layout declaration, e.g. 'top bar height 56px', 'side nav width 220px collapsible'."},
+        "owner": {"type": "string", "minLength": 1, "description": "The single owner of this shell slot, e.g. AppLayout / GlobalMessageHost. Owners MUST be unique across the shell."},
+        "responsive_rule": {"type": "string", "description": "Responsive behavior, e.g. 'side nav collapses below 1280px'."}
+      },
+      "additionalProperties": true
+    }
+  }
+}

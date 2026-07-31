@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/formatter-registry.schema.json",
+  "title": "PoMaster Frontend Formatter Registry",
+  "description": "Machine-readable factsource for the formatter registry. Lives at outputs/frontend/10_planned/formatter-registry.yaml (JSON-formatted YAML, like the other 10_planned artifacts). Every UI-rendered value MUST use a registered formatter (protocol 16 row 13 strengthen, no ad-hoc formatting). The frontend planner gate hook reads this register and blocks page development when it is missing (fail-closed) or has formatters missing name/category/implementation."
+  ,
+  "type": "object",
+  "required": ["document_type", "schema_version", "formatters"],
+  "properties": {
+    "document_type": {"const": "formatter-registry"},
+    "schema_version": {"const": 1},
+    "blueprint_sha256": {"$ref": "#/$defs/sha256"},
+    "updated_at": {"type": "string"},
+    "formatters": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/formatter"},
+      "description": "Registered formatters. Every formatter MUST declare name, category and implementation."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "formatter-category": {
+      "enum": ["date", "time", "datetime", "number", "money", "percent", "currency", "unit", "enum", "empty"],
+      "description": "Formatter category. 'empty' = render-empty-state handling."
+    },
+    "formatter": {
+      "type": "object",
+      "required": ["name", "category", "implementation"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1, "description": "Stable formatter name, e.g. 'format-date-iso', 'format-money-cny'."},
+        "category": {"$ref": "#/$defs/formatter-category"},
+        "implementation": {"type": "string", "minLength": 1, "description": "Implementation reference, e.g. 'src/utils/format.ts#formatDateIso'."},
+        "locale": {"type": "string", "description": "Target locale, e.g. 'zh-CN'."},
+        "applies_to_fields": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Field paths this formatter is registered for, if bound to specific fields."
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

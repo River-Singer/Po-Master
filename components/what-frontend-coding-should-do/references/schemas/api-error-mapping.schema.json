@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/api-error-mapping.schema.json",
+  "title": "PoMaster Frontend API Error Mapping",
+  "description": "Machine-readable factsource for error-code-to-UI-state mapping. Lives at outputs/frontend/10_planned/api-error-mapping.yaml (JSON-formatted YAML, like the other 10_planned artifacts). Maps each stable business error code to exactly one UI state so error rendering is deterministic and never invented ad-hoc. The frontend planner gate hook reads this register and blocks page development when it is missing (fail-closed) or has an empty/invalid mapping (protocol 07 row 11 strengthen).",
+  "type": "object",
+  "required": ["document_type", "schema_version", "mappings"],
+  "properties": {
+    "document_type": {"const": "api-error-mapping"},
+    "schema_version": {"const": 1},
+    "blueprint_sha256": {"$ref": "#/$defs/sha256"},
+    "updated_at": {"type": "string"},
+    "mappings": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/error-mapping"},
+      "description": "Error-code-to-UI-state mappings. Every mapping MUST declare error_code + ui_state."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "ui-state": {
+      "enum": ["idle", "loading", "error", "success", "retry", "conflict", "permission"],
+      "description": "The UI state the frontend transitions to when this error occurs."
+    },
+    "error-mapping": {
+      "type": "object",
+      "required": ["error_code", "ui_state"],
+      "properties": {
+        "error_code": {"type": "string", "minLength": 1, "description": "Stable business error code, e.g. VALIDATION_FAILED, REVISION_CONFLICT, PERMISSION_DENIED."},
+        "ui_state": {"$ref": "#/$defs/ui-state"},
+        "http_status": {"type": "integer", "minimum": 100, "maximum": 599},
+        "retryable": {"type": "boolean"},
+        "user_message_zh": {"type": "string", "description": "User-facing message (may reference copywriting registry)."},
+        "recovery_action": {"type": "string", "description": "Recovery action, e.g. 'reload-detail', 'clear-edit-draft'."}
+      },
+      "additionalProperties": true
+    }
+  }
+}

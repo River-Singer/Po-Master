@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/component-registry.schema.json",
+  "title": "PoMaster Frontend Component Registry (Static Dictionary)",
+  "description": "Machine-readable factsource for the static dictionary of approved standard components. Lives at outputs/frontend/10_planned/component-registry.yaml (JSON-formatted YAML, like the other 10_planned artifacts). Distinct from component-selection-register (which tracks the selection workflow UNASSESSED..APPROVED): this registry is the quick-lookup dictionary of 'which standard components may be used', indexed by semantic capability id, with class/token/variants/sizes/canonical implementation. The frontend planner gate hook reads this register and blocks page development when it is missing (fail-closed). Drives the governance defined in doc/.archive/log-20260730.md section 2 (Component Registry).",
+  "type": "object",
+  "required": ["document_type", "schema_version", "components"],
+  "properties": {
+    "document_type": {"const": "component-registry"},
+    "schema_version": {"const": 1},
+    "blueprint_sha256": {"$ref": "#/$defs/sha256"},
+    "updated_at": {"type": "string"},
+    "components": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/component-entry"},
+      "description": "Approved standard components. A component-selection-register entry SHOULD reference a capability_id that exists here."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "component-entry": {
+      "type": "object",
+      "required": ["capability_id", "name_zh", "category"],
+      "properties": {
+        "capability_id": {"type": "string", "minLength": 1, "pattern": "^[A-Z][A-Z0-9_]*(?:\\.[A-Z0-9_]+)+$", "description": "Semantic capability id, e.g. CONTROL.CHECKBOX, DATA.EDITABLE_GRID, TYPOGRAPHY.PAGE_TITLE."},
+        "name_zh": {"type": "string", "minLength": 1},
+        "category": {"enum": ["control", "data", "chart", "typography", "content", "feedback", "overlay", "layout", "nav", "form", "pattern", "grid", "a11y", "system", "vendor"]},
+        "canonical_implementation": {
+          "type": "object",
+          "required": ["component", "file"],
+          "properties": {
+            "component": {"type": "string", "minLength": 1},
+            "import": {"type": "string", "description": "Public API import path, e.g. @/shared/ui."},
+            "file": {"type": "string", "minLength": 1}
+          },
+          "additionalProperties": true
+        },
+        "class": {"type": "string", "description": "CSS class / tag, e.g. .master-checkbox."},
+        "tokens": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Design tokens this component consumes."},
+        "variants": {"type": "array", "items": {"type": "string"}},
+        "sizes": {"type": "array", "items": {"type": "string"}},
+        "states": {"type": "array", "items": {"type": "string"}},
+        "forbidden": {"type": "array", "items": {"type": "string"}, "description": "Forbidden usages, e.g. page_local_checkbox_css."},
+        "owner": {"type": "string"},
+        "version": {"type": "string"},
+        "tests": {"type": "string"},
+        "storybook": {"type": "string"}
+      },
+      "additionalProperties": true
+    }
+  }
+}

@@ -165,7 +165,7 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
     def test_missing_upstream_still_produces_valid_scaffolds(self) -> None:
         # baseline only - no process-interface, no package.json, no src/
         docs = self.module.compile_governance_factsources(self.fixture.root)
-        self.assertEqual(len(docs), 8)
+        self.assertEqual(len(docs), 11)
         for path, doc in docs.items():
             self.assertEqual(doc["blueprint_sha256"], BASELINE_SHA)
         # state-ownership empty (no process model), vendor empty (no package.json)
@@ -197,15 +197,16 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         payload = json.loads(result.stdout)
         self.assertTrue(payload["ok"])
         self.assertTrue(payload["dry_run"])
-        self.assertEqual(len(payload["changes"]), 8)
+        self.assertEqual(len(payload["changes"]), 11)
         self.assertTrue(all(c["status"] == "added" for c in payload["changes"]))
 
-    def test_confirm_writes_eight_files(self) -> None:
+    def test_confirm_writes_eleven_files(self) -> None:
         result = _run_cli("--confirm", env_root=self.fixture.root)
         self.assertEqual(result.returncode, 0, result.stderr)
         for name in ("component-selection-register.yaml", "architecture-constraints.yaml",
                      "state-ownership-matrix.yaml", "vendor-adapter-registry.yaml", "migration-ledger.yaml",
-                     "api-error-mapping.yaml", "mock-contract.yaml", "formatter-registry.yaml"):
+                     "api-error-mapping.yaml", "mock-contract.yaml", "formatter-registry.yaml",
+                     "component-registry.yaml", "pattern-registry.yaml", "style-ownership-registry.yaml"):
             self.assertTrue(self.fixture.governance_path(name).is_file(), name)
 
     def test_confirm_is_byte_identical_and_preserves_mtime(self) -> None:
@@ -323,6 +324,34 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         var.write_text(json.dumps({
             "document_type": "vendor-adapter-registry", "schema_version": 1,
             "libraries": [{"library": "ag-grid", "adapter_dir": "@/shared/grid", "direct_usage_in_business_pages": "forbidden"}],
+        }), encoding="utf-8")
+        # Fill the page-composition + style/API requirement decision fields the
+        # gate now checks (Phase 4). The governance compiler already wrote the
+        # 3 scaffold artifacts; overwrite style-ownership with real owners and
+        # add the page-composition registries + screen-blueprint + api-requirement.
+        sor = self.fixture.governance_path("style-ownership-registry.yaml")
+        sor.write_text(json.dumps({
+            "document_type": "style-ownership-registry", "schema_version": 1,
+            "global_entry": "src/styles/index.css",
+            "layers": [{"scope": "global-reset", "owner": "src/styles"}],
+        }), encoding="utf-8")
+        for _name, _body in (
+            ("application-shell-registry.yaml", {"document_type": "application-shell-registry", "schema_version": 1, "shell_name": "master-shell", "slots": [{"id": "SHELL.MAIN_CONTENT", "layout": "full", "owner": "AppLayout"}]}),
+            ("page-template-registry.yaml", {"document_type": "page-template-registry", "schema_version": 1, "templates": [{"id": "PAGE.DETAIL", "name_zh": "详情页", "regions": ["REGION.PAGE_HEADER"]}]}),
+            ("page-anatomy-registry.yaml", {"document_type": "page-anatomy-registry", "schema_version": 1, "slots": [{"id": "PAGE_SLOT.TITLE", "name_zh": "标题"}]}),
+            ("action-placement-registry.yaml", {"document_type": "action-placement-registry", "schema_version": 1, "actions": [{"id": "ACTION.BACK", "default_slot": "PAGE_SLOT.BACK_NAVIGATION"}]}),
+            ("navigation-transition-registry.yaml", {"document_type": "navigation-transition-registry", "schema_version": 1, "transitions": []}),
+            ("api-requirement-registry.yaml", {"document_type": "api-requirement-registry", "schema_version": 1, "requirements": [{"id": "API_REQ.BUC_DETAIL.GET", "type": "query", "status": "PROPOSED", "source": {"page": "PAGE.BUC_DETAIL"}}]}),
+        ):
+            self.fixture.governance_path(_name).write_text(json.dumps(_body), encoding="utf-8")
+        # Screen Blueprint for PAGE.BUC_DETAIL (declared in the process-interface)
+        # with a real (non-TODO) template id so the screen_blueprint check passes.
+        sb_dir = self.fixture.governance_path("").parent / "screen-blueprints"
+        sb_dir.mkdir(exist_ok=True)
+        (sb_dir / "PAGE.BUC_DETAIL.yaml").write_text(json.dumps({
+            "document_type": "screen-blueprint", "schema_version": 1,
+            "page": {"id": "PAGE.BUC_DETAIL", "template": {"id": "PAGE.DETAIL"},
+                     "regions": [{"id": "REGION.PAGE_HEADER"}], "states": ["ready"]},
         }), encoding="utf-8")
         r = ns["_pomaster_eval_frontend_planner_gate"](root, task_dir)
         self.assertTrue(r["passed"], r["reason"])

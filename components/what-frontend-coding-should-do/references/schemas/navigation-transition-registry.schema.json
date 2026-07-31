@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/navigation-transition-registry.schema.json",
+  "title": "PoMaster Frontend Navigation and Transition Registry",
+  "description": "Machine-readable factsource for inter-page navigation rules. Lives at outputs/frontend/10_planned/navigation-transition-registry.yaml (JSON-formatted YAML, like the other 10_planned artifacts). Declares each allowed transition (list->detail, detail->edit, edit->back, import->result, async-task->task-detail) with route params, preserved context (filters/pagination/scroll), back behavior and unsaved-exit protection. The frontend planner gate hook reads this register and blocks page development when it is missing (fail-closed). Drives the page-composition governance defined in outputs/archive/discussions/log-20260731.md section 2.5 (Navigation and Transition Registry).",
+  "type": "object",
+  "required": ["document_type", "schema_version", "transitions"],
+  "properties": {
+    "document_type": {"const": "navigation-transition-registry"},
+    "schema_version": {"const": 1},
+    "blueprint_sha256": {"$ref": "#/$defs/sha256"},
+    "updated_at": {"type": "string"},
+    "transitions": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/transition"},
+      "description": "Navigation transitions. Each transition MUST declare from/to/trigger and back_behavior."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "transition": {
+      "type": "object",
+      "required": ["id", "from", "to", "trigger", "back_behavior"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "description": "Stable transition id, e.g. NAV.BUC_LIST_TO_DETAIL."},
+        "from": {"type": "string", "minLength": 1, "description": "Source page id (PAGE.*)."},
+        "to": {"type": "string", "minLength": 1, "description": "Target page id (PAGE.*)."},
+        "trigger": {"type": "string", "minLength": 1, "description": "Triggering action id (ACTION.*)."},
+        "route": {
+          "type": "object",
+          "properties": {
+            "name": {"type": "string"},
+            "params": {"type": "array", "items": {"type": "string"}}
+          },
+          "additionalProperties": true
+        },
+        "preserve": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Context preserved on transition, e.g. [listFilters, pagination, scrollPosition]."
+        },
+        "back_behavior": {"enum": ["restore-source-context", "return-to-parent", "reload", "disabled"], "description": "Back button behavior on the target page."},
+        "deep_link_allowed": {"type": "boolean"},
+        "unsaved_exit_protection": {"type": "boolean", "description": "Whether unsaved-exit protection guards this transition."},
+        "opens": {"enum": ["same-page", "new-tab", "drawer", "dialog"], "description": "How the target opens."}
+      },
+      "additionalProperties": true
+    }
+  }
+}

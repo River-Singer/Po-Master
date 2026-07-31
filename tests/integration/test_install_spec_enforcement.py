@@ -867,6 +867,19 @@ class WriteGateHookRuntimeTests(unittest.TestCase):
         (planned / "formatter-registry.yaml").write_text(
             json.dumps({"formatters": [{"category": "money", "policy_id": "money-formatter"}]}),
             encoding="utf-8")
+        # page-composition + API requirement + component/pattern/style registries
+        for _name, _body in (
+            ("component-registry.yaml", {"components": [{"capability_id": "CONTROL.BUTTON", "name_zh": "按钮", "category": "control"}]}),
+            ("pattern-registry.yaml", {"patterns": [{"id": "PATTERN.FILTER_BAR", "name_zh": "筛选栏", "composes": ["CONTROL.BUTTON"]}]}),
+            ("style-ownership-registry.yaml", {"global_entry": "src/styles/index.css", "layers": [{"scope": "global-reset", "owner": "src/styles"}]}),
+            ("application-shell-registry.yaml", {"shell_name": "master-shell", "slots": [{"id": "SHELL.MAIN_CONTENT", "layout": "full", "owner": "AppLayout"}]}),
+            ("page-template-registry.yaml", {"templates": [{"id": "PAGE.DETAIL", "name_zh": "详情页", "regions": ["REGION.PAGE_HEADER"]}]}),
+            ("page-anatomy-registry.yaml", {"slots": [{"id": "PAGE_SLOT.TITLE", "name_zh": "标题"}]}),
+            ("action-placement-registry.yaml", {"actions": [{"id": "ACTION.BACK", "default_slot": "PAGE_SLOT.BACK_NAVIGATION"}]}),
+            ("navigation-transition-registry.yaml", {"transitions": []}),
+            ("api-requirement-registry.yaml", {"requirements": [{"id": "API_REQ.EXAMPLE.GET", "type": "query", "status": "PROPOSED", "source": {"page": "PAGE.EXAMPLE"}}]}),
+        ):
+            (planned / _name).write_text(json.dumps(_body), encoding="utf-8")
         out = self._run_hook(self.root / "src" / "app.ts")
         self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "allow")
 
@@ -1309,6 +1322,90 @@ class PlannerGateEvalTests(unittest.TestCase):
         self._write_api_error_mapping()
         self._write_mock_contract()
         self._write_formatter_registry()
+        self._write_component_registry()
+        self._write_pattern_registry()
+        self._write_style_ownership_registry()
+        self._write_application_shell_registry()
+        self._write_page_template_registry()
+        self._write_page_anatomy_registry()
+        self._write_action_placement_registry()
+        self._write_navigation_transition_registry()
+        self._write_api_requirement_registry()
+
+    def _write_component_registry(self):
+        path = self.root / "outputs" / "frontend" / "10_planned" / "component-registry.yaml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({
+            "document_type": "component-registry", "schema_version": 1,
+            "components": [{"capability_id": "CONTROL.BUTTON", "name_zh": "按钮", "category": "control"}],
+        }), encoding="utf-8")
+
+    def _write_pattern_registry(self):
+        path = self.root / "outputs" / "frontend" / "10_planned" / "pattern-registry.yaml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({
+            "document_type": "pattern-registry", "schema_version": 1,
+            "patterns": [{"id": "PATTERN.FILTER_BAR", "name_zh": "筛选栏", "composes": ["CONTROL.BUTTON"]}],
+        }), encoding="utf-8")
+
+    def _write_style_ownership_registry(self):
+        path = self.root / "outputs" / "frontend" / "10_planned" / "style-ownership-registry.yaml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({
+            "document_type": "style-ownership-registry", "schema_version": 1,
+            "global_entry": "src/styles/index.css",
+            "layers": [{"scope": "global-reset", "owner": "src/styles"}],
+        }), encoding="utf-8")
+
+    def _write_application_shell_registry(self):
+        path = self.root / "outputs" / "frontend" / "10_planned" / "application-shell-registry.yaml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({
+            "document_type": "application-shell-registry", "schema_version": 1,
+            "shell_name": "master-shell",
+            "slots": [{"id": "SHELL.MAIN_CONTENT", "layout": "full", "owner": "AppLayout"}],
+        }), encoding="utf-8")
+
+    def _write_page_template_registry(self):
+        path = self.root / "outputs" / "frontend" / "10_planned" / "page-template-registry.yaml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({
+            "document_type": "page-template-registry", "schema_version": 1,
+            "templates": [{"id": "PAGE.DETAIL", "name_zh": "详情页", "regions": ["REGION.PAGE_HEADER"]}],
+        }), encoding="utf-8")
+
+    def _write_page_anatomy_registry(self):
+        path = self.root / "outputs" / "frontend" / "10_planned" / "page-anatomy-registry.yaml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({
+            "document_type": "page-anatomy-registry", "schema_version": 1,
+            "slots": [{"id": "PAGE_SLOT.TITLE", "name_zh": "标题"}],
+        }), encoding="utf-8")
+
+    def _write_action_placement_registry(self):
+        path = self.root / "outputs" / "frontend" / "10_planned" / "action-placement-registry.yaml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({
+            "document_type": "action-placement-registry", "schema_version": 1,
+            "actions": [{"id": "ACTION.BACK", "default_slot": "PAGE_SLOT.BACK_NAVIGATION"}],
+        }), encoding="utf-8")
+
+    def _write_navigation_transition_registry(self):
+        path = self.root / "outputs" / "frontend" / "10_planned" / "navigation-transition-registry.yaml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({
+            "document_type": "navigation-transition-registry", "schema_version": 1,
+            "transitions": [],
+        }), encoding="utf-8")
+
+    def _write_api_requirement_registry(self):
+        path = self.root / "outputs" / "frontend" / "10_planned" / "api-requirement-registry.yaml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({
+            "document_type": "api-requirement-registry", "schema_version": 1,
+            "requirements": [{"id": "API_REQ.EXAMPLE.GET", "type": "query", "status": "PROPOSED",
+                              "source": {"page": "PAGE.EXAMPLE"}}],
+        }), encoding="utf-8")
 
     def _write_api_error_mapping(self, mappings=None):
         path = self.root / "outputs" / "frontend" / "10_planned" / "api-error-mapping.yaml"
@@ -1994,6 +2091,19 @@ class PlannerGateInstallTests(unittest.TestCase):
                         "formatters": [{"category": "money", "policy_id": "money-formatter"}]}),
             encoding="utf-8",
         )
+        # page-composition + API requirement + component/pattern/style registries
+        for _name, _body in (
+            ("component-registry.yaml", {"document_type": "component-registry", "schema_version": 1, "components": [{"capability_id": "CONTROL.BUTTON", "name_zh": "按钮", "category": "control"}]}),
+            ("pattern-registry.yaml", {"document_type": "pattern-registry", "schema_version": 1, "patterns": [{"id": "PATTERN.FILTER_BAR", "name_zh": "筛选栏", "composes": ["CONTROL.BUTTON"]}]}),
+            ("style-ownership-registry.yaml", {"document_type": "style-ownership-registry", "schema_version": 1, "global_entry": "src/styles/index.css", "layers": [{"scope": "global-reset", "owner": "src/styles"}]}),
+            ("application-shell-registry.yaml", {"document_type": "application-shell-registry", "schema_version": 1, "shell_name": "master-shell", "slots": [{"id": "SHELL.MAIN_CONTENT", "layout": "full", "owner": "AppLayout"}]}),
+            ("page-template-registry.yaml", {"document_type": "page-template-registry", "schema_version": 1, "templates": [{"id": "PAGE.DETAIL", "name_zh": "详情页", "regions": ["REGION.PAGE_HEADER"]}]}),
+            ("page-anatomy-registry.yaml", {"document_type": "page-anatomy-registry", "schema_version": 1, "slots": [{"id": "PAGE_SLOT.TITLE", "name_zh": "标题"}]}),
+            ("action-placement-registry.yaml", {"document_type": "action-placement-registry", "schema_version": 1, "actions": [{"id": "ACTION.BACK", "default_slot": "PAGE_SLOT.BACK_NAVIGATION"}]}),
+            ("navigation-transition-registry.yaml", {"document_type": "navigation-transition-registry", "schema_version": 1, "transitions": []}),
+            ("api-requirement-registry.yaml", {"document_type": "api-requirement-registry", "schema_version": 1, "requirements": [{"id": "API_REQ.EXAMPLE.GET", "type": "query", "status": "PROPOSED", "source": {"page": "PAGE.EXAMPLE"}}]}),
+        ):
+            (planned / _name).write_text(json.dumps(_body), encoding="utf-8")
         completed = subprocess.run(
             [sys.executable, str(self.task_path), "start", "fe-ok"],
             cwd=self.root, capture_output=True, text=True, encoding="utf-8", errors="replace",

@@ -653,6 +653,97 @@ def _source_binding(root: Path, relative: str) -> tuple[dict[str, Any], dict[str
     }
 
 
+def _load_optional_factsource(root: Path, name: str) -> dict[str, Any] | None:
+    """Load a 10_planned factsource if it exists; return None otherwise."""
+    path = root / "outputs" / "frontend" / "10_planned" / name
+    if not path.is_file():
+        return None
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+        return document if isinstance(document, dict) else None
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+        return None
+
+
+def _derive_ai_predevelopment_output(root: Path) -> dict[str, Any]:
+    """Derive the 11-item AI pre-development output checklist (log-20260730-3 §3344).
+
+    Reads the governance factsources produced by compile_frontend_governance_
+    factsources.py + compile_frontend_page_composition.py + compile_frontend_
+    api_requirements.py and derives what it can. Human-decision fields
+    (planned_file_changes / creates_new_class / blocking_items) are left as
+    explicit TODO placeholders so the AI must fill them before P2.
+    """
+    selection = _load_optional_factsource(root, "component-selection-register.yaml")
+    state_ownership = _load_optional_factsource(root, "state-ownership-matrix.yaml")
+    vendor_adapters = _load_optional_factsource(root, "vendor-adapter-registry.yaml")
+    api_requirements = _load_optional_factsource(root, "api-requirement-registry.yaml")
+    screen_blueprints_dir = root / "outputs" / "frontend" / "10_planned" / "screen-blueprints"
+    page_templates: list[str] = []
+    if screen_blueprints_dir.is_dir():
+        for sb_path in sorted(screen_blueprints_dir.glob("*.yaml")):
+            try:
+                sb = json.loads(sb_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+                continue
+            if isinstance(sb, dict):
+                page = sb.get("page")
+                if isinstance(page, dict):
+                    template = page.get("template")
+                    template_id = template.get("id") if isinstance(template, dict) else None
+                    if isinstance(template_id, str) and not template_id.startswith("TODO:"):
+                        page_templates.append(template_id)
+    components_used: list[str] = []
+    component_gaps: list[str] = []
+    if isinstance(selection, dict):
+        for entry in selection.get("component_selections") or []:
+            if isinstance(entry, dict) and entry.get("status") == "APPROVED":
+                cap = entry.get("capability_id") or entry.get("id")
+                if isinstance(cap, str):
+                    components_used.append(cap)
+        for gap in selection.get("component_gaps") or []:
+            if isinstance(gap, dict):
+                gap_id = gap.get("gap_id") or gap.get("requested_semantic")
+                if isinstance(gap_id, str):
+                    component_gaps.append(gap_id)
+    state_ids: list[str] = []
+    state_owners: list[str] = []
+    if isinstance(state_ownership, dict):
+        for state in state_ownership.get("states") or []:
+            if isinstance(state, dict):
+                sid = state.get("state_id")
+                if isinstance(sid, str):
+                    state_ids.append(sid)
+                owner = state.get("owner")
+                if isinstance(owner, str) and owner not in state_owners:
+                    state_owners.append(owner)
+    api_calls: list[str] = []
+    if isinstance(api_requirements, dict):
+        for req in api_requirements.get("requirements") or []:
+            if isinstance(req, dict):
+                rid = req.get("id")
+                if isinstance(rid, str):
+                    api_calls.append(rid)
+    uses_vendor = bool(
+        isinstance(vendor_adapters, dict)
+        and isinstance(vendor_adapters.get("libraries"), list)
+        and vendor_adapters["libraries"]
+    )
+    return {
+        "business_domain": "TODO: 声明本次功能所属业务域",
+        "page_templates": sorted(set(page_templates)),
+        "components_used": sorted(set(components_used)),
+        "states_needed": sorted(set(state_ids)),
+        "state_owners": sorted(set(state_owners)),
+        "api_calls": sorted(set(api_calls)),
+        "uses_vendor_components": uses_vendor,
+        "planned_file_changes": ["TODO: 列出计划修改的文件"],
+        "creates_new_class": "TODO: 声明是否创建新 class",
+        "component_gaps_found": sorted(set(component_gaps)),
+        "blocking_items": ["TODO: 声明是否存在阻断项"],
+    }
+
+
 def build_predevelopment_confirmation(project_root: Path) -> dict[str, Any]:
     root = project_root.resolve()
     baseline, baseline_binding = _source_binding(root, BLUEPRINT_PATH)
@@ -732,6 +823,7 @@ def build_predevelopment_confirmation(project_root: Path) -> dict[str, Any]:
         "unimplemented_or_deferred": [*unimplemented, *deferred],
         "active_decisions": active_decisions,
         "superseded_decisions": superseded_decisions,
+        "ai_predevelopment_output": _derive_ai_predevelopment_output(root),
     }
     semantic_sha = digest_value(semantic)
     return {

@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/pattern-registry.schema.json",
+  "title": "PoMaster Frontend Pattern Registry",
+  "description": "Machine-readable factsource for composition patterns (reusable multi-component compositions). Lives at outputs/frontend/10_planned/pattern-registry.yaml (JSON-formatted YAML, like the other 10_planned artifacts). Patterns are the 'eyes/nose/hand local drawing methods' layer between single components and page templates (see doc/.archive/log-20260730.md section 3). Each pattern declares the components it composes and the slots it fills. The frontend planner gate hook reads this register and blocks page development when it is missing (fail-closed).",
+  "type": "object",
+  "required": ["document_type", "schema_version", "patterns"],
+  "properties": {
+    "document_type": {"const": "pattern-registry"},
+    "schema_version": {"const": 1},
+    "blueprint_sha256": {"$ref": "#/$defs/sha256"},
+    "updated_at": {"type": "string"},
+    "patterns": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/pattern-entry"},
+      "description": "Composition patterns. A Screen Blueprint region.component referencing PATTERN.* MUST exist here."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "pattern-entry": {
+      "type": "object",
+      "required": ["id", "name_zh", "composes"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "pattern": "^PATTERN\\.[A-Z0-9_]+(?:\\.[A-Z0-9_]+)*$", "description": "Stable pattern id, e.g. PATTERN.DESCRIPTION_SUMMARY, PATTERN.FILTER_BAR, PATTERN.FORM_SECTION."},
+        "name_zh": {"type": "string", "minLength": 1},
+        "composes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type": "string"},
+          "description": "Component capability ids this pattern composes, e.g. [TYPOGRAPHY.PAGE_TITLE, DATA.STATUS_BADGE]."
+        },
+        "slots": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Page slots this pattern typically fills, e.g. [PAGE_SLOT.SUMMARY]."
+        },
+        "canonical_implementation": {
+          "type": "object",
+          "properties": {
+            "component": {"type": "string"},
+            "import": {"type": "string"},
+            "file": {"type": "string"}
+          },
+          "additionalProperties": true
+        },
+        "owner": {"type": "string"},
+        "version": {"type": "string"}
+      },
+      "additionalProperties": true
+    }
+  }
+}

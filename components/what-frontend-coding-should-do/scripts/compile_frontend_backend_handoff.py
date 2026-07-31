@@ -568,6 +568,82 @@ def compile_candidate_openapi(index: dict[str, Any], features: list[dict[str, An
     }
 
 
+API_REQUIREMENT_REGISTRY_PATH = "outputs/frontend/10_planned/api-requirement-registry.yaml"
+
+
+def _no_requirement_traceability(reason: str) -> dict[str, Any]:
+    """Build an empty traceability block when the registry is absent/unreadable."""
+    return {
+        "registry_path": API_REQUIREMENT_REGISTRY_PATH,
+        "registry_present": False,
+        "accepted_requirement_ids": [],
+        "accepted_count": 0,
+        "total_count": 0,
+        "by_type": {},
+        "coverage": reason,
+    }
+
+
+def _load_api_requirement_traceability(project_root: Path) -> dict[str, Any]:
+    """Load ACCEPTED API requirements from the api-requirement-registry.
+
+    The API Requirement Registry is the frontend-owned layer between page
+    composition and the backend contract (log-20260731 section 3). Only ACCEPTED
+    requirements (backend-confirmed) may feed ``frontend-backend-contract``, so
+    this traceability wires the registry's ACCEPTED ids into the contract.
+
+    Coverage semantics:
+    - ``complete``: every requirement in the registry is ACCEPTED.
+    - ``partial``:  some requirements are ACCEPTED, some are not yet accepted.
+    - ``none``:     no requirement is ACCEPTED yet (all DRAFT/PROPOSED/etc.).
+    - ``no-registry``: the registry file is absent or unreadable.
+
+    This is informational traceability (联动); it does not add a new blocker.
+    """
+    registry_path = project_root.joinpath(*PurePosixPath(API_REQUIREMENT_REGISTRY_PATH).parts)
+    if not registry_path.is_file():
+        return _no_requirement_traceability("no-registry")
+    try:
+        registry = load_contract_object(registry_path)
+    except ContractModelError:
+        return _no_requirement_traceability("no-registry")
+    requirements = registry.get("requirements") if isinstance(registry, dict) else None
+    if not isinstance(requirements, list):
+        requirements = []
+    accepted: list[str] = []
+    by_type: dict[str, int] = {}
+    total = 0
+    for requirement in requirements:
+        if not isinstance(requirement, dict):
+            continue
+        total += 1
+        if requirement.get("status") == "ACCEPTED":
+            req_id = requirement.get("id")
+            if isinstance(req_id, str) and req_id:
+                accepted.append(req_id)
+            req_type = requirement.get("type")
+            if isinstance(req_type, str) and req_type:
+                by_type[req_type] = by_type.get(req_type, 0) + 1
+    accepted.sort()
+    if total == 0:
+        coverage = "no-registry"
+    elif len(accepted) == total:
+        coverage = "complete"
+    elif accepted:
+        coverage = "partial"
+    else:
+        coverage = "none"
+    return {
+        "registry_path": API_REQUIREMENT_REGISTRY_PATH,
+        "registry_present": True,
+        "accepted_requirement_ids": accepted,
+        "accepted_count": len(accepted),
+        "total_count": total,
+        "by_type": dict(sorted(by_type.items())),
+        "coverage": coverage,
+    }
+
+
 def compile_contract(
     index: dict[str, Any],
     features: list[dict[str, Any]],
@@ -575,6 +651,7 @@ def compile_contract(
     review_range: str,
     blockers: list[dict[str, str]],
     responsibility_binding: dict[str, Any] | None = None,
+    api_requirement_traceability: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     authority = aggregate_authority({item["authority_state"] for item in features})
     implementation = aggregate_implementation({item["implementation_state"] for item in features})
@@ -585,6 +662,7 @@ def compile_contract(
     )
     candidate_openapi = compile_candidate_openapi(index, features)
     candidate_openapi_sha256 = digest_bytes(pretty_bytes(candidate_openapi))
+    traceability = api_requirement_traceability or _no_requirement_traceability("no-registry")
     contract = {
         "schema_version": 3,
         "document_type": "frontend-backend-contract",
@@ -605,6 +683,7 @@ def compile_contract(
         "features": features,
         "candidate_openapi": {"path": DEFAULT_OPENAPI, "sha256": candidate_openapi_sha256, "state": "proposal"},
         "responsibility_binding": responsibility_binding,
+        "api_requirement_traceability": traceability,
         "readiness": {
             **proposal_readiness(features),
             "responsibility_denominator_current": responsibility_binding is not None,
@@ -620,6 +699,7 @@ def compile_contract(
             "authority_ready": authority in {"confirmed", "baseline"},
             "frontend_implementation_verified": implementation == "verified",
             "provider_integration_verified": integration_ready,
+            "api_requirement_coverage": traceability["coverage"],
             "release_ready": integration_ready,
         },
         "handoff_status": {
@@ -680,6 +760,24 @@ def render_markdown(contract: dict[str, Any]) -> bytes:
     if readiness["decision_request_gaps"]:
         lines.append("- 尚未形成负责人问题队列的 feature：" + "、".join(f"`{item}`" for item in readiness["decision_request_gaps"]))
     lines.append("")
+    traceability = contract.get("api_requirement_traceability") or {}
+    if traceability:
+        coverage = traceability.get("coverage", "no-registry")
+        accepted_ids = traceability.get("accepted_requirement_ids", [])
+        lines.extend([
+            "## API 需求追溯（联动 api-requirement-registry）",
+            "",
+            f"- Registry：`{traceability.get('registry_path', API_REQUIREMENT_REGISTRY_PATH)}`",
+            f"- Registry present：`{traceability.get('registry_present', False)}`",
+            f"- ACCEPTED 需求数：`{traceability.get('accepted_count', 0)}` / `{traceability.get('total_count', 0)}`",
+            f"- Coverage：`{coverage}`",
+        ])
+        by_type = traceability.get("by_type") or {}
+        if by_type:
+            lines.append("- 按类型（ACCEPTED）：" + "、".join(f"`{key}`={value}" for key, value in by_type.items()))
+        if accepted_ids:
+            lines.append("- ACCEPTED 需求 id：" + "、".join(f"`{item}`" for item in accepted_ids))
+        lines.append("")
     blockers = contract["handoff_status"]["blockers"]
     if blockers:
         lines.extend(["## 当前阻断", ""])
@@ -1149,7 +1247,8 @@ def run(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
         key=lambda item: (item.get("feature_id", ""), item.get("code", ""), item.get("message", "")),
     )
     contract = compile_contract(
-        index, features, args.task_id, args.review_range, blockers, responsibility_binding
+        index, features, args.task_id, args.review_range, blockers, responsibility_binding,
+        _load_api_requirement_traceability(project_root),
     )
     contract_payload = pretty_bytes(contract)
     openapi_payload = pretty_bytes(compile_candidate_openapi(index, features))

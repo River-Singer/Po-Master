@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/action-placement-registry.schema.json",
+  "title": "PoMaster Frontend Action Placement Registry",
+  "description": "Machine-readable factsource for action placement rules. Lives at outputs/frontend/10_planned/action-placement-registry.yaml (JSON-formatted YAML, like the other 10_planned artifacts). Declares where each standard action (ACTION.BACK / ACTION.CREATE / ACTION.IMPORT / ACTION.EXPORT / ACTION.EDIT / ACTION.DELETE) MUST be placed, distinguishing page-scope, grid-scope and selection-scope placements. The frontend planner gate hook reads this register and blocks page development when it is missing (fail-closed). Drives the page-composition governance defined in outputs/archive/discussions/log-20260731.md section 2.4 (Action Placement Registry).",
+  "type": "object",
+  "required": ["document_type", "schema_version", "actions"],
+  "properties": {
+    "document_type": {"const": "action-placement-registry"},
+    "schema_version": {"const": 1},
+    "blueprint_sha256": {"$ref": "#/$defs/sha256"},
+    "updated_at": {"type": "string"},
+    "actions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/action-rule"},
+      "description": "Action placement rules. Every action MUST declare a default_slot; a Screen Blueprint action binding must reference an action id declared here."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "action-rule": {
+      "type": "object",
+      "required": ["id", "default_slot"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "description": "Stable action semantic id, e.g. ACTION.BACK, ACTION.CREATE, ACTION.IMPORT, ACTION.EXPORT, ACTION.EDIT, ACTION.DELETE, ACTION.SAVE, ACTION.SUBMIT."},
+        "default_slot": {"type": "string", "minLength": 1, "description": "Default page slot, e.g. PAGE_SLOT.BACK_NAVIGATION for BACK, PAGE_SLOT.PRIMARY_ACTIONS for CREATE."},
+        "priority": {"enum": ["primary", "secondary", "context", "danger"], "description": "Action priority; primary actions go to PRIMARY_ACTIONS."},
+        "placement_rules": {
+          "type": "object",
+          "properties": {
+            "page_scope": {"type": "string", "description": "Slot when the action is page-scoped, e.g. PAGE_SLOT.SECONDARY_ACTIONS."},
+            "grid_scope": {"type": "string", "description": "Slot when the action is grid-scoped, e.g. GRID_SLOT.TOOLBAR."},
+            "selection_scope": {"type": "string", "description": "Slot when the action is selection-scoped, e.g. GRID_SLOT.BULK_ACTIONS."}
+          },
+          "additionalProperties": true
+        },
+        "max_instances_per_context": {"type": "integer", "minimum": 1, "description": "Max instances per context, e.g. 1 for a primary CREATE."},
+        "forbidden_slots": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Slots where this action MUST NOT be placed, e.g. BACK forbidden in PRIMARY_ACTIONS."
+        },
+        "variants": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Allowed visual variants, e.g. [icon-and-label, icon-only-compact]."
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

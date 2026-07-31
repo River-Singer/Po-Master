@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/page-anatomy-registry.schema.json",
+  "title": "PoMaster Frontend Page Anatomy Registry",
+  "description": "Machine-readable factsource for the standard page slots a page may use. Lives at outputs/frontend/10_planned/page-anatomy-registry.yaml (JSON-formatted YAML, like the other 10_planned artifacts). Declares the canonical PAGE_SLOT.* ids (BREADCRUMB / BACK_NAVIGATION / TITLE / PRIMARY_ACTIONS / SECONDARY_ACTIONS / ...) and which component categories may fill each slot. The frontend planner gate hook reads this register and blocks page development when it is missing (fail-closed). Drives the page-composition governance defined in outputs/archive/discussions/log-20260731.md section 2.3 (Page Anatomy Registry).",
+  "type": "object",
+  "required": ["document_type", "schema_version", "slots"],
+  "properties": {
+    "document_type": {"const": "page-anatomy-registry"},
+    "schema_version": {"const": 1},
+    "blueprint_sha256": {"$ref": "#/$defs/sha256"},
+    "updated_at": {"type": "string"},
+    "slots": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/page-slot"},
+      "description": "Standard page slots. A Screen Blueprint region may only place components into slots declared here."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "page-slot": {
+      "type": "object",
+      "required": ["id", "name_zh"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "description": "Stable slot id, e.g. PAGE_SLOT.BACK_NAVIGATION, PAGE_SLOT.TITLE, PAGE_SLOT.STATUS, PAGE_SLOT.PRIMARY_ACTIONS, PAGE_SLOT.SECONDARY_ACTIONS, PAGE_SLOT.CONTEXT_ACTIONS, PAGE_SLOT.FILTERS, PAGE_SLOT.SUMMARY, PAGE_SLOT.CONTENT, PAGE_SLOT.SIDEBAR, PAGE_SLOT.FOOTER_ACTIONS, PAGE_SLOT.SAVE_STATUS, PAGE_SLOT.FEEDBACK."},
+        "name_zh": {"type": "string", "minLength": 1},
+        "allowed_component_categories": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Component categories that may fill this slot, e.g. [typography, feedback] for STATUS."
+        },
+        "max_instances": {"type": "integer", "minimum": 1, "description": "Maximum instances of this slot per region, e.g. 1 for TITLE."}
+      },
+      "additionalProperties": true
+    }
+  }
+}

@@ -574,6 +574,17 @@ def _pomaster_eval_frontend_planner_gate(repo_root, task_dir):
         and every required formatter category has a non-TODO policy_id.
       - "migration_ledger": OPTIONAL (NOT fail-closed); if a ledger exists,
         any item with legacy_remaining > 0 must have zero_reference_verified == true.
+      - "application_shell" / "page_template_registry" / "page_anatomy_registry" /
+        "action_placement_registry" / "navigation_transition_registry" /
+        "component_registry" / "pattern_registry": fail-closed on existence +
+        parseability (log-20260731 page-composition governance).
+      - "style_ownership_registry": fail-closed on existence + every layer has
+        a non-TODO owner (log-20260730-3 §39 Style Gate).
+      - "screen_blueprint": fail-closed; every page in 02_process-task-interface
+        MUST have a Screen Blueprint with a non-TODO template id and non-empty
+        regions (log-20260731 §2.6, SCREEN_BLUEPRINT_NOT_READY).
+      - "api_requirement_registry": fail-closed on existence + non-empty
+        requirements list (log-20260731 §3).
     The first failing check is reported.
     """
     from pathlib import Path as _Path
@@ -991,6 +1002,154 @@ def _pomaster_eval_frontend_planner_gate(repo_root, task_dir):
                 "否则视为旧实现未删除。更新 outputs/frontend/10_planned/migration-ledger.yaml 后重试。"
             )
             return result
+    # --- page-composition governance (log-20260731) -------------------------
+    # fail-closed checks for the page-composition layer + API requirement
+    # registry + component/pattern/style registries. These close the gap between
+    # "component selection done" and "page development may start": a page MUST
+    # have a Screen Blueprint with a declared template before production code.
+    def _pomaster_load_factsource(name):
+        """Load + parse a 10_planned factsource YAML; return dict or None."""
+        _p = _Path(repo_root) / "outputs" / "frontend" / "10_planned" / name
+        if not _p.is_file():
+            return None
+        try:
+            _d = json.loads(_p.read_text(encoding="utf-8"))
+            return _d if isinstance(_d, dict) else None
+        except (json.JSONDecodeError, OSError, UnicodeDecodeError):
+            return None
+
+    _COMPOSITION_REGISTRIES = (
+        ("application_shell", "application-shell-registry.yaml", "Application Shell Registry"),
+        ("page_template_registry", "page-template-registry.yaml", "Page Template Registry"),
+        ("page_anatomy_registry", "page-anatomy-registry.yaml", "Page Anatomy Registry"),
+        ("action_placement_registry", "action-placement-registry.yaml", "Action Placement Registry"),
+        ("navigation_transition_registry", "navigation-transition-registry.yaml", "Navigation Transition Registry"),
+        ("component_registry", "component-registry.yaml", "Component Registry"),
+        ("pattern_registry", "pattern-registry.yaml", "Pattern Registry"),
+    )
+    for _check_name, _file, _label in _COMPOSITION_REGISTRIES:
+        _data = _pomaster_load_factsource(_file)
+        if _data is None:
+            result["passed"] = False
+            result["failed_check"] = _check_name
+            result["reason"] = (
+                _label + " 缺失或不可解析 (outputs/frontend/10_planned/"
+                + _file + ") / " + _file.replace(".yaml", "") + " missing or unparseable. "
+                "前端任务必须维护页面构图治理事实源 (log-20260731, fail-closed)。"
+            )
+            return result
+    # style_ownership_registry: fail-closed on existence + every layer has a
+    # non-TODO owner (log-20260730 CSS effect model + log-20260730-3 §39 Style Gate).
+    _sor = _pomaster_load_factsource("style-ownership-registry.yaml")
+    if _sor is None:
+        result["passed"] = False
+        result["failed_check"] = "style_ownership_registry"
+        result["reason"] = (
+            "Style Ownership Registry 缺失或不可解析 (outputs/frontend/10_planned/"
+            "style-ownership-registry.yaml) / style-ownership-registry missing or "
+            "unparseable. 前端任务必须声明全局样式入口与每层样式所有者 (fail-closed)。"
+        )
+        return result
+    _bad_style = []
+    _sor_layers = _sor.get("layers")
+    if isinstance(_sor_layers, list):
+        for _lyr in _sor_layers:
+            if not isinstance(_lyr, dict):
+                continue
+            _owner = _lyr.get("owner")
+            if not (isinstance(_owner, str) and _owner.strip() and not _owner.startswith("TODO:")):
+                _bad_style.append(str(_lyr.get("scope") or "?"))
+    if _bad_style:
+        result["passed"] = False
+        result["failed_check"] = "style_ownership_registry"
+        result["reason"] = (
+            "样式层缺 owner / style layer(s) missing owner: "
+            + ", ".join(_bad_style) + ". 每个样式 scope 必须有非 TODO 的 owner (log-20260730-3 §39)。"
+        )
+        return result
+    # screen_blueprint: every page in 02_process-task-interface MUST have a
+    # Screen Blueprint with a non-TODO template id (log-20260731 §2.6,
+    # SCREEN_BLUEPRINT_NOT_READY). This is the core page-composition gate.
+    _pti = _pomaster_load_factsource("02_process-task-interface.yaml")
+    _sb_dir = _Path(repo_root) / "outputs" / "frontend" / "10_planned" / "screen-blueprints"
+    _missing_blueprints = []
+    _bad_blueprints = []
+    if isinstance(_pti, dict):
+        _pti_pages = _pti.get("pages")
+        if isinstance(_pti_pages, list):
+            for _pg in _pti_pages:
+                if not isinstance(_pg, dict):
+                    continue
+                _pid = _pg.get("id")
+                if not (isinstance(_pid, str) and _pid):
+                    continue
+                _safe = _pid.replace("/", "-").replace(":", "-")
+                _sb_path = _sb_dir / (_safe + ".yaml")
+                _sb = None
+                if _sb_path.is_file():
+                    try:
+                        _d = json.loads(_sb_path.read_text(encoding="utf-8"))
+                        if isinstance(_d, dict):
+                            _sb = _d
+                    except (json.JSONDecodeError, OSError, UnicodeDecodeError):
+                        _sb = None
+                if _sb is None:
+                    _missing_blueprints.append(_pid)
+                    continue
+                _page = _sb.get("page")
+                if not isinstance(_page, dict):
+                    _bad_blueprints.append(_pid + "(no page)")
+                    continue
+                _tpl = _page.get("template")
+                _tpl_id = _tpl.get("id") if isinstance(_tpl, dict) else None
+                if not (isinstance(_tpl_id, str) and _tpl_id.strip() and not _tpl_id.startswith("TODO:")):
+                    _bad_blueprints.append(_pid + "(template=TODO)")
+                    continue
+                _regions = _page.get("regions")
+                if not isinstance(_regions, list) or not _regions:
+                    _bad_blueprints.append(_pid + "(no regions)")
+    if _missing_blueprints:
+        result["passed"] = False
+        result["failed_check"] = "screen_blueprint"
+        result["reason"] = (
+            "Screen Blueprint 缺失 / missing Screen Blueprint for page(s): "
+            + ", ".join(_missing_blueprints) + ". 每个计划页面必须有 Screen Blueprint "
+            "(outputs/frontend/10_planned/screen-blueprints/<page-id>.yaml, log-20260731 §2.6)。"
+            " 运行 compile_frontend_page_composition.py 生成蓝图并填写 template/regions 后重试。"
+        )
+        return result
+    if _bad_blueprints:
+        result["passed"] = False
+        result["failed_check"] = "screen_blueprint"
+        result["reason"] = (
+            "Screen Blueprint 未完成 / Screen Blueprint incomplete: "
+            + ", ".join(_bad_blueprints) + ". 每个蓝图必须有非 TODO 的 template id 和非空 regions "
+            "(SCREEN_BLUEPRINT_NOT_READY, log-20260731 §2.6)。"
+        )
+        return result
+    # api_requirement_registry: fail-closed on existence + non-empty requirements
+    # (log-20260731 §3). A page with backend-dependent actions MUST trace to a
+    # requirement; the compiler derives these from Screen Blueprint actions.
+    _arr = _pomaster_load_factsource("api-requirement-registry.yaml")
+    if _arr is None:
+        result["passed"] = False
+        result["failed_check"] = "api_requirement_registry"
+        result["reason"] = (
+            "API Requirement Registry 缺失或不可解析 (outputs/frontend/10_planned/"
+            "api-requirement-registry.yaml) / api-requirement-registry missing or "
+            "unparseable. 前端任务必须为 backend 依赖动作登记 API 需求 (log-20260731 §3, fail-closed)。"
+            " 运行 compile_frontend_api_requirements.py 生成登记表后重试。"
+        )
+        return result
+    _reqs = _arr.get("requirements")
+    if not isinstance(_reqs, list) or not _reqs:
+        result["passed"] = False
+        result["failed_check"] = "api_requirement_registry"
+        result["reason"] = (
+            "api-requirement-registry.requirements 为空 / api-requirement-registry "
+            "requirements list is empty. 至少登记一条 API 需求 (log-20260731 §3)。"
+        )
+        return result
     # --- OPTIONAL extended gate signals (fail-open when unset) ---------------
     # These are recorded via ``task.py governance-signal`` by out-of-band
     # producers (architecture-advisor / entropy-audit, currently manual). A

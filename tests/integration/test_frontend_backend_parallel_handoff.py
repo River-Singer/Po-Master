@@ -260,6 +260,47 @@ class FrontendBackendParallelHandoffTests(unittest.TestCase):
             "task-prepare-order", "base123..head456", SHA,
         ))
 
+    def test_contract_traces_accepted_api_requirements_from_registry(self) -> None:
+        registry_path = self.root / "outputs/frontend/10_planned/api-requirement-registry.yaml"
+        self.write(registry_path, {
+            "schema_version": 1,
+            "document_type": "api-requirement-registry",
+            "blueprint_sha256": SHA,
+            "requirements": [
+                {"id": "API_REQ.ORDER.SAVE", "name_zh": "保存订单", "type": "command", "status": "ACCEPTED",
+                 "source": {"page": "PAGE-ORDER-EDIT", "action": "ACTION.ORDER"}},
+                {"id": "API_REQ.ORDER.VIEW", "name_zh": "查看订单", "type": "query", "status": "ACCEPTED",
+                 "source": {"page": "PAGE-ORDER-EDIT", "action": "ACTION.VIEW"}},
+                {"id": "API_REQ.ORDER.EXPORT", "name_zh": "导出订单", "type": "file", "status": "PROPOSED",
+                 "source": {"page": "PAGE-ORDER-EDIT", "action": "ACTION.EXPORT"}},
+            ],
+        })
+        self.cli("task-trace-reqs", "--confirm")
+        contract = json.loads((self.root / "outputs/handoffs/frontend-to-backend/contract.yaml").read_text(encoding="utf-8"))
+        traceability = contract["api_requirement_traceability"]
+        self.assertTrue(traceability["registry_present"])
+        self.assertEqual(traceability["accepted_requirement_ids"], ["API_REQ.ORDER.SAVE", "API_REQ.ORDER.VIEW"])
+        self.assertEqual(traceability["accepted_count"], 2)
+        self.assertEqual(traceability["total_count"], 3)
+        self.assertEqual(traceability["by_type"], {"command": 1, "query": 1})
+        self.assertEqual(traceability["coverage"], "partial")
+        self.assertEqual(contract["readiness"]["api_requirement_coverage"], "partial")
+        self.validate_document("frontend-backend-contract", self.root / "outputs/handoffs/frontend-to-backend/contract.yaml")
+        markdown = (self.root / "outputs/handoffs/frontend-to-backend/FRONTEND-TO-BACKEND.md").read_text(encoding="utf-8")
+        self.assertIn("API 需求追溯", markdown)
+        self.assertIn("API_REQ.ORDER.SAVE", markdown)
+
+    def test_contract_reports_no_registry_coverage_when_registry_absent(self) -> None:
+        # No api-requirement-registry.yaml on disk.
+        self.cli("task-no-registry", "--confirm")
+        contract = json.loads((self.root / "outputs/handoffs/frontend-to-backend/contract.yaml").read_text(encoding="utf-8"))
+        traceability = contract["api_requirement_traceability"]
+        self.assertFalse(traceability["registry_present"])
+        self.assertEqual(traceability["coverage"], "no-registry")
+        self.assertEqual(traceability["accepted_requirement_ids"], [])
+        self.assertEqual(contract["readiness"]["api_requirement_coverage"], "no-registry")
+        self.validate_document("frontend-backend-contract", self.root / "outputs/handoffs/frontend-to-backend/contract.yaml")
+
     def test_direct_edited_receipt_is_deterministically_repaired(self) -> None:
         self.cli("task-repair-receipt", "--confirm")
         contract = self.root / "outputs/handoffs/frontend-to-backend/contract.yaml"

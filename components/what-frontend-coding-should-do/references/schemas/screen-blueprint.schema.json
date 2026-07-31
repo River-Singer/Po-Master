@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/screen-blueprint.schema.json",
+  "title": "PoMaster Frontend Screen Blueprint",
+  "description": "Machine-readable factsource for a single page's composition contract. Lives at outputs/frontend/10_planned/screen-blueprints/<page-id>.yaml (JSON-formatted YAML, one file per page). Binds a page to a Page Template, declares its regions/slots/actions/states/permissions, and references the API Requirement ids it needs. The frontend planner gate hook reads every Screen Blueprint referenced by 02_process-task-interface.yaml and blocks page development when any is missing (fail-closed) or lacks template.id/regions/states. Drives the page-composition governance defined in outputs/archive/discussions/log-20260731.md section 2.6 (Screen Blueprint). Without a completed Screen Blueprint, a page MUST NOT enter production development (SCREEN_BLUEPRINT_NOT_READY).",
+  "type": "object",
+  "required": ["document_type", "schema_version", "page"],
+  "properties": {
+    "document_type": {"const": "screen-blueprint"},
+    "schema_version": {"const": 1},
+    "blueprint_sha256": {"$ref": "#/$defs/sha256"},
+    "updated_at": {"type": "string"},
+    "page": {"$ref": "#/$defs/page-blueprint"}
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "page-blueprint": {
+      "type": "object",
+      "required": ["id", "template", "regions", "states"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "description": "Page id matching 02_process-task-interface.yaml pages[].id, e.g. PAGE.BUC_DETAIL."},
+        "name": {"type": "string"},
+        "status": {"enum": ["DRAFT", "CANDIDATE", "APPROVED", "BLOCKED"], "description": "Blueprint readiness. Only APPROVED allows production development; BLOCKED triggers SCREEN_BLUEPRINT_NOT_READY."},
+        "business_goal": {"type": "array", "items": {"type": "string"}},
+        "actors": {"type": "array", "items": {"type": "string"}},
+        "primary_task": {"type": "array", "items": {"type": "string"}},
+        "secondary_tasks": {"type": "array", "items": {"type": "string"}},
+        "template": {
+          "type": "object",
+          "required": ["id"],
+          "properties": {
+            "id": {"type": "string", "minLength": 1, "description": "Page Template id that MUST exist in page-template-registry.yaml, e.g. PAGE.DETAIL."}
+          },
+          "additionalProperties": true
+        },
+        "navigation": {
+          "type": "object",
+          "properties": {
+            "parent": {"type": "string"},
+            "back_action": {
+              "type": "object",
+              "properties": {
+                "id": {"type": "string"},
+                "slot": {"type": "string"},
+                "behavior": {"type": "string"}
+              },
+              "additionalProperties": true
+            }
+          },
+          "additionalProperties": true
+        },
+        "regions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/region"},
+          "description": "Page regions following the Page Template's region order. Each region places components into declared PAGE_SLOT.* slots."
+        },
+        "states": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type": "string"},
+          "description": "Page states, e.g. [loading, ready, empty, error, permission-denied, deleted, stale-version]."
+        },
+        "actions": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/blueprint-action"},
+          "description": "Actions bound on this page; each MUST reference an action id from action-placement-registry.yaml."
+        },
+        "api_requirements": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "API Requirement ids (API_REQ.*) this page needs; each MUST exist in api-requirement-registry.yaml. A page with backend-dependent actions but empty api_requirements triggers SCREEN_API_REQUIREMENTS_INCOMPLETE."
+        },
+        "responsive": {
+          "type": "object",
+          "properties": {
+            "minimum_width": {"type": "integer"},
+            "overflow_strategy": {"type": "string"}
+          },
+          "additionalProperties": true
+        },
+        "unresolved": {"type": "array", "items": {"type": "string"}}
+      },
+      "additionalProperties": true
+    },
+    "region": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "description": "Region id, e.g. REGION.PAGE_HEADER, REGION.SUMMARY, REGION.CONTENT_NAVIGATION, REGION.CONTENT."},
+        "component": {"type": "string", "description": "Pattern or component id filling this region, e.g. PATTERN.DESCRIPTION_SUMMARY, NAV.TABS."},
+        "slots": {"type": "object", "additionalProperties": true, "description": "Slot bindings: slot id -> {action|component|data}."},
+        "fields": {"type": "array", "items": {"type": "string"}},
+        "behavior": {"type": "string"}
+      },
+      "additionalProperties": true
+    },
+    "blueprint-action": {
+      "type": "object",
+      "required": ["action"],
+      "properties": {
+        "action": {"type": "string", "minLength": 1, "description": "Action id from action-placement-registry, e.g. ACTION.EDIT, ACTION.EXPORT."},
+        "permission": {"type": "string", "description": "Capability required, e.g. CAPABILITY.BUC_EDIT."},
+        "slot": {"type": "string", "description": "Override slot (defaults to the action's default_slot)."}
+      },
+      "additionalProperties": true
+    }
+  }
+}

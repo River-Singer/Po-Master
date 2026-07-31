@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/page-template-registry.schema.json",
+  "title": "PoMaster Frontend Page Template Registry",
+  "description": "Machine-readable factsource for the allowed page template types. Lives at outputs/frontend/10_planned/page-template-registry.yaml (JSON-formatted YAML, like the other 10_planned artifacts). Declares which page templates (PAGE.LIST / PAGE.DETAIL / PAGE.FORM / ...) the project permits, each with a fixed region order and slot contract. The frontend planner gate hook reads this register and blocks page development when it is missing (fail-closed). Drives the page-composition governance defined in outputs/archive/discussions/log-20260731.md section 2.2 (Page Template Registry).",
+  "type": "object",
+  "required": ["document_type", "schema_version", "templates"],
+  "properties": {
+    "document_type": {"const": "page-template-registry"},
+    "schema_version": {"const": 1},
+    "blueprint_sha256": {"$ref": "#/$defs/sha256"},
+    "updated_at": {"type": "string"},
+    "templates": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/page-template"},
+      "description": "Allowed page templates. Every template MUST declare id + regions; a Screen Blueprint may only reference a template id that exists here."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "page-template": {
+      "type": "object",
+      "required": ["id", "name_zh", "regions"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "description": "Stable template id, e.g. PAGE.LIST, PAGE.DETAIL, PAGE.FORM, PAGE.EDITABLE_WORKSPACE, PAGE.MASTER_DETAIL, PAGE.DASHBOARD, PAGE.WIZARD, PAGE.COMPARE, PAGE.IMPORT, PAGE.TASK_CENTER."},
+        "name_zh": {"type": "string", "minLength": 1},
+        "regions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type": "string", "minLength": 1},
+          "description": "Fixed region ids in display order, e.g. [REGION.PAGE_HEADER, REGION.SUMMARY, REGION.CONTENT_NAVIGATION, REGION.CONTENT]."
+        },
+        "slot_order": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Canonical slot order within the template, referencing PAGE_SLOT.* ids."
+        },
+        "scroll_rule": {"type": "string", "description": "Scroll responsibility, e.g. 'content region scrolls; header sticky'."}
+      },
+      "additionalProperties": true
+    }
+  }
+}

@@ -540,6 +540,25 @@ class FrontendLifecycleV3Tests(unittest.TestCase):
         self.assertEqual("frontend-maintenance-receipt", result["domain_receipt"]["document_type"])
         self.assertEqual("changed", result["domain_receipt"]["anatomy_lane"]["decision"])
         self.assertEqual("changed", result["domain_receipt"]["handoff_lane"]["decision"])
+        # post_development_output checklist (log-20260730-3 #38) is encoded in the receipt.
+        post_dev = result["domain_receipt"]["post_development_output"]
+        self.assertEqual(
+            {"added_files", "modified_files", "deleted_files", "added_components",
+             "added_classes", "dependency_changes", "state_changes", "api_changes",
+             "migration_status", "spec_deviations", "test_results"},
+            set(post_dev),
+        )
+        # state_changes is derived from lifecycle tracks.
+        state_tracks = {item["track"]: item["state"] for item in post_dev["state_changes"]}
+        self.assertEqual("current", state_tracks.get("anatomy"))
+        # api_changes is derived from the handoff lane (decision == changed).
+        self.assertEqual(1, len(post_dev["api_changes"]))
+        self.assertEqual("backend-handoff", post_dev["api_changes"][0]["lane"])
+        self.assertEqual("changed", post_dev["api_changes"][0]["decision"])
+        # Code-level items are scaffolded empty for the developer to fill.
+        self.assertEqual([], post_dev["added_files"])
+        self.assertEqual([], post_dev["spec_deviations"])
+        self.assertEqual({}, post_dev["test_results"])
         self.assertEqual("current", result["lifecycle"]["tracks"]["anatomy"]["state"])
         self.assertEqual("proposal-synced", result["lifecycle"]["tracks"]["backend_contract"]["state"])
         self.assertEqual("passed", result["lifecycle"]["gates"]["P4"]["state"])

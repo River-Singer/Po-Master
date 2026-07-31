@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile the five frontend planner-gate governance factsources.
+"""Compile the frontend planner-gate governance factsources.
 
 The frontend planner gate (``install_spec_enforcement._pomaster_eval_frontend_planner_gate``)
 is fail-closed on four of these artifacts existing + parsing (component-selection /
@@ -18,6 +18,12 @@ Outputs (JSON-formatted YAML, parsed by the gate via ``json.loads``):
   outputs/frontend/10_planned/state-ownership-matrix.yaml
   outputs/frontend/10_planned/vendor-adapter-registry.yaml
   outputs/frontend/10_planned/migration-ledger.yaml
+  outputs/frontend/10_planned/api-error-mapping.yaml
+  outputs/frontend/10_planned/mock-contract.yaml
+  outputs/frontend/10_planned/formatter-registry.yaml
+  outputs/frontend/10_planned/component-registry.yaml
+  outputs/frontend/10_planned/pattern-registry.yaml
+  outputs/frontend/10_planned/style-ownership-registry.yaml
 
 Derive + scaffold policy:
 - blueprint_sha256 is stamped from the baseline (the documents are blueprint-bound
@@ -325,6 +331,85 @@ def _scaffold_formatter_registry(baseline_sha: str) -> dict[str, Any]:
     }
 
 
+def _scaffold_component_registry(baseline_sha: str) -> dict[str, Any]:
+    """Scaffold component-registry (static dictionary) with one placeholder row.
+
+    Unlike component-selection-register (which tracks the selection workflow),
+    this is the quick-lookup dictionary of approved standard components
+    (doc/.archive/log-20260730.md section 2). The human adds the real component
+    entries; the placeholder satisfies ``minItems: 1`` so the gate fail-closes
+    on a missing registry rather than an empty one. The planner gate fail-closes
+    on a missing component-registry.
+    """
+    return {
+        "schema_version": 1,
+        "document_type": "component-registry",
+        "blueprint_sha256": baseline_sha,
+        "components": [
+            {
+                "capability_id": "TODO.DECLARE_CAPABILITY",
+                "name_zh": "TODO: 登记项目允许使用的标准组件",
+                "category": "control",
+                "canonical_implementation": {
+                    "component": "TODO: component name",
+                    "import": "TODO: @/shared/ui",
+                    "file": "TODO: src/shared/ui/Component.vue",
+                },
+            }
+        ],
+    }
+
+
+def _scaffold_pattern_registry(baseline_sha: str) -> dict[str, Any]:
+    """Scaffold pattern-registry (composition patterns) with one placeholder row.
+
+    Patterns are the layer between single components and page templates
+    (doc/.archive/log-20260730.md section 3). The human adds the real pattern
+    entries; the placeholder satisfies ``minItems: 1``. The planner gate
+    fail-closes on a missing pattern-registry.
+    """
+    return {
+        "schema_version": 1,
+        "document_type": "pattern-registry",
+        "blueprint_sha256": baseline_sha,
+        "patterns": [
+            {
+                "id": "PATTERN.TODO_DECLARE_PATTERN",
+                "name_zh": "TODO: 登记项目组合模式",
+                "composes": ["TODO.DECLARE_COMPONENT"],
+            }
+        ],
+    }
+
+
+def _scaffold_style_ownership_registry(baseline_sha: str) -> dict[str, Any]:
+    """Scaffold style-ownership-registry with the standard style layers.
+
+    Declares the single global style entry + per-scope ownership with TODO
+    owners (doc/.archive/log-20260730.md CSS effect model + log-20260730-3.md
+    section 39 Style Gate). The planner gate fail-closes on a missing
+    style-ownership-registry or a layer missing owner.
+    """
+    return {
+        "schema_version": 1,
+        "document_type": "style-ownership-registry",
+        "blueprint_sha256": baseline_sha,
+        "global_entry": "TODO: declare the single global style entry (e.g. src/styles/index.css)",
+        "token_entry": "TODO: declare the design token file (e.g. src/styles/tokens.css)",
+        "scoped_style_rule": "TODO: declare scoped-style rule (e.g. Vue <style scoped> for page-local)",
+        "layers": [
+            {
+                "scope": scope,
+                "owner": "TODO: declare the single owner",
+                "entry": f"TODO: declare entry file for {scope}",
+                "forbidden": ["TODO: declare forbidden style actions"],
+            }
+            for scope in ("global-reset", "design-token", "shared-component", "page-local", "vendor-adapter")
+        ],
+        "third_party_style_owners": [],
+    }
+
+
 def _load_contracts() -> dict[str, Any]:
     path = SCHEMA_ROOT / "document-contracts.json"
     try:
@@ -362,6 +447,9 @@ def compile_governance_factsources(root: Path) -> dict[str, dict[str, Any]]:
         "outputs/frontend/10_planned/api-error-mapping.yaml": _scaffold_api_error_mapping(baseline_sha),
         "outputs/frontend/10_planned/mock-contract.yaml": _scaffold_mock_contract(baseline_sha),
         "outputs/frontend/10_planned/formatter-registry.yaml": _scaffold_formatter_registry(baseline_sha),
+        "outputs/frontend/10_planned/component-registry.yaml": _scaffold_component_registry(baseline_sha),
+        "outputs/frontend/10_planned/pattern-registry.yaml": _scaffold_pattern_registry(baseline_sha),
+        "outputs/frontend/10_planned/style-ownership-registry.yaml": _scaffold_style_ownership_registry(baseline_sha),
     }
     contracts = _load_contracts()
     errors: list[str] = []

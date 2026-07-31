@@ -1,0 +1,366 @@
+#!/usr/bin/env python3
+"""Compile the API Requirement Registry from Screen Blueprints.
+
+The API Requirement Registry is the frontend-owned layer between a page's
+composition and the backend contract (outputs/archive/discussions/log-20260731.md
+section 3). It captures WHAT the page needs from the backend (proposed by
+frontend) BEFORE the contract is confirmed:
+
+  outputs/frontend/10_planned/api-requirement-registry.yaml
+
+This compiler derives one API requirement per backend-dependent action found in
+the Screen Blueprints (``screen-blueprints/<page-id>.yaml``). The requirement
+type is inferred from the action semantic id (CREATE/EDIT/DELETE/SAVE/SUBMIT ->
+command; VIEW/GET/LIST -> query; IMPORT/EXPORT -> file; CALCULATE/PROCESS ->
+async_task). The status defaults to PROPOSED; only ACCEPTED requirements
+(backend-confirmed) may feed ``frontend-backend-contract``.
+
+When no Screen Blueprints exist or they carry no actions yet, a placeholder
+requirement is emitted so ``minItems: 1`` is satisfied and the gate fail-closes
+on a missing registry rather than an absent one.
+
+Derive + scaffold policy (mirrors compile_frontend_governance_factsources.py):
+- blueprint_sha256 is stamped from the baseline. Without a baseline the compiler
+  returns ``{}``.
+- Each document is validated against ``document-contracts.json`` before return.
+- ``updated_at`` is omitted so re-runs are byte-identical.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from output_path_policy import OutputPathError, resolve_output_path  # noqa: E402
+from validate_frontend_delivery import validate_document  # noqa: E402
+
+COMPONENT_ROOT = Path(__file__).resolve().parents[1]
+SCHEMA_ROOT = COMPONENT_ROOT / "references" / "schemas"
+BLUEPRINT_BASELINE_PATH = "outputs/frontend/00_input/blueprint-baseline.yaml"
+SCREEN_BLUEPRINTS_DIR = "outputs/frontend/10_planned/screen-blueprints"
+OUTPUT_PATH = "outputs/frontend/10_planned/api-requirement-registry.yaml"
+
+# Action semantic id -> API requirement type. The action id is the stable
+# semantic identifier from action-placement-registry (log-20260731 section 2.4).
+# Commands need concurrency/idempotency; queries need freshness/caching; files
+# need transfer semantics; async tasks need polling/progress.
+_COMMAND_ACTIONS = frozenset({
+    "ACTION.CREATE", "ACTION.EDIT", "ACTION.DELETE", "ACTION.SAVE",
+    "ACTION.SUBMIT", "ACTION.APPROVE", "ACTION.REJECT", "ACTION.CANCEL_ORDER",
+})
+_QUERY_ACTIONS = frozenset({
+    "ACTION.VIEW_DETAIL", "ACTION.VIEW", "ACTION.LIST", "ACTION.SEARCH",
+    "ACTION.VIEW_HISTORY", "ACTION.VIEW_AUDIT_LOG",
+})
+_FILE_ACTIONS = frozenset({"ACTION.IMPORT", "ACTION.EXPORT"})
+_ASYNC_ACTIONS = frozenset({"ACTION.CALCULATE", "ACTION.PROCESS", "ACTION.BATCH_IMPORT", "ACTION.BATCH_EXPORT"})
+
+
+class ApiRequirementError(ValueError):
+    """Raised when API requirement derivation or validation fails."""
+
+
+def _canonical(value: Any) -> bytes:
+    return (json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True, allow_nan=False) + "\n").encode("utf-8")
+
+
+def _load_json(path: Path) -> dict[str, Any] | None:
+    if not path.is_file():
+        return None
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise ApiRequirementError(f"无法解析 {path}: {exc}") from exc
+    if not isinstance(value, dict):
+        raise ApiRequirementError(f"{path} 根节点必须是对象")
+    return value
+
+
+def _baseline_sha(baseline: dict[str, Any]) -> str:
+    blueprint = baseline.get("blueprint")
+    if isinstance(blueprint, dict):
+        sha = blueprint.get("sha256")
+        if isinstance(sha, str) and sha:
+            return sha
+    sha = baseline.get("blueprint_sha256")
+    if isinstance(sha, str) and sha:
+        return sha
+    raise ApiRequirementError(
+        "blueprint-baseline 缺少 blueprint.sha256 / blueprint_sha256 - api-requirement-registry 绑定蓝图"
+    )
+
+
+def _action_to_requirement_type(action_id: str) -> str:
+    """Map an action semantic id to an API requirement type."""
+    upper = action_id.upper()
+    if upper in _COMMAND_ACTIONS:
+        return "command"
+    if upper in _QUERY_ACTIONS:
+        return "query"
+    if upper in _FILE_ACTIONS:
+        return "file"
+    if upper in _ASYNC_ACTIONS:
+        return "async_task"
+    # Default: treat unknown actions as queries (safest read-only assumption).
+    return "query"
+
+
+def _requirement_id(page_id: str, action_id: str, index: int) -> str:
+    """Build a stable API_REQ.<DOMAIN>.<ACTION> id from page + action."""
+    domain = page_id.replace("PAGE.", "").split(".")[0]
+    verb = action_id.replace("ACTION.", "").replace(".", "_")
+    base = f"API_REQ.{domain}.{verb}"
+    return base if index == 0 else f"{base}_{index}"
+
+
+def _derive_requirement(page_id: str, action_id: str, page_states: list[str], index: int) -> dict[str, Any]:
+    """Derive one API requirement from a page + action."""
+    req_type = _action_to_requirement_type(action_id)
+    requirement: dict[str, Any] = {
+        "id": _requirement_id(page_id, action_id, index),
+        "name_zh": f"TODO: 命名 {action_id} 对应的 API 需求",
+        "type": req_type,
+        "status": "PROPOSED",
+        "source": {
+            "page": page_id,
+            "action": action_id,
+        },
+        "trigger": {
+            "type": "explicit-user-action" if req_type in ("command", "file", "async_task") else "page-entry",
+            "automatic": req_type == "query",
+        },
+        "request_need": {
+            "identifiers": ["TODO: declare request identifiers"],
+            "fields": ["TODO: declare request fields"],
+        },
+        "response_need": {
+            "fields": ["TODO: declare response fields"],
+        },
+        "owner": {
+            "frontend": "TODO: declare frontend owner",
+            "backend": "pending",
+        },
+        "unresolved": ["request-response-fields-not-declared", "backend-not-reviewed"],
+    }
+    # Map page states to frontend_states for this requirement.
+    state_map: dict[str, str] = {}
+    for state in page_states:
+        state_lower = state.lower()
+        if "load" in state_lower or "pending" in state_lower:
+            state_map["loading"] = state
+        elif "ready" in state_lower or "success" in state_lower:
+            state_map["success"] = state
+        elif "error" in state_lower or "fail" in state_lower:
+            state_map["error"] = state
+        elif "empty" in state_lower or "not_found" in state_lower:
+            state_map["not_found"] = state
+        elif "permission" in state_lower or "forbidden" in state_lower:
+            state_map["forbidden"] = state
+    if state_map:
+        requirement["frontend_states"] = state_map
+    # Commands need concurrency + idempotency declarations.
+    if req_type == "command":
+        requirement["concurrency"] = {
+            "required": True,
+            "proposed_strategy": "TODO: declare concurrency strategy (e.g. optimistic-lock)",
+        }
+        requirement["idempotency"] = {
+            "required": True,
+            "reason": "TODO: declare idempotency reason",
+        }
+        requirement["expected_errors"] = ["VALIDATION_FAILED", "PERMISSION_DENIED"]
+    return requirement
+
+
+def _derive_api_requirements(
+    baseline_sha: str, screen_blueprints: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """Derive the API requirement registry from Screen Blueprints.
+
+    For each backend-dependent action on each page, emit one requirement. When
+    no blueprints or no actions are present, emit a placeholder so the registry
+    exists and parses (the gate fail-closes on a missing registry).
+    """
+    requirements: list[dict[str, Any]] = []
+    seen_ids: dict[str, int] = {}
+    for blueprint in screen_blueprints:
+        page = blueprint.get("page")
+        if not isinstance(page, dict):
+            continue
+        page_id = page.get("id")
+        if not isinstance(page_id, str) or not page_id:
+            continue
+        page_states = page.get("states")
+        if not isinstance(page_states, list):
+            page_states = []
+        actions = page.get("actions")
+        if not isinstance(actions, list):
+            continue
+        for action in actions:
+            if not isinstance(action, dict):
+                continue
+            action_id = action.get("action")
+            if not isinstance(action_id, str) or not action_id:
+                continue
+            count = seen_ids.get(action_id, 0)
+            requirements.append(_derive_requirement(page_id, action_id, page_states, count))
+            seen_ids[action_id] = count + 1
+    if not requirements:
+        # Placeholder so minItems:1 is satisfied; the gate fail-closes on a
+        # missing registry, and the human replaces this with real requirements.
+        requirements.append({
+            "id": "API_REQ.TODO_DECLARE_REQUIREMENT",
+            "name_zh": "TODO: 登记 Screen Blueprint 中 backend 依赖动作对应的 API 需求",
+            "type": "query",
+            "status": "DRAFT",
+            "source": {"page": "TODO: declare source page"},
+            "trigger": {"type": "page-entry", "automatic": True},
+            "request_need": {"identifiers": ["TODO"], "fields": ["TODO"]},
+            "response_need": {"fields": ["TODO"]},
+            "owner": {"frontend": "TODO", "backend": "pending"},
+            "unresolved": ["no-screen-blueprint-actions-yet"],
+        })
+    return {
+        "schema_version": 1,
+        "document_type": "api-requirement-registry",
+        "blueprint_sha256": baseline_sha,
+        "requirements": sorted(requirements, key=lambda item: item["id"]),
+    }
+
+
+def _load_screen_blueprints(root: Path) -> list[dict[str, Any]]:
+    """Load all Screen Blueprint documents from the screen-blueprints directory."""
+    blueprints_dir = root.joinpath(*Path(SCREEN_BLUEPRINTS_DIR).parts)
+    if not blueprints_dir.is_dir():
+        return []
+    documents: list[dict[str, Any]] = []
+    for path in sorted(blueprints_dir.glob("*.yaml")):
+        document = _load_json(path)
+        if isinstance(document, dict) and document.get("document_type") == "screen-blueprint":
+            documents.append(document)
+    return documents
+
+
+def _load_contracts() -> dict[str, Any]:
+    path = SCHEMA_ROOT / "document-contracts.json"
+    try:
+        contracts = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ApiRequirementError(f"无法加载 document-contracts.json: {exc}") from exc
+    if not isinstance(contracts, dict):
+        raise ApiRequirementError("document-contracts.json 根节点必须是对象")
+    return contracts
+
+
+def compile_api_requirements(root: Path) -> dict[str, dict[str, Any]]:
+    """Derive the API requirement registry from Screen Blueprints.
+
+    Returns a mapping of repo-relative output path -> document dict. Returns an
+    empty dict when no blueprint baseline is present. The document is validated
+    against ``document-contracts.json`` before return.
+    """
+    root = root.resolve()
+    baseline = _load_json(root.joinpath(*Path(BLUEPRINT_BASELINE_PATH).parts))
+    if baseline is None:
+        return {}
+    baseline_sha = _baseline_sha(baseline)
+    screen_blueprints = _load_screen_blueprints(root)
+    document = _derive_api_requirements(baseline_sha, screen_blueprints)
+    contracts = _load_contracts()
+    errors = list(validate_document(document["document_type"], document, contracts))
+    if errors:
+        raise ApiRequirementError("api-requirement-registry 校验失败: " + "; ".join(errors))
+    return {OUTPUT_PATH: document}
+
+
+def _atomic_write(target: Path, payload: bytes) -> bool:
+    if target.is_file() and target.read_bytes() == payload:
+        return False
+    target.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".stage", dir=target.parent)
+    try:
+        with os.fdopen(descriptor, "wb") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, target)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+    return True
+
+
+def _resolve_target(root: Path, relative: str) -> Path:
+    try:
+        resolved, _ = resolve_output_path(root, relative)
+    except OutputPathError as exc:
+        raise ApiRequirementError(str(exc)) from exc
+    return resolved
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--project-root", type=Path, default=Path.cwd())
+    parser.add_argument(
+        "--blueprint-baseline",
+        type=Path,
+        help="Override the baseline path (defaults to outputs/frontend/00_input/blueprint-baseline.yaml).",
+    )
+    parser.add_argument("--confirm", action="store_true", help="Write the artifacts (default: dry-run).")
+    args = parser.parse_args(argv)
+
+    try:
+        root = args.project_root.resolve()
+        if args.blueprint_baseline is not None:
+            baseline_override = args.blueprint_baseline.resolve()
+            baseline_rel = root.joinpath(*Path(BLUEPRINT_BASELINE_PATH).parts)
+            try:
+                baseline_rel.parent.mkdir(parents=True, exist_ok=True)
+                if baseline_override.is_file():
+                    baseline_rel.write_bytes(baseline_override.read_bytes())
+            except OSError as exc:
+                raise ApiRequirementError(f"无法应用 --blueprint-baseline: {exc}") from exc
+        documents = compile_api_requirements(root)
+        if not documents:
+            payload = {
+                "ok": True,
+                "dry_run": not args.confirm,
+                "changes": [],
+                "note": "no blueprint baseline present - api-requirement-registry is blueprint-bound; nothing to produce",
+            }
+            print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
+            return 0
+        changes: list[dict[str, Any]] = []
+        for relative, document in sorted(documents.items()):
+            target = _resolve_target(root, relative)
+            payload = _canonical(document)
+            if not target.is_file():
+                status = "added"
+            elif target.read_bytes() == payload:
+                status = "unchanged"
+            else:
+                status = "changed"
+            changes.append({"path": relative, "status": status, "sha256": hashlib.sha256(payload).hexdigest()})
+        if args.confirm and any(item["status"] != "unchanged" for item in changes):
+            for relative, document in sorted(documents.items()):
+                target = _resolve_target(root, relative)
+                _atomic_write(target, _canonical(document))
+        print(json.dumps(
+            {"ok": True, "dry_run": not args.confirm, "changes": changes},
+            ensure_ascii=False, indent=2, sort_keys=True,
+        ))
+        return 0
+    except (ApiRequirementError, OutputPathError, OSError, ValueError) as exc:
+        print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False, indent=2, sort_keys=True), file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

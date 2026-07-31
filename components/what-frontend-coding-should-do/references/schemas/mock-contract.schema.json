@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/mock-contract.schema.json",
+  "title": "PoMaster Frontend Mock Contract",
+  "description": "Machine-readable factsource for Mock scenario contracts. Lives at outputs/frontend/10_planned/mock-contract.yaml (JSON-formatted YAML, like the other 10_planned artifacts). Each scenario MUST be bound to a formal contract version (protocol 35 row 12 strengthen). The frontend planner gate hook reads this register and blocks page development when it is missing (fail-closed) or has scenarios missing endpoint/scenario_id/contract_version/status.",
+  "type": "object",
+  "required": ["document_type", "schema_version", "scenarios"],
+  "properties": {
+    "document_type": {"const": "mock-contract"},
+    "schema_version": {"const": 1},
+    "blueprint_sha256": {"$ref": "#/$defs/sha256"},
+    "updated_at": {"type": "string"},
+    "scenarios": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/mock-scenario"},
+      "description": "Mock scenarios. Every scenario MUST declare endpoint, scenario_id, contract_version and status."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "scenario-status": {
+      "enum": ["active", "deprecated", "removed"],
+      "description": "active = in use; deprecated = phased out, do not add new consumers; removed = deleted, retained for audit only."
+    },
+    "mock-scenario": {
+      "type": "object",
+      "required": ["endpoint", "scenario_id", "contract_version", "status"],
+      "properties": {
+        "endpoint": {"type": "string", "minLength": 1, "description": "API endpoint / operation id this scenario mocks."},
+        "scenario_id": {"type": "string", "minLength": 1, "description": "Stable scenario id, e.g. 'success', 'validation-error', 'empty-result'."},
+        "contract_version": {"type": "string", "minLength": 1, "description": "The formal contract version this scenario is bound to (must match the OpenAPI/contract version)."},
+        "status": {"$ref": "#/$defs/scenario-status"},
+        "response_fixture": {"type": "string", "description": "Path to the fixture file, e.g. tests/fixtures/buc-detail-success.json."},
+        "description": {"type": "string"}
+      },
+      "additionalProperties": true
+    }
+  }
+}

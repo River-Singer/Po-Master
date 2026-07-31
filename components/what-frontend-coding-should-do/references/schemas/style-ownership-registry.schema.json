@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/style-ownership-registry.schema.json",
+  "title": "PoMaster Frontend Style Ownership Registry",
+  "description": "Machine-readable factsource for CSS / style ownership. Lives at outputs/frontend/10_planned/style-ownership-registry.yaml (JSON-formatted YAML, like the other 10_planned artifacts). Declares the single global style entry, per-scope ownership (who owns which CSS layer), design-token ownership, third-party style adapter ownership, and the scoped-style rule. The frontend planner gate hook reads this register and blocks page development when it is missing (fail-closed). Drives the governance defined in doc/.archive/log-20260730.md (CSS effect model / style ownership / third-party style owner) and the Style Gate in outputs/archive/discussions/log-20260730-3.md section 39.",
+  "type": "object",
+  "required": ["document_type", "schema_version", "global_entry", "layers"],
+  "properties": {
+    "document_type": {"const": "style-ownership-registry"},
+    "schema_version": {"const": 1},
+    "blueprint_sha256": {"$ref": "#/$defs/sha256"},
+    "updated_at": {"type": "string"},
+    "global_entry": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The single global style entry file, e.g. src/styles/index.css. There MUST be exactly one global entry; multiple global entries is the drift anti-pattern."
+    },
+    "token_entry": {
+      "type": "string",
+      "description": "Design token definition file, e.g. src/styles/tokens.css."
+    },
+    "scoped_style_rule": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Scoped-style rule, e.g. 'Vue <style scoped> for page-local; global classes only in shared/ui'."
+    },
+    "layers": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/style-layer"},
+      "description": "Per-scope style ownership. Every layer MUST declare owner; a layer missing owner is blocking drift."
+    },
+    "third_party_style_owners": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/third-party-style"},
+      "description": "Third-party style ownership; the adapter_dir that owns vendor CSS, aligned with vendor-adapter-registry."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "style-layer": {
+      "type": "object",
+      "required": ["scope", "owner"],
+      "properties": {
+        "scope": {"type": "string", "minLength": 1, "description": "Style scope, e.g. global-reset, design-token, shared-component, page-local, vendor-adapter."},
+        "owner": {"type": "string", "minLength": 1, "description": "Single owner, e.g. src/styles, src/shared/ui. Owners MUST be unique."},
+        "entry": {"type": "string", "description": "Entry file for this scope."},
+        "forbidden": {"type": "array", "items": {"type": "string"}, "description": "Forbidden style actions in this scope, e.g. page-local MUST NOT define global tokens."}
+      },
+      "additionalProperties": true
+    },
+    "third-party-style": {
+      "type": "object",
+      "required": ["library", "adapter_dir"],
+      "properties": {
+        "library": {"type": "string", "minLength": 1, "description": "Third-party library, aligned with vendor-adapter-registry.library."},
+        "adapter_dir": {"type": "string", "minLength": 1, "description": "The adapter dir that owns this vendor's CSS overrides."},
+        "token_mapping": {"type": "object", "additionalProperties": {"type": "string"}}
+      },
+      "additionalProperties": true
+    }
+  }
+}

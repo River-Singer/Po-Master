@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/api-requirement-registry.schema.json",
+  "title": "PoMaster Frontend API Requirement Registry",
+  "description": "Machine-readable factsource for frontend-owned API requirements. Lives at outputs/frontend/10_planned/api-requirement-registry.yaml (JSON-formatted YAML, like the other 10_planned artifacts). Distinct from the API Contract layer (frontend-backend-contract): this registry captures what the page needs from the backend (proposed by frontend) BEFORE the contract is confirmed. Each requirement traces to a Screen Blueprint page/action/state. ACCEPTED requirements feed into frontend-backend-contract.features[].transport.operations. The frontend planner gate hook reads this register and blocks page development when a backend-dependent action has no traced requirement (fail-closed). Drives the governance defined in outputs/archive/discussions/log-20260731.md section 3 (API Requirement Registry).",
+  "type": "object",
+  "required": ["document_type", "schema_version", "requirements"],
+  "properties": {
+    "document_type": {"const": "api-requirement-registry"},
+    "schema_version": {"const": 1},
+    "blueprint_sha256": {"$ref": "#/$defs/sha256"},
+    "updated_at": {"type": "string"},
+    "requirements": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/api-requirement"},
+      "description": "API requirements. Each MUST trace to a page/action; ACCEPTED requirements feed the backend contract."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "requirement-status": {
+      "enum": ["DRAFT", "PROPOSED", "NEEDS_BACKEND_REVIEW", "ACCEPTED", "REJECTED", "SUPERSEDED", "BLOCKED"],
+      "description": "Requirement lifecycle. PROPOSED is the default derived state; only ACCEPTED (backend confirmed) may enter the API Contract / candidate-openapi. REJECTED/SUPERSEDED/BLOCKED are terminal non-contract states."
+    },
+    "requirement-type": {
+      "enum": ["query", "command", "async_task", "file", "realtime"],
+      "description": "query = read; command = write (needs concurrency/idempotency); async_task = long-running; file = upload/download; realtime = push/stream."
+    },
+    "api-requirement": {
+      "type": "object",
+      "required": ["id", "type", "status", "source"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "pattern": "^[A-Z][A-Z0-9_]*(?:\\.[A-Z0-9_]+)+$", "description": "Stable requirement id, e.g. API_REQ.BUC.GET_DETAIL, API_REQ.BUC.UPDATE."},
+        "name_zh": {"type": "string"},
+        "type": {"$ref": "#/$defs/requirement-type"},
+        "status": {"$ref": "#/$defs/requirement-status"},
+        "source": {
+          "type": "object",
+          "required": ["page"],
+          "properties": {
+            "page": {"type": "string", "minLength": 1, "description": "Screen Blueprint page id."},
+            "region": {"type": "string"},
+            "action": {"type": "string", "description": "Triggering action id (ACTION.*), for command types."},
+            "components": {"type": "array", "items": {"type": "string"}}
+          },
+          "additionalProperties": true
+        },
+        "trigger": {
+          "type": "object",
+          "properties": {
+            "type": {"enum": ["page-entry", "explicit-user-action", "timer", "realtime-subscription", "navigation"]},
+            "automatic": {"type": "boolean"}
+          },
+          "additionalProperties": true
+        },
+        "request_need": {
+          "type": "object",
+          "properties": {
+            "identifiers": {"type": "array", "items": {"type": "string"}},
+            "fields": {"type": "array", "items": {"type": "string"}}
+          },
+          "additionalProperties": true
+        },
+        "response_need": {
+          "type": "object",
+          "properties": {
+            "fields": {"type": "array", "items": {"type": "string"}}
+          },
+          "additionalProperties": true
+        },
+        "frontend_states": {
+          "type": "object",
+          "description": "Mapping of requirement outcomes to page states, e.g. {loading: PAGE_STATE.LOADING, success: PAGE_STATE.READY, error: PAGE_STATE.ERROR}.",
+          "additionalProperties": true
+        },
+        "concurrency": {
+          "type": "object",
+          "properties": {
+            "required": {"type": "boolean"},
+            "proposed_strategy": {"type": "string", "description": "e.g. optimistic-lock."},
+            "revision_field": {"type": "string"}
+          },
+          "additionalProperties": true
+        },
+        "idempotency": {
+          "type": "object",
+          "properties": {
+            "required": {"type": "boolean"},
+            "reason": {"type": "string"}
+          },
+          "additionalProperties": true
+        },
+        "expected_errors": {"type": "array", "items": {"type": "string"}},
+        "retry": {
+          "type": "object",
+          "properties": {"automatic": {"type": "boolean"}},
+          "additionalProperties": true
+        },
+        "freshness": {
+          "type": "object",
+          "properties": {
+            "refetch_on_page_entry": {"type": "boolean"},
+            "refetch_on_window_focus": {"type": "boolean"},
+            "cache_ttl": {"type": "string"}
+          },
+          "additionalProperties": true
+        },
+        "permission": {
+          "type": "object",
+          "properties": {"capability": {"type": "string"}},
+          "additionalProperties": true
+        },
+        "owner": {
+          "type": "object",
+          "properties": {
+            "frontend": {"type": "string"},
+            "backend": {"type": "string", "description": "pending until backend accepts."}
+          },
+          "additionalProperties": true
+        },
+        "unresolved": {"type": "array", "items": {"type": "string"}}
+      },
+      "additionalProperties": true
+    }
+  }
+}

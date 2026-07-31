@@ -43,6 +43,9 @@ python <component>/scripts/validate_frontend_delivery.py --project-root .
 python <component>/scripts/manage_blueprint_feedback.py <subcommand> ...
 python <component>/scripts/compile_frontend_technical_audit.py ... --output outputs/frontend/10_planned/03_technical-assessment.yaml [--confirm]
 python <component>/scripts/compile_frontend_preimplementation.py --project-root . --blueprint-baseline <file> --technical-assessment <file> [--bp-feedback-register <file> --bp-decision-delta <file> --bp-delta-acceptance-receipt <file>] [--provider-overlay <file>] [--backend-contract <file> | --backend-not-applicable] [--implementation-mode integrated|contract-first-parallel] [--hard-spec-id <semantic-id>] [--confirm]
+python <component>/scripts/compile_frontend_governance_factsources.py --project-root . [--blueprint-baseline <file>] [--confirm]
+python <component>/scripts/compile_frontend_page_composition.py --project-root . [--blueprint-baseline <file>] [--confirm]
+python <component>/scripts/compile_frontend_api_requirements.py --project-root . [--blueprint-baseline <file>] [--confirm]
 python <component>/scripts/manage_frontend_backend_source.py --project-root . init ...
 python <component>/scripts/manage_frontend_backend_source.py --project-root . audit
 python <component>/scripts/manage_frontend_backend_source.py --project-root . reconcile [--confirm]
@@ -115,6 +118,15 @@ python <component>/scripts/manage_frontend_lifecycle.py closeout ... --task-id <
 - Anatomy: `absent | stale → reconciling → current | blocked`.
 
 P0 validates BP; P1 plan; P2 authorization; P3 frontend code; P4 backend handoff; P5 Anatomy; P6 integration/release; P7 documentation closeout. P3, P5, and P6 are orthogonal. Never erase frontend completion because Backend is unfinished, and never claim release readiness from a proposal.
+
+## Enforce page-composition governance before code
+
+A page MUST NOT enter production development without a completed Screen Blueprint. The planner gate (fail-closed) now checks the page-composition layer (log-20260731):
+
+- **Six global registries** (application-shell / page-template / page-anatomy / action-placement / navigation-transition) MUST exist and parse. `compile_frontend_page_composition.py` scaffolds them with canonical default content; the human fills project-specific owner/layout fields.
+- **Screen Blueprint** per page: every page in `02_process-task-interface.yaml` MUST have a `screen-blueprints/<page-id>.yaml` with a non-TODO `template.id` and non-empty `regions`. The compiler derives one blueprint per page with states mapped from the process model; the human fills the template, regions, and actions.
+- **API Requirement Registry**: MUST exist with at least one requirement. `compile_frontend_api_requirements.py` derives one requirement per Screen Blueprint action (command/query/file/async_task by action id). Only `ACCEPTED` requirements feed `frontend-backend-contract`.
+- **Component Registry / Pattern Registry / Style Ownership Registry**: MUST exist. The governance factsources compiler scaffolds them; the human fills real entries and style-layer owners.
 
 `mark-code-complete` must bind P3 to the review range and at least one explicit test evidence reference. When tests genuinely do not apply, pass `--test-evidence not-applicable:<reason>`; an empty waiver is invalid. Normal closeout must use the same `task_id` stored by authorization; adoption must bind its own task in verification reconciliation. Closeout reads the two persisted receipts only from the exact task-derived paths shown above and requires their parsed content to equal the supplied objects. It then recomputes the current Anatomy bytes/source/snapshot and backend contract/Markdown/source (including a persisted no-impact receipt). In-memory receipt dictionaries or plausible digest strings cannot pass. Missing, stale, edited, or scope-mismatched material blocks P4, P5, and P7. P7 records the non-self-referential `closeout_basis_sha256`; it never hashes a receipt that is still being assembled.
 
