@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/migration-plan.schema.json",
+  "title": "PoMaster Frontend Migration Plan",
+  "description": "Machine-readable factsource for migration-plan. Lives at outputs/frontend/10_planned/migration-plan.yaml.",
+  "type": "object",
+  "required": [
+    "document_type",
+    "schema_version",
+    "items"
+  ],
+  "properties": {
+    "document_type": {
+      "const": "migration-plan"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "blueprint_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "updated_at": {
+      "type": "string"
+    },
+    "items": {
+      "type": "array",
+      "minItems": 0,
+      "items": {
+        "$ref": "#/$defs/item"
+      },
+      "description": "items entries for migration-plan."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "item": {
+      "type": "object",
+      "required": [
+        "id",
+        "status",
+        "old_component",
+        "new_component"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": [
+            "UNASSESSED",
+            "DRAFT",
+            "PROPOSED",
+            "POC_REQUIRED",
+            "REVIEW_READY",
+            "APPROVED",
+            "CONDITIONAL",
+            "BLOCKED",
+            "DEPRECATED",
+            "SUPERSEDED"
+          ]
+        },
+        "description": {
+          "type": "string"
+        },
+        "old_component": {
+          "type": "string",
+          "minLength": 1
+        },
+        "new_component": {
+          "type": "string",
+          "minLength": 1
+        },
+        "zero_reference_required": {
+          "type": "boolean"
+        },
+        "zero_reference_categories": {
+          "type": "object",
+          "properties": {
+            "components": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "css": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "store": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "api": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "tests": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "routes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "types": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": true
+        },
+        "zero_reference_verified": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

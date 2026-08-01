@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/frontend-event-registry.schema.json",
+  "title": "PoMaster Frontend Frontend Event Registry",
+  "description": "Machine-readable factsource for frontend-event-registry. Lives at outputs/frontend/10_planned/frontend-event-registry.yaml.",
+  "type": "object",
+  "required": [
+    "document_type",
+    "schema_version",
+    "events"
+  ],
+  "properties": {
+    "document_type": {
+      "const": "frontend-event-registry"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "blueprint_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "updated_at": {
+      "type": "string"
+    },
+    "events": {
+      "type": "array",
+      "minItems": 0,
+      "items": {
+        "$ref": "#/$defs/item"
+      },
+      "description": "events entries for frontend-event-registry."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "item": {
+      "type": "object",
+      "required": [
+        "id",
+        "status",
+        "name",
+        "producer"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": [
+            "UNASSESSED",
+            "DRAFT",
+            "PROPOSED",
+            "POC_REQUIRED",
+            "REVIEW_READY",
+            "APPROVED",
+            "CONDITIONAL",
+            "BLOCKED",
+            "DEPRECATED",
+            "SUPERSEDED"
+          ]
+        },
+        "description": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "producer": {
+          "type": "string",
+          "minLength": 1
+        },
+        "consumers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "payload": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

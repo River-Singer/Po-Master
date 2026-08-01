@@ -24,6 +24,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--project-root", type=Path, default=Path.cwd())
     parser.add_argument("--confirm", action="store_true")
     args = parser.parse_args(argv)
+
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
     root = args.project_root.resolve()
     try:
         document = build_predevelopment_confirmation(root)
@@ -46,17 +52,18 @@ def main(argv: list[str] | None = None) -> int:
             "confirmation_id": document["confirmation_id"],
             "semantic_sha256": document["semantic_sha256"],
             "document": document,
-        }, ensure_ascii=False, indent=2, sort_keys=True))
+        }, ensure_ascii=True, indent=2, sort_keys=True))
         return 0
     except (DeliveryTruthError, OSError, UnicodeError, ValueError, KeyError) as exc:
         errors = exc.args[0] if exc.args and isinstance(exc.args[0], list) else [str(exc)]
+        code = getattr(exc, "code", "PREDEVELOPMENT-CONFIRMATION-FAILED")
         print(json.dumps({
             "ok": False,
             "dry_run": not args.confirm,
-            "decision": "blocked",
+            "decision": code,
             "changed_outputs": [],
-            "blockers": [{"code": "PREDEVELOPMENT-CONFIRMATION-FAILED", "message": item} for item in errors],
-        }, ensure_ascii=False, indent=2, sort_keys=True))
+            "blockers": [{"code": code, "message": item} for item in errors],
+        }, ensure_ascii=True, indent=2, sort_keys=True))
         return 1
 
 

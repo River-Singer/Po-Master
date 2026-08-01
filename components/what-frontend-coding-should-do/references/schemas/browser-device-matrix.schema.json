@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/browser-device-matrix.schema.json",
+  "title": "PoMaster Frontend Browser Device Matrix",
+  "description": "Machine-readable factsource for browser-device-matrix. Lives at outputs/frontend/10_planned/browser-device-matrix.yaml.",
+  "type": "object",
+  "required": [
+    "document_type",
+    "schema_version",
+    "matrix"
+  ],
+  "properties": {
+    "document_type": {
+      "const": "browser-device-matrix"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "blueprint_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "updated_at": {
+      "type": "string"
+    },
+    "matrix": {
+      "type": "array",
+      "minItems": 0,
+      "items": {
+        "$ref": "#/$defs/item"
+      },
+      "description": "matrix entries for browser-device-matrix."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "item": {
+      "type": "object",
+      "required": [
+        "id",
+        "status",
+        "browser",
+        "device"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": [
+            "UNASSESSED",
+            "DRAFT",
+            "PROPOSED",
+            "POC_REQUIRED",
+            "REVIEW_READY",
+            "APPROVED",
+            "CONDITIONAL",
+            "BLOCKED",
+            "DEPRECATED",
+            "SUPERSEDED"
+          ]
+        },
+        "description": {
+          "type": "string"
+        },
+        "browser": {
+          "type": "string",
+          "minLength": 1
+        },
+        "device": {
+          "type": "string",
+          "minLength": 1
+        },
+        "support_level": {
+          "enum": [
+            "supported",
+            "degraded",
+            "unsupported"
+          ]
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/predevelopment-consistency-report.schema.json",
+  "title": "PoMaster Frontend Predevelopment Consistency Report",
+  "description": "Machine-readable factsource for predevelopment-consistency-report. Lives at outputs/frontend/10_planned/predevelopment-consistency-report.yaml.",
+  "type": "object",
+  "required": [
+    "document_type",
+    "schema_version",
+    "dimensions"
+  ],
+  "properties": {
+    "document_type": {
+      "const": "predevelopment-consistency-report"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "blueprint_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "updated_at": {
+      "type": "string"
+    },
+    "dimensions": {
+      "type": "array",
+      "minItems": 0,
+      "items": {
+        "$ref": "#/$defs/item"
+      },
+      "description": "dimensions entries for predevelopment-consistency-report."
+    },
+    "overall_status": {
+      "enum": [
+        "APPROVED",
+        "CONDITIONAL",
+        "BLOCKED",
+        "UNASSESSED"
+      ]
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "item": {
+      "type": "object",
+      "required": [
+        "id",
+        "status",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": [
+            "UNASSESSED",
+            "DRAFT",
+            "PROPOSED",
+            "POC_REQUIRED",
+            "REVIEW_READY",
+            "APPROVED",
+            "CONDITIONAL",
+            "BLOCKED",
+            "DEPRECATED",
+            "SUPERSEDED"
+          ]
+        },
+        "description": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "readiness_state": {
+          "enum": [
+            "UNASSESSED",
+            "DRAFT",
+            "PROPOSED",
+            "POC_REQUIRED",
+            "REVIEW_READY",
+            "APPROVED",
+            "CONDITIONAL",
+            "BLOCKED",
+            "DEPRECATED",
+            "SUPERSEDED"
+          ]
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

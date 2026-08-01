@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/form-governance.schema.json",
+  "title": "PoMaster Frontend Form Governance",
+  "description": "Machine-readable factsource for form-governance. Lives at outputs/frontend/10_planned/form-governance.yaml.",
+  "type": "object",
+  "required": [
+    "document_type",
+    "schema_version",
+    "forms"
+  ],
+  "properties": {
+    "document_type": {
+      "const": "form-governance"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "blueprint_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "updated_at": {
+      "type": "string"
+    },
+    "forms": {
+      "type": "array",
+      "minItems": 0,
+      "items": {
+        "$ref": "#/$defs/item"
+      },
+      "description": "forms entries for form-governance."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "item": {
+      "type": "object",
+      "required": [
+        "id",
+        "status",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": [
+            "UNASSESSED",
+            "DRAFT",
+            "PROPOSED",
+            "POC_REQUIRED",
+            "REVIEW_READY",
+            "APPROVED",
+            "CONDITIONAL",
+            "BLOCKED",
+            "DEPRECATED",
+            "SUPERSEDED"
+          ]
+        },
+        "description": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "label": {
+                "type": "string"
+              },
+              "error_component": {
+                "type": "string"
+              },
+              "validation": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": true
+          }
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

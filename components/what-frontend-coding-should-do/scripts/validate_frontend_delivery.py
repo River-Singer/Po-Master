@@ -826,6 +826,96 @@ def _cross_check_page_composition(root: Path, documents: dict[str, dict[str, Any
     return errors
 
 
+def _cross_check_readiness_dimensions(documents: dict[str, dict[str, Any]]) -> list[str]:
+    """10-dimension readiness governance cross-check (Phase 6).
+
+    Fail-closed when an authoritative ``predevelopment-consistency-report`` is
+    present: every dimension and the overall status must be ``APPROVED``.
+    Silent when the report is absent, so early-phase fixtures are not blocked.
+    """
+    report = next(
+        (d for d in documents.values() if isinstance(d, dict) and d.get("document_type") == "predevelopment-consistency-report"),
+        None,
+    )
+    if not isinstance(report, dict):
+        return []
+    errors: list[str] = []
+    dimensions = report.get("dimensions")
+    if not isinstance(dimensions, list):
+        errors.append("predevelopment-consistency-report 缺少 dimensions")
+        return errors
+    for dimension in dimensions:
+        if not isinstance(dimension, dict):
+            continue
+        dim_id = str(dimension.get("id") or "?")
+        status = dimension.get("status")
+        readiness_state = dimension.get("readiness_state")
+        if status != "APPROVED" or readiness_state != "APPROVED":
+            errors.append(
+                f"predevelopment-consistency-report dimension {dim_id} 状态为 {status}/{readiness_state}，必须 APPROVED"
+            )
+    if report.get("overall_status") != "APPROVED":
+        errors.append(
+            f"predevelopment-consistency-report overall_status 为 {report.get('overall_status')}，必须 APPROVED"
+        )
+    return errors
+
+
+def _cross_check_ai_coding_violations(root: Path) -> list[str]:
+    """AI forbidden coding behavior cross-check (Phase 6).
+
+    Runs ``scan_ai_coding_violations`` against the source tree and blocks on any
+    discovered violation. The scanner is robust to missing registries; a project
+    with no source files simply produces no violations.
+    """
+    try:
+        import scan_ai_coding_violations as scanner  # noqa: E402
+    except ImportError as exc:
+        return [f"AI 禁止行为扫描脚本不可用，无法校验 AI 禁止行为: {exc}"]
+    try:
+        violations = scanner.scan_ai_coding_violations(root)
+    except Exception as exc:  # noqa: BLE001
+        return [f"AI 禁止行为扫描失败: {exc}"]
+    errors: list[str] = []
+    for violation in violations:
+        errors.append(
+            f"ai-coding-violation: {violation['file']}:{violation['line']} "
+            f"{violation['rule']} ({violation['severity']}) - {violation['reason']}"
+        )
+    return errors
+
+
+def _cross_check_migration_completion(root: Path) -> list[str]:
+    """Migration completion zero-reference cross-check (Phase 6).
+
+    Fail-closed when ``outputs/frontend/10_planned/migration-ledger.yaml`` exists
+    and any migration item is not closed or reports remaining legacy references.
+    Silent when the ledger is absent, so projects without migration work are not
+    blocked.
+    """
+    ledger_path = root / "outputs" / "frontend" / "10_planned" / "migration-ledger.yaml"
+    if not ledger_path.is_file():
+        return []
+    try:
+        import scan_migration_completion as scanner  # noqa: E402
+    except ImportError as exc:
+        return [f"迁移完成扫描脚本不可用，无法校验迁移闭环: {exc}"]
+    try:
+        results = scanner.scan_migration_completion(root)
+    except Exception as exc:  # noqa: BLE001
+        return [f"迁移完成扫描失败: {exc}"]
+    errors: list[str] = []
+    for row in results:
+        item = str(row.get("item") or "?")
+        if not row.get("closed"):
+            blockers = row.get("blockers") or []
+            if blockers:
+                errors.append(f"migration-ledger item {item}: " + "; ".join(str(b) for b in blockers))
+            else:
+                errors.append(f"migration-ledger item {item} 未完成零引用闭环")
+    return errors
+
+
 def validate_project(root: Path, index: dict[str, Any], contracts: dict[str, Any]) -> list[str]:
     errors: list[str] = []
     documents: dict[str, dict[str, Any]] = {}
@@ -867,6 +957,9 @@ def validate_project(root: Path, index: dict[str, Any], contracts: dict[str, Any
     errors.extend(_cross_check_page_composition(root, documents))
     errors.extend(_cross_check_state_data_model_governance(root, documents))
     errors.extend(_cross_check_api_http_client_governance(root, documents))
+    errors.extend(_cross_check_readiness_dimensions(documents))
+    errors.extend(_cross_check_ai_coding_violations(root))
+    errors.extend(_cross_check_migration_completion(root))
     brief = root / ".trellis/spec/guides/frontend/FRONTEND-IMPLEMENTATION-BRIEF.md"
     if not brief.is_file():
         errors.append("缺少 FRONTEND-IMPLEMENTATION-BRIEF.md")

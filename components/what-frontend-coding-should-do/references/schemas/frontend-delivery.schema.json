@@ -3,148 +3,3068 @@
   "$id": "https://pomaster.local/schemas/frontend-delivery-v3.schema.json",
   "title": "PoMaster Frontend Delivery v3 machine documents",
   "oneOf": [
-    {"$ref": "#/$defs/blueprint-input"},
-    {"$ref": "#/$defs/frontend-lifecycle"},
-    {"$ref": "#/$defs/frontend-domain-projection"},
-    {"$ref": "#/$defs/process-task-interface-model"},
-    {"$ref": "#/$defs/technical-assessment"},
-    {"$ref": "#/$defs/bp-feedback-register"},
-    {"$ref": "#/$defs/engineering-decision-log"},
-    {"$ref": "#/$defs/traceability-plan"},
-    {"$ref": "#/$defs/frontend-readiness-audit"},
-    {"$ref": "#/$defs/uiux-functional-spec"},
-    {"$ref": "#/$defs/frontend-implementation-plan"},
-    {"$ref": "#/$defs/frontend-action-responsibility-matrix"},
-    {"$ref": "#/$defs/frontend-predevelopment-confirmation"},
-    {"$ref": "#/$defs/frontend-p2-authorization-receipt"},
-    {"$ref": "#/$defs/frontend-verification-snapshot"},
-    {"$ref": "#/$defs/code-anatomy"},
-    {"$ref": "#/$defs/runtime-build-map"},
-    {"$ref": "#/$defs/api-integration-map"},
-    {"$ref": "#/$defs/test-acceptance-map"},
-    {"$ref": "#/$defs/traceability-impact-graph"},
-    {"$ref": "#/$defs/drift-register"},
-    {"$ref": "#/$defs/ui-content-truth-map"},
-    {"$ref": "#/$defs/frontend-current-state"},
-    {"$ref": "#/$defs/frontend-anatomy-sync-receipt"},
-    {"$ref": "#/$defs/frontend-maintenance-receipt"},
-    {"$ref": "#/$defs/frontend-backend-handoff-index"},
-    {"$ref": "#/$defs/frontend-backend-feature-source"},
-    {"$ref": "#/$defs/frontend-backend-contract"},
-    {"$ref": "#/$defs/frontend-backend-sync-receipt"}
+    {
+      "$ref": "#/$defs/blueprint-input"
+    },
+    {
+      "$ref": "#/$defs/frontend-lifecycle"
+    },
+    {
+      "$ref": "#/$defs/frontend-domain-projection"
+    },
+    {
+      "$ref": "#/$defs/process-task-interface-model"
+    },
+    {
+      "$ref": "#/$defs/technical-assessment"
+    },
+    {
+      "$ref": "#/$defs/bp-feedback-register"
+    },
+    {
+      "$ref": "#/$defs/engineering-decision-log"
+    },
+    {
+      "$ref": "#/$defs/traceability-plan"
+    },
+    {
+      "$ref": "#/$defs/frontend-readiness-audit"
+    },
+    {
+      "$ref": "#/$defs/uiux-functional-spec"
+    },
+    {
+      "$ref": "#/$defs/frontend-implementation-plan"
+    },
+    {
+      "$ref": "#/$defs/frontend-action-responsibility-matrix"
+    },
+    {
+      "$ref": "#/$defs/frontend-predevelopment-confirmation"
+    },
+    {
+      "$ref": "#/$defs/frontend-p2-authorization-receipt"
+    },
+    {
+      "$ref": "#/$defs/frontend-verification-snapshot"
+    },
+    {
+      "$ref": "#/$defs/code-anatomy"
+    },
+    {
+      "$ref": "#/$defs/runtime-build-map"
+    },
+    {
+      "$ref": "#/$defs/api-integration-map"
+    },
+    {
+      "$ref": "#/$defs/test-acceptance-map"
+    },
+    {
+      "$ref": "#/$defs/traceability-impact-graph"
+    },
+    {
+      "$ref": "#/$defs/drift-register"
+    },
+    {
+      "$ref": "#/$defs/ui-content-truth-map"
+    },
+    {
+      "$ref": "#/$defs/frontend-current-state"
+    },
+    {
+      "$ref": "#/$defs/frontend-anatomy-sync-receipt"
+    },
+    {
+      "$ref": "#/$defs/frontend-maintenance-receipt"
+    },
+    {
+      "$ref": "#/$defs/frontend-backend-handoff-index"
+    },
+    {
+      "$ref": "#/$defs/frontend-backend-feature-source"
+    },
+    {
+      "$ref": "#/$defs/frontend-backend-contract"
+    },
+    {
+      "$ref": "#/$defs/frontend-backend-sync-receipt"
+    },
+    {
+      "$ref": "#/$defs/screen-scene-action-denominator"
+    },
+    {
+      "$ref": "#/$defs/decision-closure-register"
+    },
+    {
+      "$ref": "#/$defs/screen-scene-registry"
+    },
+    {
+      "$ref": "#/$defs/interaction-contract-registry"
+    },
+    {
+      "$ref": "#/$defs/request-and-side-effect-graph"
+    },
+    {
+      "$ref": "#/$defs/vendor-poc-evidence"
+    },
+    {
+      "$ref": "#/$defs/runtime-capability-envelope"
+    },
+    {
+      "$ref": "#/$defs/nonfunctional-requirement-registry"
+    },
+    {
+      "$ref": "#/$defs/performance-budget"
+    },
+    {
+      "$ref": "#/$defs/browser-device-matrix"
+    },
+    {
+      "$ref": "#/$defs/test-fixture-plan"
+    },
+    {
+      "$ref": "#/$defs/test-account-matrix"
+    },
+    {
+      "$ref": "#/$defs/critical-scenario-registry"
+    },
+    {
+      "$ref": "#/$defs/ui-content-registry"
+    },
+    {
+      "$ref": "#/$defs/environment-readiness"
+    },
+    {
+      "$ref": "#/$defs/release-and-rollback-plan"
+    },
+    {
+      "$ref": "#/$defs/migration-plan"
+    },
+    {
+      "$ref": "#/$defs/observability-plan"
+    },
+    {
+      "$ref": "#/$defs/frontend-event-registry"
+    },
+    {
+      "$ref": "#/$defs/decision-owner-matrix"
+    },
+    {
+      "$ref": "#/$defs/implementation-boundary-plan"
+    },
+    {
+      "$ref": "#/$defs/predevelopment-consistency-report"
+    },
+    {
+      "$ref": "#/$defs/ai-coding-forbidden-rules"
+    },
+    {
+      "$ref": "#/$defs/form-governance"
+    },
+    {
+      "$ref": "#/$defs/grid-governance"
+    },
+    {
+      "$ref": "#/$defs/permission-registry"
+    },
+    {
+      "$ref": "#/$defs/route-registry"
+    },
+    {
+      "$ref": "#/$defs/dependency-registry"
+    }
   ],
   "$defs": {
-    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
-    "stable-id": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+$"},
-    "hard-spec-id": {"type": "string", "pattern": "^universal:[a-z0-9]+(?:-[a-z0-9]+)*$"},
-    "nonempty-string": {"type": "string", "minLength": 1},
-    "relative-path": {"type": "string", "minLength": 1, "not": {"pattern": "^(?:[A-Za-z]:|/|.*(?:^|/)\\.\\.(?:/|$))"}},
-    "decision": {"enum": ["changed", "already_current", "no_relevant_impact", "blocked"]},
-    "authority-state": {"enum": ["proposal", "confirmed", "baseline", "changed"]},
-    "implementation-state": {"enum": ["planned", "discovered", "verified", "stale", "missing"]},
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "stable-id": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+$"
+    },
+    "hard-spec-id": {
+      "type": "string",
+      "pattern": "^universal:[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "nonempty-string": {
+      "type": "string",
+      "minLength": 1
+    },
+    "relative-path": {
+      "type": "string",
+      "minLength": 1,
+      "not": {
+        "pattern": "^(?:[A-Za-z]:|/|.*(?:^|/)\\.\\.(?:/|$))"
+      }
+    },
+    "decision": {
+      "enum": [
+        "changed",
+        "already_current",
+        "no_relevant_impact",
+        "blocked"
+      ]
+    },
+    "authority-state": {
+      "enum": [
+        "proposal",
+        "confirmed",
+        "baseline",
+        "changed"
+      ]
+    },
+    "implementation-state": {
+      "enum": [
+        "planned",
+        "discovered",
+        "verified",
+        "stale",
+        "missing"
+      ]
+    },
     "track": {
       "type": "object",
-      "required": ["state"],
+      "required": [
+        "state"
+      ],
       "properties": {
-        "state": {"type": "string"},
-        "updated_at": {"type": ["string", "null"]},
-        "evidence_refs": {"type": "array", "items": {"type": "string"}},
-        "blockers": {"type": "array"}
+        "state": {
+          "type": "string"
+        },
+        "updated_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "evidence_refs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "blockers": {
+          "type": "array"
+        }
       },
       "additionalProperties": true
     },
     "gate": {
       "type": "object",
-      "required": ["state"],
+      "required": [
+        "state"
+      ],
       "properties": {
-        "state": {"enum": ["pending", "passed", "blocked", "not-applicable"]},
-        "evidence_refs": {"type": "array", "items": {"type": "string"}},
-        "blockers": {"type": "array"}
+        "state": {
+          "enum": [
+            "pending",
+            "passed",
+            "blocked",
+            "not-applicable"
+          ]
+        },
+        "evidence_refs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "blockers": {
+          "type": "array"
+        }
       },
       "additionalProperties": true
     },
     "v3-base": {
       "type": "object",
-      "required": ["schema_version", "document_type", "blueprint_sha256"],
-      "properties": {"schema_version": {"const": 3}, "blueprint_sha256": {"$ref": "#/$defs/sha256"}},
+      "required": [
+        "schema_version",
+        "document_type",
+        "blueprint_sha256"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 3
+        },
+        "blueprint_sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
       "additionalProperties": true
     },
     "blueprint-input": {
       "type": "object",
-      "required": ["schema_version", "document_type"],
+      "required": [
+        "schema_version",
+        "document_type"
+      ],
       "properties": {
-        "schema_version": {"const": 2},
-        "document_type": {"enum": ["blueprint-baseline", "blueprint-decision-delta", "blueprint-delta-acceptance-receipt"]}
+        "schema_version": {
+          "const": 2
+        },
+        "document_type": {
+          "enum": [
+            "blueprint-baseline",
+            "blueprint-decision-delta",
+            "blueprint-delta-acceptance-receipt"
+          ]
+        }
       },
       "additionalProperties": true
     },
     "frontend-lifecycle": {
-      "allOf": [{"$ref": "#/$defs/v3-base"}],
-      "required": ["implementation_mode", "tracks", "gates"],
+      "allOf": [
+        {
+          "$ref": "#/$defs/v3-base"
+        }
+      ],
+      "required": [
+        "implementation_mode",
+        "tracks",
+        "gates"
+      ],
       "properties": {
-        "document_type": {"const": "frontend-lifecycle"},
-        "implementation_mode": {"enum": ["undecided", "integrated", "contract-first-parallel"]},
+        "document_type": {
+          "const": "frontend-lifecycle"
+        },
+        "implementation_mode": {
+          "enum": [
+            "undecided",
+            "integrated",
+            "contract-first-parallel"
+          ]
+        },
         "tracks": {
           "type": "object",
-          "required": ["planning", "implementation", "backend_contract", "anatomy"],
+          "required": [
+            "planning",
+            "implementation",
+            "backend_contract",
+            "anatomy"
+          ],
           "properties": {
-            "planning": {"allOf": [{"$ref": "#/$defs/track"}, {"properties": {"state": {"enum": ["intake", "assessing", "needs-bp", "plan-ready", "implementation-authorized"]}}}]},
-            "implementation": {"allOf": [{"$ref": "#/$defs/track"}, {"properties": {"state": {"enum": ["not-started", "in-progress", "frontend-code-complete", "verified", "failed"]}}}]},
-            "backend_contract": {"allOf": [{"$ref": "#/$defs/track"}, {"properties": {"state": {"enum": ["not-applicable", "proposal-drafting", "proposal-synced", "confirmed", "baseline", "controlled-change", "integration-verified", "drifted"]}}}]},
-            "anatomy": {"allOf": [{"$ref": "#/$defs/track"}, {"properties": {"state": {"enum": ["absent", "current", "stale", "reconciling", "blocked"]}}}]}
+            "planning": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/track"
+                },
+                {
+                  "properties": {
+                    "state": {
+                      "enum": [
+                        "intake",
+                        "assessing",
+                        "needs-bp",
+                        "plan-ready",
+                        "implementation-authorized"
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            "implementation": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/track"
+                },
+                {
+                  "properties": {
+                    "state": {
+                      "enum": [
+                        "not-started",
+                        "in-progress",
+                        "frontend-code-complete",
+                        "verified",
+                        "failed"
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            "backend_contract": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/track"
+                },
+                {
+                  "properties": {
+                    "state": {
+                      "enum": [
+                        "not-applicable",
+                        "proposal-drafting",
+                        "proposal-synced",
+                        "confirmed",
+                        "baseline",
+                        "controlled-change",
+                        "integration-verified",
+                        "drifted"
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            "anatomy": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/track"
+                },
+                {
+                  "properties": {
+                    "state": {
+                      "enum": [
+                        "absent",
+                        "current",
+                        "stale",
+                        "reconciling",
+                        "blocked"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
           }
         },
         "gates": {
           "type": "object",
-          "required": ["P0", "P1", "P2", "P3", "P4", "P5", "P6", "P7"],
-          "properties": {"P0": {"$ref": "#/$defs/gate"}, "P1": {"$ref": "#/$defs/gate"}, "P2": {"$ref": "#/$defs/gate"}, "P3": {"$ref": "#/$defs/gate"}, "P4": {"$ref": "#/$defs/gate"}, "P5": {"$ref": "#/$defs/gate"}, "P6": {"$ref": "#/$defs/gate"}, "P7": {"$ref": "#/$defs/gate"}}
+          "required": [
+            "P0",
+            "P1",
+            "P2",
+            "P3",
+            "P4",
+            "P5",
+            "P6",
+            "P7"
+          ],
+          "properties": {
+            "P0": {
+              "$ref": "#/$defs/gate"
+            },
+            "P1": {
+              "$ref": "#/$defs/gate"
+            },
+            "P2": {
+              "$ref": "#/$defs/gate"
+            },
+            "P3": {
+              "$ref": "#/$defs/gate"
+            },
+            "P4": {
+              "$ref": "#/$defs/gate"
+            },
+            "P5": {
+              "$ref": "#/$defs/gate"
+            },
+            "P6": {
+              "$ref": "#/$defs/gate"
+            },
+            "P7": {
+              "$ref": "#/$defs/gate"
+            }
+          }
         }
       }
     },
-    "frontend-domain-projection": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["projections"], "properties": {"document_type": {"const": "frontend-domain-projection"}, "projections": {"type": "array"}}},
-    "process-task-interface-model": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["processes", "tasks", "pages", "states", "scenes"], "properties": {"document_type": {"const": "process-task-interface-model"}}},
-    "technical-assessment": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["audit_complete", "coverage_receipt", "assessments"], "properties": {"document_type": {"const": "technical-assessment"}, "audit_complete": {"const": true}, "assessments": {"type": "array"}}},
-    "bp-feedback-register": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["response_mode", "questions"], "properties": {"document_type": {"const": "bp-feedback-register"}, "response_mode": {"enum": ["unselected", "dialog", "batch"]}, "questions": {"type": "array"}}},
-    "engineering-decision-log": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["decisions"], "properties": {"document_type": {"const": "engineering-decision-log"}, "decisions": {"type": "array"}}},
-    "traceability-plan": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["nodes", "edges"], "properties": {"document_type": {"const": "traceability-plan"}, "nodes": {"type": "array"}, "edges": {"type": "array"}}},
-    "frontend-readiness-audit": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["modules", "exceptions"], "properties": {"document_type": {"const": "frontend-readiness-audit"}, "modules": {"type": "array"}, "exceptions": {"type": "array"}}},
-    "uiux-functional-spec": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["provider_neutral", "page_contracts", "acceptance_scenarios", "provider_overlay"], "properties": {"document_type": {"const": "uiux-functional-spec"}, "provider_neutral": {"const": true}, "page_contracts": {"type": "array"}, "acceptance_scenarios": {"type": "array"}}},
-    "frontend-implementation-plan": {
-      "allOf": [{"$ref": "#/$defs/v3-base"}],
-      "required": ["implementation_mode", "scope_ids", "slices", "acceptance_plan", "hard_spec_semantic_ids", "blockers"],
+    "frontend-domain-projection": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/v3-base"
+        }
+      ],
+      "required": [
+        "projections"
+      ],
       "properties": {
-        "document_type": {"const": "frontend-implementation-plan"},
-        "implementation_mode": {"enum": ["undecided", "integrated", "contract-first-parallel"]},
-        "scope_ids": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/stable-id"}},
-        "slices": {"type": "array", "items": {"type": "object", "required": ["id", "scope_ids", "goal", "page_ids", "state_ids", "dependency_ids", "acceptance_ids", "status"], "properties": {"status": {"enum": ["planned", "authorized", "in-progress", "complete", "blocked"]}}}},
-        "acceptance_plan": {"type": "array"},
-        "hard_spec_semantic_ids": {"type": "array", "items": {"$ref": "#/$defs/hard-spec-id"}},
-        "blockers": {"type": "array"}
+        "document_type": {
+          "const": "frontend-domain-projection"
+        },
+        "projections": {
+          "type": "array"
+        }
       }
     },
-    "frontend-action-responsibility-matrix": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["matrix_id", "matrix_version", "source_bindings", "denominator_sha256", "rows", "coverage", "matrix_semantic_sha256"], "properties": {"document_type": {"const": "frontend-action-responsibility-matrix"}, "matrix_id": {"$ref": "#/$defs/stable-id"}, "matrix_version": {"type": "string", "minLength": 1}, "denominator_sha256": {"$ref": "#/$defs/sha256"}, "rows": {"type": "array", "minItems": 1}, "coverage": {"type": "object", "required": ["state"], "properties": {"state": {"enum": ["complete", "blocked"]}}}, "matrix_semantic_sha256": {"$ref": "#/$defs/sha256"}}},
-    "frontend-predevelopment-confirmation": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["confirmation_id", "confirmation_version", "source_bindings", "pages", "responsibilities", "copy_samples", "unimplemented_or_deferred", "active_decisions", "superseded_decisions", "fine_grained_scope", "ai_predevelopment_output", "semantic_sha256"], "properties": {"document_type": {"const": "frontend-predevelopment-confirmation"}, "confirmation_id": {"$ref": "#/$defs/stable-id"}, "confirmation_version": {"type": "string", "minLength": 1}, "semantic_sha256": {"$ref": "#/$defs/sha256"}, "pages": {"type": "array", "minItems": 1}, "responsibilities": {"type": "array", "minItems": 1}, "ai_predevelopment_output": {"type": "object", "description": "11-item AI pre-development output checklist (log-20260730-3 §3344): business_domain, page_templates, components_used, states_needed, state_owners, api_calls, uses_vendor_components, planned_file_changes, creates_new_class, component_gaps_found, blocking_items.", "required": ["business_domain", "page_templates", "components_used", "states_needed", "state_owners", "api_calls", "uses_vendor_components", "planned_file_changes", "creates_new_class", "component_gaps_found", "blocking_items"], "additionalProperties": true}, "fine_grained_scope": {"type": "object"}}},
-    "frontend-p2-authorization-receipt": {"type": "object", "required": ["schema_version", "document_type", "task_id", "actor", "authorized_at", "expires_at", "confirmation_binding", "responsibility_binding", "fine_grained_scope", "hard_spec_context", "authorization_semantic_sha256"], "properties": {"schema_version": {"const": 3}, "document_type": {"const": "frontend-p2-authorization-receipt"}, "task_id": {"type": "string", "minLength": 1}, "actor": {"type": "string", "minLength": 1}, "confirmation_binding": {"type": "object", "required": ["path", "id", "version", "semantic_sha256", "artifact_sha256", "markdown_path", "markdown_sha256"]}, "responsibility_binding": {"type": "object", "required": ["matrix_id", "matrix_version", "matrix_semantic_sha256", "denominator_sha256", "artifact_sha256"]}, "fine_grained_scope": {"type": "object", "required": ["page_ids", "scene_ids", "action_ids", "acceptance_ids", "capability_ids", "responsibility_ids", "module_ids"]}, "authorization_semantic_sha256": {"$ref": "#/$defs/sha256"}}, "additionalProperties": true},
-    "frontend-verification-snapshot": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["task_id", "review_range", "repository_revision", "source_digest", "evidence_state", "verified_at"], "properties": {"document_type": {"const": "frontend-verification-snapshot"}, "source_digest": {"$ref": "#/$defs/sha256"}, "evidence_state": {"enum": ["discovered", "verified", "failed", "stale"]}}},
-    "code-anatomy": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["task_id", "review_range", "modules"], "properties": {"document_type": {"const": "code-anatomy"}, "modules": {"type": "array"}}},
-    "runtime-build-map": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["task_id", "review_range", "entries"], "properties": {"document_type": {"const": "runtime-build-map"}, "entries": {"type": "array"}}},
-    "api-integration-map": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["task_id", "review_range", "operations"], "properties": {"document_type": {"const": "api-integration-map"}, "operations": {"type": "array"}}},
-    "test-acceptance-map": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["task_id", "review_range", "acceptances"], "properties": {"document_type": {"const": "test-acceptance-map"}, "acceptances": {"type": "array"}}},
-    "traceability-impact-graph": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["task_id", "review_range", "nodes", "edges"], "properties": {"document_type": {"const": "traceability-impact-graph"}, "nodes": {"type": "array"}, "edges": {"type": "array"}}},
-    "drift-register": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["task_id", "review_range", "items"], "properties": {"document_type": {"const": "drift-register"}, "items": {"type": "array"}}},
-    "ui-content-truth-map": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["task_id", "review_range", "repository_revision", "extractor_profile", "coverage", "items", "blockers", "evidence_state", "source_digest"], "properties": {"document_type": {"const": "ui-content-truth-map"}, "extractor_profile": {"type": "object", "required": ["id", "version", "adapter_sha256"]}, "coverage": {"type": "object", "required": ["coverage_state"], "properties": {"coverage_state": {"enum": ["complete", "blocked"]}}}, "items": {"type": "array"}, "evidence_state": {"enum": ["discovered", "verified", "failed", "stale"]}, "source_digest": {"$ref": "#/$defs/sha256"}}},
-    "frontend-current-state": {"type": "object", "required": ["schema_version", "document_type", "task_id", "review_range", "observed_generation_sha256", "delivery_state", "execution_ok", "summary", "missing_count", "conditions"], "properties": {"schema_version": {"const": 3}, "document_type": {"const": "frontend-current-state"}, "observed_generation_sha256": {"$ref": "#/$defs/sha256"}, "delivery_state": {"enum": ["complete", "blocked"]}, "execution_ok": {"type": "boolean"}, "summary": {"type": "string", "minLength": 1}, "missing_count": {"type": "integer", "minimum": 0}, "conditions": {"type": "array", "minItems": 7, "maxItems": 7}}, "additionalProperties": true},
-    "frontend-anatomy-sync-receipt": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["task_id", "review_range", "lane", "state", "decision", "source_digest", "anatomy_sha256", "repository_revision", "verified_at", "affected_stable_ids", "changed_outputs", "validations", "evidence", "blockers"], "properties": {"document_type": {"const": "frontend-anatomy-sync-receipt"}, "lane": {"const": "anatomy"}, "state": {"const": "current"}, "decision": {"$ref": "#/$defs/decision"}, "source_digest": {"$ref": "#/$defs/sha256"}, "anatomy_sha256": {"$ref": "#/$defs/sha256"}, "changed_outputs": {"type": "array", "items": {"$ref": "#/$defs/relative-path"}}}},
-    "frontend-maintenance-receipt": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["task_id", "review_range", "decision", "closeout_basis_sha256", "source_digest", "reviewed_paths", "affected_ids", "changed_outputs", "metadata_outputs", "anatomy_lane", "handoff_lane", "blockers", "post_development_output"], "properties": {"document_type": {"const": "frontend-maintenance-receipt"}, "decision": {"$ref": "#/$defs/decision"}, "closeout_basis_sha256": {"$ref": "#/$defs/sha256"}, "source_digest": {"$ref": "#/$defs/sha256"}, "changed_outputs": {"type": "array", "items": {"$ref": "#/$defs/relative-path"}}, "metadata_outputs": {"type": "array", "items": {"$ref": "#/$defs/relative-path"}}, "post_development_output": {"type": "object", "required": ["added_files", "modified_files", "deleted_files", "added_components", "added_classes", "dependency_changes", "state_changes", "api_changes", "migration_status", "spec_deviations", "test_results"], "properties": {"added_files": {"type": "array", "items": {"type": "string"}}, "modified_files": {"type": "array", "items": {"type": "string"}}, "deleted_files": {"type": "array", "items": {"type": "string"}}, "added_components": {"type": "array", "items": {"type": "string"}}, "added_classes": {"type": "array", "items": {"type": "string"}}, "dependency_changes": {"type": "array", "items": {"type": "string"}}, "state_changes": {"type": "array", "items": {"type": "object"}}, "api_changes": {"type": "array", "items": {"type": "object"}}, "migration_status": {"type": "object"}, "spec_deviations": {"type": "array", "items": {"type": "string"}}, "test_results": {"type": "object"}}}}},
-    "handoff-field": {"type": "object", "additionalProperties": true, "required": ["id", "name", "semantic", "type", "nullable"], "properties": {"id": {"$ref": "#/$defs/stable-id"}, "name": {"type": "string", "minLength": 1}, "semantic": {"type": "string", "minLength": 1}, "type": {"type": "string", "minLength": 1}, "nullable": {"type": "boolean"}, "enum_ref": {"$ref": "#/$defs/stable-id"}, "precision": {"type": ["integer", "null"]}, "scale": {"type": ["integer", "null"]}}},
-    "handoff-applicability": {"type": "object", "additionalProperties": true, "required": ["applicability", "reason"], "properties": {"applicability": {"enum": ["unknown", "applicable", "not_applicable"]}, "reason": {"type": "string", "minLength": 1}}},
-    "handoff-enum": {"type": "object", "additionalProperties": true, "required": ["id", "name", "values"], "properties": {"id": {"$ref": "#/$defs/stable-id"}, "name": {"type": "string", "minLength": 1}, "values": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}}}},
-    "handoff-error": {"type": "object", "additionalProperties": true, "required": ["id", "code", "http_status", "meaning", "frontend_recovery"], "properties": {"id": {"$ref": "#/$defs/stable-id"}, "code": {"type": "string", "minLength": 1}, "http_status": {"type": "integer", "minimum": 100, "maximum": 599}, "meaning": {"type": "string", "minLength": 1}, "frontend_recovery": {"type": "string", "minLength": 1}, "retryable": {"type": "boolean"}}},
-    "handoff-operation": {"type": "object", "additionalProperties": true, "required": ["id", "summary", "method", "path", "request_fields", "response_fields", "enums", "errors", "auth", "permission", "idempotency", "concurrency"], "properties": {"id": {"$ref": "#/$defs/stable-id"}, "summary": {"type": "string", "minLength": 1}, "scope": {"enum": ["current", "future", "deferred"]}, "method": {"enum": ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]}, "path": {"type": "string", "pattern": "^/"}, "request_fields": {"type": "array", "items": {"$ref": "#/$defs/handoff-field"}}, "response_fields": {"type": "array", "items": {"$ref": "#/$defs/handoff-field"}}, "enums": {"type": "array", "items": {"$ref": "#/$defs/handoff-enum"}}, "errors": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/handoff-error"}}, "auth": {"type": "object", "required": ["policy"]}, "permission": {"type": "object", "required": ["policy"]}, "idempotency": {"type": "object", "required": ["strategy"]}, "concurrency": {"type": "object", "required": ["strategy"]}, "transaction": {"$ref": "#/$defs/handoff-applicability"}, "partial_success": {"$ref": "#/$defs/handoff-applicability"}, "file_transfer": {"$ref": "#/$defs/handoff-applicability"}, "async_processing": {"$ref": "#/$defs/handoff-applicability"}, "examples": {"type": "array"}, "acceptance_scenarios": {"type": "array"}}},
-    "architecture-decision": {"type": "object", "additionalProperties": true, "required": ["id", "dimension", "scope", "applicability", "current_observed_state", "options", "decision_state", "rationale", "evidence_refs", "accountable_owner", "reassessment_trigger"], "properties": {"id": {"$ref": "#/$defs/stable-id"}, "dimension": {"enum": ["code_organization", "rendering", "state_ownership", "ui_composition", "deployment_topology", "repository_topology", "client_backend_adaptation", "transport_protocol", "realtime_async", "domain_rule_placement"]}, "scope": {"type": "string", "minLength": 1}, "applicability": {"enum": ["unknown", "applicable", "not_applicable"]}, "current_observed_state": {"type": "string", "minLength": 1}, "options": {"type": "array", "items": {"type": "string", "minLength": 1}}, "selected_value": {"type": ["string", "null"]}, "decision_state": {"enum": ["unknown", "proposed", "accepted", "rejected", "superseded", "not_applicable"]}, "rationale": {"type": "string", "minLength": 1}, "evidence_refs": {"type": "array", "items": {"type": "string", "minLength": 1}}, "accountable_owner": {"type": "string", "minLength": 1}, "decision_ref": {"type": ["string", "null"]}, "reassessment_trigger": {"type": "string", "minLength": 1}}, "allOf": [{"if": {"properties": {"decision_state": {"enum": ["accepted", "superseded", "not_applicable"]}}}, "then": {"required": ["selected_value"], "properties": {"selected_value": {"type": "string"}}}}, {"if": {"properties": {"decision_state": {"enum": ["accepted", "superseded"]}}}, "then": {"required": ["decision_ref"], "properties": {"decision_ref": {"type": "string", "minLength": 1}}}}]},
-    "frontend-backend-handoff-index": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["feature_ids", "source_digest"], "properties": {"document_type": {"const": "frontend-backend-handoff-index"}, "contract_id": {"$ref": "#/$defs/stable-id"}, "proposal_version": {"type": "string", "minLength": 1}, "feature_ids": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/stable-id"}}, "source_digest": {"$ref": "#/$defs/sha256"}}},
-    "frontend-backend-feature-source": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["feature_id", "capability", "authority_state", "implementation_state", "transport", "frontend_usage", "backend_authority_ref", "integration_evidence", "drift"], "properties": {"document_type": {"const": "frontend-backend-feature-source"}, "feature_id": {"$ref": "#/$defs/stable-id"}, "capability": {"type": "object", "required": ["id", "summary", "requested_owner", "business_task_ids", "page_scene_ids", "acceptance_ids"]}, "authority_state": {"$ref": "#/$defs/authority-state"}, "implementation_state": {"$ref": "#/$defs/implementation-state"}, "transport": {"type": "object", "required": ["operations"], "properties": {"protocol": {"enum": ["http-openapi-3.1", "graphql", "rpc", "event", "other"]}, "operations": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/handoff-operation"}}}}, "architecture_decisions": {"type": "array", "items": {"$ref": "#/$defs/architecture-decision"}}, "responsibility_bindings": {"type": "array"}}},
-    "frontend-backend-contract": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["producer_role", "source_digest", "contract_id", "proposal_version", "proposal_binding", "responsibility_binding", "candidate_openapi", "compiled_context", "readiness", "feature_ids", "features", "authority_state", "implementation_state"], "properties": {"document_type": {"const": "frontend-backend-contract"}, "producer_role": {"const": "frontend"}, "source_digest": {"$ref": "#/$defs/sha256"}, "contract_id": {"$ref": "#/$defs/stable-id"}, "proposal_version": {"type": "string", "minLength": 1}, "proposal_binding": {"type": "object", "required": ["contract_id", "version", "sha256"], "properties": {"contract_id": {"$ref": "#/$defs/stable-id"}, "version": {"type": "string", "minLength": 1}, "sha256": {"$ref": "#/$defs/sha256"}}}, "responsibility_binding": {"type": "object", "required": ["matrix_id", "matrix_version", "matrix_semantic_sha256", "denominator_sha256", "responsibility_ids", "path", "artifact_sha256"]}, "candidate_openapi": {"type": "object", "required": ["path", "sha256", "state"], "properties": {"path": {"const": "outputs/handoffs/frontend-to-backend/candidate-openapi.yaml"}, "sha256": {"$ref": "#/$defs/sha256"}, "state": {"const": "proposal"}}}, "compiled_context": {"type": "object", "required": ["task_id", "review_range"], "properties": {"task_id": {"type": "string", "minLength": 1}, "review_range": {"type": "string", "minLength": 1}}}, "readiness": {"type": "object"}, "feature_ids": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/stable-id"}}, "features": {"type": "array", "items": {"$ref": "#/$defs/frontend-backend-feature-source"}}, "authority_state": {"$ref": "#/$defs/authority-state"}, "implementation_state": {"$ref": "#/$defs/implementation-state"}, "api_requirement_traceability": {"type": "object", "required": ["registry_path", "registry_present", "accepted_requirement_ids", "accepted_count", "total_count", "by_type", "coverage"], "properties": {"registry_path": {"const": "outputs/frontend/10_planned/api-requirement-registry.yaml"}, "registry_present": {"type": "boolean"}, "accepted_requirement_ids": {"type": "array", "items": {"type": "string"}}, "accepted_count": {"type": "integer", "minimum": 0}, "total_count": {"type": "integer", "minimum": 0}, "by_type": {"type": "object"}, "coverage": {"enum": ["complete", "partial", "none", "no-registry"]}}}}},
-    "frontend-backend-sync-receipt": {"allOf": [{"$ref": "#/$defs/v3-base"}], "required": ["task_id", "review_range", "lane", "state", "decision", "source_digest", "affected_stable_ids", "changed_outputs", "validations", "evidence", "blockers", "compiled_hashes", "responsibility_binding"], "properties": {"document_type": {"const": "frontend-backend-sync-receipt"}, "lane": {"const": "backend-handoff"}, "state": {"enum": ["not-applicable", "proposal-synced", "confirmed", "baseline", "controlled-change", "integration-verified", "drifted"]}, "decision": {"$ref": "#/$defs/decision"}, "source_digest": {"$ref": "#/$defs/sha256"}, "affected_stable_ids": {"type": "array", "items": {"$ref": "#/$defs/stable-id"}}, "changed_outputs": {"type": "array", "items": {"$ref": "#/$defs/relative-path"}}, "validations": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}, "evidence": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}, "blockers": {"type": "array"}, "responsibility_binding": {"type": "object", "required": ["matrix_id", "matrix_version", "matrix_semantic_sha256", "denominator_sha256", "responsibility_ids", "path", "artifact_sha256"]}, "compiled_hashes": {"type": "object", "required": ["contract_sha256", "candidate_openapi_sha256", "markdown_sha256"], "properties": {"contract_sha256": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"}, "candidate_openapi_sha256": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"}, "markdown_sha256": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"}}}}}
+    "process-task-interface-model": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/v3-base"
+        }
+      ],
+      "required": [
+        "processes",
+        "tasks",
+        "pages",
+        "states",
+        "scenes"
+      ],
+      "properties": {
+        "document_type": {
+          "const": "process-task-interface-model"
+        }
+      }
+    },
+    "technical-assessment": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/v3-base"
+        }
+      ],
+      "required": [
+        "audit_complete",
+        "coverage_receipt",
+        "assessments"
+      ],
+      "properties": {
+        "document_type": {
+          "const": "technical-assessment"
+        },
+        "audit_complete": {
+          "const": true
+        },
+        "assessments": {
+          "type": "array"
+        }
+      }
+    },
+    "bp-feedback-register": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/v3-base"
+        }
+      ],
+      "required": [
+        "response_mode",
+        "questions"
+      ],
+      "properties": {
+        "document_type": {
+          "const": "bp-feedback-register"
+        },
+        "response_mode": {
+          "enum": [
+            "unselected",
+            "dialog",
+            "batch"
+          ]
+        },
+        "questions": {
+          "type": "array"
+        }
+      }
+    },
+    "engineering-decision-log": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/v3-base"
+        }
+      ],
+      "required": [
+        "decisions"
+      ],
+      "properties": {
+        "document_type": {
+          "const": "engineering-decision-log"
+        },
+        "decisions": {
+          "type": "array"
+        }
+      }
+    },
+    "traceability-plan": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/v3-base"
+        }
+      ],
+      "required": [
+        "nodes",
+        "edges"
+      ],
+      "properties": {
+        "document_type": {
+          "const": "traceability-plan"
+        },
+        "nodes": {
+          "type": "array"
+        },
+        "edges": {
+          "type": "array"
+        }
+      }
+    },
+    "frontend-readiness-audit": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/v3-base"
+        }
+      ],
+      "required": [
+        "modules",
+        "exceptions"
+      ],
+      "properties": {
+        "document_type": {
+          "const": "frontend-readiness-audit"
+        },
+        "modules": {
+          "type": "array"
+        },
+        "exceptions": {
+          "type": "array"
+        }
+      }
+    },
+    "uiux-functional-spec": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/v3-base"
+        }
+      ],
+      "required": [
+        "provider_neutral",
+        "page_contracts",
+        "acceptance_scenarios",
+        "provider_overlay"
+      ],
+      "properties": {
+        "document_type": {
+          "const": "uiux-functional-spec"
+        },
+        "provider_neutral": {
+          "const": true
+        },
+        "page_contracts": {
+          "type": "array"
+        },
+        "acceptance_scenarios": {
+          "type": "array"
+        }
+      }
+    },
+    "frontend-implementation-plan": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/v3-base"
+        }
+      ],
+      "required": [
+        "implementation_mode",
+        "scope_ids",
+        "slices",
+        "acceptance_plan",
+        "hard_spec_semantic_ids",
+        "blockers"
+      ],
+      "properties": {
+        "document_type": {
+          "const": "frontend-implementation-plan"
+        },
+        "implementation_mode": {
+          "enum": [
+            "undecided",
+            "integrated",
+            "contract-first-parallel"
+          ]
+        },
+        "scope_ids": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/stable-id"
+          }
+        },
+        "slices": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "scope_ids",
+              "goal",
+              "page_ids",
+              "state_ids",
+              "dependency_ids",
+              "acceptance_ids",
+              "status"
+            ],
+            "properties": {
+              "status": {
+                "enum": [
+                  "planned",
+                  "authorized",
+                  "in-progress",
+                  "complete",
+                  "blocked"
+                ]
+              }
+            }
+          }
+        },
+        "acceptance_plan": {
+          "type": "array"
+        },
+        "hard_spec_semantic_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/hard-spec-id"
+          }
+        },
+        "blockers": {
+          "type": "array"
+        }
+      }
+    },
+    "frontend-action-responsibility-matrix": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/v3-base"
+        }
+      ],
+      "required": [
+        "matrix_id",
+        "matrix_version",
+        "source_bindings",
+        "denominator_sha256",
+        "rows",
+        "coverage",
+        "matrix_semantic_sha256"
+      ],
+      "properties": {
+        "document_type": {
+          "const": "frontend-action-responsibility-matrix"
+        },
+        "matrix_id": {
+          "$ref": "#/$defs/stable-id"
+        },
+        "matrix_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "denominator_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "rows": {
+          "type": "array",
+          "minItems": 1
+        },
+        "coverage": {
+          "type": "object",
+          "required": [
+            "state"
+          ],
+          "properties": {
+            "state": {
+              "enum": [
+                "complete",
+                "blocked"
+              ]
+            }
+          }
+        },
+        "matrix_semantic_sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "frontend-predevelopment-confirmation": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/v3-base"
+        }
+      ],
+      "required": [
+        "confirmation_id",
+        "confirmation_version",
+        "source_bindings",
+        "pages",
+        "responsibilities",
+        "copy_samples",
+        "unimplemented_or_deferred",
+        "active_decisions",
+        "superseded_decisions",
+        "fine_grained_scope",
+        "ai_predevelopment_output",
+        "semantic_sha256"
+      ],
+      "properties": {
+        "document_type": {
+          "const": "frontend-predevelopment-confirmation"
+        },
+        "confirmation_id": {
+          "$ref": "#/$defs/stable-id"
+        },
+        "confirmation_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "semantic_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "pages": {
+          "type": "array",
+          "minItems": 1
+        },
+        "responsibilities": {
+          "type": "array",
+          "minItems": 1
+        },
+        "ai_predevelopment_output": {
+          "type": "object",
+          "description": "11-item AI pre-development output checklist (log-20260730-3 §3344): business_domain, page_templates, components_used, states_needed, state_owners, api_calls, uses_vendor_components, planned_file_changes, creates_new_class, component_gaps_found, blocking_items.",
+          "required": [
+            "business_domain",
+            "page_templates",
+            "components_used",
+            "states_needed",
+            "state_owners",
+            "api_calls",
+            "uses_vendor_components",
+            "planned_file_changes",
+            "creates_new_class",
+            "component_gaps_found",
+            "blocking_items"
+          ],
+          "additionalProperties": true
+        },
+        "fine_grained_scope": {
+          "type": "object"
+        }
+      }
+    },
+    "frontend-p2-authorization-receipt": {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "document_type",
+        "task_id",
+        "actor",
+        "authorized_at",
+        "expires_at",
+        "confirmation_binding",
+        "responsibility_binding",
+        "fine_grained_scope",
+        "hard_spec_context",
+        "authorization_semantic_sha256"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 3
+        },
+        "document_type": {
+          "const": "frontend-p2-authorization-receipt"
+        },
+        "task_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "actor": {
+          "type": "string",
+          "minLength": 1
+        },
+        "confirmation_binding": {
+          "type": "object",
+          "required": [
+            "path",
+            "id",
+            "version",
+            "semantic_sha256",
+            "artifact_sha256",
+            "markdown_path",
+            "markdown_sha256"
+          ]
+        },
+        "responsibility_binding": {
+          "type": "object",
+          "required": [
+            "matrix_id",
+            "matrix_version",
+            "matrix_semantic_sha256",
+            "denominator_sha256",
+            "artifact_sha256"
+          ]
+        },
+        "fine_grained_scope": {
+          "type": "object",
+          "required": [
+            "page_ids",
+            "scene_ids",
+            "action_ids",
+            "acceptance_ids",
+            "capability_ids",
+            "responsibility_ids",
+            "module_ids"
+          ]
+        },
+        "authorization_semantic_sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "additionalProperties": true
+    },
+    "frontend-verification-snapshot": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/v3-base"
+        }
+      ],
+      "required": [
+        "task_id",
+        "review_range",
+        "repository_revision",
+        "source_digest",
+        "evidence_state",
+        "verified_at"
+      ],
+      "properties": {
+        "document_type": {
+          "const": "frontend-verification-snapshot"
+        },
+        "source_digest": {
+          "$ref": "#/$defs/sha256"
+        },
+        "evidence_state": {
+          "enum": [
+            "discovered",
+            "verified",
+            "failed",
+            "stale"
+          ]
+        }
+      }
+    },
+    "code-anatomy": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/v3-base"
+        }
+      ],
+      "required": [
+        "task_id",
+        "review_range",
+        "modules"
+      ],
+      "properties": {
+        "document_type": {
+          "const": "code-anatomy"
+        },
+        "modules": {
+          "type": "array"
+        }
+      }
+    },
+    "runtime-build-map": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/v3-base"
+        }
+      ],
+      "required": [
+        "task_id",
+        "review_range",
+        "entries"
+      ],
+      "properties": {
+        "document_type": {
+          "const": "runtime-build-map"
+        },
+        "entries": {
+          "type": "array"
+        }
+      }
+    },
+    "api-integration-map": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/v3-base"
+        }
+      ],
+      "required": [
+        "task_id",
+        "review_range",
+        "operations"
+      ],
+      "properties": {
+        "document_type": {
+          "const": "api-integration-map"
+        },
+        "operations": {
+          "type": "array"
+        }
+      }
+    },
+    "test-acceptance-map": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/v3-base"
+        }
+      ],
+      "required": [
+        "task_id",
+        "review_range",
+        "acceptances"
+      ],
+      "properties": {
+        "document_type": {
+          "const": "test-acceptance-map"
+        },
+        "acceptances": {
+          "type": "array"
+        }
+      }
+    },
+    "traceability-impact-graph": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/v3-base"
+        }
+      ],
+      "required": [
+        "task_id",
+        "review_range",
+        "nodes",
+        "edges"
+      ],
+      "properties": {
+        "document_type": {
+          "const": "traceability-impact-graph"
+        },
+        "nodes": {
+          "type": "array"
+        },
+        "edges": {
+          "type": "array"
+        }
+      }
+    },
+    "drift-register": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/v3-base"
+        }
+      ],
+      "required": [
+        "task_id",
+        "review_range",
+        "items"
+      ],
+      "properties": {
+        "document_type": {
+          "const": "drift-register"
+        },
+        "items": {
+          "type": "array"
+        }
+      }
+    },
+    "ui-content-truth-map": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/v3-base"
+        }
+      ],
+      "required": [
+        "task_id",
+        "review_range",
+        "repository_revision",
+        "extractor_profile",
+        "coverage",
+        "items",
+        "blockers",
+        "evidence_state",
+        "source_digest"
+      ],
+      "properties": {
+        "document_type": {
+          "const": "ui-content-truth-map"
+        },
+        "extractor_profile": {
+          "type": "object",
+          "required": [
+            "id",
+            "version",
+            "adapter_sha256"
+          ]
+        },
+        "coverage": {
+          "type": "object",
+          "required": [
+            "coverage_state"
+          ],
+          "properties": {
+            "coverage_state": {
+              "enum": [
+                "complete",
+                "blocked"
+              ]
+            }
+          }
+        },
+        "items": {
+          "type": "array"
+        },
+        "evidence_state": {
+          "enum": [
+            "discovered",
+            "verified",
+            "failed",
+            "stale"
+          ]
+        },
+        "source_digest": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "frontend-current-state": {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "document_type",
+        "task_id",
+        "review_range",
+        "observed_generation_sha256",
+        "delivery_state",
+        "execution_ok",
+        "summary",
+        "missing_count",
+        "conditions"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 3
+        },
+        "document_type": {
+          "const": "frontend-current-state"
+        },
+        "observed_generation_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "delivery_state": {
+          "enum": [
+            "complete",
+            "blocked"
+          ]
+        },
+        "execution_ok": {
+          "type": "boolean"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        },
+        "missing_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "conditions": {
+          "type": "array",
+          "minItems": 7,
+          "maxItems": 7
+        }
+      },
+      "additionalProperties": true
+    },
+    "frontend-anatomy-sync-receipt": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/v3-base"
+        }
+      ],
+      "required": [
+        "task_id",
+        "review_range",
+        "lane",
+        "state",
+        "decision",
+        "source_digest",
+        "anatomy_sha256",
+        "repository_revision",
+        "verified_at",
+        "affected_stable_ids",
+        "changed_outputs",
+        "validations",
+        "evidence",
+        "blockers"
+      ],
+      "properties": {
+        "document_type": {
+          "const": "frontend-anatomy-sync-receipt"
+        },
+        "lane": {
+          "const": "anatomy"
+        },
+        "state": {
+          "const": "current"
+        },
+        "decision": {
+          "$ref": "#/$defs/decision"
+        },
+        "source_digest": {
+          "$ref": "#/$defs/sha256"
+        },
+        "anatomy_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "changed_outputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/relative-path"
+          }
+        }
+      }
+    },
+    "frontend-maintenance-receipt": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/v3-base"
+        }
+      ],
+      "required": [
+        "task_id",
+        "review_range",
+        "decision",
+        "closeout_basis_sha256",
+        "source_digest",
+        "reviewed_paths",
+        "affected_ids",
+        "changed_outputs",
+        "metadata_outputs",
+        "anatomy_lane",
+        "handoff_lane",
+        "blockers",
+        "post_development_output"
+      ],
+      "properties": {
+        "document_type": {
+          "const": "frontend-maintenance-receipt"
+        },
+        "decision": {
+          "$ref": "#/$defs/decision"
+        },
+        "closeout_basis_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "source_digest": {
+          "$ref": "#/$defs/sha256"
+        },
+        "changed_outputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/relative-path"
+          }
+        },
+        "metadata_outputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/relative-path"
+          }
+        },
+        "post_development_output": {
+          "type": "object",
+          "required": [
+            "added_files",
+            "modified_files",
+            "deleted_files",
+            "added_components",
+            "added_classes",
+            "dependency_changes",
+            "state_changes",
+            "api_changes",
+            "migration_status",
+            "spec_deviations",
+            "test_results"
+          ],
+          "properties": {
+            "added_files": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "modified_files": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "deleted_files": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "added_components": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "added_classes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "dependency_changes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "state_changes": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            "api_changes": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            "migration_status": {
+              "type": "object"
+            },
+            "spec_deviations": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "test_results": {
+              "type": "object"
+            }
+          }
+        }
+      }
+    },
+    "handoff-field": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "id",
+        "name",
+        "semantic",
+        "type",
+        "nullable"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/stable-id"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "semantic": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "nullable": {
+          "type": "boolean"
+        },
+        "enum_ref": {
+          "$ref": "#/$defs/stable-id"
+        },
+        "precision": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "scale": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      }
+    },
+    "handoff-applicability": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "applicability",
+        "reason"
+      ],
+      "properties": {
+        "applicability": {
+          "enum": [
+            "unknown",
+            "applicable",
+            "not_applicable"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "handoff-enum": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "id",
+        "name",
+        "values"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/stable-id"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "values": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "handoff-error": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "id",
+        "code",
+        "http_status",
+        "meaning",
+        "frontend_recovery"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/stable-id"
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1
+        },
+        "http_status": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599
+        },
+        "meaning": {
+          "type": "string",
+          "minLength": 1
+        },
+        "frontend_recovery": {
+          "type": "string",
+          "minLength": 1
+        },
+        "retryable": {
+          "type": "boolean"
+        }
+      }
+    },
+    "handoff-operation": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "id",
+        "summary",
+        "method",
+        "path",
+        "request_fields",
+        "response_fields",
+        "enums",
+        "errors",
+        "auth",
+        "permission",
+        "idempotency",
+        "concurrency"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/stable-id"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        },
+        "scope": {
+          "enum": [
+            "current",
+            "future",
+            "deferred"
+          ]
+        },
+        "method": {
+          "enum": [
+            "GET",
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE",
+            "HEAD",
+            "OPTIONS"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^/"
+        },
+        "request_fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/handoff-field"
+          }
+        },
+        "response_fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/handoff-field"
+          }
+        },
+        "enums": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/handoff-enum"
+          }
+        },
+        "errors": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/handoff-error"
+          }
+        },
+        "auth": {
+          "type": "object",
+          "required": [
+            "policy"
+          ]
+        },
+        "permission": {
+          "type": "object",
+          "required": [
+            "policy"
+          ]
+        },
+        "idempotency": {
+          "type": "object",
+          "required": [
+            "strategy"
+          ]
+        },
+        "concurrency": {
+          "type": "object",
+          "required": [
+            "strategy"
+          ]
+        },
+        "transaction": {
+          "$ref": "#/$defs/handoff-applicability"
+        },
+        "partial_success": {
+          "$ref": "#/$defs/handoff-applicability"
+        },
+        "file_transfer": {
+          "$ref": "#/$defs/handoff-applicability"
+        },
+        "async_processing": {
+          "$ref": "#/$defs/handoff-applicability"
+        },
+        "examples": {
+          "type": "array"
+        },
+        "acceptance_scenarios": {
+          "type": "array"
+        }
+      }
+    },
+    "architecture-decision": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "id",
+        "dimension",
+        "scope",
+        "applicability",
+        "current_observed_state",
+        "options",
+        "decision_state",
+        "rationale",
+        "evidence_refs",
+        "accountable_owner",
+        "reassessment_trigger"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/stable-id"
+        },
+        "dimension": {
+          "enum": [
+            "code_organization",
+            "rendering",
+            "state_ownership",
+            "ui_composition",
+            "deployment_topology",
+            "repository_topology",
+            "client_backend_adaptation",
+            "transport_protocol",
+            "realtime_async",
+            "domain_rule_placement"
+          ]
+        },
+        "scope": {
+          "type": "string",
+          "minLength": 1
+        },
+        "applicability": {
+          "enum": [
+            "unknown",
+            "applicable",
+            "not_applicable"
+          ]
+        },
+        "current_observed_state": {
+          "type": "string",
+          "minLength": 1
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "selected_value": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "decision_state": {
+          "enum": [
+            "unknown",
+            "proposed",
+            "accepted",
+            "rejected",
+            "superseded",
+            "not_applicable"
+          ]
+        },
+        "rationale": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidence_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "accountable_owner": {
+          "type": "string",
+          "minLength": 1
+        },
+        "decision_ref": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reassessment_trigger": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "decision_state": {
+                "enum": [
+                  "accepted",
+                  "superseded",
+                  "not_applicable"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "selected_value"
+            ],
+            "properties": {
+              "selected_value": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "decision_state": {
+                "enum": [
+                  "accepted",
+                  "superseded"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "decision_ref"
+            ],
+            "properties": {
+              "decision_ref": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "frontend-backend-handoff-index": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/v3-base"
+        }
+      ],
+      "required": [
+        "feature_ids",
+        "source_digest"
+      ],
+      "properties": {
+        "document_type": {
+          "const": "frontend-backend-handoff-index"
+        },
+        "contract_id": {
+          "$ref": "#/$defs/stable-id"
+        },
+        "proposal_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "feature_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/stable-id"
+          }
+        },
+        "source_digest": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "frontend-backend-feature-source": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/v3-base"
+        }
+      ],
+      "required": [
+        "feature_id",
+        "capability",
+        "authority_state",
+        "implementation_state",
+        "transport",
+        "frontend_usage",
+        "backend_authority_ref",
+        "integration_evidence",
+        "drift"
+      ],
+      "properties": {
+        "document_type": {
+          "const": "frontend-backend-feature-source"
+        },
+        "feature_id": {
+          "$ref": "#/$defs/stable-id"
+        },
+        "capability": {
+          "type": "object",
+          "required": [
+            "id",
+            "summary",
+            "requested_owner",
+            "business_task_ids",
+            "page_scene_ids",
+            "acceptance_ids"
+          ]
+        },
+        "authority_state": {
+          "$ref": "#/$defs/authority-state"
+        },
+        "implementation_state": {
+          "$ref": "#/$defs/implementation-state"
+        },
+        "transport": {
+          "type": "object",
+          "required": [
+            "operations"
+          ],
+          "properties": {
+            "protocol": {
+              "enum": [
+                "http-openapi-3.1",
+                "graphql",
+                "rpc",
+                "event",
+                "other"
+              ]
+            },
+            "operations": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/handoff-operation"
+              }
+            }
+          }
+        },
+        "architecture_decisions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/architecture-decision"
+          }
+        },
+        "responsibility_bindings": {
+          "type": "array"
+        }
+      }
+    },
+    "frontend-backend-contract": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/v3-base"
+        }
+      ],
+      "required": [
+        "producer_role",
+        "source_digest",
+        "contract_id",
+        "proposal_version",
+        "proposal_binding",
+        "responsibility_binding",
+        "candidate_openapi",
+        "compiled_context",
+        "readiness",
+        "feature_ids",
+        "features",
+        "authority_state",
+        "implementation_state"
+      ],
+      "properties": {
+        "document_type": {
+          "const": "frontend-backend-contract"
+        },
+        "producer_role": {
+          "const": "frontend"
+        },
+        "source_digest": {
+          "$ref": "#/$defs/sha256"
+        },
+        "contract_id": {
+          "$ref": "#/$defs/stable-id"
+        },
+        "proposal_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "proposal_binding": {
+          "type": "object",
+          "required": [
+            "contract_id",
+            "version",
+            "sha256"
+          ],
+          "properties": {
+            "contract_id": {
+              "$ref": "#/$defs/stable-id"
+            },
+            "version": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sha256": {
+              "$ref": "#/$defs/sha256"
+            }
+          }
+        },
+        "responsibility_binding": {
+          "type": "object",
+          "required": [
+            "matrix_id",
+            "matrix_version",
+            "matrix_semantic_sha256",
+            "denominator_sha256",
+            "responsibility_ids",
+            "path",
+            "artifact_sha256"
+          ]
+        },
+        "candidate_openapi": {
+          "type": "object",
+          "required": [
+            "path",
+            "sha256",
+            "state"
+          ],
+          "properties": {
+            "path": {
+              "const": "outputs/handoffs/frontend-to-backend/candidate-openapi.yaml"
+            },
+            "sha256": {
+              "$ref": "#/$defs/sha256"
+            },
+            "state": {
+              "const": "proposal"
+            }
+          }
+        },
+        "compiled_context": {
+          "type": "object",
+          "required": [
+            "task_id",
+            "review_range"
+          ],
+          "properties": {
+            "task_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "review_range": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "readiness": {
+          "type": "object"
+        },
+        "feature_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/stable-id"
+          }
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/frontend-backend-feature-source"
+          }
+        },
+        "authority_state": {
+          "$ref": "#/$defs/authority-state"
+        },
+        "implementation_state": {
+          "$ref": "#/$defs/implementation-state"
+        },
+        "api_requirement_traceability": {
+          "type": "object",
+          "required": [
+            "registry_path",
+            "registry_present",
+            "accepted_requirement_ids",
+            "accepted_count",
+            "total_count",
+            "by_type",
+            "coverage"
+          ],
+          "properties": {
+            "registry_path": {
+              "const": "outputs/frontend/10_planned/api-requirement-registry.yaml"
+            },
+            "registry_present": {
+              "type": "boolean"
+            },
+            "accepted_requirement_ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "accepted_count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "total_count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "by_type": {
+              "type": "object"
+            },
+            "coverage": {
+              "enum": [
+                "complete",
+                "partial",
+                "none",
+                "no-registry"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "frontend-backend-sync-receipt": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/v3-base"
+        }
+      ],
+      "required": [
+        "task_id",
+        "review_range",
+        "lane",
+        "state",
+        "decision",
+        "source_digest",
+        "affected_stable_ids",
+        "changed_outputs",
+        "validations",
+        "evidence",
+        "blockers",
+        "compiled_hashes",
+        "responsibility_binding"
+      ],
+      "properties": {
+        "document_type": {
+          "const": "frontend-backend-sync-receipt"
+        },
+        "lane": {
+          "const": "backend-handoff"
+        },
+        "state": {
+          "enum": [
+            "not-applicable",
+            "proposal-synced",
+            "confirmed",
+            "baseline",
+            "controlled-change",
+            "integration-verified",
+            "drifted"
+          ]
+        },
+        "decision": {
+          "$ref": "#/$defs/decision"
+        },
+        "source_digest": {
+          "$ref": "#/$defs/sha256"
+        },
+        "affected_stable_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/stable-id"
+          }
+        },
+        "changed_outputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/relative-path"
+          }
+        },
+        "validations": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "blockers": {
+          "type": "array"
+        },
+        "responsibility_binding": {
+          "type": "object",
+          "required": [
+            "matrix_id",
+            "matrix_version",
+            "matrix_semantic_sha256",
+            "denominator_sha256",
+            "responsibility_ids",
+            "path",
+            "artifact_sha256"
+          ]
+        },
+        "compiled_hashes": {
+          "type": "object",
+          "required": [
+            "contract_sha256",
+            "candidate_openapi_sha256",
+            "markdown_sha256"
+          ],
+          "properties": {
+            "contract_sha256": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "candidate_openapi_sha256": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "markdown_sha256": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        }
+      }
+    },
+    "screen-scene-action-denominator": {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "schema_version",
+            "document_type"
+          ],
+          "properties": {
+            "schema_version": {
+              "const": 1
+            },
+            "document_type": {
+              "const": "screen-scene-action-denominator"
+            }
+          },
+          "additionalProperties": true
+        }
+      ],
+      "required": [
+        "dimensions"
+      ],
+      "properties": {
+        "dimensions": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "$ref": "#/$defs/item"
+          },
+          "description": "dimensions entries for screen-scene-action-denominator."
+        }
+      }
+    },
+    "decision-closure-register": {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "schema_version",
+            "document_type"
+          ],
+          "properties": {
+            "schema_version": {
+              "const": 1
+            },
+            "document_type": {
+              "const": "decision-closure-register"
+            }
+          },
+          "additionalProperties": true
+        }
+      ],
+      "required": [
+        "decisions"
+      ],
+      "properties": {
+        "decisions": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "$ref": "#/$defs/item"
+          },
+          "description": "decisions entries for decision-closure-register."
+        }
+      }
+    },
+    "screen-scene-registry": {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "schema_version",
+            "document_type"
+          ],
+          "properties": {
+            "schema_version": {
+              "const": 1
+            },
+            "document_type": {
+              "const": "screen-scene-registry"
+            }
+          },
+          "additionalProperties": true
+        }
+      ],
+      "required": [
+        "entries"
+      ],
+      "properties": {
+        "entries": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "$ref": "#/$defs/item"
+          },
+          "description": "entries entries for screen-scene-registry."
+        }
+      }
+    },
+    "interaction-contract-registry": {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "schema_version",
+            "document_type"
+          ],
+          "properties": {
+            "schema_version": {
+              "const": 1
+            },
+            "document_type": {
+              "const": "interaction-contract-registry"
+            }
+          },
+          "additionalProperties": true
+        }
+      ],
+      "required": [
+        "interactions"
+      ],
+      "properties": {
+        "interactions": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "$ref": "#/$defs/item"
+          },
+          "description": "interactions entries for interaction-contract-registry."
+        }
+      }
+    },
+    "request-and-side-effect-graph": {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "schema_version",
+            "document_type"
+          ],
+          "properties": {
+            "schema_version": {
+              "const": 1
+            },
+            "document_type": {
+              "const": "request-and-side-effect-graph"
+            }
+          },
+          "additionalProperties": true
+        }
+      ],
+      "required": [
+        "edges"
+      ],
+      "properties": {
+        "edges": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "$ref": "#/$defs/item"
+          },
+          "description": "edges entries for request-and-side-effect-graph."
+        }
+      }
+    },
+    "vendor-poc-evidence": {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "schema_version",
+            "document_type"
+          ],
+          "properties": {
+            "schema_version": {
+              "const": 1
+            },
+            "document_type": {
+              "const": "vendor-poc-evidence"
+            }
+          },
+          "additionalProperties": true
+        }
+      ],
+      "required": [
+        "vendors"
+      ],
+      "properties": {
+        "vendors": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "$ref": "#/$defs/item"
+          },
+          "description": "vendors entries for vendor-poc-evidence."
+        }
+      }
+    },
+    "runtime-capability-envelope": {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "schema_version",
+            "document_type"
+          ],
+          "properties": {
+            "schema_version": {
+              "const": 1
+            },
+            "document_type": {
+              "const": "runtime-capability-envelope"
+            }
+          },
+          "additionalProperties": true
+        }
+      ],
+      "required": [
+        "capabilities"
+      ],
+      "properties": {
+        "capabilities": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "$ref": "#/$defs/item"
+          },
+          "description": "capabilities entries for runtime-capability-envelope."
+        }
+      }
+    },
+    "nonfunctional-requirement-registry": {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "schema_version",
+            "document_type"
+          ],
+          "properties": {
+            "schema_version": {
+              "const": 1
+            },
+            "document_type": {
+              "const": "nonfunctional-requirement-registry"
+            }
+          },
+          "additionalProperties": true
+        }
+      ],
+      "required": [
+        "requirements"
+      ],
+      "properties": {
+        "requirements": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "$ref": "#/$defs/item"
+          },
+          "description": "requirements entries for nonfunctional-requirement-registry."
+        }
+      }
+    },
+    "performance-budget": {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "schema_version",
+            "document_type"
+          ],
+          "properties": {
+            "schema_version": {
+              "const": 1
+            },
+            "document_type": {
+              "const": "performance-budget"
+            }
+          },
+          "additionalProperties": true
+        }
+      ],
+      "required": [
+        "metrics"
+      ],
+      "properties": {
+        "metrics": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "$ref": "#/$defs/item"
+          },
+          "description": "metrics entries for performance-budget."
+        }
+      }
+    },
+    "browser-device-matrix": {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "schema_version",
+            "document_type"
+          ],
+          "properties": {
+            "schema_version": {
+              "const": 1
+            },
+            "document_type": {
+              "const": "browser-device-matrix"
+            }
+          },
+          "additionalProperties": true
+        }
+      ],
+      "required": [
+        "matrix"
+      ],
+      "properties": {
+        "matrix": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "$ref": "#/$defs/item"
+          },
+          "description": "matrix entries for browser-device-matrix."
+        }
+      }
+    },
+    "test-fixture-plan": {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "schema_version",
+            "document_type"
+          ],
+          "properties": {
+            "schema_version": {
+              "const": 1
+            },
+            "document_type": {
+              "const": "test-fixture-plan"
+            }
+          },
+          "additionalProperties": true
+        }
+      ],
+      "required": [
+        "fixtures"
+      ],
+      "properties": {
+        "fixtures": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "$ref": "#/$defs/item"
+          },
+          "description": "fixtures entries for test-fixture-plan."
+        }
+      }
+    },
+    "test-account-matrix": {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "schema_version",
+            "document_type"
+          ],
+          "properties": {
+            "schema_version": {
+              "const": 1
+            },
+            "document_type": {
+              "const": "test-account-matrix"
+            }
+          },
+          "additionalProperties": true
+        }
+      ],
+      "required": [
+        "accounts"
+      ],
+      "properties": {
+        "accounts": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "$ref": "#/$defs/item"
+          },
+          "description": "accounts entries for test-account-matrix."
+        }
+      }
+    },
+    "critical-scenario-registry": {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "schema_version",
+            "document_type"
+          ],
+          "properties": {
+            "schema_version": {
+              "const": 1
+            },
+            "document_type": {
+              "const": "critical-scenario-registry"
+            }
+          },
+          "additionalProperties": true
+        }
+      ],
+      "required": [
+        "scenarios"
+      ],
+      "properties": {
+        "scenarios": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "$ref": "#/$defs/item"
+          },
+          "description": "scenarios entries for critical-scenario-registry."
+        }
+      }
+    },
+    "ui-content-registry": {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "schema_version",
+            "document_type"
+          ],
+          "properties": {
+            "schema_version": {
+              "const": 1
+            },
+            "document_type": {
+              "const": "ui-content-registry"
+            }
+          },
+          "additionalProperties": true
+        }
+      ],
+      "required": [
+        "entries"
+      ],
+      "properties": {
+        "entries": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "$ref": "#/$defs/item"
+          },
+          "description": "entries entries for ui-content-registry."
+        }
+      }
+    },
+    "environment-readiness": {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "schema_version",
+            "document_type"
+          ],
+          "properties": {
+            "schema_version": {
+              "const": 1
+            },
+            "document_type": {
+              "const": "environment-readiness"
+            }
+          },
+          "additionalProperties": true
+        }
+      ],
+      "required": [
+        "environments"
+      ],
+      "properties": {
+        "environments": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "$ref": "#/$defs/item"
+          },
+          "description": "environments entries for environment-readiness."
+        }
+      }
+    },
+    "release-and-rollback-plan": {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "schema_version",
+            "document_type"
+          ],
+          "properties": {
+            "schema_version": {
+              "const": 1
+            },
+            "document_type": {
+              "const": "release-and-rollback-plan"
+            }
+          },
+          "additionalProperties": true
+        }
+      ],
+      "required": [
+        "releases"
+      ],
+      "properties": {
+        "releases": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "$ref": "#/$defs/item"
+          },
+          "description": "releases entries for release-and-rollback-plan."
+        }
+      }
+    },
+    "migration-plan": {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "schema_version",
+            "document_type"
+          ],
+          "properties": {
+            "schema_version": {
+              "const": 1
+            },
+            "document_type": {
+              "const": "migration-plan"
+            }
+          },
+          "additionalProperties": true
+        }
+      ],
+      "required": [
+        "items"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "$ref": "#/$defs/item"
+          },
+          "description": "items entries for migration-plan."
+        }
+      }
+    },
+    "observability-plan": {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "schema_version",
+            "document_type"
+          ],
+          "properties": {
+            "schema_version": {
+              "const": 1
+            },
+            "document_type": {
+              "const": "observability-plan"
+            }
+          },
+          "additionalProperties": true
+        }
+      ],
+      "required": [
+        "signals"
+      ],
+      "properties": {
+        "signals": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "$ref": "#/$defs/item"
+          },
+          "description": "signals entries for observability-plan."
+        }
+      }
+    },
+    "frontend-event-registry": {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "schema_version",
+            "document_type"
+          ],
+          "properties": {
+            "schema_version": {
+              "const": 1
+            },
+            "document_type": {
+              "const": "frontend-event-registry"
+            }
+          },
+          "additionalProperties": true
+        }
+      ],
+      "required": [
+        "events"
+      ],
+      "properties": {
+        "events": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "$ref": "#/$defs/item"
+          },
+          "description": "events entries for frontend-event-registry."
+        }
+      }
+    },
+    "decision-owner-matrix": {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "schema_version",
+            "document_type"
+          ],
+          "properties": {
+            "schema_version": {
+              "const": 1
+            },
+            "document_type": {
+              "const": "decision-owner-matrix"
+            }
+          },
+          "additionalProperties": true
+        }
+      ],
+      "required": [
+        "owners"
+      ],
+      "properties": {
+        "owners": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "$ref": "#/$defs/item"
+          },
+          "description": "owners entries for decision-owner-matrix."
+        }
+      }
+    },
+    "implementation-boundary-plan": {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "schema_version",
+            "document_type"
+          ],
+          "properties": {
+            "schema_version": {
+              "const": 1
+            },
+            "document_type": {
+              "const": "implementation-boundary-plan"
+            }
+          },
+          "additionalProperties": true
+        }
+      ],
+      "required": [
+        "boundaries"
+      ],
+      "properties": {
+        "boundaries": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "$ref": "#/$defs/item"
+          },
+          "description": "boundaries entries for implementation-boundary-plan."
+        }
+      }
+    },
+    "predevelopment-consistency-report": {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "schema_version",
+            "document_type"
+          ],
+          "properties": {
+            "schema_version": {
+              "const": 1
+            },
+            "document_type": {
+              "const": "predevelopment-consistency-report"
+            }
+          },
+          "additionalProperties": true
+        }
+      ],
+      "required": [
+        "dimensions"
+      ],
+      "properties": {
+        "dimensions": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "$ref": "#/$defs/item"
+          },
+          "description": "dimensions entries for predevelopment-consistency-report."
+        }
+      }
+    },
+    "ai-coding-forbidden-rules": {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "schema_version",
+            "document_type"
+          ],
+          "properties": {
+            "schema_version": {
+              "const": 1
+            },
+            "document_type": {
+              "const": "ai-coding-forbidden-rules"
+            }
+          },
+          "additionalProperties": true
+        }
+      ],
+      "required": [
+        "rules"
+      ],
+      "properties": {
+        "rules": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "$ref": "#/$defs/item"
+          },
+          "description": "rules entries for ai-coding-forbidden-rules."
+        }
+      }
+    },
+    "form-governance": {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "schema_version",
+            "document_type"
+          ],
+          "properties": {
+            "schema_version": {
+              "const": 1
+            },
+            "document_type": {
+              "const": "form-governance"
+            }
+          },
+          "additionalProperties": true
+        }
+      ],
+      "required": [
+        "forms"
+      ],
+      "properties": {
+        "forms": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "$ref": "#/$defs/item"
+          },
+          "description": "forms entries for form-governance."
+        }
+      }
+    },
+    "grid-governance": {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "schema_version",
+            "document_type"
+          ],
+          "properties": {
+            "schema_version": {
+              "const": 1
+            },
+            "document_type": {
+              "const": "grid-governance"
+            }
+          },
+          "additionalProperties": true
+        }
+      ],
+      "required": [
+        "grids"
+      ],
+      "properties": {
+        "grids": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "$ref": "#/$defs/item"
+          },
+          "description": "grids entries for grid-governance."
+        }
+      }
+    },
+    "permission-registry": {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "schema_version",
+            "document_type"
+          ],
+          "properties": {
+            "schema_version": {
+              "const": 1
+            },
+            "document_type": {
+              "const": "permission-registry"
+            }
+          },
+          "additionalProperties": true
+        }
+      ],
+      "required": [
+        "capabilities"
+      ],
+      "properties": {
+        "capabilities": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "$ref": "#/$defs/item"
+          },
+          "description": "capabilities entries for permission-registry."
+        }
+      }
+    },
+    "route-registry": {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "schema_version",
+            "document_type"
+          ],
+          "properties": {
+            "schema_version": {
+              "const": 1
+            },
+            "document_type": {
+              "const": "route-registry"
+            }
+          },
+          "additionalProperties": true
+        }
+      ],
+      "required": [
+        "routes"
+      ],
+      "properties": {
+        "routes": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "$ref": "#/$defs/item"
+          },
+          "description": "routes entries for route-registry."
+        }
+      }
+    },
+    "dependency-registry": {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "schema_version",
+            "document_type"
+          ],
+          "properties": {
+            "schema_version": {
+              "const": 1
+            },
+            "document_type": {
+              "const": "dependency-registry"
+            }
+          },
+          "additionalProperties": true
+        }
+      ],
+      "required": [
+        "dependencies"
+      ],
+      "properties": {
+        "dependencies": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "$ref": "#/$defs/item"
+          },
+          "description": "dependencies entries for dependency-registry."
+        }
+      }
+    }
   }
 }

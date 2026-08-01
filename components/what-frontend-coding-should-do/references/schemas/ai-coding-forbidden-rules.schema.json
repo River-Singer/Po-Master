@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/ai-coding-forbidden-rules.schema.json",
+  "title": "PoMaster Frontend Ai Coding Forbidden Rules",
+  "description": "Machine-readable factsource for ai-coding-forbidden-rules. Lives at outputs/frontend/10_planned/ai-coding-forbidden-rules.yaml.",
+  "type": "object",
+  "required": [
+    "document_type",
+    "schema_version",
+    "rules"
+  ],
+  "properties": {
+    "document_type": {
+      "const": "ai-coding-forbidden-rules"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "blueprint_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "updated_at": {
+      "type": "string"
+    },
+    "rules": {
+      "type": "array",
+      "minItems": 0,
+      "items": {
+        "$ref": "#/$defs/item"
+      },
+      "description": "rules entries for ai-coding-forbidden-rules."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "item": {
+      "type": "object",
+      "required": [
+        "id",
+        "status",
+        "rule_id",
+        "description"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": [
+            "active",
+            "deprecated",
+            "removed"
+          ]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "rule_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "severity": {
+          "enum": [
+            "blocker",
+            "warning"
+          ]
+        },
+        "pattern": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

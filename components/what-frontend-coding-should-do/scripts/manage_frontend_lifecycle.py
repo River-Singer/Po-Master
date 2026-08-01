@@ -613,6 +613,66 @@ def _api_http_client_governance_errors(project_root: Path) -> list[str]:
     return validator._cross_check_api_http_client_governance(root, documents)
 
 
+def _readiness_governance_errors(project_root: Path) -> list[str]:
+    """10 维准备度治理 gate for P2 implementation authorization (Phase 6).
+
+    Fail-closed when a ``predevelopment-consistency-report.yaml`` exists and any
+    dimension is not ``APPROVED``. Silent when the report is absent, so the gate
+    does not block early-phase fixtures that have not yet generated it.
+    """
+    root = project_root.resolve()
+    report_path = root / "outputs" / "frontend" / "10_planned" / "predevelopment-consistency-report.yaml"
+    if not report_path.is_file():
+        return []
+
+    try:
+        import yaml
+        import validate_frontend_delivery as validator  # noqa: E402
+    except ImportError as exc:
+        return [f"准备度治理脚本不可用，无法校验 10 维准备度: {exc}"]
+
+    documents: dict[str, dict[str, Any]] = {}
+    if report_path.parent.is_dir():
+        for path in sorted(report_path.parent.glob("*.yaml")):
+            if not path.is_file():
+                continue
+            try:
+                document = yaml.safe_load(path.read_text(encoding="utf-8"))
+            except (OSError, yaml.YAMLError, UnicodeDecodeError):
+                continue
+            if not isinstance(document, dict):
+                continue
+            documents[path.relative_to(root).as_posix()] = document
+
+    return validator._cross_check_readiness_dimensions(documents)
+
+
+def _ai_coding_governance_errors(project_root: Path) -> list[str]:
+    """AI 禁止行为治理 gate for P2 implementation authorization (Phase 6).
+
+    Runs the static AI-coding violation scanner against the source tree and
+    blocks on any discovered violation.
+    """
+    try:
+        import validate_frontend_delivery as validator  # noqa: E402
+    except ImportError as exc:
+        return [f"AI 禁止行为治理脚本不可用，无法校验 AI 禁止行为: {exc}"]
+    return validator._cross_check_ai_coding_violations(project_root)
+
+
+def _migration_completion_governance_errors(project_root: Path) -> list[str]:
+    """迁移闭环零引用治理 gate for P2 implementation authorization (Phase 6).
+
+    Fail-closed when ``migration-ledger.yaml`` exists and any migration item is not
+    closed or still reports legacy references. Silent when the ledger is absent.
+    """
+    try:
+        import validate_frontend_delivery as validator  # noqa: E402
+    except ImportError as exc:
+        return [f"迁移闭环治理脚本不可用，无法校验迁移闭环: {exc}"]
+    return validator._cross_check_migration_completion(project_root)
+
+
 def _authorize_v3(
     status: dict[str, Any],
     readiness: dict[str, Any],
@@ -729,6 +789,16 @@ def _authorize_v3(
     # Fail-closed before implementation authorization.
     if project_root is not None:
         errors.extend(_api_http_client_governance_errors(project_root))
+    # 10 维准备度治理 gate (Phase 6): every readiness dimension must be APPROVED when
+    # an authoritative predevelopment-consistency-report exists. Silent otherwise.
+    if project_root is not None:
+        errors.extend(_readiness_governance_errors(project_root))
+    # AI 禁止行为治理 gate (Phase 6): block on any discovered AI forbidden coding violation.
+    if project_root is not None:
+        errors.extend(_ai_coding_governance_errors(project_root))
+    # 迁移闭环零引用治理 gate (Phase 6): block when migration-ledger items are not closed.
+    if project_root is not None:
+        errors.extend(_migration_completion_governance_errors(project_root))
     context_receipt: dict[str, Any] | None = None
     if not errors:
         if project_root is None:

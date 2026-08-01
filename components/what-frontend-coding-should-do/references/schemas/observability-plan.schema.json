@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/observability-plan.schema.json",
+  "title": "PoMaster Frontend Observability Plan",
+  "description": "Machine-readable factsource for observability-plan. Lives at outputs/frontend/10_planned/observability-plan.yaml.",
+  "type": "object",
+  "required": [
+    "document_type",
+    "schema_version",
+    "signals"
+  ],
+  "properties": {
+    "document_type": {
+      "const": "observability-plan"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "blueprint_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "updated_at": {
+      "type": "string"
+    },
+    "signals": {
+      "type": "array",
+      "minItems": 0,
+      "items": {
+        "$ref": "#/$defs/item"
+      },
+      "description": "signals entries for observability-plan."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "item": {
+      "type": "object",
+      "required": [
+        "id",
+        "status",
+        "name",
+        "signal_type"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": [
+            "UNASSESSED",
+            "DRAFT",
+            "PROPOSED",
+            "POC_REQUIRED",
+            "REVIEW_READY",
+            "APPROVED",
+            "CONDITIONAL",
+            "BLOCKED",
+            "DEPRECATED",
+            "SUPERSEDED"
+          ]
+        },
+        "description": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "signal_type": {
+          "enum": [
+            "metric",
+            "log",
+            "trace",
+            "alert"
+          ]
+        },
+        "target": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

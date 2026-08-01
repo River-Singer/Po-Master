@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/test-fixture-plan.schema.json",
+  "title": "PoMaster Frontend Test Fixture Plan",
+  "description": "Machine-readable factsource for test-fixture-plan. Lives at outputs/frontend/10_planned/test-fixture-plan.yaml.",
+  "type": "object",
+  "required": [
+    "document_type",
+    "schema_version",
+    "fixtures"
+  ],
+  "properties": {
+    "document_type": {
+      "const": "test-fixture-plan"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "blueprint_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "updated_at": {
+      "type": "string"
+    },
+    "fixtures": {
+      "type": "array",
+      "minItems": 0,
+      "items": {
+        "$ref": "#/$defs/item"
+      },
+      "description": "fixtures entries for test-fixture-plan."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "item": {
+      "type": "object",
+      "required": [
+        "id",
+        "status",
+        "name",
+        "scenario"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": [
+            "UNASSESSED",
+            "DRAFT",
+            "PROPOSED",
+            "POC_REQUIRED",
+            "REVIEW_READY",
+            "APPROVED",
+            "CONDITIONAL",
+            "BLOCKED",
+            "DEPRECATED",
+            "SUPERSEDED"
+          ]
+        },
+        "description": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "scenario": {
+          "type": "string",
+          "minLength": 1
+        },
+        "test_accounts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "data_state": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/grid-governance.schema.json",
+  "title": "PoMaster Frontend Grid Governance",
+  "description": "Machine-readable factsource for grid-governance. Lives at outputs/frontend/10_planned/grid-governance.yaml.",
+  "type": "object",
+  "required": [
+    "document_type",
+    "schema_version",
+    "grids"
+  ],
+  "properties": {
+    "document_type": {
+      "const": "grid-governance"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "blueprint_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "updated_at": {
+      "type": "string"
+    },
+    "grids": {
+      "type": "array",
+      "minItems": 0,
+      "items": {
+        "$ref": "#/$defs/item"
+      },
+      "description": "grids entries for grid-governance."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "item": {
+      "type": "object",
+      "required": [
+        "id",
+        "status",
+        "type"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": [
+            "UNASSESSED",
+            "DRAFT",
+            "PROPOSED",
+            "POC_REQUIRED",
+            "REVIEW_READY",
+            "APPROVED",
+            "CONDITIONAL",
+            "BLOCKED",
+            "DEPRECATED",
+            "SUPERSEDED"
+          ]
+        },
+        "description": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "SimpleTable",
+            "DataTable",
+            "DataGrid",
+            "EditableGrid",
+            "TreeGrid",
+            "PivotGrid",
+            "ComparisonTable"
+          ]
+        },
+        "poc_required": {
+          "type": "boolean"
+        },
+        "allowed_libraries": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

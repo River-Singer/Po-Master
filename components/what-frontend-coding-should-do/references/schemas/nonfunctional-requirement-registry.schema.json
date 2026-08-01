@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/nonfunctional-requirement-registry.schema.json",
+  "title": "PoMaster Frontend Nonfunctional Requirement Registry",
+  "description": "Machine-readable factsource for nonfunctional-requirement-registry. Lives at outputs/frontend/10_planned/nonfunctional-requirement-registry.yaml.",
+  "type": "object",
+  "required": [
+    "document_type",
+    "schema_version",
+    "requirements"
+  ],
+  "properties": {
+    "document_type": {
+      "const": "nonfunctional-requirement-registry"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "blueprint_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "updated_at": {
+      "type": "string"
+    },
+    "requirements": {
+      "type": "array",
+      "minItems": 0,
+      "items": {
+        "$ref": "#/$defs/item"
+      },
+      "description": "requirements entries for nonfunctional-requirement-registry."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "item": {
+      "type": "object",
+      "required": [
+        "id",
+        "status",
+        "category",
+        "description"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": [
+            "UNASSESSED",
+            "DRAFT",
+            "PROPOSED",
+            "POC_REQUIRED",
+            "REVIEW_READY",
+            "APPROVED",
+            "CONDITIONAL",
+            "BLOCKED",
+            "DEPRECATED",
+            "SUPERSEDED"
+          ]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "category": {
+          "enum": [
+            "performance",
+            "reliability",
+            "accessibility",
+            "security",
+            "i18n",
+            "observability",
+            "maintainability",
+            "compatibility"
+          ]
+        },
+        "threshold": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

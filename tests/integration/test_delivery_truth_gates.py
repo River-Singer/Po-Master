@@ -609,6 +609,49 @@ class PredevelopmentConfirmationGateTests(unittest.TestCase):
         report = self.confirmation_cli(expected=1)
         self.assertIn("conflicting active decisions", json.dumps(report, ensure_ascii=False))
 
+    def test_readiness_report_non_approved_blocks_confirmation(self) -> None:
+        self.write(self.root / "outputs/frontend/10_planned/predevelopment-consistency-report.yaml", {
+            "schema_version": 1,
+            "document_type": "predevelopment-consistency-report",
+            "blueprint_sha256": self.blueprint_sha,
+            "dimensions": [
+                {"id": "scope", "name": "Scope", "status": "APPROVED", "readiness_state": "APPROVED"},
+                {"id": "decision", "name": "Decision", "status": "APPROVED", "readiness_state": "APPROVED"},
+                {"id": "screen", "name": "Screen", "status": "APPROVED", "readiness_state": "APPROVED"},
+                {"id": "component", "name": "Component", "status": "APPROVED", "readiness_state": "APPROVED"},
+                {"id": "state", "name": "State", "status": "APPROVED", "readiness_state": "APPROVED"},
+                {"id": "data_api", "name": "Data & API", "status": "APPROVED", "readiness_state": "APPROVED"},
+                {"id": "runtime", "name": "Runtime", "status": "APPROVED", "readiness_state": "APPROVED"},
+                {"id": "quality", "name": "Quality", "status": "APPROVED", "readiness_state": "APPROVED"},
+                {"id": "delivery", "name": "Delivery", "status": "APPROVED", "readiness_state": "APPROVED"},
+                {"id": "consistency", "name": "Consistency", "status": "APPROVED", "readiness_state": "APPROVED"},
+            ],
+            "overall_status": "APPROVED",
+        })
+        self.confirmation_cli("--confirm")
+        # Now mark one dimension non-APPROVED and expect FRONTEND_IMPLEMENTATION_BLOCKED.
+        self.write(self.root / "outputs/frontend/10_planned/predevelopment-consistency-report.yaml", {
+            "schema_version": 1,
+            "document_type": "predevelopment-consistency-report",
+            "blueprint_sha256": self.blueprint_sha,
+            "dimensions": [
+                {"id": "scope", "name": "Scope", "status": "APPROVED", "readiness_state": "APPROVED"},
+                {"id": "decision", "name": "Decision", "status": "APPROVED", "readiness_state": "APPROVED"},
+                {"id": "screen", "name": "Screen", "status": "APPROVED", "readiness_state": "APPROVED"},
+                {"id": "component", "name": "Component", "status": "APPROVED", "readiness_state": "APPROVED"},
+                {"id": "state", "name": "State", "status": "APPROVED", "readiness_state": "APPROVED"},
+                {"id": "data_api", "name": "Data & API", "status": "APPROVED", "readiness_state": "APPROVED"},
+                {"id": "runtime", "name": "Runtime", "status": "APPROVED", "readiness_state": "APPROVED"},
+                {"id": "quality", "name": "Quality", "status": "BLOCKED", "readiness_state": "BLOCKED"},
+                {"id": "delivery", "name": "Delivery", "status": "APPROVED", "readiness_state": "APPROVED"},
+                {"id": "consistency", "name": "Consistency", "status": "BLOCKED", "readiness_state": "BLOCKED"},
+            ],
+            "overall_status": "BLOCKED",
+        })
+        blocked = self.confirmation_cli(expected=1)
+        self.assertEqual("FRONTEND_IMPLEMENTATION_BLOCKED", blocked["decision"])
+        self.assertTrue(any("quality" in b["message"] for b in blocked["blockers"]))
+
 
 class PomasterAtomicCliTests(unittest.TestCase):
     write = staticmethod(ActionResponsibilityGateTests.write)
