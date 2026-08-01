@@ -1,93 +1,207 @@
+<div align="center">
+
 # PoMaster
 
-> SOP 与 Markdown 驱动的 Codex + Trellis 产品交付 skill 包。
->
-> A SOP-and-Markdown driven skill package for Codex + Trellis product delivery.
+<p>
+  <img src="https://img.shields.io/badge/Python-3.11%2B-blue?logo=python&logoColor=white" alt="Python 3.11+">
+  <img src="https://img.shields.io/badge/Tests-675%20passed-brightgreen" alt="Tests">
+  <img src="https://img.shields.io/badge/Phase-10%20Done-blueviolet" alt="Phase 10 Done">
+  <img src="https://img.shields.io/badge/SOP-Codex%20%2B%20Trellis-purple" alt="SOP Codex + Trellis">
+</p>
 
-## 项目简介 / Project overview
+<p><strong>SOP 与 Markdown 驱动的 Codex + Trellis 产品交付 skill 包</strong></p>
+<p><em>A SOP-and-Markdown driven skill package for Codex + Trellis product delivery.</em></p>
 
-<details lang="zh" open>
-<summary>中文</summary>
+<p>
+  <a href="#中文文档"><img src="https://img.shields.io/badge/语言-中文-red" alt="中文"></a>
+  <a href="#english-docs"><img src="https://img.shields.io/badge/Language-English-blue" alt="English"></a>
+</p>
+
+</div>
+
+---
+
+<h1 id="中文文档">📘 PoMaster 中文文档</h1>
+
+<div align="center">
+
+<p>
+  <a href="#english-docs">🇺🇸 切换到 English</a>
+</p>
+
+</div>
+
+## 目录
+
+- [快速开始](#快速开始)
+- [项目简介](#项目简介)
+- [核心概念](#核心概念)
+- [PoMaster 做什么](#pomaster-做什么)
+- [当前成熟度快照](#当前成熟度快照)
+- [能力拓扑图](#能力拓扑图)
+- [门禁矩阵](#门禁矩阵)
+- [输出文档体系](#输出文档体系)
+- [后端治理](#后端治理)
+- [使用流程](#使用流程)
+- [仓库目录](#仓库目录)
+- [本地开发环境安装](#本地开发环境安装)
+- [验证](#验证)
+- [发布到 Codex/Trellis 工作区](#发布到-codextrellis-工作区)
+- [使用技能](#使用技能)
+- [路线图](#路线图)
+- [设计说明](#设计说明)
+
+---
+
+## 快速开始
+
+```bash
+# 1. 安装依赖
+python -m pip install -r requirements.txt
+
+# 2. 验证包结构与锁定
+python scripts/verify_directory_lock.py
+python scripts/validate_output_ownership.py
+
+# 3. 运行全量测试
+python -m pytest tests -q
+
+# 4. 查看当前项目状态
+python scripts/pomaster.py --project-root . --lane frontend status
+python scripts/pomaster.py --project-root . --lane backend status
+python scripts/pomaster.py --project-root . semantic-completeness
+```
+
+<blockquote>
+💡 <strong>提示</strong>：所有 mutating 命令默认 dry-run；必须显式加 <kbd>--confirm</kbd> 才会真正写入。
+</blockquote>
+
+---
+
+## 项目简介
 
 PoMaster 是一个面向 Codex / Trellis 的企业级产品交付 skill 包。它不是前端框架、后端框架，也不是 Trellis 的替代品；它是一层严格的 SOP 编排：把业务真相、前端交付证据、后端契约响应、质量门禁和任务收尾回执放进各自可追责的 Markdown / YAML / JSON 轨道里。
 
 它的核心审美很克制：不靠“记忆里的最佳实践”，而靠可读取、可复盘、可发布、可验证的 SOP 与文档契约驱动 agent 行为。
 
-</details>
+### 为什么需要 PoMaster？
 
-<details lang="en">
-<summary>English</summary>
+| 问题 | PoMaster 的解决方式 |
+| --- | --- |
+| AI 容易越过业务边界做技术决策 | BP 拥有业务真相，技术方只能推导不能改写 |
+| 前后端契约靠聊天记录维持 | frontend-backend-contract 是带哈希的确定性产物 |
+| 页面组件随意新增 | 组件 / Pattern / Vendor Adapter 注册表 fail-closed |
+| 状态、API、错误处理缺乏统一约定 | 状态机、API 需求、错误映射登记为治理事实源 |
+| 交付证据散落在多处 | 输出按 `00_input / 10_planned / 20_verified / 30_generated / handoffs` 分层 |
 
-PoMaster is an enterprise product-delivery skill package for Codex and Trellis. It is not a frontend framework, a backend framework, or a Trellis replacement. It is a strict SOP orchestration layer that keeps business truth, frontend delivery evidence, backend contract responses, quality gates, and closeout receipts in separate accountable Markdown / YAML / JSON lanes.
+---
 
-Its center of gravity is deliberately modest: agent behavior is driven by readable, replayable, publishable, and verifiable SOP contracts instead of remembered best practices.
+## 核心概念
 
-</details>
+### 1. SOP 编排而非框架
 
-## PoMaster 做什么 / What PoMaster does
+PoMaster 不生成业务代码，也不替代 Trellis 的任务流。它规定“在什么节点、由谁、按什么契约、产出什么证据”，并把缺失证据视为阻断项。
 
-<details lang="zh" open>
-<summary>中文</summary>
+### 2. 证据分层
+
+| 层级 | 目录 | 权威来源 | 升级方式 |
+| --- | --- | --- | --- |
+| 输入 | `00_input/` | BP 蓝图、决策 delta | 人工确认 |
+| 计划 | `10_planned/` | 编译器 derive + scaffold | 人工补充 |
+| 验证 | `20_verified/` | 代码扫描 / 测试报告 / 运行证据 | 机器证据 |
+| 生成 | `30_generated/` | 确定性编译 | 不可手工编辑 |
+| 交接 | `outputs/handoffs/` | 跨角色协商结果 | 双方 receipt |
+
+### 3. Fail-closed
+
+任何 `TODO`、缺失注册表、过期哈希、未确认契约、未绑定原始证据的 `verified` 声明，都会明确阻断对应的 gate，而不是被忽略。
+
+### 4. 所有权边界
+
+- **BP** 只负责业务真相。
+- **Frontend** 负责技术推导、实现证据、UI/content truth 与 Anatomy。
+- **Backend** 分四类权威：BP 事实、`.trellis/spec/backend/**` 后端代码规范基线、`outputs/backend/**` 与 handoff 机器证据、`.trellis/spec/guides/**` 中的项目说明/架构/后端 living manual。
+- **Backend/API owner** 通过显式 receiver response 确认或拒绝 frontend contract baseline。
+- **Trellis** 仍然是任务流转权威。
+
+---
+
+## PoMaster 做什么
 
 PoMaster 协调九个固定组件：五个核心组件承载真实交付权责，四个角色组件挂载 SOP 节点级 sub-skill 目录但不拥有 `outputs/**` 写权限。
 
-| 组件 | 状态 | 成熟度 | 职责 |
-| --- | --- | --- | --- |
-| `what-bp-should-do` | vendored | HARDENED | 将访谈、纪要、制度、草稿和业务样本规范化为可追踪 BP 蓝图。 |
-| `frontend-hard-spec` | vendored | MATURE | 将通用前端工程协议安装进 Trellis specs。 |
-| `what-frontend-coding-should-do` | active | OPERATIONAL | 准备前端交付计划（含六层页面组合治理 + API 需求登记），维护开发后的 Anatomy，扫描实现证据，并协调后端 handoff。 |
-| `what-backend-coding-should-do` | active | SCAFFOLDED | 准备、维护、收口后端实现指南，并保留隔离的 frontend-contract receiver 模式。 |
-| `backend-hard-spec` | vendored | SCAFFOLDED | 安装并验证锁定的通用后端治理基线。 |
-| `what-architect-should-do` | role | SCAFFOLDED | 架构选型、仓库结构审查、技术评估；当前挂载 `check-project-structure`。 |
-| `what-tester-should-do` | role | FOUNDATIONAL | 质量门禁、测试计划、spec replay 与调试 SOP；当前挂载 `quality-architecture-gate`、`replay-against-spec`、`debug-mode`。 |
-| `what-designer-should-do` | role skeleton | NOT_STARTED | 视觉设计与 handoff；当前是 PR-1 骨架，`skills/` 为空。 |
-| `what-documenter-should-do` | role skeleton | NOT_STARTED | 文档与交付物；当前是 PR-1 骨架，`skills/` 为空。 |
+<table>
+  <thead>
+    <tr>
+      <th>组件</th>
+      <th>状态</th>
+      <th>成熟度</th>
+      <th>职责</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>what-bp-should-do</code></td>
+      <td>vendored</td>
+      <td><strong>HARDENED</strong></td>
+      <td>将访谈、纪要、制度、草稿和业务样本规范化为可追踪 BP 蓝图。</td>
+    </tr>
+    <tr>
+      <td><code>frontend-hard-spec</code></td>
+      <td>vendored</td>
+      <td><strong>MATURE</strong></td>
+      <td>将通用前端工程协议安装进 Trellis specs。</td>
+    </tr>
+    <tr>
+      <td><code>what-frontend-coding-should-do</code></td>
+      <td>active</td>
+      <td><strong>OPERATIONAL</strong></td>
+      <td>准备前端交付计划（含六层页面组合治理 + API 需求登记），维护开发后的 Anatomy，扫描实现证据，并协调后端 handoff。</td>
+    </tr>
+    <tr>
+      <td><code>what-backend-coding-should-do</code></td>
+      <td>active</td>
+      <td><strong>FOUNDATIONAL</strong></td>
+      <td>准备、维护、收口后端实现指南，保留隔离的 frontend-contract receiver 模式，B0–B7 门禁可执行。</td>
+    </tr>
+    <tr>
+      <td><code>backend-hard-spec</code></td>
+      <td>vendored</td>
+      <td>SCAFFOLDED</td>
+      <td>安装并验证锁定的通用后端治理基线。</td>
+    </tr>
+    <tr>
+      <td><code>what-architect-should-do</code></td>
+      <td>role</td>
+      <td>SCAFFOLDED</td>
+      <td>架构选型、仓库结构审查、技术评估；挂载 <code>check-project-structure</code>、<code>foundation-governance</code>、<code>frontend-planner</code>、<code>architecture-advisor</code>、<code>entropy-audit</code>。</td>
+    </tr>
+    <tr>
+      <td><code>what-tester-should-do</code></td>
+      <td>role</td>
+      <td>FOUNDATIONAL</td>
+      <td>质量门禁、测试计划、spec replay 与调试 SOP。</td>
+    </tr>
+    <tr>
+      <td><code>what-designer-should-do</code></td>
+      <td>role skeleton</td>
+      <td>NOT_STARTED</td>
+      <td>视觉设计与 handoff；当前是 PR-1 骨架，<code>skills/</code> 为空。</td>
+    </tr>
+    <tr>
+      <td><code>what-documenter-should-do</code></td>
+      <td>role skeleton</td>
+      <td>NOT_STARTED</td>
+      <td>文档与交付物；当前是 PR-1 骨架，<code>skills/</code> 为空。</td>
+    </tr>
+  </tbody>
+</table>
 
-`状态`（vendored / active / role / role skeleton）只表示组件是否被挂载和可路由；`成熟度` 才表示内容做到多深。两者正交：vendored 组件可能 SCAFFOLDED（backend-hard-spec）也可能 MATURE（frontend-hard-spec），active 组件可能 NOT_STARTED（designer/documenter）也可能 OPERATIONAL（frontend-coding）。成熟度定义见 `manifests/components.lock.yaml` 的 `maturity` 字段与 `tests/contracts/test_maturity_model.py`。
+<p><code>状态</code>（vendored / active / role / role skeleton）只表示组件是否被挂载和可路由；<code>成熟度</code> 才表示内容做到多深。两者正交：vendored 组件可能 SCAFFOLDED（backend-hard-spec）也可能 MATURE（frontend-hard-spec），active 组件可能 NOT_STARTED（designer/documenter）也可能 OPERATIONAL（frontend-coding）。成熟度定义见 <code>manifests/components.lock.yaml</code> 的 <code>maturity</code> 字段与 <code>tests/contracts/test_maturity_model.py</code>。</p>
 
-它刻意把所有权拆开：
+---
 
-- BP 只负责业务真相。
-- Frontend 负责技术推导、实现证据、UI/content truth 与 Anatomy。
-- Backend 分四类权威：BP 事实、`.trellis/spec/backend/**` 后端代码规范基线、`outputs/backend/**` 与 handoff 机器证据、`.trellis/spec/guides/**` 中的项目说明/架构/后端 living manual。
-- Backend/API owner 通过显式 receiver response 确认或拒绝 frontend contract baseline。
-- Trellis 仍然是任务流转权威。
-
-</details>
-
-<details lang="en">
-<summary>English</summary>
-
-PoMaster coordinates nine fixed components: five core components with delivery authority, plus four role components that mount SOP-node-scoped sub-skill catalogs without owning any `outputs/**` roots.
-
-| Component | Status | Maturity | Responsibility |
-| --- | --- | --- | --- |
-| `what-bp-should-do` | vendored | HARDENED | Normalizes interviews, notes, policies, drafts, and samples into a traceable BP blueprint. |
-| `frontend-hard-spec` | vendored | MATURE | Installs universal frontend engineering protocols into Trellis specs. |
-| `what-frontend-coding-should-do` | active | OPERATIONAL | Prepares frontend delivery plans (including six-layer page-composition governance + API requirement registry), maintains post-development Anatomy, scans implementation evidence, and coordinates backend handoffs. |
-| `what-backend-coding-should-do` | active | SCAFFOLDED | Prepares, maintains, and closes out backend implementation guides while preserving isolated frontend-contract receiver mode. |
-| `backend-hard-spec` | vendored | SCAFFOLDED | Installs and verifies the locked universal backend governance baseline. |
-| `what-architect-should-do` | role | SCAFFOLDED | Architecture selection, repository-structure review, and technical assessment; currently mounts `check-project-structure`. |
-| `what-tester-should-do` | role | FOUNDATIONAL | Quality gates, test planning, spec replay, and debug SOP; currently mounts `quality-architecture-gate`, `replay-against-spec`, and `debug-mode`. |
-| `what-designer-should-do` | role skeleton | NOT_STARTED | Visual design and handoff; PR-1 skeleton with an empty `skills/` directory. |
-| `what-documenter-should-do` | role skeleton | NOT_STARTED | Documentation and deliverables; PR-1 skeleton with an empty `skills/` directory. |
-
-`Status` (vendored / active / role / role skeleton) only signals whether a component is mounted and routable; `Maturity` signals how deep its content runs. The two are orthogonal: a vendored component may be SCAFFOLDED (backend-hard-spec) or MATURE (frontend-hard-spec), and an active component may be NOT_STARTED (designer/documenter) or OPERATIONAL (frontend-coding). Maturity levels are defined in the `maturity` field of `manifests/components.lock.yaml` and enforced by `tests/contracts/test_maturity_model.py`.
-
-The ownership model is intentionally explicit:
-
-- BP owns business truth.
-- Frontend owns technical derivation, implementation evidence, UI/content truth, and Anatomy.
-- Backend has four authority classes: BP facts, `.trellis/spec/backend/**` backend code-spec baseline, `outputs/backend/**` plus handoff machine evidence, and `.trellis/spec/guides/**` project guides / architecture / backend living manuals.
-- Backend/API owners confirm or reject frontend contract baselines through explicit receiver responses.
-- Trellis remains the task workflow authority.
-
-</details>
-
-## 当前成熟度快照 / Current maturity snapshot
-
-<details lang="zh" open>
-<summary>中文</summary>
+## 当前成熟度快照
 
 成熟度模型（7 级）与 `package_status` 正交，记录在 `manifests/components.lock.yaml` 的 `maturity` 字段：
 
@@ -101,45 +215,17 @@ The ownership model is intentionally explicit:
 | HARDENED | 经真实项目、测试和异常场景验证 |
 | MATURE | 稳定、完整并可持续演进 |
 
-当前快照（2026-07-31）：
+当前快照（2026-08-01）：
 
 - **已做深**：BP 蓝图编译（HARDENED）、前端 Hard Spec（MATURE）、前端交付生命周期（OPERATIONAL）。
-- **已搭骨架**：后端 Hard Spec、后端 lifecycle、架构角色（均 SCAFFOLDED）；测试角色（FOUNDATIONAL）。
+- **已搭骨架并达到 FOUNDATIONAL**：后端 lifecycle（B0–B7 门禁 + verified artifacts 编译器）、测试角色。
 - **未动工**：视觉设计、文档交付角色（NOT_STARTED）。
 
-后端 Lane 虽已建立生命周期、模板与 receiver，但核心内容仍为占位符；在真实后端项目施工前不应视为与前端同级成熟。
+后端 Lane 虽已建立生命周期、模板、receiver 与语义门禁，但在真实后端项目施工前仍不应视为与前端同级成熟。
 
-</details>
+---
 
-<details lang="en">
-<summary>English</summary>
-
-The 7-level maturity model is orthogonal to `package_status` and recorded in the `maturity` field of `manifests/components.lock.yaml`:
-
-| Level | Meaning |
-| --- | --- |
-| NOT_STARTED | Only planning or skeleton, no formal content |
-| SCAFFOLDED | Directory, templates, schema, and entry exist |
-| FOUNDATIONAL | Basic rules and a minimal flow exist |
-| PARTIAL | Some scenarios run end-to-end |
-| OPERATIONAL | Core flow runs on real tasks |
-| HARDENED | Validated on real projects with exceptions/drift handled |
-| MATURE | Stable, complete, and evolvable |
-
-Current snapshot (2026-07-31):
-
-- **Deep**: BP blueprint compilation (HARDENED), frontend Hard Spec (MATURE), frontend delivery lifecycle (OPERATIONAL).
-- **Skeleton only**: backend Hard Spec, backend lifecycle, architect role (all SCAFFOLDED); tester role (FOUNDATIONAL).
-- **Not started**: visual design, documenter roles (NOT_STARTED).
-
-The backend lane has lifecycle, templates, and a receiver, but its core content is still placeholder; it must not be treated as peer-mature with the frontend until a real backend project is built on it.
-
-</details>
-
-## 能力拓扑图 / Skill capability topology
-
-<details lang="zh" open>
-<summary>中文</summary>
+## 能力拓扑图
 
 ```mermaid
 flowchart TB
@@ -162,7 +248,7 @@ flowchart TB
   N4 --> BE["what-backend-coding-should-do<br/>outputs/backend/**"]
   N6 --> FE
   N6 --> BR["backend receiver-only<br/>outputs/handoffs/backend-to-frontend/**"]
-  N0 --> AR["what-architect-should-do<br/>check-project-structure"]
+  N0 --> AR["what-architect-should-do<br/>check-project-structure / entropy-audit"]
   N5 --> QA["what-tester-should-do<br/>quality gate / replay / debug"]
   XDBG --> QA
   N2 --> DS["what-designer-should-do<br/>role catalog, no outputs root"]
@@ -176,52 +262,85 @@ flowchart TB
   QA --> TR
 ```
 
-</details>
+---
 
-<details lang="en">
-<summary>English</summary>
+## 门禁矩阵
 
-```mermaid
-flowchart TB
-  U["User intent / task delta"] --> R["router.py<br/>recommend only, never auto-invoke"]
-  R --> N0["N0 repo / requirement audit"]
-  R --> N1["N1 BP blueprint"]
-  R --> N2["N2 visual handoff"]
-  R --> N3["N3 frontend prepare"]
-  R --> N4["N4 implementation / backend lifecycle"]
-  R --> N5["N5 quality and testing"]
-  R --> N6["N6 frontend maintain / backend receiver"]
-  R --> N7["N7 docs and deliverables"]
-  R --> N8["N8 closeout"]
-  R --> XDBG["X-DBG debug diagnosis"]
+PoMaster 在证据模糊或过期时 fail closed。门禁分为前端 P0–P7、后端 B0–B7 与跨 lane 语义完整度三层。
 
-  N1 --> BP["what-bp-should-do<br/>outputs/bp/**"]
-  N3 --> FH["frontend-hard-spec<br/>.trellis/spec/frontend/**"]
-  N3 --> FE["what-frontend-coding-should-do<br/>outputs/frontend/**"]
-  N4 --> BH["backend-hard-spec<br/>.trellis/spec/backend/**"]
-  N4 --> BE["what-backend-coding-should-do<br/>outputs/backend/**"]
-  N6 --> FE
-  N6 --> BR["backend receiver-only<br/>outputs/handoffs/backend-to-frontend/**"]
-  N0 --> AR["what-architect-should-do<br/>check-project-structure"]
-  N5 --> QA["what-tester-should-do<br/>quality gate / replay / debug"]
-  XDBG --> QA
-  N2 --> DS["what-designer-should-do<br/>role catalog, no outputs root"]
-  N7 --> DOC["what-documenter-should-do<br/>role catalog, no outputs root"]
-  N8 --> TR["Trellis closeout<br/>update-spec / commit / finish-work"]
+<table>
+  <thead>
+    <tr>
+      <th>Gate</th>
+      <th>名称</th>
+      <th>核心要求</th>
+      <th>所属 Lane</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td>P0</td><td>业务基线有效</td><td>BP 蓝图 / delta 已确认</td><td>Frontend</td></tr>
+    <tr><td>P1</td><td>技术评估与 UI/UX 就绪</td><td>技术评估、UI 内容、页面组合注册表完整</td><td>Frontend</td></tr>
+    <tr><td>P2</td><td>实施授权</td><td>hard-spec 已注入、backend proposal 已确认</td><td>Frontend</td></tr>
+    <tr><td>P3</td><td>前端实现完成</td><td>授权范围内代码与测试完成</td><td>Frontend</td></tr>
+    <tr><td>P4</td><td>后端契约同步</td><td>backend handoff 与实际调用同步</td><td>Frontend</td></tr>
+    <tr><td>P5</td><td>验证 sidecars 与 Anatomy 当前</td><td>20_verified sidecars + Anatomy 匹配当前 review range</td><td>Frontend</td></tr>
+    <tr><td>P6</td><td>发布证据</td><td>联调 / 发布 / 回滚证据齐备</td><td>Frontend</td></tr>
+    <tr><td>P7</td><td>文档收尾</td><td>Anatomy、receipt、维护清单当前</td><td>Frontend</td></tr>
+    <tr><td>B0</td><td>业务基线有效</td><td>BP 基线 / delta 有效</td><td>Backend</td></tr>
+    <tr><td>B1</td><td>后端计划就绪</td><td>架构、技术基线、API、DB、事务、安全、测试、发布计划存在</td><td>Backend</td></tr>
+    <tr><td>B2</td><td>实施授权</td><td>Task 范围、hard-spec、API Proposal、P0 架构决策已确认</td><td>Backend</td></tr>
+    <tr><td>B3</td><td>后端代码完成</td><td>code-anatomy + architecture-implementation-map 已 verified</td><td>Backend</td></tr>
+    <tr><td>B4</td><td>API 契约验证</td><td>api-implementation-map 引用 contract plan 并绑定 api-contract 证据</td><td>Backend</td></tr>
+    <tr><td>B5</td><td>数据迁移验证</td><td>database-implementation-map 引用 schema plan 并绑定 migration-schema 证据</td><td>Backend</td></tr>
+    <tr><td>B6</td><td>运行与发布验证</td><td>runtime-deployment-map + test-evidence 已 verified</td><td>Backend</td></tr>
+    <tr><td>B7</td><td>文档收尾</td><td>drift-register 无 open 高风险 drift、Anatomy current</td><td>Backend</td></tr>
+    <tr><td>SC</td><td>语义完整度</td><td>前后端 BP hash 对齐、backend response 已确认、P7/B7 通过</td><td>Cross-lane</td></tr>
+  </tbody>
+</table>
 
-  BP --> FE
-  FE --> BR
-  BR --> FE
-  BE --> TR
-  QA --> TR
+---
+
+## 输出文档体系
+
+PoMaster 把所有可验证事实写成机器 source（JSON-formed YAML），Markdown 只是这些 source 的确定性编译视图，没有独立权威。输出按职责分层：
+
+| 层 | 目录 | 含义 |
+| --- | --- | --- |
+| 输入 | `00_input/` | 不可变基线（蓝图、决策 delta） |
+| 计划 | `10_planned/` | 开发前机器事实，编译器 derive + scaffold 产出，门禁对 `TODO` fail-closed |
+| 验证 | `20_verified/` | 开发后仓库证据，只能来自扫描 / 代码哈希 |
+| 生成 | `30_generated/` | 确定性编译 Markdown |
+| 交接 | `outputs/handoffs/` | 跨角色能力 / 接口交接 |
+| 指南 | `.trellis/spec/guides/` | 活体手册（`authority: canonical`） |
+
+前端计划层（`outputs/frontend/10_planned/`）包含完整的页面组合治理：六层全局 registry（Application Shell / Page Template / Page Anatomy / Action Placement / Navigation Transition）+ 逐页 Screen Blueprint + API 需求登记 + 组件 / 模式 / 样式归属登记 + 错误映射 / Mock 契约 / 格式化器登记。前端->后端 contract 通过 `api_requirement_traceability` 追溯 ACCEPTED 需求；维护回执通过 `post_development_output` 携带 11 项开发后清单。
+
+完整的输出文档总目录（每份文档的路径 / document_type / 用途 / 结构）见：
+
+```text
+outputs/what-skill-will-output/README.md
 ```
 
-</details>
+该目录以 `contract-index.json`、`document-contracts.json`、`components.lock.yaml` 三份注册表为唯一事实源，覆盖前端 / 后端 / BP / 交接 / 编排器共约 115 个输出文档。
 
-## 使用流程 / Skill usage workflow
+---
 
-<details lang="zh" open>
-<summary>中文</summary>
+## 后端治理
+
+后端 provider 发布被逐字节锁定到 `README.md`、`SKILL.md`、`assets/**` 和 `scripts/inject.py`。消费端安装范围更窄：只有 `assets/universal/**` 和 `assets/stacks/**` 会被安装到 `.trellis/spec/backend/**` 下。
+
+先预览治理安装。预先存在的未管理 `.trellis/spec/backend/**` 树是迁移阻塞项；项目知识应放在 `.trellis/spec/guides/**`，任务事实应放在 outputs 或 handoffs 中。
+
+后端生命周期只产出两份面向人的手册：
+
+- `.trellis/spec/guides/backend/BACKEND-IMPLEMENTATION-BRIEF.md`
+- `.trellis/spec/guides/backend/BACKEND-ANATOMY.md`
+
+前端提案评审保持 receiver-only，只写入 `outputs/handoffs/backend-to-frontend/**`。
+
+---
+
+## 使用流程
 
 ```mermaid
 sequenceDiagram
@@ -260,10 +379,458 @@ intent
 -> trellis-finish-work
 ```
 
-</details>
+---
 
-<details lang="en">
-<summary>English</summary>
+## 仓库目录
+
+```text
+pomaster/
+├── SKILL.md
+├── requirements.txt
+├── agents/
+├── adapters/
+├── components/
+├── manifests/
+│   └── components.lock.yaml
+├── references/
+├── scripts/
+└── tests/
+```
+
+核心脚本：
+
+- `scripts/pomaster.py` - 统一的 dry-run-first 准备 / 维护 / 收尾 / 状态 / 恢复入口，支持 frontend / backend / architect / designer / documenter 五条 lane。
+- `scripts/governance_sync.py` - 前端/后端基线安装，带三方漂移保护。
+- `scripts/install_spec_enforcement.py` - 在消费项目中安装 SessionStart `<spec-tldr>` / `<spec-bound>` 以及 `task.py bind-spec` 支持。
+- `scripts/verify_directory_lock.py` - 验证受控包结构与组件锁定。
+- `scripts/validate_output_ownership.py` - 防止组件写入声明之外的输出根目录。
+- `scripts/audit_spec_intrusion.py` - 审计 `.trellis/spec/**` 中的 AI 注入非 spec 内容。
+- `scripts/publish_skill.py` - 将权威包发布到 `.agents/skills/pomaster`。
+- `scripts/sync_component.py` - 分段、对比并事务性替换锁定的 vendored 组件区域。
+- `scripts/hash_component_tree.py` - 计算逐字节精确的文件与树 SHA-256 锁定。
+- `scripts/aggregate_maintenance_receipts.py` - 验证并汇总组件维护回执。
+- `scripts/router.py` - 从目录推荐 SOP 节点与技能；从不自动调用。
+- `scripts/pomaster_transaction.py` - 为 PoMaster 拥有的输出提供耐久的项目本地事务支持。
+- `scripts/compile_indexes.py` - 编译 Index of Indexes + Task Context Manifest。
+- `scripts/evaluate_semantic_completeness.py` - 跨 lane 语义完整度评估器。
+- `components/what-backend-coding-should-do/scripts/compile_backend_verified_artifacts.py` - 从 planned 文件派生 verified 脚手架。
+- `components/what-backend-coding-should-do/scripts/evaluate_backend_gates.py` - B0–B7 门禁评估器。
+
+---
+
+## 本地开发环境安装
+
+使用 Python 3.11+ 并安装固定的运行时依赖：
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+在 Windows 上的 Codex Desktop 中，若可用也可以使用捆绑的 Python 运行时。
+
+---
+
+## 验证
+
+从 `pomaster/` 仓库根目录运行包检查：
+
+```bash
+python scripts/verify_directory_lock.py
+python scripts/verify_directory_lock.py --check-sources
+python scripts/validate_output_ownership.py
+python -m unittest discover -s tests -v
+python scripts/publish_skill.py --verify-only
+```
+
+期望行为：
+
+- 目录与所有权检查返回 `ok: true`；
+- 测试通过，当 Windows symlink/junction 权限不可用时允许平台特定跳过；
+- 在 `publish_skill.py --confirm` 之后，发布验证报告源与目标树哈希一致。
+
+---
+
+## 发布到 Codex/Trellis 工作区
+
+权威来源是这里的 `pomaster/` 包。生成的发现副本位于：
+
+```text
+.agents/skills/pomaster/
+```
+
+发布命令：
+
+```bash
+python scripts/publish_skill.py --confirm
+python scripts/publish_skill.py --verify-only
+```
+
+不要直接编辑 `.agents/skills/pomaster/`。
+
+---
+
+## 使用技能
+
+当 Trellis 任务涉及 BP 材料、产品交付知识、前端规划、前端实现维护、frontend-hard-spec 治理、后端生命周期工作或前端到后端 handoff 契约时，调用 PoMaster。
+
+典型收尾：
+
+```text
+$pomaster maintain
+-> aggregate component receipts
+-> trellis-update-spec
+-> Trellis Phase 3.4 commit
+-> trellis-finish-work
+```
+
+如需结构回滚，先恢复所有活跃事务，保留 receiver-lane 字节，只从已验证的迁移归档恢复旧后端指南，并一次性恢复包清单/树/provider 占位符。详见 `references/upgrade-and-rollback.md`。
+
+---
+
+## 路线图
+
+| Phase | 主题 | 状态 |
+| --- | --- | --- |
+| Phase 0 | 成熟度元数据与诚实 README | ✅ DONE |
+| Phase 1 | 组件治理体系 | ✅ DONE |
+| Phase 2 | 前端基础层治理 | ✅ DONE |
+| Phase 3 | 页面模板与六层组合治理 | ✅ DONE |
+| Phase 4 | 状态分类与数据模型治理 | ✅ DONE |
+| Phase 5 | API 契约、HTTP Client 与错误映射 | ✅ DONE |
+| Phase 6 | 18 项开发准备度与 AI 禁止行为清单 | ✅ DONE |
+| Phase 7 | Index of Indexes + Task Context Manifest | ✅ DONE |
+| Phase 8 | 后端最小可行治理骨架 | ✅ DONE |
+| Phase 9 | 后端编译器与语义门禁 | ✅ DONE |
+| Phase 10 | 架构/设计/文档 Lane 与语义完整度门禁 | ✅ DONE |
+
+---
+
+## 设计说明
+
+PoMaster 把 FSD、BFF、REST 和 GraphQL 视为不同架构层的概念。它不假设每个前端项目都应该使用“FSD + 逻辑 BFF + REST/GraphQL 混合演进”。每个项目声明自己的实际边界，PoMaster 依据该声明边界验证证据。
+
+---
+
+<h1 id="english-docs">📘 PoMaster English Documentation</h1>
+
+<div align="center">
+
+<p>
+  <a href="#中文文档">🇨🇳 切换到中文</a>
+</p>
+
+</div>
+
+## Table of Contents
+
+- [Quick Start](#quick-start)
+- [Overview](#overview)
+- [Core Concepts](#core-concepts-1)
+- [What PoMaster Does](#what-pomaster-does)
+- [Current Maturity Snapshot](#current-maturity-snapshot)
+- [Capability Topology](#capability-topology)
+- [Gate Matrix](#gate-matrix)
+- [Output Document System](#output-document-system)
+- [Backend Governance](#backend-governance)
+- [Usage Workflow](#usage-workflow)
+- [Repository Layout](#repository-layout)
+- [Installation for Local Development](#installation-for-local-development)
+- [Validation](#validation)
+- [Publishing into a Codex/Trellis Workspace](#publishing-into-a-codextrellis-workspace)
+- [Using the Skill](#using-the-skill)
+- [Roadmap](#roadmap)
+- [Design Note](#design-note)
+
+---
+
+## Quick Start
+
+```bash
+# 1. Install dependencies
+python -m pip install -r requirements.txt
+
+# 2. Verify package structure and locks
+python scripts/verify_directory_lock.py
+python scripts/validate_output_ownership.py
+
+# 3. Run the full test suite
+python -m pytest tests -q
+
+# 4. Check current project status
+python scripts/pomaster.py --project-root . --lane frontend status
+python scripts/pomaster.py --project-root . --lane backend status
+python scripts/pomaster.py --project-root . semantic-completeness
+```
+
+<blockquote>
+💡 <strong>Tip</strong>: All mutating commands default to dry-run; you must explicitly add <kbd>--confirm</kbd> to actually write anything.
+</blockquote>
+
+---
+
+## Overview
+
+PoMaster is an enterprise product-delivery skill package for Codex and Trellis. It is not a frontend framework, a backend framework, or a Trellis replacement. It is a strict SOP orchestration layer that keeps business truth, frontend delivery evidence, backend contract responses, quality gates, and closeout receipts in separate accountable Markdown / YAML / JSON lanes.
+
+Its center of gravity is deliberately modest: agent behavior is driven by readable, replayable, publishable, and verifiable SOP contracts instead of remembered best practices.
+
+### Why PoMaster?
+
+| Problem | PoMaster's Approach |
+| --- | --- |
+| AI oversteps business boundaries | BP owns business truth; technologists derive, never rewrite |
+| Frontend-backend contracts live in chat logs | frontend-backend-contract is a deterministic, hashed artifact |
+| Custom components appear unchecked | Component / Pattern / Vendor Adapter registries fail-closed |
+| State, API, and error handling lack conventions | State machines, API requirements, and error mappings are governed facts |
+| Delivery evidence is scattered | Outputs are layered as `00_input / 10_planned / 20_verified / 30_generated / handoffs` |
+
+---
+
+## Core Concepts
+
+### 1. SOP Orchestration, Not a Framework
+
+PoMaster does not generate business code or replace Trellis task flow. It defines who, at which node, under which contract, produces what evidence—and treats missing evidence as a blocker.
+
+### 2. Evidence Layers
+
+| Layer | Directory | Authority Source | Promotion Path |
+| --- | --- | --- | --- |
+| Input | `00_input/` | BP blueprint, decision deltas | Human confirmation |
+| Planned | `10_planned/` | Compiler derive + scaffold | Human completion |
+| Verified | `20_verified/` | Code scans / test reports / runtime evidence | Machine evidence |
+| Generated | `30_generated/` | Deterministic compilation | Never hand-edited |
+| Handoffs | `outputs/handoffs/` | Cross-role negotiation | Mutual receipts |
+
+### 3. Fail-closed
+
+Any `TODO`, missing registry, stale hash, unconfirmed contract, or `verified` claim without bound original evidence blocks the corresponding gate instead of being silently ignored.
+
+### 4. Ownership Boundaries
+
+- **BP** owns business truth.
+- **Frontend** owns technical derivation, implementation evidence, UI/content truth, and Anatomy.
+- **Backend** has four authority classes: BP facts, `.trellis/spec/backend/**` code-spec baseline, `outputs/backend/**` plus handoff machine evidence, and `.trellis/spec/guides/**` project guides / architecture / backend living manuals.
+- **Backend/API owners** confirm or reject frontend contract baselines through explicit receiver responses.
+- **Trellis** remains the task workflow authority.
+
+---
+
+## What PoMaster Does
+
+PoMaster coordinates nine fixed components: five core components with delivery authority, plus four role components that mount SOP-node-scoped sub-skill catalogs without owning any `outputs/**` roots.
+
+<table>
+  <thead>
+    <tr>
+      <th>Component</th>
+      <th>Status</th>
+      <th>Maturity</th>
+      <th>Responsibility</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>what-bp-should-do</code></td>
+      <td>vendored</td>
+      <td><strong>HARDENED</strong></td>
+      <td>Normalizes interviews, notes, policies, drafts, and samples into a traceable BP blueprint.</td>
+    </tr>
+    <tr>
+      <td><code>frontend-hard-spec</code></td>
+      <td>vendored</td>
+      <td><strong>MATURE</strong></td>
+      <td>Installs universal frontend engineering protocols into Trellis specs.</td>
+    </tr>
+    <tr>
+      <td><code>what-frontend-coding-should-do</code></td>
+      <td>active</td>
+      <td><strong>OPERATIONAL</strong></td>
+      <td>Prepares frontend delivery plans (six-layer page-composition governance + API requirement registry), maintains post-development Anatomy, scans implementation evidence, and coordinates backend handoffs.</td>
+    </tr>
+    <tr>
+      <td><code>what-backend-coding-should-do</code></td>
+      <td>active</td>
+      <td><strong>FOUNDATIONAL</strong></td>
+      <td>Prepares, maintains, and closes out backend implementation guides while preserving isolated frontend-contract receiver mode; B0–B7 gates are executable.</td>
+    </tr>
+    <tr>
+      <td><code>backend-hard-spec</code></td>
+      <td>vendored</td>
+      <td>SCAFFOLDED</td>
+      <td>Installs and verifies the locked universal backend governance baseline.</td>
+    </tr>
+    <tr>
+      <td><code>what-architect-should-do</code></td>
+      <td>role</td>
+      <td>SCAFFOLDED</td>
+      <td>Architecture selection, repository-structure review, and technical assessment; mounts <code>check-project-structure</code>, <code>foundation-governance</code>, <code>frontend-planner</code>, <code>architecture-advisor</code>, <code>entropy-audit</code>.</td>
+    </tr>
+    <tr>
+      <td><code>what-tester-should-do</code></td>
+      <td>role</td>
+      <td>FOUNDATIONAL</td>
+      <td>Quality gates, test planning, spec replay, and debug SOP.</td>
+    </tr>
+    <tr>
+      <td><code>what-designer-should-do</code></td>
+      <td>role skeleton</td>
+      <td>NOT_STARTED</td>
+      <td>Visual design and handoff; PR-1 skeleton with an empty <code>skills/</code> directory.</td>
+    </tr>
+    <tr>
+      <td><code>what-documenter-should-do</code></td>
+      <td>role skeleton</td>
+      <td>NOT_STARTED</td>
+      <td>Documentation and deliverables; PR-1 skeleton with an empty <code>skills/</code> directory.</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><code>Status</code> (vendored / active / role / role skeleton) only signals whether a component is mounted and routable; <code>Maturity</code> signals how deep its content runs. The two are orthogonal: a vendored component may be SCAFFOLDED (backend-hard-spec) or MATURE (frontend-hard-spec), and an active component may be NOT_STARTED (designer/documenter) or OPERATIONAL (frontend-coding). Maturity levels are defined in the <code>maturity</code> field of <code>manifests/components.lock.yaml</code> and enforced by <code>tests/contracts/test_maturity_model.py</code>.</p>
+
+---
+
+## Current Maturity Snapshot
+
+The 7-level maturity model is orthogonal to `package_status` and recorded in the `maturity` field of `manifests/components.lock.yaml`:
+
+| Level | Meaning |
+| --- | --- |
+| NOT_STARTED | Only planning or skeleton, no formal content |
+| SCAFFOLDED | Directory, templates, schema, and entry exist |
+| FOUNDATIONAL | Basic rules and a minimal flow exist |
+| PARTIAL | Some scenarios run end-to-end |
+| OPERATIONAL | Core flow runs on real tasks |
+| HARDENED | Validated on real projects with exceptions/drift handled |
+| MATURE | Stable, complete, and evolvable |
+
+Current snapshot (2026-08-01):
+
+- **Deep**: BP blueprint compilation (HARDENED), frontend Hard Spec (MATURE), frontend delivery lifecycle (OPERATIONAL).
+- **Skeleton and FOUNDATIONAL**: backend lifecycle (B0–B7 gates + verified artifacts compiler), tester role.
+- **Not started**: visual design, documenter roles (NOT_STARTED).
+
+The backend lane has lifecycle, templates, a receiver, and semantic gates, but its core content must not be treated as peer-mature with the frontend until a real backend project is built on it.
+
+---
+
+## Capability Topology
+
+```mermaid
+flowchart TB
+  U["User intent / task delta"] --> R["router.py<br/>recommend only, never auto-invoke"]
+  R --> N0["N0 repo / requirement audit"]
+  R --> N1["N1 BP blueprint"]
+  R --> N2["N2 visual handoff"]
+  R --> N3["N3 frontend prepare"]
+  R --> N4["N4 implementation / backend lifecycle"]
+  R --> N5["N5 quality and testing"]
+  R --> N6["N6 frontend maintain / backend receiver"]
+  R --> N7["N7 docs and deliverables"]
+  R --> N8["N8 closeout"]
+  R --> XDBG["X-DBG debug diagnosis"]
+
+  N1 --> BP["what-bp-should-do<br/>outputs/bp/**"]
+  N3 --> FH["frontend-hard-spec<br/>.trellis/spec/frontend/**"]
+  N3 --> FE["what-frontend-coding-should-do<br/>outputs/frontend/**"]
+  N4 --> BH["backend-hard-spec<br/>.trellis/spec/backend/**"]
+  N4 --> BE["what-backend-coding-should-do<br/>outputs/backend/**"]
+  N6 --> FE
+  N6 --> BR["backend receiver-only<br/>outputs/handoffs/backend-to-frontend/**"]
+  N0 --> AR["what-architect-should-do<br/>check-project-structure / entropy-audit"]
+  N5 --> QA["what-tester-should-do<br/>quality gate / replay / debug"]
+  XDBG --> QA
+  N2 --> DS["what-designer-should-do<br/>role catalog, no outputs root"]
+  N7 --> DOC["what-documenter-should-do<br/>role catalog, no outputs root"]
+  N8 --> TR["Trellis closeout<br/>update-spec / commit / finish-work"]
+
+  BP --> FE
+  FE --> BR
+  BR --> FE
+  BE --> TR
+  QA --> TR
+```
+
+---
+
+## Gate Matrix
+
+PoMaster fails closed when evidence is ambiguous or stale. Gates are split into frontend P0–P7, backend B0–B7, and cross-lane semantic completeness.
+
+<table>
+  <thead>
+    <tr>
+      <th>Gate</th>
+      <th>Name</th>
+      <th>Core Requirement</th>
+      <th>Lane</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td>P0</td><td>Business baseline valid</td><td>BP blueprint / delta confirmed</td><td>Frontend</td></tr>
+    <tr><td>P1</td><td>Tech assessment & UI/UX ready</td><td>Tech assessment, UI content, page-composition registries complete</td><td>Frontend</td></tr>
+    <tr><td>P2</td><td>Implementation authorized</td><td>Hard-spec injected, backend proposal confirmed</td><td>Frontend</td></tr>
+    <tr><td>P3</td><td>Frontend implementation complete</td><td>Authorized code and tests complete</td><td>Frontend</td></tr>
+    <tr><td>P4</td><td>Backend contract synced</td><td>Backend handoff matches actual calls</td><td>Frontend</td></tr>
+    <tr><td>P5</td><td>Verified sidecars & Anatomy current</td><td>20_verified sidecars + Anatomy match current review range</td><td>Frontend</td></tr>
+    <tr><td>P6</td><td>Release evidence</td><td>Integration / release / rollback evidence present</td><td>Frontend</td></tr>
+    <tr><td>P7</td><td>Documentation closeout</td><td>Anatomy, receipt, maintenance checklist current</td><td>Frontend</td></tr>
+    <tr><td>B0</td><td>Business baseline valid</td><td>BP baseline / delta valid</td><td>Backend</td></tr>
+    <tr><td>B1</td><td>Backend plan ready</td><td>Architecture, tech baseline, API, DB, transaction, security, test, release plans exist</td><td>Backend</td></tr>
+    <tr><td>B2</td><td>Implementation authorized</td><td>Task scope, hard-spec, API proposal, P0 architecture decisions confirmed</td><td>Backend</td></tr>
+    <tr><td>B3</td><td>Backend code complete</td><td>code-anatomy + architecture-implementation-map verified</td><td>Backend</td></tr>
+    <tr><td>B4</td><td>API contract verified</td><td>api-implementation-map references contract plan and binds api-contract evidence</td><td>Backend</td></tr>
+    <tr><td>B5</td><td>Data migration verified</td><td>database-implementation-map references schema plan and binds migration-schema evidence</td><td>Backend</td></tr>
+    <tr><td>B6</td><td>Runtime & release verified</td><td>runtime-deployment-map + test-evidence verified</td><td>Backend</td></tr>
+    <tr><td>B7</td><td>Documentation closeout</td><td>drift-register has no open high-risk drift, Anatomy current</td><td>Backend</td></tr>
+    <tr><td>SC</td><td>Semantic completeness</td><td>Frontend/backend BP hash aligned, backend response confirmed, P7/B7 passed</td><td>Cross-lane</td></tr>
+  </tbody>
+</table>
+
+---
+
+## Output Document System
+
+PoMaster writes every verifiable fact as a machine source (JSON-formed YAML); Markdown is only a deterministic compiled view of those sources and has no independent authority. Outputs are layered by responsibility:
+
+| Layer | Directory | Meaning |
+| --- | --- | --- |
+| Input | `00_input/` | Immutable baseline (blueprint, decision deltas) |
+| Planned | `10_planned/` | Pre-development machine facts; compilers derive + scaffold, gates fail closed on `TODO` |
+| Verified | `20_verified/` | Post-development repository evidence; only from scans / code hashes |
+| Generated | `30_generated/` | Deterministic compiled Markdown |
+| Handoffs | `outputs/handoffs/` | Cross-role capability / interface handoff |
+| Guides | `.trellis/spec/guides/` | Living manuals (`authority: canonical`) |
+
+The frontend planned layer (`outputs/frontend/10_planned/`) carries the full page-composition governance: six global registries (Application Shell / Page Template / Page Anatomy / Action Placement / Navigation Transition) + per-page Screen Blueprint + API requirement registry + component / pattern / style-ownership registries + error mapping / mock contract / formatter registry. The frontend-to-backend contract traces ACCEPTED requirements via `api_requirement_traceability`; the maintenance receipt carries the 11-item post-development checklist via `post_development_output`.
+
+The complete output document catalog (path / document_type / purpose / structure for every document) lives at:
+
+```text
+outputs/what-skill-will-output/README.md
+```
+
+That catalog is sourced exclusively from the `contract-index.json`, `document-contracts.json`, and `components.lock.yaml` registries and covers ~115 output documents across frontend / backend / BP / handoffs / orchestrator.
+
+---
+
+## Backend Governance
+
+The backend provider publication is byte-locked to `README.md`, `SKILL.md`, `assets/**`, and `scripts/inject.py`. Consumer installation is narrower: only `assets/universal/**` and `assets/stacks/**` are installed under `.trellis/spec/backend/**`.
+
+Preview governance installation first. A pre-existing unmanaged `.trellis/spec/backend/**` tree is a migration blocker; project knowledge belongs in `.trellis/spec/guides/**`, and task facts belong in outputs or handoffs.
+
+Backend lifecycle compiles exactly two human-facing manuals:
+
+- `.trellis/spec/guides/backend/BACKEND-IMPLEMENTATION-BRIEF.md`
+- `.trellis/spec/guides/backend/BACKEND-ANATOMY.md`
+
+Frontend-proposal review remains receiver-only and writes only `outputs/handoffs/backend-to-frontend/**`.
+
+---
+
+## Usage Workflow
 
 ```mermaid
 sequenceDiagram
@@ -302,46 +869,9 @@ intent
 -> trellis-finish-work
 ```
 
-</details>
+---
 
-## 仓库目录 / Repository layout
-
-<details lang="zh" open>
-<summary>中文</summary>
-
-```text
-pomaster/
-├── SKILL.md
-├── requirements.txt
-├── agents/
-├── adapters/
-├── components/
-├── manifests/
-│   └── components.lock.yaml
-├── references/
-├── scripts/
-└── tests/
-```
-
-核心脚本：
-
-- `scripts/pomaster.py` - 统一的 dry-run-first 准备 / 维护 / 收尾 / 状态 / 恢复入口。
-- `scripts/governance_sync.py` - 前端/后端基线安装，带三方漂移保护。
-- `scripts/install_spec_enforcement.py` - 在消费项目中安装 SessionStart `<spec-tldr>` / `<spec-bound>` 以及 `task.py bind-spec` 支持。
-- `scripts/verify_directory_lock.py` - 验证受控包结构与组件锁定。
-- `scripts/validate_output_ownership.py` - 防止组件写入声明之外的输出根目录。
-- `scripts/audit_spec_intrusion.py` - 审计 `.trellis/spec/**` 中的 AI 注入非 spec 内容。
-- `scripts/publish_skill.py` - 将权威包发布到 `.agents/skills/pomaster`。
-- `scripts/sync_component.py` - 分段、对比并事务性替换锁定的 vendored 组件区域。
-- `scripts/hash_component_tree.py` - 计算逐字节精确的文件与树 SHA-256 锁定。
-- `scripts/aggregate_maintenance_receipts.py` - 验证并汇总组件维护回执。
-- `scripts/router.py` - 从目录推荐 SOP 节点与技能；从不自动调用。
-- `scripts/pomaster_transaction.py` - 为 PoMaster 拥有的输出提供耐久的项目本地事务支持。
-
-</details>
-
-<details lang="en">
-<summary>English</summary>
+## Repository Layout
 
 ```text
 pomaster/
@@ -359,7 +889,7 @@ pomaster/
 
 Key scripts:
 
-- `scripts/pomaster.py` - unified dry-run-first prepare / maintain / closeout / status / recover entrypoint.
+- `scripts/pomaster.py` - unified dry-run-first prepare / maintain / closeout / status / recover entrypoint, supporting frontend / backend / architect / designer / documenter lanes.
 - `scripts/governance_sync.py` - frontend/backend baseline installation with three-way drift protection.
 - `scripts/install_spec_enforcement.py` - installs SessionStart `<spec-tldr>` / `<spec-bound>` and `task.py bind-spec` support into a consumer project.
 - `scripts/verify_directory_lock.py` - validates the controlled package structure and component locks.
@@ -371,150 +901,14 @@ Key scripts:
 - `scripts/aggregate_maintenance_receipts.py` - validates and aggregates component maintenance receipts.
 - `scripts/router.py` - recommends SOP nodes and skills from the catalog; it never auto-invokes.
 - `scripts/pomaster_transaction.py` - durable project-local transaction support for PoMaster-owned outputs.
+- `scripts/compile_indexes.py` - compiles the Index of Indexes + Task Context Manifest.
+- `scripts/evaluate_semantic_completeness.py` - cross-lane semantic completeness evaluator.
+- `components/what-backend-coding-should-do/scripts/compile_backend_verified_artifacts.py` - derives verified-artifact scaffolds from planned files.
+- `components/what-backend-coding-should-do/scripts/evaluate_backend_gates.py` - B0–B7 gate evaluator.
 
-</details>
+---
 
-## 交付真相门禁 / Delivery truth gates
-
-<details lang="zh" open>
-<summary>中文</summary>
-
-PoMaster 在证据模糊或过期时 fail closed：
-
-- 前端 action-to-acceptance 绑定必须显式；
-- UI content truth 从源证据扫描；
-- 自定义组件与外部渲染依赖需要已批准的适配器；
-- 前端 Anatomy source digests 必须与当前 sidecars 匹配；
-- 页面组合治理（六层 registry + 逐页 Screen Blueprint + API 需求登记）在缺登记或留有 `TODO` 占位时 fail-closed；
-- 只有 ACCEPTED 的 API 需求才流入 frontend-backend-contract（`api_requirement_traceability` 追溯）；
-- 维护回执携带 11 项开发后输出清单（`post_development_output`），closeout 不依赖看起来陈旧的 Markdown，而是重新计算当前状态。
-
-目标很简单：handoff 不能在数据库、API、UI 行为或证据链仍未明确时看起来已经完成。
-
-</details>
-
-<details lang="en">
-<summary>English</summary>
-
-PoMaster fails closed when evidence is ambiguous or stale:
-
-- frontend action-to-acceptance bindings must be explicit;
-- UI content truth is scanned from source evidence;
-- custom components and external render dependencies require approved adapters;
-- frontend Anatomy source digests must match current sidecars;
-- page-composition governance (six-layer registries + per-page Screen Blueprint + API requirement registry) fails closed when a registry is missing or carries `TODO` placeholders;
-- only ACCEPTED API requirements feed the frontend-backend contract (`api_requirement_traceability`);
-- the maintenance receipt carries an 11-item post-development output checklist (`post_development_output`), and closeout recomputes current state instead of trusting old-looking Markdown.
-
-The goal is simple: a handoff must not look complete while the database, API, UI behavior, or evidence chain is still under-specified.
-
-</details>
-
-## 输出文档体系 / Output document system
-
-<details lang="zh" open>
-<summary>中文</summary>
-
-PoMaster 把所有可验证事实写成机器 source（JSON-formed YAML），Markdown 只是这些 source 的确定性编译视图，没有独立权威。输出按职责分层：
-
-| 层 | 目录 | 含义 |
-| --- | --- | --- |
-| 输入 | `00_input/` | 不可变基线（蓝图、决策 delta） |
-| 计划 | `10_planned/` | 开发前机器事实，编译器 derive + scaffold 产出，门禁对 `TODO` fail-closed |
-| 验证 | `20_verified/` | 开发后仓库证据，只能来自扫描 / 代码哈希 |
-| 生成 | `30_generated/` | 确定性编译 Markdown |
-| 交接 | `outputs/handoffs/` | 跨角色能力 / 接口交接 |
-| 指南 | `.trellis/spec/guides/` | 活体手册（`authority: canonical`） |
-
-前端计划层（`outputs/frontend/10_planned/`）包含完整的页面组合治理：六层全局 registry（Application Shell / Page Template / Page Anatomy / Action Placement / Navigation Transition）+ 逐页 Screen Blueprint + API 需求登记 + 组件 / 模式 / 样式归属登记 + 错误映射 / Mock 契约 / 格式化器登记。前端->后端 contract 通过 `api_requirement_traceability` 追溯 ACCEPTED 需求；维护回执通过 `post_development_output` 携带 11 项开发后清单。
-
-完整的输出文档总目录（每份文档的路径 / document_type / 用途 / 结构）见：
-
-```text
-outputs/what-skill-will-output/README.md
-```
-
-该目录以 `contract-index.json`、`document-contracts.json`、`components.lock.yaml` 三份注册表为唯一事实源，覆盖前端 / 后端 / BP / 交接 / 编排器共约 115 个输出文档。
-
-</details>
-
-<details lang="en">
-<summary>English</summary>
-
-PoMaster writes every verifiable fact as a machine source (JSON-formed YAML); Markdown is only a deterministic compiled view of those sources and has no independent authority. Outputs are layered by responsibility:
-
-| Layer | Directory | Meaning |
-| --- | --- | --- |
-| Input | `00_input/` | Immutable baseline (blueprint, decision deltas) |
-| Planned | `10_planned/` | Pre-development machine facts; compilers derive + scaffold, gates fail closed on `TODO` |
-| Verified | `20_verified/` | Post-development repository evidence; only from scans / code hashes |
-| Generated | `30_generated/` | Deterministic compiled Markdown |
-| Handoffs | `outputs/handoffs/` | Cross-role capability / interface handoff |
-| Guides | `.trellis/spec/guides/` | Living manuals (`authority: canonical`) |
-
-The frontend planned layer (`outputs/frontend/10_planned/`) carries the full page-composition governance: six global registries (Application Shell / Page Template / Page Anatomy / Action Placement / Navigation Transition) + per-page Screen Blueprint + API requirement registry + component / pattern / style-ownership registries + error mapping / mock contract / formatter registry. The frontend-to-backend contract traces ACCEPTED requirements via `api_requirement_traceability`; the maintenance receipt carries the 11-item post-development checklist via `post_development_output`.
-
-The complete output document catalog (path / document_type / purpose / structure for every document) lives at:
-
-```text
-outputs/what-skill-will-output/README.md
-```
-
-That catalog is sourced exclusively from the `contract-index.json`, `document-contracts.json`, and `components.lock.yaml` registries and covers ~115 output documents across frontend / backend / BP / handoffs / orchestrator.
-
-</details>
-
-## 后端治理 / Backend governance
-
-<details lang="zh" open>
-<summary>中文</summary>
-
-后端 provider 发布被逐字节锁定到 `README.md`、`SKILL.md`、`assets/**` 和 `scripts/inject.py`。消费端安装范围更窄：只有 `assets/universal/**` 和 `assets/stacks/**` 会被安装到 `.trellis/spec/backend/**` 下。
-
-先预览治理安装。预先存在的未管理 `.trellis/spec/backend/**` 树是迁移阻塞项；项目知识应放在 `.trellis/spec/guides/**`，任务事实应放在 outputs 或 handoffs 中。
-
-后端生命周期只产出两份面向人的手册：
-
-- `.trellis/spec/guides/backend/BACKEND-IMPLEMENTATION-BRIEF.md`
-- `.trellis/spec/guides/backend/BACKEND-ANATOMY.md`
-
-前端提案评审保持 receiver-only，只写入 `outputs/handoffs/backend-to-frontend/**`。
-
-</details>
-
-<details lang="en">
-<summary>English</summary>
-
-The backend provider publication is byte-locked to `README.md`, `SKILL.md`, `assets/**`, and `scripts/inject.py`. Consumer installation is narrower: only `assets/universal/**` and `assets/stacks/**` are installed under `.trellis/spec/backend/**`.
-
-Preview governance installation first. A pre-existing unmanaged `.trellis/spec/backend/**` tree is a migration blocker; project knowledge belongs in `.trellis/spec/guides/**`, and task facts belong in outputs or handoffs.
-
-Backend lifecycle compiles exactly two human-facing manuals:
-
-- `.trellis/spec/guides/backend/BACKEND-IMPLEMENTATION-BRIEF.md`
-- `.trellis/spec/guides/backend/BACKEND-ANATOMY.md`
-
-Frontend-proposal review remains receiver-only and writes only `outputs/handoffs/backend-to-frontend/**`.
-
-</details>
-
-## 本地开发环境安装 / Installation for local development
-
-<details lang="zh" open>
-<summary>中文</summary>
-
-使用 Python 3.11+ 并安装固定的运行时依赖：
-
-```bash
-python -m pip install -r requirements.txt
-```
-
-在 Windows 上的 Codex Desktop 中，若可用也可以使用捆绑的 Python 运行时。
-
-</details>
-
-<details lang="en">
-<summary>English</summary>
+## Installation for Local Development
 
 Use Python 3.11+ and install the pinned runtime dependencies:
 
@@ -524,33 +918,9 @@ python -m pip install -r requirements.txt
 
 On Windows inside Codex Desktop, the bundled Python runtime can also be used when available.
 
-</details>
+---
 
-## 验证 / Validation
-
-<details lang="zh" open>
-<summary>中文</summary>
-
-从 `pomaster/` 仓库根目录运行包检查：
-
-```bash
-python scripts/verify_directory_lock.py
-python scripts/verify_directory_lock.py --check-sources
-python scripts/validate_output_ownership.py
-python -m unittest discover -s tests -v
-python scripts/publish_skill.py --verify-only
-```
-
-期望行为：
-
-- 目录与所有权检查返回 `ok: true`；
-- 测试通过，当 Windows symlink/junction 权限不可用时允许平台特定跳过；
-- 在 `publish_skill.py --confirm` 之后，发布验证报告源与目标树哈希一致。
-
-</details>
-
-<details lang="en">
-<summary>English</summary>
+## Validation
 
 Run package checks from the `pomaster/` repository root:
 
@@ -568,32 +938,9 @@ Expected behavior:
 - tests pass, with platform-specific skips allowed when Windows symlink/junction privileges are unavailable;
 - publish verification reports identical source and destination tree hashes after `publish_skill.py --confirm`.
 
-</details>
+---
 
-## 发布到 Codex/Trellis 工作区 / Publishing into a Codex/Trellis workspace
-
-<details lang="zh" open>
-<summary>中文</summary>
-
-权威来源是这里的 `pomaster/` 包。生成的发现副本位于：
-
-```text
-.agents/skills/pomaster/
-```
-
-发布命令：
-
-```bash
-python scripts/publish_skill.py --confirm
-python scripts/publish_skill.py --verify-only
-```
-
-不要直接编辑 `.agents/skills/pomaster/`。
-
-</details>
-
-<details lang="en">
-<summary>English</summary>
+## Publishing into a Codex/Trellis Workspace
 
 The authoritative source is this `pomaster/` package. The generated discovery copy lives at:
 
@@ -610,31 +957,9 @@ python scripts/publish_skill.py --verify-only
 
 Do not edit `.agents/skills/pomaster/` directly.
 
-</details>
+---
 
-## 使用技能 / Using the skill
-
-<details lang="zh" open>
-<summary>中文</summary>
-
-当 Trellis 任务涉及 BP 材料、产品交付知识、前端规划、前端实现维护、frontend-hard-spec 治理、后端生命周期工作或前端到后端 handoff 契约时，调用 PoMaster。
-
-典型收尾：
-
-```text
-$pomaster maintain
--> aggregate component receipts
--> trellis-update-spec
--> Trellis Phase 3.4 commit
--> trellis-finish-work
-```
-
-如需结构回滚，先恢复所有活跃事务，保留 receiver-lane 字节，只从已验证的迁移归档恢复旧后端指南，并一次性恢复包清单/树/provider 占位符。详见 `references/upgrade-and-rollback.md`。
-
-</details>
-
-<details lang="en">
-<summary>English</summary>
+## Using the Skill
 
 Invoke PoMaster when a Trellis task touches BP material, product delivery knowledge, frontend planning, frontend implementation maintenance, frontend-hard-spec governance, backend lifecycle work, or frontend-to-backend handoff contracts.
 
@@ -650,20 +975,26 @@ $pomaster maintain
 
 For structure rollback, recover any active transaction first, preserve receiver-lane bytes, restore legacy backend guides only from the verified migration archive, and restore the package manifest/tree/provider placeholder as one package revision. See `references/upgrade-and-rollback.md`.
 
-</details>
+---
 
-## 设计说明 / Design note
+## Roadmap
 
-<details lang="zh" open>
-<summary>中文</summary>
+| Phase | Theme | Status |
+| --- | --- | --- |
+| Phase 0 | Maturity metadata & honest README | ✅ DONE |
+| Phase 1 | Component governance system | ✅ DONE |
+| Phase 2 | Frontend foundation governance | ✅ DONE |
+| Phase 3 | Page templates & six-layer composition | ✅ DONE |
+| Phase 4 | State classification & data model governance | ✅ DONE |
+| Phase 5 | API contract, HTTP client & error mapping | ✅ DONE |
+| Phase 6 | 18 readiness dimensions & AI forbidden rules | ✅ DONE |
+| Phase 7 | Index of Indexes + Task Context Manifest | ✅ DONE |
+| Phase 8 | Backend minimum viable governance skeleton | ✅ DONE |
+| Phase 9 | Backend compiler & semantic gates | ✅ DONE |
+| Phase 10 | Architect/Designer/Documenter lanes & semantic completeness | ✅ DONE |
 
-PoMaster 把 FSD、BFF、REST 和 GraphQL 视为不同架构层的概念。它不假设每个前端项目都应该使用“FSD + 逻辑 BFF + REST/GraphQL 混合演进”。每个项目声明自己的实际边界，PoMaster 依据该声明边界验证证据。
+---
 
-</details>
-
-<details lang="en">
-<summary>English</summary>
+## Design Note
 
 PoMaster treats FSD, BFF, REST, and GraphQL as concepts from different architectural layers. It does not assume every frontend project should use "FSD + logical BFF + REST/GraphQL hybrid evolution." Each project declares its actual boundary, and PoMaster verifies evidence against that declared boundary.
-
-</details>
