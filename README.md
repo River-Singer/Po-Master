@@ -31,17 +31,19 @@ Its center of gravity is deliberately modest: agent behavior is driven by readab
 
 PoMaster 协调九个固定组件：五个核心组件承载真实交付权责，四个角色组件挂载 SOP 节点级 sub-skill 目录但不拥有 `outputs/**` 写权限。
 
-| 组件 | 状态 | 职责 |
-| --- | --- | --- |
-| `what-bp-should-do` | vendored | 将访谈、纪要、制度、草稿和业务样本规范化为可追踪 BP 蓝图。 |
-| `frontend-hard-spec` | vendored | 将通用前端工程协议安装进 Trellis specs。 |
-| `what-frontend-coding-should-do` | active | 准备前端交付计划（含六层页面组合治理 + API 需求登记），维护开发后的 Anatomy，扫描实现证据，并协调后端 handoff。 |
-| `what-backend-coding-should-do` | active | 准备、维护、收口后端实现指南，并保留隔离的 frontend-contract receiver 模式。 |
-| `backend-hard-spec` | vendored | 安装并验证锁定的通用后端治理基线。 |
-| `what-architect-should-do` | role | 架构选型、仓库结构审查、技术评估；当前挂载 `check-project-structure`。 |
-| `what-tester-should-do` | role | 质量门禁、测试计划、spec replay 与调试 SOP；当前挂载 `quality-architecture-gate`、`replay-against-spec`、`debug-mode`。 |
-| `what-designer-should-do` | role skeleton | 视觉设计与 handoff；当前是 PR-1 骨架，`skills/` 为空。 |
-| `what-documenter-should-do` | role skeleton | 文档与交付物；当前是 PR-1 骨架，`skills/` 为空。 |
+| 组件 | 状态 | 成熟度 | 职责 |
+| --- | --- | --- | --- |
+| `what-bp-should-do` | vendored | HARDENED | 将访谈、纪要、制度、草稿和业务样本规范化为可追踪 BP 蓝图。 |
+| `frontend-hard-spec` | vendored | MATURE | 将通用前端工程协议安装进 Trellis specs。 |
+| `what-frontend-coding-should-do` | active | OPERATIONAL | 准备前端交付计划（含六层页面组合治理 + API 需求登记），维护开发后的 Anatomy，扫描实现证据，并协调后端 handoff。 |
+| `what-backend-coding-should-do` | active | SCAFFOLDED | 准备、维护、收口后端实现指南，并保留隔离的 frontend-contract receiver 模式。 |
+| `backend-hard-spec` | vendored | SCAFFOLDED | 安装并验证锁定的通用后端治理基线。 |
+| `what-architect-should-do` | role | SCAFFOLDED | 架构选型、仓库结构审查、技术评估；当前挂载 `check-project-structure`。 |
+| `what-tester-should-do` | role | FOUNDATIONAL | 质量门禁、测试计划、spec replay 与调试 SOP；当前挂载 `quality-architecture-gate`、`replay-against-spec`、`debug-mode`。 |
+| `what-designer-should-do` | role skeleton | NOT_STARTED | 视觉设计与 handoff；当前是 PR-1 骨架，`skills/` 为空。 |
+| `what-documenter-should-do` | role skeleton | NOT_STARTED | 文档与交付物；当前是 PR-1 骨架，`skills/` 为空。 |
+
+`状态`（vendored / active / role / role skeleton）只表示组件是否被挂载和可路由；`成熟度` 才表示内容做到多深。两者正交：vendored 组件可能 SCAFFOLDED（backend-hard-spec）也可能 MATURE（frontend-hard-spec），active 组件可能 NOT_STARTED（designer/documenter）也可能 OPERATIONAL（frontend-coding）。成熟度定义见 `manifests/components.lock.yaml` 的 `maturity` 字段与 `tests/contracts/test_maturity_model.py`。
 
 它刻意把所有权拆开：
 
@@ -58,17 +60,19 @@ PoMaster 协调九个固定组件：五个核心组件承载真实交付权责�
 
 PoMaster coordinates nine fixed components: five core components with delivery authority, plus four role components that mount SOP-node-scoped sub-skill catalogs without owning any `outputs/**` roots.
 
-| Component | Status | Responsibility |
-| --- | --- | --- |
-| `what-bp-should-do` | vendored | Normalizes interviews, notes, policies, drafts, and samples into a traceable BP blueprint. |
-| `frontend-hard-spec` | vendored | Installs universal frontend engineering protocols into Trellis specs. |
-| `what-frontend-coding-should-do` | active | Prepares frontend delivery plans (including six-layer page-composition governance + API requirement registry), maintains post-development Anatomy, scans implementation evidence, and coordinates backend handoffs. |
-| `what-backend-coding-should-do` | active | Prepares, maintains, and closes out backend implementation guides while preserving isolated frontend-contract receiver mode. |
-| `backend-hard-spec` | vendored | Installs and verifies the locked universal backend governance baseline. |
-| `what-architect-should-do` | role | Architecture selection, repository-structure review, and technical assessment; currently mounts `check-project-structure`. |
-| `what-tester-should-do` | role | Quality gates, test planning, spec replay, and debug SOP; currently mounts `quality-architecture-gate`, `replay-against-spec`, and `debug-mode`. |
-| `what-designer-should-do` | role skeleton | Visual design and handoff; PR-1 skeleton with an empty `skills/` directory. |
-| `what-documenter-should-do` | role skeleton | Documentation and deliverables; PR-1 skeleton with an empty `skills/` directory. |
+| Component | Status | Maturity | Responsibility |
+| --- | --- | --- | --- |
+| `what-bp-should-do` | vendored | HARDENED | Normalizes interviews, notes, policies, drafts, and samples into a traceable BP blueprint. |
+| `frontend-hard-spec` | vendored | MATURE | Installs universal frontend engineering protocols into Trellis specs. |
+| `what-frontend-coding-should-do` | active | OPERATIONAL | Prepares frontend delivery plans (including six-layer page-composition governance + API requirement registry), maintains post-development Anatomy, scans implementation evidence, and coordinates backend handoffs. |
+| `what-backend-coding-should-do` | active | SCAFFOLDED | Prepares, maintains, and closes out backend implementation guides while preserving isolated frontend-contract receiver mode. |
+| `backend-hard-spec` | vendored | SCAFFOLDED | Installs and verifies the locked universal backend governance baseline. |
+| `what-architect-should-do` | role | SCAFFOLDED | Architecture selection, repository-structure review, and technical assessment; currently mounts `check-project-structure`. |
+| `what-tester-should-do` | role | FOUNDATIONAL | Quality gates, test planning, spec replay, and debug SOP; currently mounts `quality-architecture-gate`, `replay-against-spec`, and `debug-mode`. |
+| `what-designer-should-do` | role skeleton | NOT_STARTED | Visual design and handoff; PR-1 skeleton with an empty `skills/` directory. |
+| `what-documenter-should-do` | role skeleton | NOT_STARTED | Documentation and deliverables; PR-1 skeleton with an empty `skills/` directory. |
+
+`Status` (vendored / active / role / role skeleton) only signals whether a component is mounted and routable; `Maturity` signals how deep its content runs. The two are orthogonal: a vendored component may be SCAFFOLDED (backend-hard-spec) or MATURE (frontend-hard-spec), and an active component may be NOT_STARTED (designer/documenter) or OPERATIONAL (frontend-coding). Maturity levels are defined in the `maturity` field of `manifests/components.lock.yaml` and enforced by `tests/contracts/test_maturity_model.py`.
 
 The ownership model is intentionally explicit:
 
@@ -77,6 +81,58 @@ The ownership model is intentionally explicit:
 - Backend has four authority classes: BP facts, `.trellis/spec/backend/**` backend code-spec baseline, `outputs/backend/**` plus handoff machine evidence, and `.trellis/spec/guides/**` project guides / architecture / backend living manuals.
 - Backend/API owners confirm or reject frontend contract baselines through explicit receiver responses.
 - Trellis remains the task workflow authority.
+
+</details>
+
+## 当前成熟度快照 / Current maturity snapshot
+
+<details lang="zh" open>
+<summary>中文</summary>
+
+成熟度模型（7 级）与 `package_status` 正交，记录在 `manifests/components.lock.yaml` 的 `maturity` 字段：
+
+| 级别 | 含义 |
+| --- | --- |
+| NOT_STARTED | 只有规划或骨架，无正式内容 |
+| SCAFFOLDED | 已有目录、模板、Schema 和入口 |
+| FOUNDATIONAL | 已有基础规则和最小流程 |
+| PARTIAL | 部分场景可端到端运行 |
+| OPERATIONAL | 核心流程可在真实任务上运行 |
+| HARDENED | 经真实项目、测试和异常场景验证 |
+| MATURE | 稳定、完整并可持续演进 |
+
+当前快照（2026-07-31）：
+
+- **已做深**：BP 蓝图编译（HARDENED）、前端 Hard Spec（MATURE）、前端交付生命周期（OPERATIONAL）。
+- **已搭骨架**：后端 Hard Spec、后端 lifecycle、架构角色（均 SCAFFOLDED）；测试角色（FOUNDATIONAL）。
+- **未动工**：视觉设计、文档交付角色（NOT_STARTED）。
+
+后端 Lane 虽已建立生命周期、模板与 receiver，但核心内容仍为占位符；在真实后端项目施工前不应视为与前端同级成熟。
+
+</details>
+
+<details lang="en">
+<summary>English</summary>
+
+The 7-level maturity model is orthogonal to `package_status` and recorded in the `maturity` field of `manifests/components.lock.yaml`:
+
+| Level | Meaning |
+| --- | --- |
+| NOT_STARTED | Only planning or skeleton, no formal content |
+| SCAFFOLDED | Directory, templates, schema, and entry exist |
+| FOUNDATIONAL | Basic rules and a minimal flow exist |
+| PARTIAL | Some scenarios run end-to-end |
+| OPERATIONAL | Core flow runs on real tasks |
+| HARDENED | Validated on real projects with exceptions/drift handled |
+| MATURE | Stable, complete, and evolvable |
+
+Current snapshot (2026-07-31):
+
+- **Deep**: BP blueprint compilation (HARDENED), frontend Hard Spec (MATURE), frontend delivery lifecycle (OPERATIONAL).
+- **Skeleton only**: backend Hard Spec, backend lifecycle, architect role (all SCAFFOLDED); tester role (FOUNDATIONAL).
+- **Not started**: visual design, documenter roles (NOT_STARTED).
+
+The backend lane has lifecycle, templates, and a receiver, but its core content is still placeholder; it must not be treated as peer-mature with the frontend until a real backend project is built on it.
 
 </details>
 

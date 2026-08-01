@@ -17,7 +17,7 @@
     "what-documenter-should-do"
   ],
   "structure": {
-    "canonical_tree_sha256": "7e4222220507d42c1200d821f0e0b5db9fcb7bfaa3f18305b33b28288bae2869",
+    "canonical_tree_sha256": "a222498aae730e964dd3d856552b912253ebbe12b14922e36b5fec3e319b1c38",
     "controlled_children": [
       {
         "path": ".",
@@ -420,6 +420,10 @@
           "component-selection-register.schema.json",
           "architecture-constraints.schema.json",
           "state-ownership-matrix.schema.json",
+          "state-machine-registry.schema.json",
+          "side-effect-graph.schema.json",
+          "data-model-registry.schema.json",
+          "field-semantic-registry.schema.json",
           "vendor-adapter-registry.schema.json",
           "migration-ledger.schema.json",
           "application-shell-registry.schema.json",
@@ -433,6 +437,10 @@
           "pattern-registry.schema.json",
           "style-ownership-registry.schema.json",
           "api-error-mapping.schema.json",
+          "request-classification.schema.json",
+          "http-client-policy.schema.json",
+          "error-to-ui-state.schema.json",
+          "user-message-catalog.schema.json",
           "mock-contract.schema.json",
           "formatter-registry.schema.json"
         ],
@@ -443,6 +451,10 @@
           "component-selection-register.schema.json",
           "architecture-constraints.schema.json",
           "state-ownership-matrix.schema.json",
+          "state-machine-registry.schema.json",
+          "side-effect-graph.schema.json",
+          "data-model-registry.schema.json",
+          "field-semantic-registry.schema.json",
           "vendor-adapter-registry.schema.json",
           "migration-ledger.schema.json",
           "application-shell-registry.schema.json",
@@ -456,6 +468,10 @@
           "pattern-registry.schema.json",
           "style-ownership-registry.schema.json",
           "api-error-mapping.schema.json",
+          "request-classification.schema.json",
+          "http-client-policy.schema.json",
+          "error-to-ui-state.schema.json",
+          "user-message-catalog.schema.json",
           "mock-contract.schema.json",
           "formatter-registry.schema.json"
         ]
@@ -463,10 +479,33 @@
       {
         "path": "components/what-frontend-coding-should-do/assets",
         "allowed": [
-          "frontend-to-backend"
+          "frontend-to-backend",
+          "default-libraries"
         ],
         "required": [
-          "frontend-to-backend"
+          "frontend-to-backend",
+          "default-libraries"
+        ]
+      },
+      {
+        "path": "components/what-frontend-coding-should-do/assets/default-libraries",
+        "allowed": [
+          "default-component-library.yaml",
+          "high-risk-component-list.yaml",
+          "default-pattern-library.yaml",
+          "default-style-ownership.yaml",
+          "default-page-templates.yaml",
+          "default-page-anatomy.yaml",
+          "default-action-placement.yaml"
+        ],
+        "required": [
+          "default-component-library.yaml",
+          "high-risk-component-list.yaml",
+          "default-pattern-library.yaml",
+          "default-style-ownership.yaml",
+          "default-page-templates.yaml",
+          "default-page-anatomy.yaml",
+          "default-action-placement.yaml"
         ]
       },
       {
@@ -481,9 +520,19 @@
           "compile_frontend_preimplementation.py",
           "compile_frontend_product_engineering.py",
           "compile_frontend_technical_audit.py",
+          "compile_frontend_component_gaps.py",
           "compile_frontend_governance_factsources.py",
           "compile_frontend_page_composition.py",
           "compile_frontend_api_requirements.py",
+          "compile_frontend_style_entry.py",
+          "compile_frontend_tokens.py",
+          "compile_frontend_state_machines.py",
+          "compile_frontend_side_effect_graph.py",
+          "compile_frontend_data_model.py",
+          "compile_frontend_request_classification.py",
+          "compile_frontend_http_client_policy.py",
+          "compile_frontend_error_to_ui_state.py",
+          "compile_frontend_user_message_catalog.py",
           "compile_uiux_functional_spec.py",
           "_guide_frontmatter.py",
           "manage_blueprint_feedback.py",
@@ -497,6 +546,8 @@
           "scan_frontend_implementation.py",
           "scan_ui_content_truth.py",
           "scan_repository_impact.py",
+          "scan_unauthorized_vendor_usage.py",
+          "scan_css_violations.py",
           "react_content_adapter.py",
           "update_anatomy_sources.py",
           "validate_frontend_anatomy.py",
@@ -512,9 +563,19 @@
           "compile_frontend_preimplementation.py",
           "compile_frontend_product_engineering.py",
           "compile_frontend_technical_audit.py",
+          "compile_frontend_component_gaps.py",
           "compile_frontend_governance_factsources.py",
           "compile_frontend_page_composition.py",
           "compile_frontend_api_requirements.py",
+          "compile_frontend_style_entry.py",
+          "compile_frontend_tokens.py",
+          "compile_frontend_state_machines.py",
+          "compile_frontend_side_effect_graph.py",
+          "compile_frontend_data_model.py",
+          "compile_frontend_request_classification.py",
+          "compile_frontend_http_client_policy.py",
+          "compile_frontend_error_to_ui_state.py",
+          "compile_frontend_user_message_catalog.py",
           "compile_uiux_functional_spec.py",
           "_guide_frontmatter.py",
           "manage_blueprint_feedback.py",
@@ -528,6 +589,8 @@
           "scan_frontend_implementation.py",
           "scan_ui_content_truth.py",
           "scan_repository_impact.py",
+          "scan_unauthorized_vendor_usage.py",
+          "scan_css_violations.py",
           "react_content_adapter.py",
           "update_anatomy_sources.py",
           "validate_frontend_anatomy.py",
@@ -1053,6 +1116,7 @@
     {
       "component_id": "frontend-hard-spec",
       "status": "vendored",
+      "maturity": "MATURE",
       "component_version": "snapshot-2",
       "path": "components/frontend-hard-spec",
       "entry": "components/frontend-hard-spec/SKILL.md",
@@ -1334,6 +1398,7 @@
     {
       "component_id": "backend-hard-spec",
       "status": "vendored",
+      "maturity": "SCAFFOLDED",
       "component_version": "snapshot-1",
       "path": "components/backend-hard-spec",
       "entry": "components/backend-hard-spec/SKILL.md",
@@ -1731,6 +1796,7 @@
     {
       "component_id": "what-bp-should-do",
       "status": "vendored",
+      "maturity": "HARDENED",
       "component_version": "1.0.0",
       "path": "components/what-bp-should-do",
       "entry": "components/what-bp-should-do/original/SKILL.md",
@@ -1930,6 +1996,7 @@
     {
       "component_id": "what-frontend-coding-should-do",
       "status": "active",
+      "maturity": "OPERATIONAL",
       "component_version": "3.0.0",
       "path": "components/what-frontend-coding-should-do",
       "entry": "components/what-frontend-coding-should-do/SKILL.md",
@@ -1955,6 +2022,7 @@
     {
       "component_id": "what-backend-coding-should-do",
       "status": "active",
+      "maturity": "SCAFFOLDED",
       "component_version": "2.0.0",
       "path": "components/what-backend-coding-should-do",
       "entry": "components/what-backend-coding-should-do/SKILL.md",
@@ -1981,6 +2049,7 @@
     {
       "component_id": "what-architect-should-do",
       "status": "active",
+      "maturity": "SCAFFOLDED",
       "component_version": "1.0.0-role",
       "path": "components/what-architect-should-do",
       "entry": "components/what-architect-should-do/SKILL.md",
@@ -1995,6 +2064,7 @@
     {
       "component_id": "what-tester-should-do",
       "status": "active",
+      "maturity": "FOUNDATIONAL",
       "component_version": "1.0.0-role",
       "path": "components/what-tester-should-do",
       "entry": "components/what-tester-should-do/SKILL.md",
@@ -2009,6 +2079,7 @@
     {
       "component_id": "what-designer-should-do",
       "status": "active",
+      "maturity": "NOT_STARTED",
       "component_version": "1.0.0-role",
       "path": "components/what-designer-should-do",
       "entry": "components/what-designer-should-do/SKILL.md",
@@ -2023,6 +2094,7 @@
     {
       "component_id": "what-documenter-should-do",
       "status": "active",
+      "maturity": "NOT_STARTED",
       "component_version": "1.0.0-role",
       "path": "components/what-documenter-should-do",
       "entry": "components/what-documenter-should-do/SKILL.md",

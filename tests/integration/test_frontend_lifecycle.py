@@ -496,6 +496,27 @@ class FrontendLifecycleV3Tests(unittest.TestCase):
             self.authorize_parallel()
         self.assertIn("candidate OpenAPI", str(raised.exception))
 
+    def test_p2_rejects_unregistered_screen_blueprint_template(self) -> None:
+        planned = self.root / "outputs/frontend/10_planned"
+        self.write_json(planned / "page-template-registry.yaml", {
+            "schema_version": 1, "document_type": "page-template-registry", "blueprint_sha256": SHA,
+            "templates": [],
+        })
+        sb_dir = planned / "screen-blueprints"
+        sb_dir.mkdir(parents=True, exist_ok=True)
+        self.write_json(sb_dir / "PAGE-ORDER.yaml", {
+            "schema_version": 1, "document_type": "screen-blueprint", "blueprint_sha256": SHA,
+            "page": {
+                "id": "PAGE-ORDER", "status": "APPROVED",
+                "template": {"id": "PAGE.UNKNOWN"},
+                "regions": [{"id": "REGION.PAGE_HEADER", "slots": {}}],
+                "states": ["ready"], "actions": [], "api_requirements": [],
+            },
+        })
+        with self.assertRaises(LifecycleError) as raised:
+            self.authorize_parallel()
+        self.assertIn("page.template.id", str(raised.exception))
+
     def test_closeout_requires_same_scope_anatomy_and_backend_receipts(self) -> None:
         completed = mark_code_complete(
             self.authorize_parallel(),

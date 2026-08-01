@@ -43,19 +43,21 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from output_path_policy import OutputPathError, resolve_output_path  # noqa: E402
 from validate_frontend_delivery import validate_document  # noqa: E402
 
 COMPONENT_ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_ROOT = COMPONENT_ROOT / "references" / "schemas"
+DEFAULT_LIBRARIES_DIR = COMPONENT_ROOT / "assets" / "default-libraries"
 BLUEPRINT_BASELINE_PATH = "outputs/frontend/00_input/blueprint-baseline.yaml"
 PROCESS_INTERFACE_PATH = "outputs/frontend/10_planned/02_process-task-interface.yaml"
 SCREEN_BLUEPRINTS_DIR = "outputs/frontend/10_planned/screen-blueprints"
 
-# Canonical default content from log-20260731.md sections 2.1-2.5. These are the
-# project-global rules every enterprise Web frontend should declare; the human
-# fills owner / layout / project-specific details.
+# Canonical default shell slots (application-shell-registry is project-specific;
+# the seed concept applies to page-template / page-anatomy / action-placement).
 _STANDARD_SHELL_SLOTS = [
     ("SHELL.TOP_BAR", "顶部栏", "顶部全局栏，含面包屑或标题区"),
     ("SHELL.SIDE_NAV", "侧边导航", "侧边主导航"),
@@ -66,51 +68,48 @@ _STANDARD_SHELL_SLOTS = [
     ("SHELL.USER_MENU", "用户菜单", "用户菜单与个人操作"),
 ]
 
-_STANDARD_PAGE_TEMPLATES = [
-    ("PAGE.LIST", "列表页", ["REGION.PAGE_HEADER", "REGION.FILTERS", "REGION.CONTENT", "REGION.FOOTER_ACTIONS"]),
-    ("PAGE.DETAIL", "详情页", ["REGION.PAGE_HEADER", "REGION.SUMMARY", "REGION.CONTENT_NAVIGATION", "REGION.CONTENT"]),
-    ("PAGE.FORM", "独立表单页", ["REGION.PAGE_HEADER", "REGION.CONTENT", "REGION.FOOTER_ACTIONS"]),
-    ("PAGE.EDITABLE_WORKSPACE", "复杂编辑工作台", ["REGION.PAGE_HEADER", "REGION.CONTENT", "REGION.FOOTER_ACTIONS"]),
-    ("PAGE.MASTER_DETAIL", "主从页", ["REGION.PAGE_HEADER", "REGION.MASTER", "REGION.DETAIL"]),
-    ("PAGE.DASHBOARD", "仪表盘", ["REGION.PAGE_HEADER", "REGION.CONTENT"]),
-    ("PAGE.WIZARD", "多步骤向导", ["REGION.PAGE_HEADER", "REGION.STEPS", "REGION.CONTENT", "REGION.FOOTER_ACTIONS"]),
-    ("PAGE.COMPARE", "比较页", ["REGION.PAGE_HEADER", "REGION.CONTENT"]),
-    ("PAGE.IMPORT", "导入页", ["REGION.PAGE_HEADER", "REGION.CONTENT", "REGION.FOOTER_ACTIONS"]),
-    ("PAGE.TASK_CENTER", "异步任务中心", ["REGION.PAGE_HEADER", "REGION.CONTENT"]),
-]
-
-_STANDARD_PAGE_SLOTS = [
-    ("PAGE_SLOT.BREADCRUMB", "面包屑", ["typography", "nav"]),
-    ("PAGE_SLOT.BACK_NAVIGATION", "返回导航", ["nav", "control"]),
-    ("PAGE_SLOT.TITLE", "页面标题", ["typography"], 1),
-    ("PAGE_SLOT.SUBTITLE", "副标题", ["typography"], 1),
-    ("PAGE_SLOT.STATUS", "状态", ["feedback", "data"], 1),
-    ("PAGE_SLOT.PRIMARY_ACTIONS", "主操作组", ["control"]),
-    ("PAGE_SLOT.SECONDARY_ACTIONS", "次操作组", ["control"]),
-    ("PAGE_SLOT.CONTEXT_ACTIONS", "上下文操作", ["control"]),
-    ("PAGE_SLOT.FILTERS", "筛选区", ["control", "form"]),
-    ("PAGE_SLOT.SUMMARY", "摘要信息", ["data", "typography"]),
-    ("PAGE_SLOT.CONTENT", "主内容", ["data", "layout", "grid"]),
-    ("PAGE_SLOT.SIDEBAR", "侧边栏", ["layout", "nav"]),
-    ("PAGE_SLOT.FOOTER_ACTIONS", "底部操作", ["control"]),
-    ("PAGE_SLOT.SAVE_STATUS", "保存状态", ["feedback"]),
-    ("PAGE_SLOT.FEEDBACK", "反馈区", ["feedback"]),
-]
-
-_STANDARD_ACTION_RULES = [
-    {"id": "ACTION.BACK", "default_slot": "PAGE_SLOT.BACK_NAVIGATION", "forbidden_slots": ["PAGE_SLOT.PRIMARY_ACTIONS"], "variants": ["icon-and-label", "icon-only-compact"]},
-    {"id": "ACTION.CREATE", "default_slot": "PAGE_SLOT.PRIMARY_ACTIONS", "priority": "primary", "max_instances_per_context": 1},
-    {"id": "ACTION.IMPORT", "priority": "secondary", "placement_rules": {"page_scope": "PAGE_SLOT.SECONDARY_ACTIONS", "grid_scope": "GRID_SLOT.TOOLBAR"}},
-    {"id": "ACTION.EXPORT", "priority": "secondary", "placement_rules": {"page_scope": "PAGE_SLOT.SECONDARY_ACTIONS", "grid_scope": "GRID_SLOT.TOOLBAR", "selection_scope": "GRID_SLOT.BULK_ACTIONS"}},
-    {"id": "ACTION.EDIT", "default_slot": "PAGE_SLOT.PRIMARY_ACTIONS", "priority": "primary"},
-    {"id": "ACTION.DELETE", "priority": "danger", "placement_rules": {"page_scope": "PAGE_SLOT.SECONDARY_ACTIONS", "grid_scope": "GRID_SLOT.ROW_ACTIONS", "selection_scope": "GRID_SLOT.BULK_ACTIONS"}},
-    {"id": "ACTION.SAVE", "default_slot": "PAGE_SLOT.FOOTER_ACTIONS", "priority": "primary"},
-    {"id": "ACTION.SUBMIT", "default_slot": "PAGE_SLOT.FOOTER_ACTIONS", "priority": "primary"},
-]
-
 
 class CompositionError(ValueError):
     """Raised when page-composition factsource derivation or validation fails."""
+
+
+def _load_seed(filename: str) -> dict[str, Any]:
+    """Load a package-level seed asset (readable YAML, human-editable)."""
+    path = DEFAULT_LIBRARIES_DIR / filename
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError, UnicodeDecodeError) as exc:
+        raise CompositionError(f"无法加载 seed 资产 {path}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise CompositionError(f"seed 资产 {path} 根节点必须是对象")
+    return data
+
+
+def load_default_page_templates() -> list[dict[str, Any]]:
+    """Return the default page-template registry seed."""
+    seed = _load_seed("default-page-templates.yaml")
+    templates = seed.get("templates")
+    if not isinstance(templates, list):
+        raise CompositionError("default-page-templates.yaml 缺少 templates 数组")
+    return templates
+
+
+def load_default_page_anatomy() -> list[dict[str, Any]]:
+    """Return the default page-anatomy registry seed."""
+    seed = _load_seed("default-page-anatomy.yaml")
+    slots = seed.get("slots")
+    if not isinstance(slots, list):
+        raise CompositionError("default-page-anatomy.yaml 缺少 slots 数组")
+    return slots
+
+
+def load_default_action_placement() -> list[dict[str, Any]]:
+    """Return the default action-placement registry seed."""
+    seed = _load_seed("default-action-placement.yaml")
+    actions = seed.get("actions")
+    if not isinstance(actions, list):
+        raise CompositionError("default-action-placement.yaml 缺少 actions 数组")
+    return actions
 
 
 def _canonical(value: Any) -> bytes:
@@ -164,41 +163,32 @@ def _scaffold_application_shell(baseline_sha: str) -> dict[str, Any]:
 
 
 def _scaffold_page_templates(baseline_sha: str) -> dict[str, Any]:
-    """Scaffold the ten standard page templates from log-20260731 section 2.2."""
+    """Scaffold the ten standard page templates from seed asset."""
     return {
         "schema_version": 1,
         "document_type": "page-template-registry",
         "blueprint_sha256": baseline_sha,
-        "templates": [
-            {"id": tid, "name_zh": name_zh, "regions": regions}
-            for tid, name_zh, regions in _STANDARD_PAGE_TEMPLATES
-        ],
+        "templates": load_default_page_templates(),
     }
 
 
 def _scaffold_page_anatomy(baseline_sha: str) -> dict[str, Any]:
-    """Scaffold the standard PAGE_SLOT.* ids from log-20260731 section 2.3."""
-    slots = []
-    for entry in _STANDARD_PAGE_SLOTS:
-        slot = {"id": entry[0], "name_zh": entry[1], "allowed_component_categories": entry[2]}
-        if len(entry) > 3:
-            slot["max_instances"] = entry[3]
-        slots.append(slot)
+    """Scaffold the standard PAGE_SLOT.* ids from seed asset."""
     return {
         "schema_version": 1,
         "document_type": "page-anatomy-registry",
         "blueprint_sha256": baseline_sha,
-        "slots": slots,
+        "slots": load_default_page_anatomy(),
     }
 
 
 def _scaffold_action_placement(baseline_sha: str) -> dict[str, Any]:
-    """Scaffold the standard ACTION.* -> slot rules from log-20260731 section 2.4."""
+    """Scaffold the standard ACTION.* -> slot rules from seed asset."""
     return {
         "schema_version": 1,
         "document_type": "action-placement-registry",
         "blueprint_sha256": baseline_sha,
-        "actions": [dict(rule) for rule in _STANDARD_ACTION_RULES],
+        "actions": load_default_action_placement(),
     }
 
 

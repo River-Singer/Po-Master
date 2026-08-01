@@ -1,0 +1,89 @@
+# PoMaster 默认页面解剖注册表（page-anatomy-registry 种子）
+#
+# 包级 seed 资产。compile_frontend_page_composition.py 读取本文件，为项目的
+# outputs/frontend/10_planned/page-anatomy-registry.yaml 提供起点（并加盖
+# blueprint_sha256）。项目可在自己的 registry 中覆盖。
+#
+# 设计依据：
+#   - outputs/archive/discussions/log-20260731.md section 2.3 Page Anatomy Registry
+#   - doc/.archive/log-20260730.md §25-page-structure-protocol
+#
+document_type: default-page-anatomy
+schema_version: 1
+description: PoMaster 默认页面 Anatomy slot 注册表种子（标准 PAGE_SLOT.* + 允许组件类别）
+
+slots:
+  - id: PAGE_SLOT.BREADCRUMB
+    name_zh: 面包屑
+    allowed_component_categories: [typography, nav]
+    max_instances: 1
+
+  - id: PAGE_SLOT.BACK_NAVIGATION
+    name_zh: 返回导航
+    allowed_component_categories: [nav, control]
+    max_instances: 1
+
+  - id: PAGE_SLOT.TITLE
+    name_zh: 页面标题
+    allowed_component_categories: [typography]
+    max_instances: 1
+
+  - id: PAGE_SLOT.SUBTITLE
+    name_zh: 副标题
+    allowed_component_categories: [typography]
+    max_instances: 1
+
+  - id: PAGE_SLOT.STATUS
+    name_zh: 状态
+    allowed_component_categories: [feedback, data]
+    max_instances: 1
+
+  - id: PAGE_SLOT.PRIMARY_ACTIONS
+    name_zh: 主操作组
+    allowed_component_categories: [control]
+    max_instances: 1
+
+  - id: PAGE_SLOT.SECONDARY_ACTIONS
+    name_zh: 次操作组
+    allowed_component_categories: [control]
+    max_instances: 1
+
+  - id: PAGE_SLOT.CONTEXT_ACTIONS
+    name_zh: 上下文操作
+    allowed_component_categories: [control]
+    max_instances: 1
+
+  - id: PAGE_SLOT.FILTERS
+    name_zh: 筛选区
+    allowed_component_categories: [control, form]
+    max_instances: 1
+
+  - id: PAGE_SLOT.SUMMARY
+    name_zh: 摘要信息
+    allowed_component_categories: [data, typography]
+    max_instances: 1
+
+  - id: PAGE_SLOT.CONTENT
+    name_zh: 主内容
+    allowed_component_categories: [data, layout, grid]
+    max_instances: 1
+
+  - id: PAGE_SLOT.SIDEBAR
+    name_zh: 侧边栏
+    allowed_component_categories: [layout, nav]
+    max_instances: 1
+
+  - id: PAGE_SLOT.FOOTER_ACTIONS
+    name_zh: 底部操作
+    allowed_component_categories: [control]
+    max_instances: 1
+
+  - id: PAGE_SLOT.SAVE_STATUS
+    name_zh: 保存状态
+    allowed_component_categories: [feedback]
+    max_instances: 1
+
+  - id: PAGE_SLOT.FEEDBACK
+    name_zh: 反馈区
+    allowed_component_categories: [feedback]
+    max_instances: 1

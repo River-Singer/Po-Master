@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/http-client-policy.schema.json",
+  "title": "PoMaster Frontend HTTP Client Policy",
+  "description": "Machine-readable factsource for HTTP client governance. Lives at outputs/frontend/10_planned/http-client-policy.yaml. Defines authClient vs appClient responsibilities, interceptor rules, auth-endpoint whitelist, retry/backoff defaults, session-refresh single-flight, and request tracing. The frontend planner gate reads this policy and blocks page development when auth endpoints are not explicitly excluded from business recovery or when 401/403 are not handled separately (fail-closed).",
+  "type": "object",
+  "required": ["document_type", "schema_version", "clients"],
+  "properties": {
+    "document_type": {"const": "http-client-policy"},
+    "schema_version": {"const": 1},
+    "blueprint_sha256": {"$ref": "#/$defs/sha256"},
+    "updated_at": {"type": "string"},
+    "clients": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/client"},
+      "description": "HTTP client definitions. At minimum authClient and appClient must be declared."
+    },
+    "global": {"$ref": "#/$defs/global-policy"}
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "client": {
+      "type": "object",
+      "required": ["id", "purpose"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "description": "Stable client id, e.g. authClient, appClient."},
+        "purpose": {"type": "string", "minLength": 1},
+        "endpoints": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1},
+          "description": "Endpoint path/method patterns owned by this client. Auth client must list login/refresh/me/logout."
+        },
+        "interceptors": {
+          "type": "object",
+          "properties": {
+            "request": {"type": "array", "items": {"type": "string"}},
+            "response": {"type": "array", "items": {"type": "string"}}
+          },
+          "additionalProperties": true
+        },
+        "recovery": {
+          "type": "object",
+          "properties": {
+            "auto_refresh_session": {"type": "boolean"},
+            "single_flight_refresh": {"type": "boolean"},
+            "excluded_from_business_recovery": {"type": "boolean", "description": "True for authClient: its endpoints must not be replayed by the business recovery interceptor."},
+            "401_policy": {"type": "string", "description": "e.g. refresh_session_once_then_replay_once."},
+            "403_policy": {"type": "string", "description": "e.g. reject_no_refresh. Must differ from 401_policy."},
+            "excluded_paths": {"type": "array", "items": {"type": "string"}},
+            "max_replay_per_request": {"type": "integer", "minimum": 0}
+          },
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": true
+    },
+    "global-policy": {
+      "type": "object",
+      "properties": {
+        "base_url_source": {"type": "string", "description": "environment_or_contract or a literal base path. Prevents hard-coded URLs."},
+        "default_timeout_ms": {"type": "integer", "minimum": 0},
+        "trace_id_header": {"type": "string"},
+        "request_id_header": {"type": "string"},
+        "abort_controller": {"type": "string", "enum": ["required", "optional", "none"]},
+        "retry_policy_default_id": {"type": "string"}
+      },
+      "additionalProperties": true
+    }
+  }
+}

@@ -1,0 +1,168 @@
+# PoMaster 默认页面模板注册表（page-template-registry 种子）
+#
+# 包级 seed 资产。compile_frontend_page_composition.py 读取本文件，为项目的
+# outputs/frontend/10_planned/page-template-registry.yaml 提供起点（并加盖
+# blueprint_sha256）。项目可在自己的 registry 中覆盖。
+#
+# 设计依据：
+#   - outputs/archive/discussions/log-20260731.md section 2.2 Page Template Registry
+#   - doc/.archive/log-20260730.md §25-page-structure-protocol
+#
+document_type: default-page-templates
+schema_version: 1
+description: PoMaster 默认页面模板注册表种子（10 个标准模板 + 固定 region 顺序）
+
+templates:
+  - id: PAGE.LIST
+    name_zh: 列表页
+    regions:
+      - REGION.PAGE_HEADER
+      - REGION.FILTERS
+      - REGION.CONTENT
+      - REGION.FOOTER_ACTIONS
+    slot_order:
+      - PAGE_SLOT.BREADCRUMB
+      - PAGE_SLOT.BACK_NAVIGATION
+      - PAGE_SLOT.TITLE
+      - PAGE_SLOT.STATUS
+      - PAGE_SLOT.PRIMARY_ACTIONS
+      - PAGE_SLOT.SECONDARY_ACTIONS
+      - PAGE_SLOT.FILTERS
+      - PAGE_SLOT.CONTENT
+      - PAGE_SLOT.FOOTER_ACTIONS
+    scroll_rule: content region scrolls; header sticky
+
+  - id: PAGE.DETAIL
+    name_zh: 详情页
+    regions:
+      - REGION.PAGE_HEADER
+      - REGION.SUMMARY
+      - REGION.CONTENT_NAVIGATION
+      - REGION.CONTENT
+    slot_order:
+      - PAGE_SLOT.BREADCRUMB
+      - PAGE_SLOT.BACK_NAVIGATION
+      - PAGE_SLOT.TITLE
+      - PAGE_SLOT.STATUS
+      - PAGE_SLOT.PRIMARY_ACTIONS
+      - PAGE_SLOT.SECONDARY_ACTIONS
+      - PAGE_SLOT.SUMMARY
+      - PAGE_SLOT.CONTENT_NAVIGATION
+      - PAGE_SLOT.CONTENT
+    scroll_rule: content region scrolls; header sticky
+
+  - id: PAGE.FORM
+    name_zh: 独立表单页
+    regions:
+      - REGION.PAGE_HEADER
+      - REGION.CONTENT
+      - REGION.FOOTER_ACTIONS
+    slot_order:
+      - PAGE_SLOT.BREADCRUMB
+      - PAGE_SLOT.BACK_NAVIGATION
+      - PAGE_SLOT.TITLE
+      - PAGE_SLOT.PRIMARY_ACTIONS
+      - PAGE_SLOT.CONTENT
+      - PAGE_SLOT.FOOTER_ACTIONS
+      - PAGE_SLOT.SAVE_STATUS
+    scroll_rule: full page scroll; footer actions pinned
+
+  - id: PAGE.EDITABLE_WORKSPACE
+    name_zh: 复杂编辑工作台
+    regions:
+      - REGION.PAGE_HEADER
+      - REGION.CONTENT
+      - REGION.FOOTER_ACTIONS
+    slot_order:
+      - PAGE_SLOT.BREADCRUMB
+      - PAGE_SLOT.BACK_NAVIGATION
+      - PAGE_SLOT.TITLE
+      - PAGE_SLOT.STATUS
+      - PAGE_SLOT.PRIMARY_ACTIONS
+      - PAGE_SLOT.SECONDARY_ACTIONS
+      - PAGE_SLOT.CONTENT
+      - PAGE_SLOT.FOOTER_ACTIONS
+    scroll_rule: content region scrolls; header sticky
+
+  - id: PAGE.MASTER_DETAIL
+    name_zh: 主从页
+    regions:
+      - REGION.PAGE_HEADER
+      - REGION.MASTER
+      - REGION.DETAIL
+    slot_order:
+      - PAGE_SLOT.BREADCRUMB
+      - PAGE_SLOT.BACK_NAVIGATION
+      - PAGE_SLOT.TITLE
+      - PAGE_SLOT.PRIMARY_ACTIONS
+      - PAGE_SLOT.SECONDARY_ACTIONS
+      - PAGE_SLOT.CONTENT
+      - PAGE_SLOT.SIDEBAR
+    scroll_rule: master/detail split scroll
+
+  - id: PAGE.DASHBOARD
+    name_zh: 仪表盘
+    regions:
+      - REGION.PAGE_HEADER
+      - REGION.CONTENT
+    slot_order:
+      - PAGE_SLOT.BREADCRUMB
+      - PAGE_SLOT.BACK_NAVIGATION
+      - PAGE_SLOT.TITLE
+      - PAGE_SLOT.PRIMARY_ACTIONS
+      - PAGE_SLOT.CONTENT
+    scroll_rule: content region scrolls
+
+  - id: PAGE.WIZARD
+    name_zh: 多步骤向导
+    regions:
+      - REGION.PAGE_HEADER
+      - REGION.STEPS
+      - REGION.CONTENT
+      - REGION.FOOTER_ACTIONS
+    slot_order:
+      - PAGE_SLOT.BREADCRUMB
+      - PAGE_SLOT.BACK_NAVIGATION
+      - PAGE_SLOT.TITLE
+      - PAGE_SLOT.CONTENT_NAVIGATION
+      - PAGE_SLOT.CONTENT
+      - PAGE_SLOT.FOOTER_ACTIONS
+    scroll_rule: full page scroll; step indicator sticky
+
+  - id: PAGE.COMPARE
+    name_zh: 比较页
+    regions:
+      - REGION.PAGE_HEADER
+      - REGION.CONTENT
+    slot_order:
+      - PAGE_SLOT.BREADCRUMB
+      - PAGE_SLOT.BACK_NAVIGATION
+      - PAGE_SLOT.TITLE
+      - PAGE_SLOT.CONTENT
+    scroll_rule: content region scrolls
+
+  - id: PAGE.IMPORT
+    name_zh: 导入页
+    regions:
+      - REGION.PAGE_HEADER
+      - REGION.CONTENT
+      - REGION.FOOTER_ACTIONS
+    slot_order:
+      - PAGE_SLOT.BREADCRUMB
+      - PAGE_SLOT.BACK_NAVIGATION
+      - PAGE_SLOT.TITLE
+      - PAGE_SLOT.CONTENT
+      - PAGE_SLOT.FOOTER_ACTIONS
+    scroll_rule: full page scroll; footer actions pinned
+
+  - id: PAGE.TASK_CENTER
+    name_zh: 异步任务中心
+    regions:
+      - REGION.PAGE_HEADER
+      - REGION.CONTENT
+    slot_order:
+      - PAGE_SLOT.BREADCRUMB
+      - PAGE_SLOT.BACK_NAVIGATION
+      - PAGE_SLOT.TITLE
+      - PAGE_SLOT.CONTENT
+    scroll_rule: content region scrolls

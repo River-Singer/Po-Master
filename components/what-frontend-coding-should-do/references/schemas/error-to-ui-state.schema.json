@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/error-to-ui-state.schema.json",
+  "title": "PoMaster Frontend Error-to-UI-State Mapping",
+  "description": "Machine-readable factsource for the full error mapping chain. Lives at outputs/frontend/10_planned/error-to-ui-state.yaml. Maps each stable backend error code to HTTP status, frontend error type, page state(s), UI state, recovery action, retryability, and the user message reference. The frontend planner gate reads this register and blocks page development when an expected backend error code has no mapping (fail-closed).",
+  "type": "object",
+  "required": ["document_type", "schema_version", "mappings"],
+  "properties": {
+    "document_type": {"const": "error-to-ui-state"},
+    "schema_version": {"const": 1},
+    "blueprint_sha256": {"$ref": "#/$defs/sha256"},
+    "updated_at": {"type": "string"},
+    "mappings": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/error-mapping"},
+      "description": "Backend error code → frontend error type → UI state → recovery action mappings."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "ui-state": {
+      "enum": [
+        "invalid-credentials", "unauthenticated", "forbidden", "not-found", "deleted",
+        "validation-error", "partial-success", "stale-version", "locked", "rate-limited",
+        "offline", "timeout", "service-unavailable", "origin-rejected", "session-expired",
+        "idle", "loading", "error", "success", "retry", "conflict", "permission"
+      ],
+      "description": "UI state the frontend transitions to. New granular states are preferred; legacy coarse states are retained for backward compatibility."
+    },
+    "error-mapping": {
+      "type": "object",
+      "required": ["id", "backend_code", "frontend_error_type", "ui_state"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "pattern": "^[A-Z][A-Z0-9_]*(?:\\.[A-Z0-9_]+)+$", "description": "Stable mapping id, e.g. ERR.AUTH.INVALID_CREDENTIALS."},
+        "backend_code": {"type": "string", "minLength": 1, "description": "Stable business error code from backend, e.g. VALIDATION_FAILED."},
+        "http_status": {"type": "integer", "minimum": 100, "maximum": 599},
+        "frontend_error_type": {"type": "string", "minLength": 1, "description": "Machine-readable error category, e.g. invalid-credentials."},
+        "page_states": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "Page or state-machine states to enter."},
+        "ui_state": {"$ref": "#/$defs/ui-state"},
+        "recovery_action": {"type": "string", "description": "Recovery action id, e.g. reload-detail, open-conflict-resolution."},
+        "retryable": {"type": "boolean"},
+        "refresh_session": {"type": "boolean", "description": "Whether session refresh is allowed for this error."},
+        "user_message_ref": {"type": "string", "minLength": 1, "description": "Reference into user-message-catalog."}
+      },
+      "additionalProperties": true
+    }
+  }
+}

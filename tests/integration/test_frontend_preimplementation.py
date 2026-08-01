@@ -465,6 +465,7 @@ class FrontendPreimplementationTests(unittest.TestCase):
                 capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
             )
             self.assertEqual(0, validation.returncode, validation.stdout + validation.stderr)
+            self.assertEqual(json.loads(validation.stdout)["errors"], [])
 
     def test_optional_provider_absence_does_not_block_plan(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

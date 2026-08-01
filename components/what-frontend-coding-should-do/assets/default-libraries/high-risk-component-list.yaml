@@ -1,0 +1,64 @@
+# PoMaster 高风险组件清单
+#
+# 包级 seed 资产。列出必须经过 POC_REQUIRED -> POC_PASSED -> APPROVED 才能在业务页面
+# 使用的高风险组件语义 ID（doc/.archive/log-20260730.md section 2 + log-20260730-2.md Q2）。
+#
+# component-selection-register.schema.json 的 planner gate 会把下列前缀自动判为高风险，
+# 无论 high_risk 标志是否显式声明：DATA.EDITABLE_GRID / CHART.* / CONTROL.RICH_TEXT_EDITOR /
+# CONTROL.CODE_EDITOR / CONTROL.FILE_UPLOAD / DATA.PDF_VIEWER / CONTROL.DATE_PICKER /
+# CONTROL.DATE_RANGE_PICKER / DATA.TREE。本清单把这些高风险能力显式化，供
+# compile_frontend_component_gaps.py 与 manage_frontend_lifecycle.py P2 门禁引用。
+document_type: high-risk-component-list
+schema_version: 1
+description: PoMaster 默认高风险组件清单（必须走 POC 流程才能 APPROVED）
+
+high_risk_capabilities:
+  - capability_id: DATA.EDITABLE_GRID
+    name_zh: 可编辑表格
+    reason: 复杂交互、性能、单元格编辑器、校验、键盘导航、大数据量虚拟滚动
+    requires_poc: true
+    related_vendor: ag-grid
+  - capability_id: CHART.LINE
+    name_zh: 折线图
+    reason: 坐标轴、图例、tooltip、数据量、主题、无障碍
+    requires_poc: true
+    related_vendor: echarts
+  - capability_id: CHART.BAR
+    name_zh: 柱状图
+    reason: 坐标轴、堆叠、tooltip、主题
+    requires_poc: true
+    related_vendor: echarts
+  - capability_id: CHART.PIE
+    name_zh: 饼图
+    reason: 图例、tooltip、占比计算、主题
+    requires_poc: true
+    related_vendor: echarts
+  - capability_id: CONTROL.RICH_TEXT_EDITOR
+    name_zh: 富文本编辑器
+    reason: XSS 过滤、图片粘贴、光标、协同、HTML 清洗
+    requires_poc: true
+  - capability_id: CONTROL.CODE_EDITOR
+    name_zh: 代码编辑器
+    reason: 语法高亮、补全、大文件性能、worker 加载
+    requires_poc: true
+    related_vendor: monaco
+  - capability_id: CONTROL.FILE_UPLOAD
+    name_zh: 文件上传
+    reason: 分片、断点续传、类型/大小校验、并发、进度、错误恢复
+    requires_poc: true
+  - capability_id: DATA.PDF_VIEWER
+    name_zh: PDF 查看器
+    reason: 分页、缩放、worker、大文件、打印
+    requires_poc: true
+  - capability_id: CONTROL.DATE_PICKER
+    name_zh: 日期选择
+    reason: 时区、格式化、禁用日期、范围约束、无障碍
+    requires_poc: true
+  - capability_id: CONTROL.DATE_RANGE_PICKER
+    name_zh: 日期范围
+    reason: 时区、跨月、快捷选项、范围约束
+    requires_poc: true
+  - capability_id: DATA.TREE
+    name_zh: 树控件
+    reason: 大数据懒加载、勾选联动、拖拽、搜索过滤
+    requires_poc: true

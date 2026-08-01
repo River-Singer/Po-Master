@@ -21,8 +21,13 @@
   "$defs": {
     "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "ui-state": {
-      "enum": ["idle", "loading", "error", "success", "retry", "conflict", "permission"],
-      "description": "The UI state the frontend transitions to when this error occurs."
+      "enum": [
+        "idle", "loading", "error", "success", "retry", "conflict", "permission",
+        "invalid-credentials", "unauthenticated", "forbidden", "not-found", "deleted",
+        "validation-error", "partial-success", "stale-version", "locked", "rate-limited",
+        "offline", "timeout", "service-unavailable", "origin-rejected", "session-expired"
+      ],
+      "description": "The UI state the frontend transitions to when this error occurs. Legacy coarse states (idle/loading/error/success/retry/conflict/permission) are retained for backward compatibility; new artifacts should use the granular error-specific states."
     },
     "error-mapping": {
       "type": "object",

@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/user-message-catalog.schema.json",
+  "title": "PoMaster Frontend User Message Catalog",
+  "description": "Machine-readable factsource for user-facing copy, especially error messages. Lives at outputs/frontend/10_planned/user-message-catalog.yaml. Decouples stable user message references from the error-to-UI-state mapping so copy can evolve independently. The frontend planner gate reads this catalog and blocks page development when an error mapping references a missing message (fail-closed).",
+  "type": "object",
+  "required": ["document_type", "schema_version", "messages"],
+  "properties": {
+    "document_type": {"const": "user-message-catalog"},
+    "schema_version": {"const": 1},
+    "blueprint_sha256": {"$ref": "#/$defs/sha256"},
+    "updated_at": {"type": "string"},
+    "messages": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/message"},
+      "description": "User-facing message entries. High-risk messages (security/legal/irreversible) must have allows_ai_rewrite=false."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "message": {
+      "type": "object",
+      "required": ["id", "text_zh"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "pattern": "^[A-Z][A-Z0-9_]*(?:\\.[A-Z0-9_]+)+$", "description": "Stable message id, e.g. MSG.AUTH.INVALID_CREDENTIALS."},
+        "text_zh": {"type": "string", "minLength": 1, "description": "Default Chinese copy."},
+        "context": {"type": "string", "description": "Where the message appears, e.g. login-form, toast, confirmation-dialog."},
+        "risk_level": {"enum": ["low", "medium", "high"], "description": "High-risk messages cannot be AI-rewritten."},
+        "allows_ai_rewrite": {"type": "boolean", "description": "False for security/legal/irreversible copy."},
+        "i18n_key": {"type": "string", "description": "Future-proof key for internationalization."},
+        "placeholders": {"type": "array", "items": {"type": "string"}, "description": "Named placeholders allowed in the message text."},
+        "source_error_type": {"type": "string", "description": "Back-link to frontend error type."},
+        "source_ui_state": {"type": "string", "description": "Back-link to UI state."}
+      },
+      "additionalProperties": true
+    }
+  }
+}

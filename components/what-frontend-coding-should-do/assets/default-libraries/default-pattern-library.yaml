@@ -1,0 +1,73 @@
+# PoMaster 默认组合模式库（pattern-registry 种子）
+#
+# 包级 seed 资产。compile_frontend_governance_factsources.py 读取本文件，为项目的
+# outputs/frontend/10_planned/pattern-registry.yaml 提供起点（并加盖 blueprint_sha256）。
+#
+# Pattern 是“单组件”与“页面模板”之间的组合层（doc/.archive/log-20260730.md section 3）：
+# 把多个组件按固定槽位组合成可复用的局部画法。Screen Blueprint 的 region.component
+# 引用 PATTERN.* 时，该 pattern 必须在此登记。
+document_type: default-pattern-library
+schema_version: 1
+description: PoMaster 默认组合模式库种子（12 个常用 Pattern）
+
+patterns:
+  - id: PATTERN.PAGE_HEADER
+    name_zh: 页头
+    composes: [TYPOGRAPHY.PAGE_TITLE, NAV.BREADCRUMB, CONTROL.BUTTON]
+    slots: [PAGE_SLOT.TITLE, PAGE_SLOT.BREADCRUMB, PAGE_SLOT.PRIMARY_ACTIONS]
+    canonical_implementation: {component: MasterPageHeader, import: "@/shared/ui", file: src/shared/ui/patterns/MasterPageHeader.vue}
+  - id: PATTERN.DESCRIPTION_SUMMARY
+    name_zh: 描述摘要
+    composes: [TYPOGRAPHY.PAGE_TITLE, DATA.STATUS_BADGE, TYPOGRAPHY.DESCRIPTION]
+    slots: [PAGE_SLOT.SUMMARY]
+    canonical_implementation: {component: MasterDescriptionSummary, import: "@/shared/ui", file: src/shared/ui/patterns/MasterDescriptionSummary.vue}
+  - id: PATTERN.FILTER_BAR
+    name_zh: 筛选栏
+    composes: [CONTROL.INPUT, CONTROL.SELECT, CONTROL.DATE_RANGE_PICKER, CONTROL.BUTTON]
+    slots: [PAGE_SLOT.FILTERS]
+    canonical_implementation: {component: MasterFilterBar, import: "@/shared/ui", file: src/shared/ui/patterns/MasterFilterBar.vue}
+  - id: PATTERN.LIST_TABLE
+    name_zh: 列表表格
+    composes: [DATA.READONLY_TABLE, DATA.PAGINATION, CONTROL.BUTTON]
+    slots: [PAGE_SLOT.CONTENT]
+    canonical_implementation: {component: MasterListTable, import: "@/shared/ui", file: src/shared/ui/patterns/MasterListTable.vue}
+  - id: PATTERN.EDITABLE_GRID_SECTION
+    name_zh: 可编辑表格区
+    composes: [DATA.EDITABLE_GRID, CONTROL.BUTTON]
+    slots: [PAGE_SLOT.CONTENT]
+    canonical_implementation: {component: MasterEditableGridSection, import: "@/shared/ui", file: src/shared/ui/patterns/MasterEditableGridSection.vue}
+  - id: PATTERN.DETAIL_DESCRIPTION
+    name_zh: 详情描述
+    composes: [DATA.DESCRIPTION_LIST, DATA.STATUS_BADGE]
+    slots: [PAGE_SLOT.CONTENT]
+    canonical_implementation: {component: MasterDetailDescription, import: "@/shared/ui", file: src/shared/ui/patterns/MasterDetailDescription.vue}
+  - id: PATTERN.ACTION_BAR
+    name_zh: 操作栏
+    composes: [CONTROL.BUTTON]
+    slots: [PAGE_SLOT.PRIMARY_ACTIONS, PAGE_SLOT.SECONDARY_ACTIONS]
+    canonical_implementation: {component: MasterActionBar, import: "@/shared/ui", file: src/shared/ui/patterns/MasterActionBar.vue}
+  - id: PATTERN.FORM_SECTION
+    name_zh: 表单分区
+    composes: [TYPOGRAPHY.SECTION_TITLE, FORM.FORM_ITEM]
+    slots: [PAGE_SLOT.CONTENT]
+    canonical_implementation: {component: MasterFormSectionPattern, import: "@/shared/ui", file: src/shared/ui/patterns/MasterFormSectionPattern.vue}
+  - id: PATTERN.EMPTY_STATE
+    name_zh: 空状态
+    composes: [DATA.EMPTY_STATE, CONTROL.BUTTON]
+    slots: [PAGE_SLOT.CONTENT]
+    canonical_implementation: {component: MasterEmptyStatePattern, import: "@/shared/ui", file: src/shared/ui/patterns/MasterEmptyStatePattern.vue}
+  - id: PATTERN.TAB_CONTAINER
+    name_zh: 标签容器
+    composes: [LAYOUT.TABS, LAYOUT.PAGE_CONTAINER]
+    slots: [PAGE_SLOT.CONTENT]
+    canonical_implementation: {component: MasterTabContainer, import: "@/shared/ui", file: src/shared/ui/patterns/MasterTabContainer.vue}
+  - id: PATTERN.WIZARD_STEPS
+    name_zh: 步骤向导
+    composes: [NAV.STEPS, CONTROL.BUTTON]
+    slots: [PAGE_SLOT.CONTENT, PAGE_SLOT.FOOTER_ACTIONS]
+    canonical_implementation: {component: MasterWizardSteps, import: "@/shared/ui", file: src/shared/ui/patterns/MasterWizardSteps.vue}
+  - id: PATTERN.CONFIRM_DIALOG
+    name_zh: 确认弹窗
+    composes: [OVERLAY.CONFIRM, CONTROL.BUTTON]
+    slots: []
+    canonical_implementation: {component: MasterConfirmDialog, import: "@/shared/ui", file: src/shared/ui/patterns/MasterConfirmDialog.vue}

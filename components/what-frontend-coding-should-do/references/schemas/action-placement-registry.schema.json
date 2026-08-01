@@ -22,7 +22,7 @@
     "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "action-rule": {
       "type": "object",
-      "required": ["id", "default_slot"],
+      "required": ["id", "default_slot", "forbidden_slots"],
       "properties": {
         "id": {"type": "string", "minLength": 1, "description": "Stable action semantic id, e.g. ACTION.BACK, ACTION.CREATE, ACTION.IMPORT, ACTION.EXPORT, ACTION.EDIT, ACTION.DELETE, ACTION.SAVE, ACTION.SUBMIT."},
         "default_slot": {"type": "string", "minLength": 1, "description": "Default page slot, e.g. PAGE_SLOT.BACK_NAVIGATION for BACK, PAGE_SLOT.PRIMARY_ACTIONS for CREATE."},

@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/data-model-registry.schema.json",
+  "title": "PoMaster Frontend Data Model Registry",
+  "description": "Machine-readable factsource for frontend data model layering. Lives at outputs/frontend/10_planned/data-model-registry.yaml. Each model declares its layer (api_dto / domain / view / form / grid_row / command / export) and its field mapping so API response cannot be bound directly to a form.",
+  "type": "object",
+  "required": ["document_type", "schema_version", "models"],
+  "properties": {
+    "document_type": {"const": "data-model-registry"},
+    "schema_version": {"const": 1},
+    "blueprint_sha256": {"$ref": "#/$defs/sha256"},
+    "updated_at": {"type": "string"},
+    "models": {
+      "type": "array",
+      "minItems": 0,
+      "items": {"$ref": "#/$defs/model"},
+      "description": "Data models for the frontend scope. Empty registry is valid only when no API-backed pages exist."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "model-layer": {
+      "enum": ["api_dto", "domain", "view", "form", "grid_row", "command", "export"],
+      "description": "Layer: api_dto=raw backend payload; domain=normalized business object; view=presentation shape; form=editable/touched shape; grid_row=tabular row; command=write payload; export=download shape."
+    },
+    "model": {
+      "type": "object",
+      "required": ["id", "layer"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "description": "Stable model id, e.g. MODEL.ORDER.DTO."},
+        "layer": {"$ref": "#/$defs/model-layer"},
+        "source_requirement_id": {"type": "string", "description": "API requirement this model derives from, if any."},
+        "source_model_id": {"type": "string", "description": "Upstream model id in the mapping chain (e.g. domain's source is api_dto)."},
+        "page_id": {"type": "string", "description": "Owning page id."},
+        "fields": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/field-ref"}
+        },
+        "mapping_to": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Ids of downstream models this model maps into."
+        },
+        "description": {"type": "string"}
+      },
+      "additionalProperties": true
+    },
+    "field-ref": {
+      "type": "object",
+      "required": ["field_id"],
+      "properties": {
+        "field_id": {"type": "string", "minLength": 1, "description": "Reference to field-semantic-registry id."},
+        "source_field_id": {"type": "string", "description": "Upstream field id in the source model."},
+        "transform": {"type": "string", "description": "Transformation rule between layers, e.g. parse-currency."}
+      },
+      "additionalProperties": true
+    }
+  }
+}

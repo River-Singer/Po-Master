@@ -19,6 +19,8 @@ Outputs (JSON-formatted YAML, parsed by the gate via ``json.loads``):
   outputs/frontend/10_planned/vendor-adapter-registry.yaml
   outputs/frontend/10_planned/migration-ledger.yaml
   outputs/frontend/10_planned/api-error-mapping.yaml
+  outputs/frontend/10_planned/request-classification.yaml
+  outputs/frontend/10_planned/http-client-policy.yaml
   outputs/frontend/10_planned/mock-contract.yaml
   outputs/frontend/10_planned/formatter-registry.yaml
   outputs/frontend/10_planned/component-registry.yaml
@@ -54,9 +56,21 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from output_path_policy import OutputPathError, resolve_output_path  # noqa: E402
 from validate_frontend_delivery import validate_document  # noqa: E402
+
+# Phase 5 API/HTTP client registries are produced by dedicated compilers.
+# Import them here so governance factsources can scaffold the static ones
+# (request-classification, http-client-policy) without duplicating defaults.
+try:
+    import compile_frontend_request_classification as request_classification_module  # noqa: E402
+    import compile_frontend_http_client_policy as http_client_policy_module  # noqa: E402
+except ImportError:  # pragma: no cover - defensive during partial rollout
+    request_classification_module = None  # type: ignore[assignment]
+    http_client_policy_module = None  # type: ignore[assignment]
 
 COMPONENT_ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_ROOT = COMPONENT_ROOT / "references" / "schemas"
@@ -75,14 +89,21 @@ OUTPUTS: dict[str, str] = {
     "outputs/frontend/10_planned/formatter-registry.yaml": "formatter-registry",
 }
 
-# State dimension -> state-ownership category (log-2 section 4 seven-class model).
+# State dimension -> state-ownership category (10-class model: log-20260730
+# server/editing/ui/form/permission/workflow/async/authentication/route/configuration).
 # request (idle/loading/success/error) = server state; edit = editing session;
-# mode (view/edit) = ui; business = workflow.
+# mode (view/edit) = ui; business = workflow; auth = authentication;
+# route = route; config = configuration.
 _STATE_CATEGORY = {
     "request": "server",
     "edit": "editing",
     "mode": "ui",
     "business": "workflow",
+    "auth": "authentication",
+    "authentication": "authentication",
+    "route": "route",
+    "config": "configuration",
+    "configuration": "configuration",
 }
 
 # Curated UI-vendor package names -> semantic library id. Best-effort derivation
@@ -103,9 +124,77 @@ _VENDOR_PACKAGES: dict[str, str] = {
     "vue-router": "vue-router",
 }
 
+# Package-level seed assets. These are readable YAML (human-editable) under
+# assets/default-libraries/. The compiler reads them to seed the project's
+# component-registry / pattern-registry so a new project opens with a real
+# default standard library instead of a single TODO placeholder.
+DEFAULT_LIBRARIES_DIR = COMPONENT_ROOT / "assets" / "default-libraries"
+
 
 class GovernanceError(ValueError):
     """Raised when governance factsource derivation or validation fails."""
+
+
+def _load_seed(filename: str) -> dict[str, Any]:
+    """Load a package-level seed asset (readable YAML, human-editable)."""
+    path = DEFAULT_LIBRARIES_DIR / filename
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError, UnicodeDecodeError) as exc:
+        raise GovernanceError(f"无法加载 seed 资产 {path}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise GovernanceError(f"seed 资产 {path} 根节点必须是对象")
+    return data
+
+
+def load_default_components() -> list[dict[str, Any]]:
+    """Return the default standard component library (seed for component-registry).
+
+    Public so other scripts (compile_frontend_component_gaps, the lifecycle P2
+    gate) reuse the same canonical default set instead of re-deriving it.
+    """
+    seed = _load_seed("default-component-library.yaml")
+    components = seed.get("components")
+    if not isinstance(components, list):
+        raise GovernanceError("default-component-library.yaml 缺少 components 数组")
+    return components
+
+
+def load_default_patterns() -> list[dict[str, Any]]:
+    """Return the default composition pattern library (seed for pattern-registry)."""
+    seed = _load_seed("default-pattern-library.yaml")
+    patterns = seed.get("patterns")
+    if not isinstance(patterns, list):
+        raise GovernanceError("default-pattern-library.yaml 缺少 patterns 数组")
+    return patterns
+
+
+def load_high_risk_capability_ids() -> set[str]:
+    """Return the set of high-risk capability ids that require POC -> APPROVED.
+
+    Public so the component-gaps compiler and the P2 lifecycle gate can enforce
+    the high-risk POC gate against the same canonical list.
+    """
+    seed = _load_seed("high-risk-component-list.yaml")
+    caps = seed.get("high_risk_capabilities")
+    ids: set[str] = set()
+    if isinstance(caps, list):
+        for entry in caps:
+            if isinstance(entry, dict) and isinstance(entry.get("capability_id"), str):
+                ids.add(entry["capability_id"])
+    return ids
+
+
+def load_default_style_ownership() -> dict[str, Any]:
+    """Return the default style-ownership matrix (seed for style-ownership-registry).
+
+    Public so compile_frontend_style_entry / compile_frontend_tokens reuse the same
+    canonical global entry, load order, and token source instead of re-deriving them.
+    """
+    seed = _load_seed("default-style-ownership.yaml")
+    if not isinstance(seed, dict):
+        raise GovernanceError("default-style-ownership.yaml 根节点必须是对象")
+    return seed
 
 
 def _canonical(value: Any) -> bytes:
@@ -332,82 +421,74 @@ def _scaffold_formatter_registry(baseline_sha: str) -> dict[str, Any]:
 
 
 def _scaffold_component_registry(baseline_sha: str) -> dict[str, Any]:
-    """Scaffold component-registry (static dictionary) with one placeholder row.
+    """Seed component-registry (static dictionary) from the default component library.
 
-    Unlike component-selection-register (which tracks the selection workflow),
-    this is the quick-lookup dictionary of approved standard components
-    (doc/.archive/log-20260730.md section 2). The human adds the real component
-    entries; the placeholder satisfies ``minItems: 1`` so the gate fail-closes
-    on a missing registry rather than an empty one. The planner gate fail-closes
-    on a missing component-registry.
+    The default library (assets/default-libraries/default-component-library.yaml)
+    is the package-level seed of approved standard components
+    (doc/.archive/log-20260730.md section 2). The compiler stamps
+    ``blueprint_sha256``; the project may extend/override entries in its own
+    ``component-registry.yaml``. Seeding here means the planner gate (which is
+    fail-closed on a missing component-registry) now opens with a real dictionary
+    instead of a single TODO placeholder, and Screen Blueprint region.component
+    references can be validated against a non-empty registry from the start.
     """
     return {
         "schema_version": 1,
         "document_type": "component-registry",
         "blueprint_sha256": baseline_sha,
-        "components": [
-            {
-                "capability_id": "TODO.DECLARE_CAPABILITY",
-                "name_zh": "TODO: 登记项目允许使用的标准组件",
-                "category": "control",
-                "canonical_implementation": {
-                    "component": "TODO: component name",
-                    "import": "TODO: @/shared/ui",
-                    "file": "TODO: src/shared/ui/Component.vue",
-                },
-            }
-        ],
+        "components": load_default_components(),
     }
 
 
 def _scaffold_pattern_registry(baseline_sha: str) -> dict[str, Any]:
-    """Scaffold pattern-registry (composition patterns) with one placeholder row.
+    """Seed pattern-registry (composition patterns) from the default pattern library.
 
     Patterns are the layer between single components and page templates
-    (doc/.archive/log-20260730.md section 3). The human adds the real pattern
-    entries; the placeholder satisfies ``minItems: 1``. The planner gate
-    fail-closes on a missing pattern-registry.
+    (doc/.archive/log-20260730.md section 3). The default library
+    (assets/default-libraries/default-pattern-library.yaml) seeds the project's
+    pattern-registry so Screen Blueprint region.component references to
+    ``PATTERN.*`` can be validated against a non-empty registry from the start.
     """
     return {
         "schema_version": 1,
         "document_type": "pattern-registry",
         "blueprint_sha256": baseline_sha,
-        "patterns": [
-            {
-                "id": "PATTERN.TODO_DECLARE_PATTERN",
-                "name_zh": "TODO: 登记项目组合模式",
-                "composes": ["TODO.DECLARE_COMPONENT"],
-            }
-        ],
+        "patterns": load_default_patterns(),
     }
 
 
 def _scaffold_style_ownership_registry(baseline_sha: str) -> dict[str, Any]:
-    """Scaffold style-ownership-registry with the standard style layers.
+    """Seed style-ownership-registry from the default style-ownership matrix.
 
-    Declares the single global style entry + per-scope ownership with TODO
-    owners (doc/.archive/log-20260730.md CSS effect model + log-20260730-3.md
-    section 39 Style Gate). The planner gate fail-closes on a missing
-    style-ownership-registry or a layer missing owner.
+    The default matrix (assets/default-libraries/default-style-ownership.yaml) is
+    the package-level seed: the single global style entry, the canonical
+    @import load order (tokens -> reset -> base -> typography -> layout ->
+    vendors -> utilities -> overrides), the token source-of-truth +
+    generation command, and the five scope owners
+    (doc/.archive/log-20260730.md CSS effect model + log-20260730-3.md §39 Style
+    Gate). The compiler stamps ``blueprint_sha256``; the project may override
+    entries in its own registry. Seeding here means the planner gate (which is
+    fail-closed on a missing registry or a TODO owner) now opens with a real,
+    valid style-ownership structure instead of TODO placeholders.
     """
-    return {
+    seed = load_default_style_ownership()
+    document: dict[str, Any] = {
         "schema_version": 1,
         "document_type": "style-ownership-registry",
         "blueprint_sha256": baseline_sha,
-        "global_entry": "TODO: declare the single global style entry (e.g. src/styles/index.css)",
-        "token_entry": "TODO: declare the design token file (e.g. src/styles/tokens.css)",
-        "scoped_style_rule": "TODO: declare scoped-style rule (e.g. Vue <style scoped> for page-local)",
-        "layers": [
-            {
-                "scope": scope,
-                "owner": "TODO: declare the single owner",
-                "entry": f"TODO: declare entry file for {scope}",
-                "forbidden": ["TODO: declare forbidden style actions"],
-            }
-            for scope in ("global-reset", "design-token", "shared-component", "page-local", "vendor-adapter")
-        ],
-        "third_party_style_owners": [],
     }
+    # Copy the declared fields from the seed (global_entry, token_entry,
+    # token_source, token_generation_command, scoped_style_rule, load_order,
+    # style_entries, layers, third_party_style_owners). Drop the seed envelope
+    # fields (document_type/description) so they do not leak into the project doc.
+    for key in (
+        "global_entry", "token_entry", "token_source", "token_generation_command",
+        "scoped_style_rule", "load_order", "style_entries", "layers",
+        "third_party_style_owners",
+    ):
+        if key in seed:
+            document[key] = seed[key]
+    return document
 
 
 def _load_contracts() -> dict[str, Any]:
@@ -451,6 +532,11 @@ def compile_governance_factsources(root: Path) -> dict[str, dict[str, Any]]:
         "outputs/frontend/10_planned/pattern-registry.yaml": _scaffold_pattern_registry(baseline_sha),
         "outputs/frontend/10_planned/style-ownership-registry.yaml": _scaffold_style_ownership_registry(baseline_sha),
     }
+    # Phase 5: scaffold static API/HTTP client policy registries.
+    if request_classification_module is not None:
+        documents.update(request_classification_module.compile_request_classification(root))
+    if http_client_policy_module is not None:
+        documents.update(http_client_policy_module.compile_http_client_policy(root))
     contracts = _load_contracts()
     errors: list[str] = []
     for relative, document in documents.items():

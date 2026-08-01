@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/field-semantic-registry.schema.json",
+  "title": "PoMaster Frontend Field Semantic Registry",
+  "description": "Machine-readable factsource declaring the business semantics of every field used in frontend data models. Lives at outputs/frontend/10_planned/field-semantic-registry.yaml. Each field has type, nullability, units, precision, sensitivity, permissions and computation rules.",
+  "type": "object",
+  "required": ["document_type", "schema_version", "fields"],
+  "properties": {
+    "document_type": {"const": "field-semantic-registry"},
+    "schema_version": {"const": 1},
+    "blueprint_sha256": {"$ref": "#/$defs/sha256"},
+    "updated_at": {"type": "string"},
+    "fields": {
+      "type": "array",
+      "minItems": 0,
+      "items": {"$ref": "#/$defs/field"},
+      "description": "Field semantic definitions referenced by data-model-registry and api-requirement-registry."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "field": {
+      "type": "object",
+      "required": ["id", "business_meaning", "type"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "description": "Stable field id, e.g. FIELD.ORDER.AMOUNT."},
+        "business_meaning": {"type": "string", "minLength": 1, "description": "Human-readable business meaning."},
+        "type": {"type": "string", "minLength": 1, "description": "Logical type: string/integer/number/boolean/datetime/money/enum/reference."},
+        "nullable": {"type": "boolean"},
+        "enum": {"type": "array", "items": {"type": "string"}},
+        "unit": {"type": "string"},
+        "precision": {"type": "integer"},
+        "scale": {"type": "integer"},
+        "timezone": {"type": "string"},
+        "default_value": {},
+        "null_semantics": {"type": "string", "description": "What null means for this field."},
+        "sensitive": {"type": "boolean"},
+        "computed": {"type": "boolean"},
+        "permission": {"type": "string", "description": "Capability/permission required to view or edit."},
+        "computation_rule": {"type": "string", "description": "Rule for computed fields."},
+        "domain_invariants": {"type": "array", "items": {"type": "string"}}
+      },
+      "additionalProperties": true
+    }
+  }
+}

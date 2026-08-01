@@ -1,0 +1,90 @@
+# PoMaster 默认操作位置注册表（action-placement-registry 种子）
+#
+# 包级 seed 资产。compile_frontend_page_composition.py 读取本文件，为项目的
+# outputs/frontend/10_planned/action-placement-registry.yaml 提供起点（并加盖
+# blueprint_sha256）。项目可在自己的 registry 中覆盖。
+#
+# 设计依据：
+#   - outputs/archive/discussions/log-20260731.md section 2.4 Action Placement Registry
+#   - doc/.archive/log-20260730.md §25-page-structure-protocol
+#
+document_type: default-action-placement
+schema_version: 1
+description: PoMaster 默认操作位置注册表种子（标准 ACTION.* -> PAGE_SLOT.* 规则）
+
+actions:
+  - id: ACTION.BACK
+    default_slot: PAGE_SLOT.BACK_NAVIGATION
+    priority: secondary
+    forbidden_slots:
+      - PAGE_SLOT.PRIMARY_ACTIONS
+    variants:
+      - icon-and-label
+      - icon-only-compact
+
+  - id: ACTION.CREATE
+    default_slot: PAGE_SLOT.PRIMARY_ACTIONS
+    priority: primary
+    max_instances_per_context: 1
+    placement_rules:
+      page_scope: PAGE_SLOT.PRIMARY_ACTIONS
+      grid_scope: GRID_SLOT.TOOLBAR
+
+  - id: ACTION.IMPORT
+    priority: secondary
+    placement_rules:
+      page_scope: PAGE_SLOT.SECONDARY_ACTIONS
+      grid_scope: GRID_SLOT.TOOLBAR
+
+  - id: ACTION.EXPORT
+    priority: secondary
+    placement_rules:
+      page_scope: PAGE_SLOT.SECONDARY_ACTIONS
+      grid_scope: GRID_SLOT.TOOLBAR
+      selection_scope: GRID_SLOT.BULK_ACTIONS
+
+  - id: ACTION.EDIT
+    default_slot: PAGE_SLOT.PRIMARY_ACTIONS
+    priority: primary
+    placement_rules:
+      page_scope: PAGE_SLOT.PRIMARY_ACTIONS
+      grid_scope: GRID_SLOT.ROW_ACTIONS
+
+  - id: ACTION.DELETE
+    priority: danger
+    placement_rules:
+      page_scope: PAGE_SLOT.SECONDARY_ACTIONS
+      grid_scope: GRID_SLOT.ROW_ACTIONS
+      selection_scope: GRID_SLOT.BULK_ACTIONS
+
+  - id: ACTION.SAVE
+    default_slot: PAGE_SLOT.FOOTER_ACTIONS
+    priority: primary
+    max_instances_per_context: 1
+
+  - id: ACTION.SUBMIT
+    default_slot: PAGE_SLOT.FOOTER_ACTIONS
+    priority: primary
+    max_instances_per_context: 1
+
+  - id: ACTION.VIEW
+    default_slot: PAGE_SLOT.CONTEXT_ACTIONS
+    priority: secondary
+    placement_rules:
+      grid_scope: GRID_SLOT.ROW_ACTIONS
+
+  - id: ACTION.CANCEL
+    default_slot: PAGE_SLOT.FOOTER_ACTIONS
+    priority: secondary
+    max_instances_per_context: 1
+
+  - id: ACTION.REFRESH
+    default_slot: PAGE_SLOT.SECONDARY_ACTIONS
+    priority: secondary
+    max_instances_per_context: 1
+
+  - id: ACTION.BULK_ACTION
+    default_slot: PAGE_SLOT.PRIMARY_ACTIONS
+    priority: primary
+    placement_rules:
+      selection_scope: GRID_SLOT.BULK_ACTIONS

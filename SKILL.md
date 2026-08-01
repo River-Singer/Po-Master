@@ -314,10 +314,39 @@ pomaster/
    │  │     ├─ component-selection-register.schema.json
    │  │     ├─ architecture-constraints.schema.json
    │  │     ├─ state-ownership-matrix.schema.json
+   │  │     ├─ state-machine-registry.schema.json
+   │  │     ├─ side-effect-graph.schema.json
+   │  │     ├─ data-model-registry.schema.json
+   │  │     ├─ field-semantic-registry.schema.json
    │  │     ├─ vendor-adapter-registry.schema.json
-   │  │     └─ migration-ledger.schema.json
+   │  │     ├─ migration-ledger.schema.json
+   │  │     ├─ application-shell-registry.schema.json
+   │  │     ├─ page-template-registry.schema.json
+   │  │     ├─ page-anatomy-registry.schema.json
+   │  │     ├─ action-placement-registry.schema.json
+   │  │     ├─ navigation-transition-registry.schema.json
+   │  │     ├─ screen-blueprint.schema.json
+   │  │     ├─ api-requirement-registry.schema.json
+   │  │     ├─ component-registry.schema.json
+   │  │     ├─ pattern-registry.schema.json
+   │  │     ├─ style-ownership-registry.schema.json
+   │  │     ├─ api-error-mapping.schema.json
+   │  │     ├─ request-classification.schema.json
+   │  │     ├─ http-client-policy.schema.json
+   │  │     ├─ error-to-ui-state.schema.json
+   │  │     ├─ user-message-catalog.schema.json
+   │  │     ├─ mock-contract.schema.json
+   │  │     └─ formatter-registry.schema.json
    │  ├─ assets/
-   │  │  └─ frontend-to-backend/
+   │  │  ├─ frontend-to-backend/
+   │  │  └─ default-libraries/
+   │  │     ├─ default-component-library.yaml
+   │  │     ├─ high-risk-component-list.yaml
+   │  │     ├─ default-pattern-library.yaml
+   │  │     ├─ default-style-ownership.yaml
+   │  │     ├─ default-page-templates.yaml
+   │  │     ├─ default-page-anatomy.yaml
+   │  │     └─ default-action-placement.yaml
    │  ├─ scripts/
    │  │  ├─ compile_backend_candidate_contract.py
    │  │  ├─ compile_frontend_anatomy.py
@@ -328,7 +357,19 @@ pomaster/
    │  │  ├─ compile_frontend_preimplementation.py
    │  │  ├─ compile_frontend_product_engineering.py
    │  │  ├─ compile_frontend_technical_audit.py
+   │  │  ├─ compile_frontend_component_gaps.py
    │  │  ├─ compile_frontend_governance_factsources.py
+   │  │  ├─ compile_frontend_page_composition.py
+   │  │  ├─ compile_frontend_api_requirements.py
+   │  │  ├─ compile_frontend_state_machines.py
+   │  │  ├─ compile_frontend_side_effect_graph.py
+   │  │  ├─ compile_frontend_data_model.py
+   │  │  ├─ compile_frontend_request_classification.py
+   │  │  ├─ compile_frontend_http_client_policy.py
+   │  │  ├─ compile_frontend_error_to_ui_state.py
+   │  │  ├─ compile_frontend_user_message_catalog.py
+   │  │  ├─ compile_frontend_style_entry.py
+   │  │  ├─ compile_frontend_tokens.py
    │  │  ├─ compile_uiux_functional_spec.py
    │  │  ├─ _guide_frontmatter.py
    │  │  ├─ manage_blueprint_feedback.py
@@ -342,6 +383,8 @@ pomaster/
    │  │  ├─ scan_frontend_implementation.py
    │  │  ├─ scan_ui_content_truth.py
    │  │  ├─ scan_repository_impact.py
+   │  │  ├─ scan_unauthorized_vendor_usage.py
+   │  │  ├─ scan_css_violations.py
    │  │  ├─ react_content_adapter.py
    │  │  ├─ update_anatomy_sources.py
    │  │  ├─ validate_frontend_anatomy.py

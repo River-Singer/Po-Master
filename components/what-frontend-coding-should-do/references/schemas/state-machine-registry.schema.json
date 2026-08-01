@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/state-machine-registry.schema.json",
+  "title": "PoMaster Frontend State Machine Registry",
+  "description": "Machine-readable factsource for explicit state machines of complex frontend flows. Lives at outputs/frontend/10_planned/state-machine-registry.yaml. One state machine per page or cross-page workflow; states, transitions, guards, side-effects, failure targets, retry limits and cleanup rules are all explicit so the P2 gate can fail-close on incomplete machines.",
+  "type": "object",
+  "required": ["document_type", "schema_version", "machines"],
+  "properties": {
+    "document_type": {"const": "state-machine-registry"},
+    "schema_version": {"const": 1},
+    "blueprint_sha256": {"$ref": "#/$defs/sha256"},
+    "updated_at": {"type": "string"},
+    "machines": {
+      "type": "array",
+      "minItems": 0,
+      "items": {"$ref": "#/$defs/state-machine"},
+      "description": "State machines for complex pages/workflows. Empty list is valid only when no complex flows exist."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "state-machine": {
+      "type": "object",
+      "required": ["id", "scope", "states", "transitions"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "description": "Stable machine id, e.g. SM.ORDER_SUBMIT."},
+        "scope": {
+          "type": "object",
+          "required": ["page_ids"],
+          "properties": {
+            "page_ids": {"type": "array", "items": {"type": "string", "minLength": 1}},
+            "description": {"type": "string"}
+          },
+          "additionalProperties": true
+        },
+        "states": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/state-node"}
+        },
+        "transitions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/transition"}
+        }
+      },
+      "additionalProperties": true
+    },
+    "state-node": {
+      "type": "object",
+      "required": ["id", "name"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "name": {"type": "string", "minLength": 1},
+        "category": {"type": "string", "description": "Optional runtime category: idle/loading/ready/error/success."},
+        "description": {"type": "string"}
+      },
+      "additionalProperties": true
+    },
+    "transition": {
+      "type": "object",
+      "required": ["id", "from", "to", "trigger"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "from": {"type": "string", "minLength": 1},
+        "to": {"type": "string", "minLength": 1},
+        "trigger": {"type": "string", "minLength": 1, "description": "Action or event id that triggers the transition, e.g. ACTION.SUBMIT."},
+        "guards": {"type": "array", "items": {"type": "string"}, "description": "Pre-conditions that must hold."},
+        "side_effects": {"type": "array", "items": {"type": "string"}, "description": "Side-effect ids or API request ids triggered by this transition."},
+        "failure_target": {"type": "string", "description": "Target state when a guard/side-effect fails."},
+        "retry_limit": {"type": "integer", "minimum": 0},
+        "cleanup_rules": {"type": "array", "items": {"type": "string"}, "description": "Cleanup actions on failure or on leaving the source state."}
+      },
+      "additionalProperties": true
+    }
+  }
+}

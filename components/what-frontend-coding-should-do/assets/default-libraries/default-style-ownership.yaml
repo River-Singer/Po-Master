@@ -1,0 +1,71 @@
+# PoMaster 默认样式所有权矩阵（style-ownership-registry 种子）
+#
+# 包级 seed 资产。compile_frontend_governance_factsources.py 读取本文件，为项目的
+# outputs/frontend/10_planned/style-ownership-registry.yaml 提供起点（并加盖
+# blueprint_sha256）。项目可在自己的 registry 中覆盖。
+#
+# 设计依据：
+#   - doc/.archive/log-20260730.md CSS 生效模型（Source Order / Specificity / Scope /
+#     Inheritance / Shadow DOM）+ 全局样式唯一入口 + Token 唯一事实源 + 样式所有权矩阵
+#   - outputs/archive/discussions/log-20260730-3.md §39 Style Gate
+#   - foundation-governance skill 第 0-2 层
+#
+# 默认采用 src/styles/index.css 为唯一全局入口，加载顺序固定为
+# tokens -> reset -> base -> typography -> layout -> vendors -> utilities -> overrides。
+# tokens.css 由 tokens.json 生成（token_source 是唯一事实源，禁止手改 tokens.css）。
+document_type: default-style-ownership
+schema_version: 1
+description: PoMaster 默认样式所有权矩阵种子（全局样式唯一入口 + 加载顺序 + Token 事实源 + 五层样式所有权）
+
+global_entry: src/styles/index.css
+token_entry: src/styles/tokens.css
+token_source: src/styles/tokens.json
+token_generation_command: pnpm run tokens:build
+scoped_style_rule: Vue <style scoped> 仅用于 page-local；全局 class 只能在 src/shared/ui 声明
+
+# 全局入口 @import 顺序（CSS 生效模型第 1 因素 Source Order）
+load_order:
+  - tokens
+  - reset
+  - base
+  - typography
+  - layout
+  - vendors
+  - utilities
+  - overrides
+
+# 全局入口由这些 @import 文件按 load_order 组成
+style_entries:
+  - {layer: tokens, file: src/styles/tokens.css, required: true}
+  - {layer: reset, file: src/styles/reset.css, required: true}
+  - {layer: base, file: src/styles/base.css, required: true}
+  - {layer: typography, file: src/styles/typography.css, required: true}
+  - {layer: layout, file: src/styles/layout.css, required: false}
+  - {layer: vendors, file: src/styles/vendors/index.css, required: false}
+  - {layer: utilities, file: src/styles/utilities.css, required: false}
+  - {layer: overrides, file: src/styles/overrides.css, required: false}
+
+# 五层样式所有权（每层单一 owner；owner 不得为 TODO）
+layers:
+  - scope: global-reset
+    owner: src/styles
+    entry: src/styles/reset.css
+    forbidden: [page_local_reset, inline_body_style, page_appended_global_file]
+  - scope: design-token
+    owner: src/styles/tokens.css
+    entry: src/styles/tokens.css
+    forbidden: [page_local_token, hardcoded_color, hardcoded_px, hardcoded_hex, ghost_token, hand_edit_tokens_css]
+  - scope: shared-component
+    owner: src/shared/ui
+    entry: src/shared/ui/index.css
+    forbidden: [page_local_component_css, override_base_component_visual, page_local_master_class]
+  - scope: page-local
+    owner: <style scoped>（页面组件）
+    entry: 页面组件 <style scoped> 块
+    forbidden: [global_class_in_page, important_override, new_global_class_in_page, deep_selector_abuse]
+  - scope: vendor-adapter
+    owner: src/shared/<vendor>（adapter 目录）
+    entry: src/shared/<vendor>/theme.css
+    forbidden: [direct_vendor_import_in_page, page_local_vendor_override, page_local_vendor_theme_param]
+
+third_party_style_owners: []

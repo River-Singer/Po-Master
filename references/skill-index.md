@@ -9,6 +9,18 @@ Router 条目。
 
 新 skill 挂载流程见 `skill-catalog-contract.md`。节点定义与术语表见 `sop-node-map.md`。
 
+## 成熟度
+
+每个 skill 的成熟度跟随其 `owner_component`，记录在 `manifests/components.lock.yaml`
+的 `maturity` 字段（NOT_STARTED / SCAFFOLDED / FOUNDATIONAL / PARTIAL / OPERATIONAL /
+HARDENED / MATURE）。`router.py` 只读下方 YAML 块做推荐，不解析成熟度；成熟度仅用于
+向人类和主 agent 如实表达"该 skill 做到多深"。当前快照（2026-07-31）：
+
+- `what-bp-should-do`（HARDENED）、`frontend-hard-spec`（MATURE）、`what-frontend-coding-should-do`（OPERATIONAL）承载的 skill 可在真实任务上运行。
+- `what-architect-should-do`（SCAFFOLDED）下的 `foundation-governance` / `frontend-planner` / `architecture-advisor` / `entropy-audit` 多为纯 prompt companion，部分扫描器脚本仍为占位。
+- `what-tester-should-do`（FOUNDATIONAL）下的 skill 有脚本但未完全接入 P-gate 自动化。
+- `what-designer-should-do` / `what-documenter-should-do`（NOT_STARTED）的 `skills/` 仍为空。
+
 ## 索引 schema
 
 每条目字段（router.py 读取）：

@@ -42,27 +42,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from output_path_policy import OutputPathError, resolve_output_path  # noqa: E402
 from validate_frontend_delivery import validate_document  # noqa: E402
 
-COMPONENT_ROOT = Path(__file__).resolve().parents[1]
-SCHEMA_ROOT = COMPONENT_ROOT / "references" / "schemas"
-BLUEPRINT_BASELINE_PATH = "outputs/frontend/00_input/blueprint-baseline.yaml"
-SCREEN_BLUEPRINTS_DIR = "outputs/frontend/10_planned/screen-blueprints"
-OUTPUT_PATH = "outputs/frontend/10_planned/api-requirement-registry.yaml"
-
-# Action semantic id -> API requirement type. The action id is the stable
-# semantic identifier from action-placement-registry (log-20260731 section 2.4).
-# Commands need concurrency/idempotency; queries need freshness/caching; files
-# need transfer semantics; async tasks need polling/progress.
-_COMMAND_ACTIONS = frozenset({
-    "ACTION.CREATE", "ACTION.EDIT", "ACTION.DELETE", "ACTION.SAVE",
-    "ACTION.SUBMIT", "ACTION.APPROVE", "ACTION.REJECT", "ACTION.CANCEL_ORDER",
-})
-_QUERY_ACTIONS = frozenset({
-    "ACTION.VIEW_DETAIL", "ACTION.VIEW", "ACTION.LIST", "ACTION.SEARCH",
-    "ACTION.VIEW_HISTORY", "ACTION.VIEW_AUDIT_LOG",
-})
-_FILE_ACTIONS = frozenset({"ACTION.IMPORT", "ACTION.EXPORT"})
-_ASYNC_ACTIONS = frozenset({"ACTION.CALCULATE", "ACTION.PROCESS", "ACTION.BATCH_IMPORT", "ACTION.BATCH_EXPORT"})
-
 
 class ApiRequirementError(ValueError):
     """Raised when API requirement derivation or validation fails."""
@@ -98,19 +77,55 @@ def _baseline_sha(baseline: dict[str, Any]) -> str:
     )
 
 
-def _action_to_requirement_type(action_id: str) -> str:
-    """Map an action semantic id to an API requirement type."""
+COMPONENT_ROOT = Path(__file__).resolve().parents[1]
+SCHEMA_ROOT = COMPONENT_ROOT / "references" / "schemas"
+BLUEPRINT_BASELINE_PATH = "outputs/frontend/00_input/blueprint-baseline.yaml"
+SCREEN_BLUEPRINTS_DIR = "outputs/frontend/10_planned/screen-blueprints"
+OUTPUT_PATH = "outputs/frontend/10_planned/api-requirement-registry.yaml"
+
+# Action semantic id -> API requirement type / 8-class classification. The action id
+# is the stable semantic identifier from action-placement-registry
+# (log-20260731 section 2.4).
+# Commands need concurrency/idempotency; queries need freshness/caching; files
+# need transfer semantics; async tasks need polling/progress.
+_COMMAND_ACTIONS = frozenset({
+    "ACTION.CREATE", "ACTION.EDIT", "ACTION.DELETE", "ACTION.SAVE",
+    "ACTION.SUBMIT", "ACTION.APPROVE", "ACTION.REJECT", "ACTION.CANCEL_ORDER",
+})
+_QUERY_ACTIONS = frozenset({
+    "ACTION.VIEW_DETAIL", "ACTION.VIEW", "ACTION.LIST", "ACTION.SEARCH",
+    "ACTION.VIEW_HISTORY", "ACTION.VIEW_AUDIT_LOG",
+})
+_FILE_UPLOAD_ACTIONS = frozenset({"ACTION.IMPORT", "ACTION.BATCH_IMPORT"})
+_FILE_DOWNLOAD_ACTIONS = frozenset({"ACTION.EXPORT", "ACTION.BATCH_EXPORT"})
+_ASYNC_ACTIONS = frozenset({"ACTION.CALCULATE", "ACTION.PROCESS"})
+_AUTH_ACTIONS = frozenset({"ACTION.LOGIN", "ACTION.LOGOUT", "ACTION.REGISTER", "ACTION.RESET_PASSWORD"})
+_SESSION_REFRESH_ACTIONS = frozenset({"ACTION.REFRESH_SESSION", "ACTION.REFRESH"})
+
+
+def _action_to_types(action_id: str) -> tuple[str, str]:
+    """Map an action semantic id to (legacy_type, classification).
+
+    Legacy type preserves the existing 5-class enum for backward compatibility;
+    classification uses the 8-class scheme from log-20260730-3.md.
+    """
     upper = action_id.upper()
-    if upper in _COMMAND_ACTIONS:
-        return "command"
-    if upper in _QUERY_ACTIONS:
-        return "query"
-    if upper in _FILE_ACTIONS:
-        return "file"
+    if upper in _AUTH_ACTIONS:
+        return "command", "AUTH"
+    if upper in _SESSION_REFRESH_ACTIONS:
+        return "command", "SESSION_REFRESH"
+    if upper in _FILE_UPLOAD_ACTIONS:
+        return "file", "FILE_UPLOAD"
+    if upper in _FILE_DOWNLOAD_ACTIONS:
+        return "file", "FILE_DOWNLOAD"
     if upper in _ASYNC_ACTIONS:
-        return "async_task"
+        return "async_task", "ASYNC_JOB"
+    if upper in _COMMAND_ACTIONS:
+        return "command", "COMMAND"
+    if upper in _QUERY_ACTIONS:
+        return "query", "QUERY"
     # Default: treat unknown actions as queries (safest read-only assumption).
-    return "query"
+    return "query", "QUERY"
 
 
 def _requirement_id(page_id: str, action_id: str, index: int) -> str:
@@ -123,19 +138,24 @@ def _requirement_id(page_id: str, action_id: str, index: int) -> str:
 
 def _derive_requirement(page_id: str, action_id: str, page_states: list[str], index: int) -> dict[str, Any]:
     """Derive one API requirement from a page + action."""
-    req_type = _action_to_requirement_type(action_id)
+    req_type, classification = _action_to_types(action_id)
     requirement: dict[str, Any] = {
         "id": _requirement_id(page_id, action_id, index),
         "name_zh": f"TODO: 命名 {action_id} 对应的 API 需求",
         "type": req_type,
+        "classification": classification,
         "status": "PROPOSED",
+        "capability_id": f"CAPABILITY.{page_id.replace('PAGE.', '').split('.')[0]}.{action_id.replace('ACTION.', '').replace('.', '_')}",
+        "aggregation_key": page_id.replace("PAGE.", "").split(".")[0],
+        "demanded_by_screens": [page_id],
+        "demanded_by_actions": [action_id],
         "source": {
             "page": page_id,
             "action": action_id,
         },
         "trigger": {
-            "type": "explicit-user-action" if req_type in ("command", "file", "async_task") else "page-entry",
-            "automatic": req_type == "query",
+            "type": "explicit-user-action" if req_type in ("command", "file") or classification in ("COMMAND", "AUTH", "FILE_UPLOAD", "FILE_DOWNLOAD", "ASYNC_JOB", "STREAM") else "page-entry",
+            "automatic": req_type == "query" and classification == "QUERY",
         },
         "request_need": {
             "identifiers": ["TODO: declare request identifiers"],
@@ -166,8 +186,8 @@ def _derive_requirement(page_id: str, action_id: str, page_states: list[str], in
             state_map["forbidden"] = state
     if state_map:
         requirement["frontend_states"] = state_map
-    # Commands need concurrency + idempotency declarations.
-    if req_type == "command":
+    # Commands / uploads / async jobs need concurrency + idempotency declarations.
+    if classification in ("COMMAND", "FILE_UPLOAD", "ASYNC_JOB"):
         requirement["concurrency"] = {
             "required": True,
             "proposed_strategy": "TODO: declare concurrency strategy (e.g. optimistic-lock)",
@@ -176,7 +196,7 @@ def _derive_requirement(page_id: str, action_id: str, page_states: list[str], in
             "required": True,
             "reason": "TODO: declare idempotency reason",
         }
-        requirement["expected_errors"] = ["VALIDATION_FAILED", "PERMISSION_DENIED"]
+        requirement["expected_errors"] = ["VALIDATION_FAILED", "PERMISSION_DENIED", "REVISION_CONFLICT"]
     return requirement
 
 
@@ -220,6 +240,7 @@ def _derive_api_requirements(
             "id": "API_REQ.TODO_DECLARE_REQUIREMENT",
             "name_zh": "TODO: 登记 Screen Blueprint 中 backend 依赖动作对应的 API 需求",
             "type": "query",
+            "classification": "QUERY",
             "status": "DRAFT",
             "source": {"page": "TODO: declare source page"},
             "trigger": {"type": "page-entry", "automatic": True},

@@ -19,10 +19,28 @@
       "type": "string",
       "description": "Design token definition file, e.g. src/styles/tokens.css."
     },
+    "token_source": {
+      "type": "string",
+      "description": "The single token SOURCE OF TRUTH (machine-readable), e.g. src/styles/tokens.json or src/styles/tokens.yml. tokens.css MUST be generated from this source; hand-editing tokens.css is forbidden (log-20260730 Token source-of-truth)."
+    },
+    "token_generation_command": {
+      "type": "string",
+      "description": "Command that regenerates token_entry (tokens.css) from token_source, e.g. 'pnpm run tokens:build' or 'style-dictionary build'. Empty/TODO means the generation path is undeclared (fail-closed for the token-derivation gate)."
+    },
     "scoped_style_rule": {
       "type": "string",
       "minLength": 1,
       "description": "Scoped-style rule, e.g. 'Vue <style scoped> for page-local; global classes only in shared/ui'."
+    },
+    "load_order": {
+      "type": "array",
+      "items": {"type": "string", "minLength": 1},
+      "description": "The canonical global-entry @import order (log-20260730 section 1): tokens -> reset -> base -> typography -> layout -> vendors -> utilities -> overrides. Source Order is the first CSS-effect-model factor; a page MUST NOT append global files out of this order."
+    },
+    "style_entries": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/style-entry"},
+      "description": "The @import files that compose the global_entry, in load_order. Each entry binds a load_order layer to a file. The style-entry gate verifies src/styles/index.css imports exactly these files in this order."
     },
     "layers": {
       "type": "array",
@@ -39,6 +57,16 @@
   "additionalProperties": true,
   "$defs": {
     "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "style-entry": {
+      "type": "object",
+      "required": ["layer", "file"],
+      "properties": {
+        "layer": {"type": "string", "minLength": 1, "description": "A layer name from load_order, e.g. tokens, reset, base."},
+        "file": {"type": "string", "minLength": 1, "description": "The @import file path, e.g. src/styles/tokens.css."},
+        "required": {"type": "boolean", "description": "Whether this entry is mandatory in the global entry (tokens/reset/base typically required; layout/vendors/utilities/overrides optional)."}
+      },
+      "additionalProperties": true
+    },
     "style-layer": {
       "type": "object",
       "required": ["scope", "owner"],

@@ -338,7 +338,492 @@ def _resolve_pattern(root: Path, pattern: str) -> list[Path]:
     if "<task-id>" in pattern:
         parent = root / PurePosixPath(pattern).parent
         return sorted(parent.glob("*.yaml")) if parent.is_dir() else []
+    if "<page-id>" in pattern:
+        # Screen Blueprints live one-per-file under screen-blueprints/<page-id>.yaml.
+        parent = root / PurePosixPath(pattern).parent
+        return sorted(parent.glob("*.yaml")) if parent.is_dir() else []
     return [root.joinpath(*PurePosixPath(pattern).parts)]
+
+
+def _cross_check_component_usage(documents: dict[str, dict[str, Any]]) -> list[str]:
+    """禁止自造组件 cross-document check (no_unregistered_component_usage).
+
+    Every ``component`` reference in a Screen Blueprint region (or slot binding)
+    MUST resolve to an entry in the component-registry (capability_id) or the
+    pattern-registry (``PATTERN.*``). A reference to anything else means the
+    blueprint demands a component that was never designed - AI must not invent
+    one (doc/.archive/log-20260730.md Q3 section 8). TODO placeholders and empty
+    references are ignored (the scaffold leaves them for the human to fill).
+    """
+    component_registry = next(
+        (d for d in documents.values() if isinstance(d, dict) and d.get("document_type") == "component-registry"),
+        None,
+    )
+    pattern_registry = next(
+        (d for d in documents.values() if isinstance(d, dict) and d.get("document_type") == "pattern-registry"),
+        None,
+    )
+    registered_caps: set[str] = set()
+    if isinstance(component_registry, dict):
+        for component in component_registry.get("components", []) or []:
+            if isinstance(component, dict) and isinstance(component.get("capability_id"), str):
+                registered_caps.add(component["capability_id"])
+    registered_patterns: set[str] = set()
+    if isinstance(pattern_registry, dict):
+        for pattern in pattern_registry.get("patterns", []) or []:
+            if isinstance(pattern, dict) and isinstance(pattern.get("id"), str):
+                registered_patterns.add(pattern["id"])
+    errors: list[str] = []
+    for relative, document in documents.items():
+        if not isinstance(document, dict) or document.get("document_type") != "screen-blueprint":
+            continue
+        page = document.get("page") if isinstance(document.get("page"), dict) else {}
+        regions = page.get("regions")
+        if not isinstance(regions, list):
+            continue
+        for region in regions:
+            if not isinstance(region, dict):
+                continue
+            region_id = str(region.get("id") or "?")
+            refs: list[tuple[str, str]] = []
+            component = region.get("component")
+            if isinstance(component, str) and component.strip() and not component.startswith("TODO"):
+                refs.append(("region", component.strip()))
+            slots = region.get("slots")
+            if isinstance(slots, dict):
+                for slot_key, slot_value in slots.items():
+                    if not isinstance(slot_value, dict):
+                        continue
+                    slot_component = slot_value.get("component")
+                    if isinstance(slot_component, str) and slot_component.strip() and not slot_component.startswith("TODO"):
+                        refs.append((f"slot:{slot_key}", slot_component.strip()))
+            for origin, ref in refs:
+                registered = ref in registered_patterns if ref.startswith("PATTERN.") else ref in registered_caps
+                if not registered:
+                    errors.append(
+                        f"{relative}: {region_id} {origin} references unregistered component {ref} "
+                        "(禁止自造组件: 引用未登记组件；需先登记或移除引用)"
+                    )
+    return errors
+
+
+def _cross_check_style_governance(root: Path, documents: dict[str, dict[str, Any]]) -> list[str]:
+    """前端基础层治理 cross-check (Phase 2).
+
+    Verifies the global style entry, token source-of-truth, and scans source for
+    CSS violations. Only runs when the project's style-ownership-registry is
+    present; otherwise it is silent so early-phase fixtures without a blueprint
+    baseline are not blocked. Lazy imports avoid a circular dependency with
+    compile_frontend_governance_factsources.
+    """
+    registry = next(
+        (d for d in documents.values() if isinstance(d, dict) and d.get("document_type") == "style-ownership-registry"),
+        None,
+    )
+    if not isinstance(registry, dict):
+        return []
+
+    errors: list[str] = []
+    try:
+        import compile_frontend_style_entry as style_entry_module  # noqa: E402
+        import compile_frontend_tokens as tokens_module  # noqa: E402
+        import scan_css_violations as css_scanner  # noqa: E402
+    except ImportError as exc:
+        return [f"样式治理脚本不可用，无法校验样式治理: {exc}"]
+
+    try:
+        entry_report = style_entry_module.compile_style_entry(root)
+        errors.extend(f"style-entry: {msg}" for msg in entry_report.get("errors", []))
+    except Exception as exc:  # noqa: BLE001
+        errors.append(f"style-entry 校验失败: {exc}")
+
+    try:
+        token_report = tokens_module.check_token_derivation(root)
+        errors.extend(f"token-derivation: {msg}" for msg in token_report.get("errors", []))
+    except Exception as exc:  # noqa: BLE001
+        errors.append(f"token-derivation 校验失败: {exc}")
+
+    try:
+        violations = css_scanner.scan_css_violations(root)
+        for violation in violations:
+            errors.append(
+                f"css-violation: {violation['file']}:{violation['line']} "
+                f"{violation['rule']} - {violation['reason']}"
+            )
+    except Exception as exc:  # noqa: BLE001
+        errors.append(f"css-violation 扫描失败: {exc}")
+
+    return errors
+
+
+def _is_todo(value: Any) -> bool:
+    """True for placeholder values the human still needs to fill."""
+    return isinstance(value, str) and (not value.strip() or value.startswith("TODO:"))
+
+
+def _cross_check_state_data_model_governance(root: Path, documents: dict[str, dict[str, Any]]) -> list[str]:
+    """状态分类与数据模型治理 cross-check (Phase 4).
+
+    Fail-closed on:
+    - any state in state-ownership-matrix missing an owner;
+    - duplicated owner across the matrix;
+    - complex pages/workflows (3+ states or transitions) without a state machine;
+    - API DTO fields bound directly to a form model (missing Domain/View layer).
+
+    Only runs when a state-ownership-matrix is present; otherwise silent.
+    """
+    del root  # reserved for future filesystem-level checks
+    errors: list[str] = []
+
+    state_matrix = next(
+        (d for d in documents.values() if isinstance(d, dict) and d.get("document_type") == "state-ownership-matrix"),
+        None,
+    )
+    machine_registry = next(
+        (d for d in documents.values() if isinstance(d, dict) and d.get("document_type") == "state-machine-registry"),
+        None,
+    )
+    data_model_registry = next(
+        (d for d in documents.values() if isinstance(d, dict) and d.get("document_type") == "data-model-registry"),
+        None,
+    )
+    process_model = next(
+        (d for d in documents.values() if isinstance(d, dict) and d.get("document_type") == "process-task-interface-model"),
+        None,
+    )
+
+    if not isinstance(state_matrix, dict):
+        return errors
+
+    # State ownership checks
+    owner_counts: dict[str, int] = {}
+    for state in state_matrix.get("states", []) or []:
+        if not isinstance(state, dict):
+            continue
+        state_id = state.get("state_id", "?")
+        owner = state.get("owner")
+        if not isinstance(owner, str) or not owner.strip():
+            errors.append(f"state-ownership-matrix: state {state_id!r} 缺少 owner")
+        else:
+            owner_counts[owner] = owner_counts.get(owner, 0) + 1
+    for owner, count in owner_counts.items():
+        if count > 1:
+            errors.append(f"state-ownership-matrix: owner {owner!r} 被 {count} 个 state 共享，必须唯一")
+
+    # Complex-flow state-machine check
+    complex_page_ids: set[str] = set()
+    if isinstance(process_model, dict):
+        page_state_counts: dict[str, int] = {}
+        for state in process_model.get("states", []) or []:
+            if isinstance(state, dict):
+                page_id = state.get("page_id")
+                if isinstance(page_id, str) and page_id:
+                    page_state_counts[page_id] = page_state_counts.get(page_id, 0) + 1
+        for page_id, count in page_state_counts.items():
+            if count >= 3:
+                complex_page_ids.add(page_id)
+        for transition in process_model.get("transitions", []) or []:
+            if not isinstance(transition, dict):
+                continue
+            for field in ("from", "to", "from_page", "to_page", "source", "target"):
+                page_id = transition.get(field)
+                if isinstance(page_id, str) and page_id:
+                    complex_page_ids.add(page_id)
+
+    machine_page_ids: set[str] = set()
+    if isinstance(machine_registry, dict):
+        for machine in machine_registry.get("machines", []) or []:
+            if not isinstance(machine, dict):
+                continue
+            scope = machine.get("scope")
+            if isinstance(scope, dict):
+                for page_id in scope.get("page_ids", []) or []:
+                    if isinstance(page_id, str):
+                        machine_page_ids.add(page_id)
+
+    for page_id in sorted(complex_page_ids):
+        if page_id not in machine_page_ids:
+            errors.append(f"state-machine-registry: page {page_id!r} 存在复杂流程但未声明状态机")
+
+    # Data model layering check: form model must not source directly from api_dto.
+    if isinstance(data_model_registry, dict):
+        models_by_id: dict[str, dict[str, Any]] = {
+            str(m["id"]): m
+            for m in data_model_registry.get("models", []) or []
+            if isinstance(m, dict) and isinstance(m.get("id"), str)
+        }
+        for model_id, model in models_by_id.items():
+            if model.get("layer") != "form":
+                continue
+            source_id = model.get("source_model_id")
+            if not isinstance(source_id, str):
+                continue
+            source_model = models_by_id.get(source_id)
+            if isinstance(source_model, dict) and source_model.get("layer") == "api_dto":
+                errors.append(
+                    f"data-model-registry: form model {model_id!r} 直接从 api_dto {source_id!r} 派生，必须经过 domain/view 层"
+                )
+
+    return errors
+
+
+def _cross_check_api_http_client_governance(root: Path, documents: dict[str, dict[str, Any]]) -> list[str]:
+    """API 契约、HTTP Client 与错误映射治理 cross-check (Phase 5).
+
+    Fail-closed on:
+    - api-requirement classification missing or not in request-classification;
+    - http-client-policy missing authClient/appClient separation;
+    - auth endpoints not excluded from business recovery;
+    - 401/403 policies not declared or identical;
+    - session refresh missing single-flight;
+    - expected backend error codes lacking error-to-ui-state mapping;
+    - error-to-ui-state mappings lacking user-message-catalog entry.
+
+    Silent when the trigger artifacts (api-requirement-registry / http-client-policy)
+    are absent, so early-phase fixtures without a blueprint baseline are not blocked.
+    """
+    errors: list[str] = []
+    api_requirements = next(
+        (d for d in documents.values() if isinstance(d, dict) and d.get("document_type") == "api-requirement-registry"),
+        None,
+    )
+    request_classification = next(
+        (d for d in documents.values() if isinstance(d, dict) and d.get("document_type") == "request-classification"),
+        None,
+    )
+    http_client_policy = next(
+        (d for d in documents.values() if isinstance(d, dict) and d.get("document_type") == "http-client-policy"),
+        None,
+    )
+    api_error_mapping = next(
+        (d for d in documents.values() if isinstance(d, dict) and d.get("document_type") == "api-error-mapping"),
+        None,
+    )
+    error_to_ui_state = next(
+        (d for d in documents.values() if isinstance(d, dict) and d.get("document_type") == "error-to-ui-state"),
+        None,
+    )
+    user_message_catalog = next(
+        (d for d in documents.values() if isinstance(d, dict) and d.get("document_type") == "user-message-catalog"),
+        None,
+    )
+
+    if not isinstance(api_requirements, dict):
+        return errors  # silent when API requirements are not yet planned
+
+    valid_classes: set[str] = set()
+    if isinstance(request_classification, dict):
+        for cls in request_classification.get("classes", []) or []:
+            if isinstance(cls, dict) and isinstance(cls.get("id"), str):
+                valid_classes.add(cls["id"])
+
+    if isinstance(request_classification, dict) and not valid_classes:
+        errors.append("request-classification: 缺少有效的请求分类")
+
+    expected_errors: set[str] = set()
+    auth_or_refresh_ids: set[str] = set()
+    for requirement in api_requirements.get("requirements", []) or []:
+        if not isinstance(requirement, dict):
+            continue
+        req_id = requirement.get("id")
+        classification = requirement.get("classification")
+        if isinstance(classification, str) and not _is_todo(classification):
+            if valid_classes and classification not in valid_classes:
+                errors.append(
+                    f"api-requirement-registry: requirement {req_id!r} classification {classification!r} 不在 request-classification 中"
+                )
+        elif isinstance(request_classification, dict):
+            errors.append(f"api-requirement-registry: requirement {req_id!r} 缺少 classification")
+        for code in requirement.get("expected_errors", []) or []:
+            if isinstance(code, str) and not _is_todo(code):
+                expected_errors.add(code)
+        if classification in ("AUTH", "SESSION_REFRESH"):
+            if isinstance(req_id, str):
+                auth_or_refresh_ids.add(req_id)
+
+    if isinstance(http_client_policy, dict):
+        clients = http_client_policy.get("clients", []) or []
+        client_ids = {c.get("id") for c in clients if isinstance(c, dict)}
+        if "authClient" not in client_ids:
+            errors.append("http-client-policy: 缺少 authClient")
+        if "appClient" not in client_ids:
+            errors.append("http-client-policy: 缺少 appClient")
+
+        auth_client = next((c for c in clients if isinstance(c, dict) and c.get("id") == "authClient"), None)
+        app_client = next((c for c in clients if isinstance(c, dict) and c.get("id") == "appClient"), None)
+
+        if isinstance(auth_client, dict):
+            recovery = auth_client.get("recovery", {})
+            if recovery.get("excluded_from_business_recovery") is not True:
+                errors.append("http-client-policy: authClient 必须从业务恢复拦截器中排除")
+            endpoints = auth_client.get("endpoints", []) or []
+            auth_paths = {ep.split()[-1] if isinstance(ep, str) else "" for ep in endpoints}
+            for required in ("/auth/login", "/auth/refresh", "/auth/me"):
+                if required not in auth_paths:
+                    errors.append(f"http-client-policy: authClient 缺少 endpoint {required}")
+
+        if isinstance(app_client, dict):
+            recovery = app_client.get("recovery", {})
+            policy_401 = recovery.get("401_policy")
+            policy_403 = recovery.get("403_policy")
+            if not isinstance(policy_401, str) or _is_todo(policy_401):
+                errors.append("http-client-policy: appClient 缺少 401_policy")
+            if not isinstance(policy_403, str) or _is_todo(policy_403):
+                errors.append("http-client-policy: appClient 缺少 403_policy")
+            if isinstance(policy_401, str) and isinstance(policy_403, str) and policy_401 == policy_403:
+                errors.append("http-client-policy: appClient 401_policy 与 403_policy 必须不同")
+            if recovery.get("single_flight_refresh") is not True:
+                errors.append("http-client-policy: appClient 必须声明 single_flight_refresh=true")
+            if recovery.get("max_replay_per_request", 1) != 1:
+                errors.append("http-client-policy: appClient 原请求最多重放一次 (max_replay_per_request=1)")
+    elif isinstance(api_requirements, dict):
+        # Once API requirements exist, HTTP client policy is mandatory.
+        errors.append("api-requirement-registry 已存在但缺少 http-client-policy")
+
+    # Error mapping chain coverage.
+    if isinstance(error_to_ui_state, dict):
+        mapped_codes = {
+            m.get("backend_code") for m in error_to_ui_state.get("mappings", []) or []
+            if isinstance(m, dict) and isinstance(m.get("backend_code"), str)
+        }
+        for code in sorted(expected_errors):
+            if code not in mapped_codes:
+                errors.append(f"error-to-ui-state: 缺少 expected error {code!r} 的映射")
+        if isinstance(user_message_catalog, dict):
+            valid_messages = {
+                m.get("id") for m in user_message_catalog.get("messages", []) or []
+                if isinstance(m, dict) and isinstance(m.get("id"), str)
+            }
+            for mapping in error_to_ui_state.get("mappings", []) or []:
+                if not isinstance(mapping, dict):
+                    continue
+                ref = mapping.get("user_message_ref")
+                if isinstance(ref, str) and ref not in valid_messages:
+                    errors.append(f"error-to-ui-state: mapping {mapping.get('id')!r} 引用的 user_message_ref {ref!r} 不在 user-message-catalog 中")
+    elif expected_errors:
+        errors.append("api-requirement-registry 声明了 expected_errors 但缺少 error-to-ui-state 映射")
+
+    return errors
+
+
+def _cross_check_page_composition(root: Path, documents: dict[str, dict[str, Any]]) -> list[str]:
+    """六层页面组合治理 cross-check (Phase 3).
+
+    Verifies that every Screen Blueprint references registered templates, slots,
+    and actions, and that navigation transitions reference existing pages.
+    Placeholder TODO values are skipped (the Screen Blueprint status / human
+    review gate handles incomplete drafts).
+    """
+    del root  # reserved for future filesystem-level checks
+    errors: list[str] = []
+
+    template_registry = next(
+        (d for d in documents.values() if isinstance(d, dict) and d.get("document_type") == "page-template-registry"),
+        None,
+    )
+    anatomy_registry = next(
+        (d for d in documents.values() if isinstance(d, dict) and d.get("document_type") == "page-anatomy-registry"),
+        None,
+    )
+    action_registry = next(
+        (d for d in documents.values() if isinstance(d, dict) and d.get("document_type") == "action-placement-registry"),
+        None,
+    )
+    nav_registry = next(
+        (d for d in documents.values() if isinstance(d, dict) and d.get("document_type") == "navigation-transition-registry"),
+        None,
+    )
+    process_model = next(
+        (d for d in documents.values() if isinstance(d, dict) and d.get("document_type") == "process-task-interface-model"),
+        None,
+    )
+
+    if not isinstance(template_registry, dict):
+        return errors
+
+    valid_templates: set[str] = {
+        str(t["id"])
+        for t in template_registry.get("templates", []) or []
+        if isinstance(t, dict) and isinstance(t.get("id"), str)
+    }
+    valid_slots: set[str] = {
+        str(s["id"])
+        for s in (anatomy_registry.get("slots", []) if isinstance(anatomy_registry, dict) else [])
+        if isinstance(s, dict) and isinstance(s.get("id"), str)
+    }
+    valid_actions: dict[str, dict[str, Any]] = {
+        str(a["id"]): a
+        for a in (action_registry.get("actions", []) if isinstance(action_registry, dict) else [])
+        if isinstance(a, dict) and isinstance(a.get("id"), str)
+    }
+
+    page_ids: set[str] = set()
+    if isinstance(process_model, dict):
+        for page in process_model.get("pages", []) or []:
+            if isinstance(page, dict) and isinstance(page.get("id"), str):
+                page_ids.add(page["id"])
+
+    screen_blueprints: dict[str, dict[str, Any]] = {}
+    for relative, document in documents.items():
+        if not isinstance(document, dict) or document.get("document_type") != "screen-blueprint":
+            continue
+        screen_blueprints[relative] = document
+        page = document.get("page")
+        if isinstance(page, dict) and isinstance(page.get("id"), str):
+            page_ids.add(page["id"])
+
+    for relative, document in screen_blueprints.items():
+        page = document.get("page")
+        if not isinstance(page, dict):
+            continue
+
+        template = page.get("template")
+        if isinstance(template, dict):
+            template_id = template.get("id", "")
+            if not _is_todo(template_id) and template_id not in valid_templates:
+                errors.append(f"{relative}: page.template.id {template_id!r} 未在 page-template-registry 中登记")
+
+        regions = page.get("regions")
+        if isinstance(regions, list):
+            for region in regions:
+                if not isinstance(region, dict):
+                    continue
+                region_id = str(region.get("id") or "?")
+                slots = region.get("slots")
+                if isinstance(slots, dict):
+                    for slot_key in slots.keys():
+                        if not _is_todo(slot_key) and slot_key not in valid_slots:
+                            errors.append(f"{relative}: region {region_id} 引用未登记 slot {slot_key!r}")
+
+        actions = page.get("actions")
+        if isinstance(actions, list):
+            for action in actions:
+                if not isinstance(action, dict):
+                    continue
+                action_id = action.get("action", "")
+                if _is_todo(action_id):
+                    continue
+                if action_id not in valid_actions:
+                    errors.append(f"{relative}: 引用未登记 action {action_id!r}")
+                    continue
+                slot_override = action.get("slot", "")
+                forbidden = valid_actions[action_id].get("forbidden_slots") or []
+                if not _is_todo(slot_override) and slot_override in forbidden:
+                    errors.append(f"{relative}: action {action_id!r} 禁止使用 slot {slot_override!r}")
+
+    if isinstance(nav_registry, dict):
+        for transition in nav_registry.get("transitions", []) or []:
+            if not isinstance(transition, dict):
+                continue
+            tid = str(transition.get("id") or "?")
+            for field in ("from", "to"):
+                page_id = transition.get(field, "")
+                if not _is_todo(page_id) and page_id not in page_ids:
+                    errors.append(
+                        f"navigation-transition {tid}: {field}={page_id!r} 未在 process-task-interface / screen-blueprints 中登记"
+                    )
+
+    return errors
 
 
 def validate_project(root: Path, index: dict[str, Any], contracts: dict[str, Any]) -> list[str]:
@@ -377,6 +862,11 @@ def validate_project(root: Path, index: dict[str, Any], contracts: dict[str, Any
     for relative, document in documents.items():
         if "blueprint_sha256" in document and document.get("blueprint_sha256") != blueprint_sha:
             errors.append(f"{relative}: blueprint_sha256 与 baseline 不一致")
+    errors.extend(_cross_check_component_usage(documents))
+    errors.extend(_cross_check_style_governance(root, documents))
+    errors.extend(_cross_check_page_composition(root, documents))
+    errors.extend(_cross_check_state_data_model_governance(root, documents))
+    errors.extend(_cross_check_api_http_client_governance(root, documents))
     brief = root / ".trellis/spec/guides/frontend/FRONTEND-IMPLEMENTATION-BRIEF.md"
     if not brief.is_file():
         errors.append("缺少 FRONTEND-IMPLEMENTATION-BRIEF.md")

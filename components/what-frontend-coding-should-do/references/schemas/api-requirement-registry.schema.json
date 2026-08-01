@@ -25,7 +25,11 @@
     },
     "requirement-type": {
       "enum": ["query", "command", "async_task", "file", "realtime"],
-      "description": "query = read; command = write (needs concurrency/idempotency); async_task = long-running; file = upload/download; realtime = push/stream."
+      "description": "Legacy coarse category. query = read; command = write (needs concurrency/idempotency); async_task = long-running; file = upload/download; realtime = push/stream. Prefer classification for the 8-class scheme."
+    },
+    "request-class": {
+      "enum": ["QUERY", "COMMAND", "AUTH", "SESSION_REFRESH", "FILE_UPLOAD", "FILE_DOWNLOAD", "ASYNC_JOB", "STREAM"],
+      "description": "One of the 8 canonical request classes (log-20260730-3.md section 14)."
     },
     "api-requirement": {
       "type": "object",
@@ -34,7 +38,40 @@
         "id": {"type": "string", "minLength": 1, "pattern": "^[A-Z][A-Z0-9_]*(?:\\.[A-Z0-9_]+)+$", "description": "Stable requirement id, e.g. API_REQ.BUC.GET_DETAIL, API_REQ.BUC.UPDATE."},
         "name_zh": {"type": "string"},
         "type": {"$ref": "#/$defs/requirement-type"},
+        "classification": {"$ref": "#/$defs/request-class", "description": "8-class request classification. Derived from action semantics and request-classification.yaml."},
         "status": {"$ref": "#/$defs/requirement-status"},
+        "capability_id": {"type": "string", "minLength": 1, "description": "Stable capability id, e.g. CAPABILITY.BUC.VIEW."},
+        "aggregation_key": {"type": "string", "minLength": 1, "description": "Consistency boundary / business object used to group demands, e.g. BUC."},
+        "demanded_by_screens": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "Screen Blueprint page ids that demand this capability."},
+        "demanded_by_actions": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "Action semantic ids that demand this capability."},
+        "consistency_boundary": {"enum": ["page", "business_object", "user_session", "realtime"], "description": "Scope within which the request must be consistent."},
+        "permission_boundary": {"type": "string", "description": "Capability/permission boundary for this requirement."},
+        "performance_budget": {
+          "type": "object",
+          "properties": {
+            "timeout_ms": {"type": "integer", "minimum": 0},
+            "max_response_bytes": {"type": "integer", "minimum": 0},
+            "p95_response_ms": {"type": "integer", "minimum": 0}
+          },
+          "additionalProperties": true
+        },
+        "command_payload": {
+          "type": "object",
+          "properties": {
+            "fields": {"type": "array", "items": {"type": "string"}}
+          },
+          "additionalProperties": true
+        },
+        "success_effect": {"type": "array", "items": {"type": "string"}, "description": "Side-effects expected after a successful command, e.g. update-detail-query."},
+        "traceability": {
+          "type": "object",
+          "properties": {
+            "state_machine_id": {"type": "string"},
+            "data_model_ids": {"type": "array", "items": {"type": "string"}},
+            "error_mappings": {"type": "array", "items": {"type": "string"}}
+          },
+          "additionalProperties": true
+        },
         "source": {
           "type": "object",
           "required": ["page"],

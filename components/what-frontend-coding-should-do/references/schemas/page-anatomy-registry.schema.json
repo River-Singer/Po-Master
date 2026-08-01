@@ -22,7 +22,7 @@
     "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "page-slot": {
       "type": "object",
-      "required": ["id", "name_zh"],
+      "required": ["id", "name_zh", "allowed_component_categories"],
       "properties": {
         "id": {"type": "string", "minLength": 1, "description": "Stable slot id, e.g. PAGE_SLOT.BACK_NAVIGATION, PAGE_SLOT.TITLE, PAGE_SLOT.STATUS, PAGE_SLOT.PRIMARY_ACTIONS, PAGE_SLOT.SECONDARY_ACTIONS, PAGE_SLOT.CONTEXT_ACTIONS, PAGE_SLOT.FILTERS, PAGE_SLOT.SUMMARY, PAGE_SLOT.CONTENT, PAGE_SLOT.SIDEBAR, PAGE_SLOT.FOOTER_ACTIONS, PAGE_SLOT.SAVE_STATUS, PAGE_SLOT.FEEDBACK."},
         "name_zh": {"type": "string", "minLength": 1},

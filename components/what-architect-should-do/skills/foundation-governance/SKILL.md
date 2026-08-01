@@ -112,6 +112,39 @@ src/
 
 class 不是稳定索引（scoped CSS / CSS Modules / 自动生成 class / 第三方内部 class / Theme / Headless / 原生元素都会让 class 不稳定）。稳定索引是**语义组件 ID**（见 `component-selection-register`）。class 命名规则属项目 overlay，但必须存在并登记；禁止业务页面新建全局 class 覆盖基础组件。
 
+## 四层注册表（Token / Component / Pattern / Vendor Adapter）
+
+前端基础治理的事实源是四层注册表，全部位于 `outputs/frontend/10_planned/`，由 `compile_frontend_governance_factsources.py` + `compile_frontend_page_composition.py` 产出：
+
+| 层 | 事实源 | 作用 |
+|---|---|---|
+| Token Registry | `style-ownership-registry.yaml` | 唯一全局样式入口、Token 事实源、每层样式所有者 |
+| Component Registry | `component-registry.yaml` | 允许使用的标准组件静态字典（语义 capability_id -> 实现） |
+| Pattern Registry | `pattern-registry.yaml` | 多组件组合模式（PATTERN.* -> composes[]） |
+| Vendor Adapter Registry | `vendor-adapter-registry.yaml` | 第三方库适配层（library -> adapter_dir，业务页禁止直接 import） |
+
+**初始组件集**：新项目的 `component-registry.yaml` / `pattern-registry.yaml` 由包级 seed 资产开箱填充，不必从零登记：
+
+- `assets/default-libraries/default-component-library.yaml` - 约 50 个核心组件（typography/control/data/chart/overlay/feedback/layout/nav/form 九大类）
+- `assets/default-libraries/default-pattern-library.yaml` - 12 个常用 Pattern
+- `assets/default-libraries/high-risk-component-list.yaml` - 必须 POC -> APPROVED 的高风险能力清单
+
+项目可在自己的 registry 中增删覆盖。一个语义 ID 可对应多个实现（`implementations[]`，按 context：default/readonly/form/grid_row/grid_cell/...）。
+
+## 禁止自造组件门禁（fail-closed）
+
+"先设计组件 -> 再取组件 -> 禁止自造" 是硬门禁，三处独立 fail-closed：
+
+1. **COMPONENT-GAP 编译器** `compile_frontend_component_gaps.py`：Screen Blueprint 的 `region.component` 引用了不在 Component/Pattern Registry 的能力时，自动生成 `COMPONENT-GAP` 记录并入 `component-selection-register.component_gaps`。AI 不得自造组件，只能创建 gap 记录等设计系统补齐。
+2. **契约校验** `validate_frontend_delivery.py` 的 `validate_project`：跨文档检查 Screen Blueprint 引用的每个 component 必须在 registry 中登记（`no_unregistered_component_usage`）。
+3. **P2 实施授权** `manage_frontend_lifecycle._authorize_v3`：授权实施前校验 scope 内所有引用组件已登记、高风险组件已 APPROVED、无 `blocked` 状态的 gap。
+
+高风险组件（可编辑表格/图表/富文本/代码编辑器/文件上传/PDF/日期/树）必须走 `UNASSESSED -> REQUIREMENTS_DEFINED -> CANDIDATE -> POC_REQUIRED -> POC_PASSED -> APPROVED`。
+
+## 第三方直接 import 扫描
+
+`scan_unauthorized_vendor_usage.py` 扫描业务目录（`src/features/**`、`src/pages/**`、`src/views/**`）是否直接 import 高风险第三方库（ag-grid/echarts/monaco/element-plus/ant-design-vue）。命中即违规——业务页面必须通过 adapter_dir 的封装组件（`Master*`）引用，禁止直接 import 第三方底层库。adapter_dir 自身豁免。
+
 ## 第三方组件接入规则
 
 每引入一个第三方组件（AG Grid / ECharts / Monaco / 富文本 / 日期 / 文件上传 / PDF 等），都必须写适配规则：

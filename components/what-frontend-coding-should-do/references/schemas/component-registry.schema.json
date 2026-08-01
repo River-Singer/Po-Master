@@ -20,6 +20,22 @@
   "additionalProperties": true,
   "$defs": {
     "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "implementation-context": {
+      "enum": ["default", "readonly", "form", "grid_row", "grid_cell", "detail", "inline", "compact", "print", "preview"],
+      "description": "Rendering context that selects this implementation. 'default' mirrors canonical_implementation."
+    },
+    "implementation": {
+      "type": "object",
+      "required": ["context", "component", "file"],
+      "properties": {
+        "context": {"$ref": "#/$defs/implementation-context"},
+        "component": {"type": "string", "minLength": 1},
+        "import": {"type": "string", "description": "Public API import path, e.g. @/shared/ui."},
+        "file": {"type": "string", "minLength": 1},
+        "notes": {"type": "string"}
+      },
+      "additionalProperties": true
+    },
     "component-entry": {
       "type": "object",
       "required": ["capability_id", "name_zh", "category"],
@@ -36,6 +52,11 @@
             "file": {"type": "string", "minLength": 1}
           },
           "additionalProperties": true
+        },
+        "implementations": {
+          "type": "array",
+          "description": "One semantic capability may map to multiple concrete implementations, each scoped to a rendering context (doc/.archive/log-20260730.md section 2). E.g. DATA.STATUS_BADGE has a readonly badge, a grid-cell renderer, and a form display variant. When present, canonical_implementation is the default; implementations[] is the authoritative context->impl map.",
+          "items": {"$ref": "#/$defs/implementation"}
         },
         "class": {"type": "string", "description": "CSS class / tag, e.g. .master-checkbox."},
         "tokens": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Design tokens this component consumes."},

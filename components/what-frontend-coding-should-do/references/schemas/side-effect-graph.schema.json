@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/side-effect-graph.schema.json",
+  "title": "PoMaster Frontend Side-effect Graph",
+  "description": "Machine-readable factsource recording action -> request -> state change -> next action edges. Lives at outputs/frontend/10_planned/side-effect-graph.yaml. Prevents infinite loops, unbounded retries and orphaned state changes.",
+  "type": "object",
+  "required": ["document_type", "schema_version", "edges"],
+  "properties": {
+    "document_type": {"const": "side-effect-graph"},
+    "schema_version": {"const": 1},
+    "blueprint_sha256": {"$ref": "#/$defs/sha256"},
+    "updated_at": {"type": "string"},
+    "edges": {
+      "type": "array",
+      "minItems": 0,
+      "items": {"$ref": "#/$defs/edge"},
+      "description": "Directed edges representing causality. Empty graph is valid only when there are no side-effect-bearing actions."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "edge": {
+      "type": "object",
+      "required": ["id", "source", "target", "trigger"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "source": {"type": "string", "minLength": 1, "description": "Source action or state id."},
+        "target": {"type": "string", "minLength": 1, "description": "Target action or state id."},
+        "trigger": {"type": "string", "minLength": 1, "description": "Event/action id that fires the edge."},
+        "request_id": {"type": "string", "description": "API requirement id invoked along this edge, if any."},
+        "state_changes": {"type": "array", "items": {"type": "string"}, "description": "State ids mutated by traversing this edge."},
+        "max_retries": {"type": "integer", "minimum": 0, "description": "Maximum automatic retries; 0 means no retry."},
+        "cleanup_on_error": {"type": "array", "items": {"type": "string"}, "description": "Cleanup actions/state resets on failure."},
+        "description": {"type": "string"}
+      },
+      "additionalProperties": true
+    }
+  }
+}
