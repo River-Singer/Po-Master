@@ -231,6 +231,8 @@ pomaster/
 │  ├─ aggregate_maintenance_receipts.py
 │  ├─ validate_output_ownership.py
 │  ├─ audit_spec_intrusion.py
+│  ├─ compile_indexes.py
+│  ├─ evaluate_semantic_completeness.py
 │  ├─ install_spec_enforcement.py
 │  ├─ pomaster.py
 │  ├─ pomaster_transaction.py
@@ -326,6 +328,8 @@ pomaster/
    │  │  ├─ backend_guide_contract.py
    │  │  ├─ compile_backend_anatomy.py
    │  │  ├─ compile_backend_brief.py
+   │  │  ├─ compile_backend_verified_artifacts.py
+   │  │  ├─ evaluate_backend_gates.py
    │  │  ├─ manage_backend_contract_response.py
    │  │  ├─ manage_backend_lifecycle.py
    │  │  ├─ manage_backend_outputs.py

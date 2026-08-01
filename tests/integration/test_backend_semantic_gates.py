@@ -1,0 +1,466 @@
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+
+PACKAGE_ROOT = Path(__file__).resolve().parents[2]
+BACKEND_SCRIPT_ROOT = (
+    PACKAGE_ROOT / "components" / "what-backend-coding-should-do" / "scripts"
+)
+COMPILER_SCRIPT_PATH = BACKEND_SCRIPT_ROOT / "compile_backend_verified_artifacts.py"
+GATE_SCRIPT_PATH = BACKEND_SCRIPT_ROOT / "evaluate_backend_gates.py"
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(BACKEND_SCRIPT_ROOT))
+
+import compile_backend_verified_artifacts as compiler  # noqa: E402
+import evaluate_backend_gates as gate_eval  # noqa: E402
+import manage_backend_lifecycle as lifecycle  # noqa: E402
+import manage_backend_outputs as backend_outputs  # noqa: E402
+
+
+class BackendSemanticGatesTests(unittest.TestCase):
+    def make_project(self) -> tuple[tempfile.TemporaryDirectory[str], Path]:
+        temporary = tempfile.TemporaryDirectory()
+        project = Path(temporary.name) / "project"
+        project.mkdir()
+        return temporary, project
+
+    def run_compiler_cli(
+        self, project: Path, *, confirm: bool = False
+    ) -> subprocess.CompletedProcess[str]:
+        cmd = [
+            sys.executable,
+            os.fspath(COMPILER_SCRIPT_PATH),
+            "--project-root",
+            os.fspath(project),
+        ]
+        if confirm:
+            cmd.append("--confirm")
+        return subprocess.run(
+            cmd,
+            check=False,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+
+    def run_gate_cli(self, project: Path) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, os.fspath(GATE_SCRIPT_PATH), "--project-root", os.fspath(project)],
+            check=False,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+
+    def fake_governance_runner(self, *_args: object, **_kwargs: object) -> dict[str, object]:
+        return {
+            "ok": True,
+            "blocked": False,
+            "changed": False,
+            "dry_run": True,
+            "provider": "backend-hard-spec",
+            "provider_tree_sha256": "a" * 64,
+            "changed_baseline_files": [],
+        }
+
+    def _fill_b0_b2(self, project: Path) -> None:
+        backend_outputs.initialize_outputs(project, confirm=True)
+
+        bp_path = project / "outputs/backend/00_input/bp-baseline-reference.md"
+        bp_text = bp_path.read_text(encoding="utf-8")
+        bp_path.write_text(
+            bp_text.replace("SHA-256：待填写", f"SHA-256：{'c' * 64}").replace(
+                "baseline ID/版本：待填写", "baseline ID/版本：bp-1"
+            ),
+            encoding="utf-8",
+            newline="\n",
+        )
+
+        planned_root = project / "outputs/backend/10_planned"
+        for path in sorted(planned_root.rglob("*.md")):
+            text = path.read_text(encoding="utf-8")
+            if "- 状态：planned" not in text:
+                continue
+            path.write_text(
+                text.rstrip() + "\n\n本文件已完成计划内容。\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+
+        lifecycle_path = project / "outputs/backend/10_planned/00-lifecycle.md"
+        lifecycle_text = lifecycle_path.read_text(encoding="utf-8")
+        lifecycle_path.write_text(
+            lifecycle_text.replace(
+                "| B2 实施授权 | 待填写 | 用户授权且 hard-spec 已注入 | 待填写 |",
+                "| B2 实施授权 | 已授权 | 用户授权且 hard-spec 已注入 | 任务已授权 |",
+            ).replace("Trellis task：待填写", "Trellis task：task-1"),
+            encoding="utf-8",
+            newline="\n",
+        )
+
+    def _write_verified(
+        self, project: Path, name: str, body: str, status: str = "verified"
+    ) -> None:
+        path = project / f"outputs/backend/20_verified/{name}"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        text = f"# {name}\n\n- 状态：{status}\n{body}\n\n本文件内容已完成核验。\n"
+        path.write_text(text, encoding="utf-8", newline="\n")
+
+    def _evidence_file(self, project: Path, relative: str) -> Path:
+        path = project / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("evidence", encoding="utf-8", newline="\n")
+        return path
+
+    def test_b3_b7_blocked_after_init(self) -> None:
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        self._fill_b0_b2(project)
+
+        report = gate_eval.evaluate_backend_gates(project)
+
+        self.assertIn("B3", report["blocked_gates"])
+        self.assertIn("B4", report["blocked_gates"])
+        self.assertIn("B5", report["blocked_gates"])
+        self.assertIn("B6", report["blocked_gates"])
+        self.assertIn("B7", report["blocked_gates"])
+        self.assertIn("B0", report["passed_gates"])
+        self.assertIn("B1", report["passed_gates"])
+        self.assertIn("B2", report["passed_gates"])
+
+    def test_b3_blocked_without_repository_code_evidence(self) -> None:
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        self._fill_b0_b2(project)
+
+        self._write_verified(
+            project,
+            "02-code-anatomy.md",
+            "- verification snapshot：snap\n",
+            status="verified",
+        )
+        self._write_verified(
+            project,
+            "01-architecture-implementation-map.md",
+            "- verification snapshot：snap\n\n| 计划决策 ID | 真实模块 | 构建产物 | 部署单元 | 运行证据 | 结论 | Drift ID |\n|---|---|---|---|---|---|---|\n| ARCH-1 | mod | artifact | unit | run | matched | D1 |\n",
+            status="verified",
+        )
+
+        report = gate_eval.evaluate_backend_gates(project)
+
+        b3 = next(g for g in report["gates"] if g["id"] == "B3")
+        self.assertEqual("blocked", b3["state"])
+        self.assertTrue(
+            any("evidence_path[repository-code]" in b for b in b3["blockers"]),
+            b3["blockers"],
+        )
+        self.assertIn("B4", report["blocked_gates"])
+
+    def test_b4_blocked_without_api_contract_reference(self) -> None:
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        self._fill_b0_b2(project)
+
+        self._write_verified(
+            project,
+            "03-api-implementation-map.md",
+            "- verification snapshot：snap\n- evidence_path[api-contract]: src/api.yaml\n",
+            status="verified",
+        )
+        self._evidence_file(project, "src/api.yaml")
+
+        report = gate_eval.evaluate_backend_gates(project)
+
+        b4 = next(g for g in report["gates"] if g["id"] == "B4")
+        self.assertEqual("blocked", b4["state"])
+        self.assertTrue(
+            any("06-api-contract-plan.md" in b for b in b4["blockers"]),
+            b4["blockers"],
+        )
+
+    def test_b5_blocked_without_migration_schema_evidence(self) -> None:
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        self._fill_b0_b2(project)
+
+        self._write_verified(
+            project,
+            "04-database-implementation-map.md",
+            "- verification snapshot：snap\n- planned schema 引用：`outputs/backend/10_planned/07-database-schema-plan.md`\n",
+            status="verified",
+        )
+
+        report = gate_eval.evaluate_backend_gates(project)
+
+        b5 = next(g for g in report["gates"] if g["id"] == "B5")
+        self.assertEqual("blocked", b5["state"])
+        self.assertTrue(
+            any("evidence_path[migration-schema]" in b for b in b5["blockers"]),
+            b5["blockers"],
+        )
+
+    def test_b6_blocked_without_tests_evidence(self) -> None:
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        self._fill_b0_b2(project)
+
+        self._write_verified(
+            project,
+            "05-runtime-deployment-map.md",
+            "- verification snapshot：snap\n- evidence_path[runtime-deployment]: src/deploy.yaml\n",
+            status="verified",
+        )
+        self._write_verified(
+            project,
+            "06-test-evidence.md",
+            "- verification snapshot：snap\n",
+            status="verified",
+        )
+        self._evidence_file(project, "src/deploy.yaml")
+
+        report = gate_eval.evaluate_backend_gates(project)
+
+        b6 = next(g for g in report["gates"] if g["id"] == "B6")
+        self.assertEqual("blocked", b6["state"])
+        self.assertTrue(
+            any("evidence_path[tests]" in b for b in b6["blockers"]),
+            b6["blockers"],
+        )
+
+    def _make_b3_b6_ready(self, project: Path) -> None:
+        self._evidence_file(project, "src/code.py")
+        self._evidence_file(project, "src/migration.sql")
+        self._evidence_file(project, "src/api.yaml")
+        self._evidence_file(project, "src/tests.py")
+        self._evidence_file(project, "src/deploy.yaml")
+
+        self._write_verified(
+            project,
+            "00-verification-snapshot.md",
+            "- Trellis task：task-1\n"
+            "- review range：base..head\n"
+            "- repository revision：rev-1\n"
+            "- BP baseline：bp-1\n"
+            "- 验证时间：2026-08-01\n"
+            "- evidence_path[repository-code]: src/code.py\n"
+            "- evidence_path[migration-schema]: src/migration.sql\n"
+            "- evidence_path[api-contract]: src/api.yaml\n"
+            "- evidence_path[tests]: src/tests.py\n"
+            "- evidence_path[runtime-deployment]: src/deploy.yaml\n",
+            status="verified",
+        )
+        self._write_verified(
+            project,
+            "02-code-anatomy.md",
+            "- verification snapshot：snap\n- evidence_path[repository-code]: src/code.py\n",
+            status="verified",
+        )
+        self._write_verified(
+            project,
+            "01-architecture-implementation-map.md",
+            "- verification snapshot：snap\n"
+            "- evidence_path: src/code.py\n"
+            "\n| 计划决策 ID | 真实模块 | 构建产物 | 部署单元 | 运行证据 | 结论 | Drift ID |\n"
+            "|---|---|---|---|---|---|---|\n| ARCH-1 | mod | artifact | unit | run | matched | D1 |\n",
+            status="verified",
+        )
+        self._write_verified(
+            project,
+            "03-api-implementation-map.md",
+            "- verification snapshot：snap\n- planned API 契约引用：`outputs/backend/10_planned/06-api-contract-plan.md`\n- evidence_path[api-contract]: src/api.yaml\n",
+            status="verified",
+        )
+        self._write_verified(
+            project,
+            "04-database-implementation-map.md",
+            "- verification snapshot：snap\n- planned schema 引用：`outputs/backend/10_planned/07-database-schema-plan.md`\n- evidence_path[migration-schema]: src/migration.sql\n",
+            status="verified",
+        )
+        self._write_verified(
+            project,
+            "05-runtime-deployment-map.md",
+            "- verification snapshot：snap\n- evidence_path[runtime-deployment]: src/deploy.yaml\n",
+            status="verified",
+        )
+        self._write_verified(
+            project,
+            "06-test-evidence.md",
+            "- verification snapshot：snap\n- evidence_path[tests]: src/tests.py\n",
+            status="verified",
+        )
+        self._write_verified(
+            project,
+            "07-drift-register.md",
+            "- verification snapshot：snap\n"
+            "- evidence_path: src/code.py\n"
+            "\n| Drift ID | 计划引用 | 实际证据 | 风险级别 | 影响 | 处置 | Owner | 截止/复审 | 状态 |\n"
+            "|---|---|---|---|---|---|---|---|---|\n| D1 | plan | evidence | 低 | none | accepted | owner | 2026-12-31 | closed |\n",
+            status="verified",
+        )
+
+    def test_b3_b6_pass_but_b7_blocked_by_anatomy_not_current(self) -> None:
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        self._fill_b0_b2(project)
+        self._make_b3_b6_ready(project)
+
+        report = gate_eval.evaluate_backend_gates(project)
+
+        for gate_id in ("B3", "B4", "B5", "B6"):
+            gate = next(g for g in report["gates"] if g["id"] == gate_id)
+            self.assertEqual("passed", gate["state"], gate["blockers"])
+        b7 = next(g for g in report["gates"] if g["id"] == "B7")
+        self.assertEqual("blocked", b7["state"])
+        self.assertTrue(
+            any("Anatomy" in b for b in b7["blockers"]),
+            b7["blockers"],
+        )
+
+    def test_b7_passes_when_anatomy_is_current(self) -> None:
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        self._fill_b0_b2(project)
+        self._make_b3_b6_ready(project)
+
+        receipt_dir = project / "outputs/backend/20_verified/receipts"
+        receipt_dir.mkdir(parents=True, exist_ok=True)
+        receipt = receipt_dir / "task-1.verified.md"
+        receipt.write_text(
+            "# 后端维护验证收据\n\n"
+            "- 状态：verified\n"
+            "- Trellis task：task-1\n"
+            "- review range：base..head\n"
+            "- repository revision：rev-1\n"
+            "- BP baseline：bp-1\n"
+            "- verified source digest：`" + "0" * 64 + "`\n"
+            "- 结论：当前任务范围的后端实现证据已通过生命周期核对。\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+
+        from backend_guide_contract import compile_guide
+
+        compile_guide(project, "anatomy", confirm=True)
+
+        report = gate_eval.evaluate_backend_gates(project)
+
+        b7 = next(g for g in report["gates"] if g["id"] == "B7")
+        self.assertEqual("passed", b7["state"], b7["blockers"])
+        self.assertTrue(report["ok"], report["semantic_blockers"])
+
+    def test_compiler_dry_run_does_not_write(self) -> None:
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+
+        result = self.run_compiler_cli(project)
+
+        self.assertEqual(0, result.returncode, result.stderr)
+        parsed = json.loads(result.stdout)
+        self.assertTrue(parsed["dry_run"])
+        self.assertEqual(8, len(parsed["plan"]))
+        for entry in parsed["plan"]:
+            self.assertIn(entry["action"], ("create", "refresh"))
+        self.assertFalse((project / "outputs/backend/20_verified").exists())
+
+    def test_compiler_confirm_generates_expected_cross_references(self) -> None:
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        self._fill_b0_b2(project)
+
+        arch_path = project / "outputs/backend/10_planned/01-architecture-decision.md"
+        arch_text = arch_path.read_text(encoding="utf-8")
+        arch_path.write_text(
+            arch_text.replace("决策 ID：ARCH-待填写", "决策 ID：ARCH-001"),
+            encoding="utf-8",
+            newline="\n",
+        )
+        api_path = project / "outputs/backend/10_planned/06-api-contract-plan.md"
+        api_text = api_path.read_text(encoding="utf-8")
+        api_path.write_text(
+            api_text.replace(
+                "| 待填写 | 待填写 | 待填写 | 待填写 | 待填写 | 待填写 | 待填写 | 待填写 | 待填写 | 待填写 |",
+                "| GET | /users | public | id | list | 400 | yes | no | openapi.yaml | snap |",
+            ),
+            encoding="utf-8",
+            newline="\n",
+        )
+
+        result = self.run_compiler_cli(project, confirm=True)
+
+        self.assertEqual(0, result.returncode, result.stderr)
+        parsed = json.loads(result.stdout)
+        self.assertFalse(parsed["dry_run"])
+        self.assertEqual(8, len(parsed["written"]))
+
+        arch_map = project / "outputs/backend/20_verified/01-architecture-implementation-map.md"
+        self.assertIn("ARCH-001", arch_map.read_text(encoding="utf-8"))
+        api_map = project / "outputs/backend/20_verified/03-api-implementation-map.md"
+        api_map_text = api_map.read_text(encoding="utf-8")
+        self.assertIn("GET", api_map_text)
+        self.assertIn("/users", api_map_text)
+        self.assertIn("06-api-contract-plan.md", api_map_text)
+
+        for name in compiler.VERIFIED_FILES:
+            text = (project / f"outputs/backend/20_verified/{name}").read_text(encoding="utf-8")
+            self.assertIn("- 状态：unverified", text)
+
+    def test_compiler_does_not_overwrite_existing_substantive_content(self) -> None:
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        self._fill_b0_b2(project)
+
+        existing = project / "outputs/backend/20_verified/03-api-implementation-map.md"
+        existing.parent.mkdir(parents=True, exist_ok=True)
+        existing.write_text(
+            "# API 实现核对\n\n- 状态：verified\n- verification snapshot：snap\n\n已有内容。\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+
+        result = self.run_compiler_cli(project, confirm=True)
+
+        self.assertEqual(0, result.returncode, result.stderr)
+        parsed = json.loads(result.stdout)
+        self.assertIn("03-api-implementation-map.md", parsed["skipped"])
+        self.assertIn("已有内容。", existing.read_text(encoding="utf-8"))
+
+    def test_compiler_confirm_does_not_make_gates_pass(self) -> None:
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        self._fill_b0_b2(project)
+        self.run_compiler_cli(project, confirm=True)
+
+        report = gate_eval.evaluate_backend_gates(project)
+
+        self.assertFalse(report["ok"])
+        self.assertIn("B3", report["blocked_gates"])
+        self.assertIn("B4", report["blocked_gates"])
+        self.assertIn("B5", report["blocked_gates"])
+        self.assertIn("B6", report["blocked_gates"])
+        self.assertIn("B7", report["blocked_gates"])
+
+    def test_closeout_blocked_by_b3_b7(self) -> None:
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        self._fill_b0_b2(project)
+
+        with self.assertRaisesRegex(lifecycle.BackendLifecycleError, "B3-B7"):
+            lifecycle.execute_backend_command(
+                project,
+                "closeout",
+                "task-1",
+                "base..head",
+                governance_runner=self.fake_governance_runner,
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()

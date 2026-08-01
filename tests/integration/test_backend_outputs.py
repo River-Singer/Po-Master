@@ -51,7 +51,7 @@ class BackendOutputTests(unittest.TestCase):
     def test_template_manifest_contains_all_prd_documents(self) -> None:
         manifest = BACKEND_OUTPUTS._template_manifest()
         self.assertEqual(set(BACKEND_OUTPUTS.REQUIRED_RELATIVE_FILES), set(manifest))
-        self.assertEqual(28, len(manifest))
+        self.assertEqual(33, len(manifest))
 
         planned = {
             path
@@ -64,7 +64,7 @@ class BackendOutputTests(unittest.TestCase):
             if path.startswith("outputs/backend/20_verified/")
             and "/receipts/" not in path
         }
-        self.assertEqual(14, len(planned))
+        self.assertEqual(19, len(planned))
         self.assertEqual(8, len(verified))
         self.assertIn(
             "outputs/backend/10_planned/01-architecture-decision.md", manifest

@@ -401,10 +401,33 @@ class PoMasterCloseoutSequenceTests(unittest.TestCase):
         )
         self.assertIn("Do not modify, wrap, hook, shadow, or duplicate", root_skill)
 
-    def test_root_closeout_projects_lifecycle_receipt_and_current_state_atomically(self) -> None:
+    def test_root_closeout_reports_semantic_completeness_and_blocks_confirmed_when_not_ready(self) -> None:
         status_path = self.root / "outputs/frontend/10_planned/00_lifecycle.yaml"
         write(status_path, self.ready_lifecycle())
+        # Dry-run still produces the closeout projection and reports semantic blockers.
         result = subprocess.run(
+            [
+                sys.executable, str(POMASTER_CLI), "--project-root", str(self.root),
+                "--task-id", TASK, "--review-range", self.review_range, "closeout",
+            ],
+            cwd=self.root,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            capture_output=True,
+            check=False,
+            env={**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"},
+        )
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        report = json.loads(result.stdout)
+        self.assertFalse(report["committed"])
+        self.assertIn("outputs/frontend/10_planned/00_lifecycle.yaml", report["changed_outputs"])
+        self.assertIn(f"outputs/frontend/20_verified/receipts/{TASK}.maintenance.yaml", report["changed_outputs"])
+        self.assertIn("outputs/frontend/20_verified/08_current-state.yaml", report["changed_outputs"])
+        self.assertIn("semantic_completeness", report)
+        self.assertFalse(report["semantic_completeness"]["ok"])
+        # Confirmed closeout is blocked because semantic completeness is not satisfied.
+        confirmed = subprocess.run(
             [
                 sys.executable, str(POMASTER_CLI), "--project-root", str(self.root),
                 "--task-id", TASK, "--review-range", self.review_range, "--confirm", "closeout",
@@ -417,15 +440,14 @@ class PoMasterCloseoutSequenceTests(unittest.TestCase):
             check=False,
             env={**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"},
         )
-        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        report = json.loads(result.stdout)
-        self.assertIn("outputs/frontend/10_planned/00_lifecycle.yaml", report["changed_outputs"])
-        self.assertIn(f"outputs/frontend/20_verified/receipts/{TASK}.maintenance.yaml", report["changed_outputs"])
-        self.assertIn("outputs/frontend/20_verified/08_current-state.yaml", report["changed_outputs"])
-        lifecycle = json.loads(status_path.read_text(encoding="utf-8"))
-        self.assertEqual("blocked", lifecycle["gates"]["P7"]["state"])
-        state = json.loads((self.root / "outputs/frontend/20_verified/08_current-state.yaml").read_text(encoding="utf-8"))
-        self.assertEqual("blocked", state["delivery_state"])
+        self.assertNotEqual(0, confirmed.returncode, confirmed.stdout)
+        confirmed_report = json.loads(confirmed.stdout)
+        self.assertFalse(confirmed_report["ok"])
+        self.assertTrue(
+            any("semantic completeness blocked closeout" in error for error in confirmed_report["errors"]),
+            confirmed_report,
+        )
+        self.assertFalse(confirmed_report["committed"])
 
 
 if __name__ == "__main__":

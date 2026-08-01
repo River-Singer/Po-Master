@@ -62,6 +62,14 @@ from pomaster_transaction import (  # noqa: E402
     commit,
     recover,
 )
+from compile_indexes import (  # noqa: E402
+    IndexCompiler,
+    IndexError as CompileIndexError,
+    OUTPUT_PATHS as INDEX_OUTPUT_PATHS,
+)
+from evaluate_semantic_completeness import (  # noqa: E402
+    evaluate_semantic_completeness,
+)
 
 sys.path.insert(0, str(BACKEND_SCRIPTS))
 from manage_backend_lifecycle import (  # noqa: E402
@@ -71,6 +79,15 @@ from manage_backend_lifecycle import (  # noqa: E402
 
 
 TASK_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+
+
+def _configure_utf8_console() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(encoding="utf-8")
+
+
 CONDITIONS = (
     "business_scope",
     "frontend_development",
@@ -399,6 +416,7 @@ def _validate_scope(args: argparse.Namespace) -> None:
 def _plan(args: argparse.Namespace) -> tuple[dict[str, bytes], dict[str, Any]]:
     root = args.project_root.resolve()
     payloads: dict[str, bytes] = {}
+    index_metadata: dict[str, Any] | None = None
     if args.command == "prepare":
         existing_matrix, _existing_matrix_bytes = _load_optional(root, MATRIX_PATH)
         matrix = reconcile_matrix(root, existing_matrix)
@@ -429,32 +447,77 @@ def _plan(args: argparse.Namespace) -> tuple[dict[str, bytes], dict[str, Any]]:
         payloads[f"{MAINTENANCE_RECEIPT_ROOT}/{args.task_id}.maintenance.yaml"] = canonical(domain_receipt)
     current_state = build_current_state(root, args.task_id, args.review_range, overlay=payloads)
     payloads[STATE_PATH] = canonical(current_state)
+
+    if getattr(args, "compile_indexes", False):
+        try:
+            compiler = IndexCompiler(root, task_id=args.task_id)
+            index_payloads = compiler.compile_all()
+            payloads.update(index_payloads)
+            index_metadata = {
+                "task_id": compiler.task_id,
+                "missing_sources": compiler.catalog.missing_sources,
+                "source_errors": compiler.catalog.source_errors,
+            }
+        except CompileIndexError as exc:
+            raise PomasterError(f"index compilation failed: {exc}") from exc
+
     source_generation = digest_value({
         "task_id": args.task_id,
         "review_range": args.review_range,
         "outputs": [{"path": path, "sha256": digest_bytes(payload)} for path, payload in sorted(payloads.items())],
     })
-    return payloads, {"current_state": current_state, "source_generation_sha256": source_generation}
+    metadata: dict[str, Any] = {"current_state": current_state, "source_generation_sha256": source_generation}
+    if index_metadata is not None:
+        metadata["index_compilation"] = index_metadata
+    return payloads, metadata
 
 
 def main(argv: list[str] | None = None) -> int:
+    _configure_utf8_console()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project-root", type=Path, default=Path.cwd())
     parser.add_argument("--task-id", default="current-task")
     parser.add_argument("--review-range", default="working-tree")
     parser.add_argument(
         "--lane",
-        choices=("frontend", "backend"),
+        choices=("frontend", "backend", "architect", "designer", "documenter"),
         default="frontend",
         help="Lifecycle lane; frontend remains the backward-compatible default",
     )
     parser.add_argument("--confirm", action="store_true")
+    parser.add_argument(
+        "--compile-indexes",
+        action="store_true",
+        help="Also compile outputs/INDEX*.md and TASK-CONTEXT-MANIFEST.yaml",
+    )
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("prepare", "maintain", "closeout", "status", "recover"):
+    for name in ("prepare", "maintain", "closeout", "status", "recover", "semantic-completeness"):
         sub.add_parser(name)
     args = parser.parse_args(argv)
     try:
         root = args.project_root.resolve()
+        if args.lane in {"architect", "designer", "documenter"}:
+            if args.command != "status":
+                raise PomasterError(
+                    f"lane {args.lane} only supports status; {args.command} is not allowed"
+                )
+            component_id = f"what-{args.lane}-should-do"
+            print(json.dumps({
+                "ok": True,
+                "dry_run": True,
+                "lane": args.lane,
+                "component_id": component_id,
+                "load_state": "loaded",
+                "decision": "no_relevant_impact",
+                "active_roots": [],
+                "blockers": [],
+            }, ensure_ascii=False, indent=2, sort_keys=True))
+            return 0
+        if args.command == "semantic-completeness":
+            _validate_scope(args)
+            result = evaluate_semantic_completeness(root, args.task_id, args.review_range)
+            print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
+            return 0 if result["ok"] else 1
         if args.lane == "backend":
             result = execute_backend_command(
                 root,
@@ -488,15 +551,36 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "status":
             current = build_current_state(root, args.task_id, args.review_range)
             persisted, persisted_bytes = _load_optional(root, STATE_PATH)
-            print(json.dumps({
+            response = {
                 "ok": True,
                 "dry_run": True,
                 "decision": "current" if persisted == current and persisted_bytes == canonical(current) else "stale",
                 "current_state": current,
                 "active_journals": [path.relative_to(root).as_posix() for path in active_journals(root)],
-            }, ensure_ascii=False, indent=2, sort_keys=True))
+            }
+            if args.compile_indexes:
+                try:
+                    compiler = IndexCompiler(root, task_id=args.task_id)
+                    index_payloads = compiler.compile_all()
+                    response["index_compilation"] = {
+                        "task_id": compiler.task_id,
+                        "outputs": [
+                            {"path": path, "sha256": digest_bytes(payload)}
+                            for path, payload in sorted(index_payloads.items())
+                        ],
+                        "missing_sources": compiler.catalog.missing_sources,
+                        "source_errors": compiler.catalog.source_errors,
+                    }
+                except CompileIndexError as exc:
+                    response["index_compilation"] = {"error": str(exc)}
+            print(json.dumps(response, ensure_ascii=False, indent=2, sort_keys=True))
             return 0
         payloads, metadata = _plan(args)
+        semantic_result = evaluate_semantic_completeness(root, args.task_id, args.review_range)
+        if args.command == "closeout" and args.confirm and not semantic_result["ok"]:
+            raise PomasterError(
+                "semantic completeness blocked closeout: " + "; ".join(semantic_result["blockers"])
+            )
         changed = [
             path for path, payload in sorted(payloads.items())
             if not root.joinpath(*Path(path).parts).is_file()
@@ -524,6 +608,7 @@ def main(argv: list[str] | None = None) -> int:
                 f"python pomaster/scripts/pomaster.py --project-root . --task-id {args.task_id} "
                 f"--review-range {args.review_range} --confirm {args.command}"
             ),
+            "semantic_completeness": semantic_result,
             **transaction,
             **metadata,
         }, ensure_ascii=False, indent=2, sort_keys=True))
@@ -533,6 +618,7 @@ def main(argv: list[str] | None = None) -> int:
         BackendLifecycleError,
         TransactionError,
         DeliveryTruthError,
+        CompileIndexError,
         OSError,
         UnicodeError,
         ValueError,

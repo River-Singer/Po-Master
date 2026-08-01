@@ -43,6 +43,9 @@ from backend_guide_contract import (  # noqa: E402
     _scope_fields,
     compile_guide,
 )
+from evaluate_backend_gates import (  # noqa: E402
+    evaluate_backend_gates,
+)
 from manage_backend_outputs import (  # noqa: E402
     MANAGED_SCAN_ROOTS,
     OutputPolicyError,
@@ -953,6 +956,28 @@ def execute_backend_command(
             else {"recovered": False, "decision": "recovery_preview", "journals": journals}
         )
         return {"ok": True, "dry_run": not confirm, "lane": "backend", **transaction}
+    gate_report = evaluate_backend_gates(root)
+    # Minimum viable governance: B0–B2 must pass before any mutating backend work.
+    if command in {"prepare", "maintain", "closeout"}:
+        early_blocked = [g for g in gate_report["blocked_gates"] if g in ("B0", "B1", "B2")]
+        if early_blocked:
+            raise BackendLifecycleError(
+                f"backend gate evaluation blocked: {', '.join(early_blocked)}; "
+                f"semantic_blockers: {'; '.join(gate_report['semantic_blockers'])}"
+            )
+    if command == "closeout":
+        late_blocked = [g for g in gate_report["blocked_gates"] if g in ("B3", "B4", "B5", "B6", "B7")]
+        if late_blocked:
+            raise BackendLifecycleError(
+                f"backend closeout blocked by B3-B7 gates: {', '.join(late_blocked)}; "
+                f"semantic_blockers: {'; '.join(gate_report['semantic_blockers'])}"
+            )
+        from evaluate_semantic_completeness import evaluate_semantic_completeness
+        semantic_result = evaluate_semantic_completeness(root, task_id, review_range)
+        if confirm and not semantic_result["ok"]:
+            raise BackendLifecycleError(
+                "semantic completeness blocked backend closeout: " + "; ".join(semantic_result["blockers"])
+            )
     payloads, metadata = plan_backend_command(
         root,
         command,
@@ -961,6 +986,12 @@ def execute_backend_command(
         confirm_provider=confirm and command == "prepare",
         governance_runner=governance_runner,
     )
+    metadata["backend_gates"] = gate_report
+    metadata["b3_b7_blocked"] = [
+        g for g in gate_report["blocked_gates"] if g in ("B3", "B4", "B5", "B6", "B7")
+    ]
+    if command == "closeout":
+        metadata["semantic_completeness"] = semantic_result
     if command == "status":
         persisted = root / BACKEND_STATE_PATH
         current = canonical(metadata["current_state"])

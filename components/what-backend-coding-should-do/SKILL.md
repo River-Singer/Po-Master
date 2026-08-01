@@ -67,6 +67,14 @@ Run `prepare` before implementation:
    `.trellis/spec/guides/backend/BACKEND-IMPLEMENTATION-BRIEF.md` from
    `00_input/** + 10_planned/**` only.
 
+After `prepare` and real implementation, optionally run
+`scripts/compile_backend_verified_artifacts.py --project-root .` as a dry-run
+preview to scaffold `20_verified/**` from `10_planned/**` and `00_input/**`. It
+fills cross-references and tables but keeps every document `unverified`; use
+`--confirm` only when you want to refresh placeholder files. It never
+overwrites files that already contain non-placeholder substantive content and
+never asserts `verified` on your behalf.
+
 Run `maintain` after implementation:
 
 1. Promote the complete fixed `20_verified/**` source set only after every

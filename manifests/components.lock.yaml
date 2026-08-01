@@ -17,7 +17,7 @@
     "what-documenter-should-do"
   ],
   "structure": {
-    "canonical_tree_sha256": "a6f9d6e0455534782eade37be16c995b74b17c4b9159b70e529e1d6c556e3a35",
+    "canonical_tree_sha256": "7c5408f78bad74b3f7694fbc5900d45d59aa4330ce9888b88936b3346332db2f",
     "controlled_children": [
       {
         "path": ".",
@@ -140,6 +140,8 @@
           "validate_output_ownership.py",
           "audit_spec_intrusion.py",
           "install_spec_enforcement.py",
+          "compile_indexes.py",
+          "evaluate_semantic_completeness.py",
           "pomaster.py",
           "pomaster_transaction.py",
           "router.py"
@@ -154,6 +156,8 @@
           "validate_output_ownership.py",
           "audit_spec_intrusion.py",
           "install_spec_enforcement.py",
+          "compile_indexes.py",
+          "evaluate_semantic_completeness.py",
           "pomaster.py",
           "pomaster_transaction.py",
           "router.py"
@@ -775,6 +779,8 @@
           "backend_guide_contract.py",
           "compile_backend_anatomy.py",
           "compile_backend_brief.py",
+          "compile_backend_verified_artifacts.py",
+          "evaluate_backend_gates.py",
           "manage_backend_contract_response.py",
           "manage_backend_lifecycle.py",
           "manage_backend_outputs.py",
@@ -785,6 +791,8 @@
           "backend_guide_contract.py",
           "compile_backend_anatomy.py",
           "compile_backend_brief.py",
+          "compile_backend_verified_artifacts.py",
+          "evaluate_backend_gates.py",
           "manage_backend_contract_response.py",
           "manage_backend_lifecycle.py",
           "manage_backend_outputs.py",
@@ -854,7 +862,12 @@
           "10-security-permission-plan.md",
           "11-runtime-observability-plan.md",
           "12-test-acceptance-plan.md",
-          "13-release-rollback-plan.md"
+          "13-release-rollback-plan.md",
+          "14-implementation-slice-register.md",
+          "15-backend-decision-log.md",
+          "16-api-change-register.md",
+          "17-database-migration-register.md",
+          "18-deviation-and-exception-register.md"
         ],
         "required": [
           "00-lifecycle.md",
@@ -870,7 +883,12 @@
           "10-security-permission-plan.md",
           "11-runtime-observability-plan.md",
           "12-test-acceptance-plan.md",
-          "13-release-rollback-plan.md"
+          "13-release-rollback-plan.md",
+          "14-implementation-slice-register.md",
+          "15-backend-decision-log.md",
+          "16-api-change-register.md",
+          "17-database-migration-register.md",
+          "18-deviation-and-exception-register.md"
         ]
       },
       {
@@ -2084,7 +2102,7 @@
     {
       "component_id": "what-backend-coding-should-do",
       "status": "active",
-      "maturity": "SCAFFOLDED",
+      "maturity": "FOUNDATIONAL",
       "component_version": "2.0.0",
       "path": "components/what-backend-coding-should-do",
       "entry": "components/what-backend-coding-should-do/SKILL.md",

@@ -32,7 +32,7 @@ EXPECTED_MATURITY = {
     "what-bp-should-do": "HARDENED",
     "what-frontend-coding-should-do": "OPERATIONAL",
     "backend-hard-spec": "SCAFFOLDED",
-    "what-backend-coding-should-do": "SCAFFOLDED",
+    "what-backend-coding-should-do": "FOUNDATIONAL",
     "what-architect-should-do": "SCAFFOLDED",
     "what-tester-should-do": "FOUNDATIONAL",
     "what-designer-should-do": "NOT_STARTED",
