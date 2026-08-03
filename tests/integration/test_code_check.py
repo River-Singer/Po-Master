@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import hashlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -100,6 +102,41 @@ class CodeCheckTest(unittest.TestCase):
         self._write_json(f"{schema_root}/frontend-delivery.schema.json", {"$defs": {}})
         if extra_schema:
             self._write_json(f"{schema_root}/orphan.schema.json", {"type": "object"})
+
+    def _managed_spec_fixture(self, lane: str) -> Path:
+        provider = f"{lane}-hard-spec"
+        source = PACKAGE_ROOT / "components" / provider / "assets" / "universal"
+        target = self.root / ".trellis" / "spec" / lane
+        shutil.copytree(source, target, dirs_exist_ok=True)
+        self._write_json(f".trellis/spec/{lane}/.provider-lock.json", {
+            "schema_version": 1,
+            "provider": provider,
+            "provider_sha256": "a" * 64,
+            "files": [],
+        })
+        files = {
+            path.relative_to(target).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in target.rglob("*")
+            if path.is_file()
+        }
+        tree_input = "".join(
+            f"{name}:{files[name]}\n" for name in sorted(files)
+        ).encode("utf-8")
+        self._write_json(f".trellis/spec/{lane}/.pomaster-baseline.json", {
+            "schema_version": 1,
+            "provider": provider,
+            "managed_root": f".trellis/spec/{lane}",
+            "provider_tree_sha256": hashlib.sha256(tree_input).hexdigest(),
+            "files": files,
+        })
+        return target
+
+    def _all_file_bytes(self) -> dict[str, bytes]:
+        return {
+            path.relative_to(self.root).as_posix(): path.read_bytes()
+            for path in self.root.rglob("*")
+            if path.is_file()
+        }
 
     def test_plan_is_read_only_and_lists_every_required_family(self) -> None:
         self._write_json("package.json", {"scripts": {"lint": "eslint .", "build": "vite build"}})
@@ -392,6 +429,190 @@ class CodeCheckTest(unittest.TestCase):
         codes = {finding["code"] for finding in row["details"]["findings"]}
         self.assertIn("index_output_stale", codes)
         self.assertEqual(before, stale.read_bytes())
+
+    def test_managed_spec_validation_accepts_trusted_frontend_and_backend_baselines(self) -> None:
+        self._managed_spec_fixture("frontend")
+        self._managed_spec_fixture("backend")
+
+        findings = code_check._validate_managed_specs(self.root)
+
+        self.assertFalse([
+            finding for finding in findings
+            if finding["code"] in {"managed_spec_catalog_invalid", "managed_spec_structure_invalid"}
+        ], findings)
+
+    def test_managed_spec_validation_reports_missing_orphaned_and_duplicate_identity(self) -> None:
+        frontend = self._managed_spec_fixture("frontend")
+        (frontend / "01-development-checklist-protocol.md").unlink()
+        (frontend / "99-orphan-protocol.md").write_text("# orphan\n", encoding="utf-8")
+        backend = self._managed_spec_fixture("backend")
+        backend_index = backend / "index.md"
+        backend_index.write_bytes(
+            backend_index.read_text(encoding="utf-8").replace(
+                "backend:project-structure-governance-protocol",
+                "backend:architecture-governance-protocol",
+                1,
+            ).encode("utf-8"),
+        )
+
+        findings = code_check._validate_managed_specs(self.root)
+
+        catalog = [finding for finding in findings if finding["code"] == "managed_spec_catalog_invalid"]
+        self.assertGreaterEqual(len(catalog), 2, findings)
+        frontend_evidence = next(
+            finding["evidence"] for finding in catalog if finding["evidence"].get("missing")
+        )
+        self.assertIn("01-development-checklist-protocol.md", frontend_evidence["missing"])
+        self.assertIn("99-orphan-protocol.md", frontend_evidence["orphaned"])
+        self.assertTrue(any(
+            "backend:architecture-governance-protocol" in (finding["evidence"].get("duplicate_ids") or [])
+            for finding in catalog
+        ))
+
+    def test_managed_spec_validation_reports_section_order_and_duplicate_normative_text(self) -> None:
+        frontend = self._managed_spec_fixture("frontend")
+        protocol = frontend / "01-development-checklist-protocol.md"
+        text = protocol.read_text(encoding="utf-8")
+        text = text.replace("## Scope", "## TEMP", 1).replace("## Non-Scope", "## Scope", 1).replace("## TEMP", "## Non-Scope", 1)
+        lines = text.splitlines()
+        in_must = False
+        for index, line in enumerate(lines):
+            if line == "## MUST":
+                in_must = True
+                continue
+            if in_must and line.startswith("## "):
+                break
+            if in_must and line.startswith("- "):
+                lines.insert(index + 1, line)
+                break
+        protocol.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+        findings = code_check._validate_managed_specs(self.root)
+        codes = {finding["code"] for finding in findings}
+
+        self.assertIn("managed_spec_structure_invalid", codes)
+        self.assertIn("managed_spec_duplicate_normative_text", codes)
+        duplicate = next(finding for finding in findings if finding["code"] == "managed_spec_duplicate_normative_text")
+        self.assertEqual("review", duplicate["severity"])
+        self.assertNotIn("text", duplicate["evidence"])
+
+    def test_unmanaged_markdown_and_spec_are_excluded_from_managed_contract(self) -> None:
+        self._write_text(".trellis/spec/custom/index.md", "## Wrong\n")
+        self._write_text(".trellis/spec/custom/01-user-protocol.md", "## Also Wrong\n")
+        self._write_text("docs/notes.md", "## MUST\n- duplicate\n- duplicate\n")
+
+        findings = code_check._validate_managed_specs(self.root)
+
+        self.assertEqual([], findings)
+
+    def test_untrusted_or_linked_managed_baseline_does_not_enable_protocol_rules(self) -> None:
+        frontend = self._managed_spec_fixture("frontend")
+        protocol = frontend / "01-development-checklist-protocol.md"
+        protocol.write_text("# User-owned\n\n## Wrong\n", encoding="utf-8")
+        state_path = frontend / ".pomaster-baseline.json"
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        state["provider_tree_sha256"] = "0" * 64
+        state_path.write_text(json.dumps(state), encoding="utf-8")
+
+        findings = code_check._validate_managed_specs(self.root)
+
+        self.assertEqual(["managed_spec_catalog_invalid"], [item["code"] for item in findings])
+        self.assertFalse(any(item["code"] == "managed_spec_structure_invalid" for item in findings))
+
+        with patch.object(code_check, "_is_link_like", side_effect=lambda path: path == frontend):
+            self.assertEqual([], code_check._validate_managed_specs(self.root))
+
+    def test_authority_validation_accepts_local_external_generated_and_not_packaged(self) -> None:
+        self._write_text("contracts/local.yaml", "contract: local\n")
+        self._write_json("outputs/authority.yaml", {
+            "authority_ref": {"identity": "contract-local", "type": "local", "path": "contracts/local.yaml"},
+            "source_of_truth": [
+                {"identity": "contract-external", "type": "external", "owner": "api-owner", "uri": "https://example.invalid/api"},
+                {"identity": "contract-snapshot", "type": "not_packaged", "owner": "archive-owner", "repository": "archive/contracts"},
+            ],
+            "generated_from": {"identity": "contract-generated", "type": "generated", "owner": "tool-owner", "generator": "scripts/render.py"},
+        })
+        self._write_text(
+            "docs/generated.md",
+            "---\ngenerated_from:\n  type: generated\n  owner: docs-owner\n  generator: scripts/render.py\n---\n\n# Generated\n",
+        )
+
+        findings = code_check._validate_authority_refs(self.root)
+
+        self.assertEqual([], findings)
+
+    def test_authority_validation_reports_invalid_missing_unsafe_and_conflicting_refs(self) -> None:
+        self._write_text("contracts/one.yaml", "contract: one\n")
+        self._write_text("contracts/two.yaml", "contract: two\n")
+        self._write_json("outputs/authority-a.json", {
+            "authority_ref": [
+                {"identity": "shared-contract", "type": "local", "path": "contracts/one.yaml"},
+                {"type": "local", "path": "contracts/missing.yaml"},
+                {"type": "local", "path": "../outside.yaml"},
+            ],
+            "source_of_truth": "contracts/one.yaml",
+        })
+        self._write_json("outputs/authority-b.json", {
+            "authority_ref": {"identity": "shared-contract", "type": "local", "path": "contracts/two.yaml"},
+            "generated_from": {"type": "generated", "owner": "tool-owner"},
+        })
+
+        findings = code_check._validate_authority_refs(self.root)
+        codes = {finding["code"] for finding in findings}
+
+        self.assertEqual(
+            {"authority_ref_invalid", "authority_ref_missing", "authority_ref_conflict"},
+            codes,
+        )
+        conflict = next(finding for finding in findings if finding["code"] == "authority_ref_conflict")
+        self.assertNotIn("shared-contract", json.dumps(conflict, ensure_ascii=False))
+
+    def test_authority_validation_classifies_broken_link_like_ref_as_unsafe(self) -> None:
+        target = self.root / "contracts" / "linked.yaml"
+        self._write_json("outputs/authority.json", {
+            "authority_ref": {"type": "local", "path": "contracts/linked.yaml"},
+        })
+
+        with patch.object(code_check, "_is_link_like", side_effect=lambda path: path == target):
+            findings = code_check._validate_authority_refs(self.root)
+
+        self.assertEqual(["authority_ref_invalid"], [item["code"] for item in findings])
+        self.assertEqual("link_like_or_escaping_path", findings[0]["evidence"]["reason"])
+
+    def test_authority_validation_ignores_prose_backticks_and_similar_keys(self) -> None:
+        self._write_text(
+            "docs/notes.md",
+            "# Notes\n\n`authority_ref: ../outside.yaml`\n\nsource_of_truth: missing.yaml\n",
+        )
+        self._write_json("outputs/feature.json", {
+            "backend_authority_ref": "../outside.yaml",
+            "generated_from_task_ids": ["TASK-1"],
+        })
+
+        findings = code_check._validate_authority_refs(self.root)
+
+        self.assertEqual([], findings)
+
+    def test_document_governance_managed_and_authority_checks_are_byte_for_byte_read_only(self) -> None:
+        self._task_fixture()
+        self._managed_spec_fixture("frontend")
+        self._write_text("contracts/local.yaml", "contract: local\n")
+        self._write_json("outputs/authority.yaml", {
+            "authority_ref": {"type": "local", "path": "contracts/local.yaml"},
+        })
+        before = self._all_file_bytes()
+
+        result = run_code_check(
+            self.root,
+            "TASK-1",
+            "BASE..HEAD",
+            selected_ids=("document-governance",),
+            confirm=True,
+        )
+
+        row = next(row for row in result["checks"] if row["id"] == "document-governance")
+        self.assertIn(row["status"], {"passed", "failed", "needs_review"})
+        self.assertEqual(before, self._all_file_bytes())
 
     def test_explicit_receipt_is_atomic_and_cannot_escape_project(self) -> None:
         result = run_code_check(

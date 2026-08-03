@@ -160,6 +160,7 @@ Direct native Trellis work must invoke `$pomaster maintain` explicitly when non-
 ## Enforce authority and ownership
 
 - Reject writes outside active roots in `manifests/components.lock.yaml` and overlaps with another active/reserved owner.
+- Keep `document-governance` behind explicit `check --select document-governance --confirm`. It is report-only: trusted `.pomaster-baseline.json` state opts frontend/backend installed specs into provider catalog, identity, fixed-H2, and exact-normalized normative-duplicate checks; only typed `authority_ref` / `source_of_truth` / `generated_from` fields are validated, never ordinary prose or backtick paths.
 - Accept BP truth only through the BP authority flow. Repository observations, mocks, chat, and inference cannot become product truth.
 - Accept frontend API details as `proposal`; only the accountable Backend/API receiver response, bound to the exact proposal ID/version/hash and persisted bytes, may record `confirmed`, `baseline`, or `changed`.
 - Keep generated Markdown read-only. Planned sources cannot masquerade as verified code facts; generated Markdown cannot be a compiler source.

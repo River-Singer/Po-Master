@@ -404,7 +404,7 @@ pomaster/
 核心脚本：
 
 - `scripts/pomaster.py` - 统一的 dry-run-first 准备 / 维护 / 收尾 / 状态 / 恢复 / 检查入口；`check` 始终先展示完整目录，只有 `--confirm check --select ...` 才执行显式选中项。
-- `scripts/code_check.py` - 统一检查注册、只读发现、副作用门禁、执行适配与结果归一化；工作区副作用检查还要求 `--allow-local-write`，外部检查在 MVP 中不执行。
+- `scripts/code_check.py` - 统一检查注册、只读发现、副作用门禁、执行适配与结果归一化；其中 `document-governance` 只在可信 PoMaster baseline identity 下检查已安装 spec 的 catalog/身份/固定章节和 exact-normalized 规范重复，并只校验结构化 `authority_ref` / `source_of_truth` / `generated_from`，不猜测普通正文。工作区副作用检查还要求 `--allow-local-write`，外部检查在 MVP 中不执行。
 - `scripts/governance_sync.py` - 前端/后端基线安装，带三方漂移保护。
 - `scripts/install_spec_enforcement.py` - 在消费项目中安装 SessionStart `<spec-tldr>` / `<spec-bound>` 以及 `task.py bind-spec` 支持。
 - `scripts/verify_directory_lock.py` - 验证受控包结构与组件锁定。

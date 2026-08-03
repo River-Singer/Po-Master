@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import importlib.util
 import ast
+import hashlib
 import json
 import os
 import re
@@ -38,6 +39,27 @@ EXECUTION_FAILURE_STATUSES = {
     "needs_review",
     "unavailable",
 }
+
+MANAGED_SPEC_PROVIDERS = {
+    "frontend": "frontend-hard-spec",
+    "backend": "backend-hard-spec",
+}
+EXPLICIT_AUTHORITY_KEYS = frozenset({"authority_ref", "source_of_truth", "generated_from"})
+AUTHORITY_SOURCE_TYPES = frozenset({"local", "external", "generated", "not_packaged"})
+AUTHORITY_SCAN_SUFFIXES = frozenset({".json", ".yaml", ".yml", ".md"})
+AUTHORITY_SCAN_EXCLUDED_DIRS = frozenset({
+    ".git",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".venv",
+    "__pycache__",
+    "build",
+    "coverage",
+    "dist",
+    "node_modules",
+    "venv",
+})
 
 Runner = Callable[..., subprocess.CompletedProcess[str]]
 
@@ -542,15 +564,24 @@ def _is_link_like(path: Path) -> bool:
     return bool(is_junction and is_junction())
 
 
+def _has_link_like_ancestor(root: Path, relative: str) -> bool:
+    """Return true when a repository-relative path crosses a link-like entry."""
+
+    current = root.resolve()
+    for part in PurePosixPath(relative).parts:
+        current = current / part
+        if _is_link_like(current):
+            return True
+    return False
+
+
 def _safe_project_path(root: Path, relative: str) -> Path | None:
     """Resolve an existing repository path without traversing link-like entries."""
 
     root_resolved = root.resolve()
-    current = root_resolved
-    for part in PurePosixPath(relative).parts:
-        current = current / part
-        if _is_link_like(current):
-            return None
+    if _has_link_like_ancestor(root_resolved, relative):
+        return None
+    current = root_resolved.joinpath(*PurePosixPath(relative).parts)
     try:
         resolved = current.resolve(strict=True)
         resolved.relative_to(root_resolved)
@@ -1161,6 +1192,555 @@ def _validate_schema_coverage(root: Path) -> list[dict[str, Any]]:
     return findings
 
 
+def _managed_spec_finding(
+    code: str,
+    severity: str,
+    root: Path,
+    path: Path,
+    message: str,
+    evidence: Any = None,
+) -> dict[str, Any]:
+    return _finding(
+        code,
+        severity,
+        _display_path(path, root),
+        message,
+        "由对应 hard-spec provider 修复目录结构，再通过 governance sync 显式更新；本检查不会改写文件。",
+        evidence,
+    )
+
+
+def _trusted_managed_spec_state(root: Path, lane: str) -> tuple[Path, Mapping[str, Any]] | None:
+    state_relative = f".trellis/spec/{lane}/.pomaster-baseline.json"
+    state_path = _safe_project_path(root, state_relative)
+    if state_path is None or not state_path.is_file():
+        return None
+    try:
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    expected_provider = MANAGED_SPEC_PROVIDERS[lane]
+    expected_root = f".trellis/spec/{lane}"
+    if not isinstance(state, dict):
+        return None
+    if state.get("provider") != expected_provider or state.get("managed_root") != expected_root:
+        return None
+    return state_path.parent, state
+
+
+def _validate_managed_state_shape(
+    root: Path,
+    lane: str,
+    managed_root: Path,
+    state: Mapping[str, Any],
+) -> list[dict[str, Any]]:
+    files = state.get("files")
+    valid_files = isinstance(files, dict) and bool(files) and all(
+        _safe_repository_relative(name) == name
+        and isinstance(digest, str)
+        and re.fullmatch(r"[0-9a-f]{64}", digest) is not None
+        for name, digest in files.items()
+    )
+    expected_tree_sha256 = None
+    if valid_files:
+        tree_input = "".join(
+            f"{name}:{files[name]}\n" for name in sorted(files)
+        ).encode("utf-8")
+        expected_tree_sha256 = hashlib.sha256(tree_input).hexdigest()
+    required_files_present = (
+        valid_files
+        and "index.md" in files
+        and ".provider-lock.json" in files
+    )
+    if (
+        state.get("schema_version") == 1
+        and required_files_present
+        and state.get("provider_tree_sha256") == expected_tree_sha256
+    ):
+        return []
+    return [_managed_spec_finding(
+        "managed_spec_catalog_invalid",
+        "error",
+        root,
+        managed_root / ".pomaster-baseline.json",
+        f"{lane} managed baseline state 的 schema_version/files 契约无效。",
+        {"lane": lane, "reason": "baseline_state_not_self_consistent"},
+    )]
+
+
+def _normative_duplicate_findings(root: Path, protocol: Path) -> list[dict[str, Any]]:
+    try:
+        lines = protocol.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return []
+    section = ""
+    occurrences: dict[str, list[int]] = {}
+    for line_number, line in enumerate(lines, 1):
+        if line.startswith("## "):
+            section = line[3:].strip()
+            continue
+        if section not in {"MUST", "MUST NOT", "SHOULD"}:
+            continue
+        match = re.match(r"^\s*[-*+]\s+(.+?)\s*$", line)
+        if match is None:
+            continue
+        normalized = re.sub(r"\s+", " ", match.group(1)).strip()
+        if normalized:
+            occurrences.setdefault(normalized, []).append(line_number)
+    findings: list[dict[str, Any]] = []
+    for normalized, line_numbers in sorted(occurrences.items(), key=lambda item: item[1][0]):
+        if len(line_numbers) < 2:
+            continue
+        findings.append(_managed_spec_finding(
+            "managed_spec_duplicate_normative_text",
+            "review",
+            root,
+            protocol,
+            "同一 managed protocol 内出现 exact-normalized normative bullet 重复。",
+            {
+                "lines": line_numbers,
+                "normalized_sha256": hashlib.sha256(normalized.encode("utf-8")).hexdigest(),
+            },
+        ))
+    return findings
+
+
+def _validate_frontend_managed_spec(root: Path, managed_root: Path) -> list[dict[str, Any]]:
+    findings: list[dict[str, Any]] = []
+    index_path = managed_root / "index.md"
+    try:
+        provider = _load_module(
+            "_pomaster_code_check_frontend_provider",
+            PACKAGE_ROOT / "components" / "frontend-hard-spec" / "scripts" / "inject.py",
+        )
+        index_text = index_path.read_text(encoding="utf-8")
+        docmap = provider.parse_protocol_map(index_text)
+        provider.parse_universal_index(index_text)
+    except (ImportError, OSError, UnicodeDecodeError, ValueError, TypeError) as exc:
+        return [_managed_spec_finding(
+            "managed_spec_catalog_invalid",
+            "error",
+            root,
+            index_path,
+            "frontend managed spec 的 index/catalog 无法按 provider 契约解析。",
+            {"lane": "frontend", "reason": type(exc).__name__},
+        )]
+
+    actual_paths = {
+        path.name: path
+        for path in managed_root.glob("*.md")
+        if path.is_file() and path.name != "index.md"
+    }
+    expected_names = {str(metadata["filename"]) for metadata in docmap.values()}
+    invalid_names = sorted(
+        name for name in actual_paths if provider.PROTOCOL_FILE_RE.fullmatch(name) is None
+    )
+    missing = sorted(expected_names - set(actual_paths))
+    orphaned = sorted(set(actual_paths) - expected_names)
+    identity_mismatches: list[str] = []
+    for semantic_id, metadata in docmap.items():
+        filename = str(metadata["filename"])
+        match = provider.PROTOCOL_FILE_RE.fullmatch(filename)
+        if match is None:
+            identity_mismatches.append(filename)
+            continue
+        if str(metadata["number"]) != match.group("number"):
+            identity_mismatches.append(filename)
+    if invalid_names or missing or orphaned or identity_mismatches:
+        findings.append(_managed_spec_finding(
+            "managed_spec_catalog_invalid",
+            "error",
+            root,
+            index_path,
+            "frontend managed spec 的 index 与协议文件/编号不是双向唯一映射。",
+            {
+                "invalid_names": invalid_names,
+                "missing": missing,
+                "orphaned": orphaned,
+                "identity_mismatches": sorted(identity_mismatches),
+            },
+        ))
+    for filename in sorted(expected_names & set(actual_paths)):
+        protocol = actual_paths[filename]
+        try:
+            text = protocol.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            findings.append(_managed_spec_finding(
+                "managed_spec_structure_invalid",
+                "error",
+                root,
+                protocol,
+                "frontend managed protocol 不是可读 UTF-8。",
+                {"reason": type(exc).__name__},
+            ))
+            continue
+        sections = [line[3:].strip() for line in text.splitlines() if line.startswith("## ")]
+        if sections != list(provider.REQUIRED_SECTIONS):
+            section_payload = "\n".join(sections).encode("utf-8")
+            findings.append(_managed_spec_finding(
+                "managed_spec_structure_invalid",
+                "error",
+                root,
+                protocol,
+                "frontend managed protocol 的固定 H2 章节缺失或顺序错误。",
+                {
+                    "section_count": len(sections),
+                    "sections_sha256": hashlib.sha256(section_payload).hexdigest(),
+                },
+            ))
+        findings.extend(_normative_duplicate_findings(root, protocol))
+    return findings
+
+
+def _validate_backend_managed_spec(root: Path, managed_root: Path) -> list[dict[str, Any]]:
+    findings: list[dict[str, Any]] = []
+    index_path = managed_root / "index.md"
+    try:
+        provider = _load_module(
+            "_pomaster_code_check_backend_provider",
+            PACKAGE_ROOT / "components" / "backend-hard-spec" / "scripts" / "inject.py",
+        )
+        metadata, index_body = provider._parse_frontmatter(index_path)
+        provider._require_metadata_keys(metadata, provider.INDEX_METADATA_KEYS, index_path)
+        if provider._string(metadata, "id", index_path) != "backend:index":
+            raise provider.ProviderError("index id mismatch")
+        if provider._string(metadata, "injection_mode", index_path) != "always":
+            raise provider.ProviderError("index injection mode mismatch")
+        if provider._list(metadata, "stages", index_path) != provider.STAGES:
+            raise provider.ProviderError("index stages mismatch")
+        rows = provider._parse_index_rows(index_body)
+        provider._parse_baseline(index_body)
+    except (ImportError, OSError, UnicodeDecodeError, ValueError, RuntimeError, TypeError) as exc:
+        return [_managed_spec_finding(
+            "managed_spec_catalog_invalid",
+            "error",
+            root,
+            index_path,
+            "backend managed spec 的 index/catalog 无法按 provider 契约解析。",
+            {"lane": "backend", "reason": type(exc).__name__},
+        )]
+
+    actual_paths = {
+        path.name: path
+        for path in managed_root.glob("*.md")
+        if path.is_file() and path.name != "index.md"
+    }
+    protocols: dict[str, Any] = {}
+    structure_errors: list[str] = []
+    for filename, protocol_path in sorted(actual_paths.items()):
+        try:
+            protocol = provider._parse_protocol(protocol_path)
+        except (OSError, UnicodeDecodeError, ValueError, RuntimeError, TypeError):
+            structure_errors.append(filename)
+            continue
+        if protocol.semantic_id in protocols:
+            structure_errors.append(filename)
+            continue
+        protocols[protocol.semantic_id] = protocol
+        findings.extend(_normative_duplicate_findings(root, protocol_path))
+    if structure_errors:
+        findings.append(_managed_spec_finding(
+            "managed_spec_structure_invalid",
+            "error",
+            root,
+            managed_root,
+            "backend managed protocol 的文件名、语义 ID、frontmatter 或固定 H2 结构无效。",
+            {"files": sorted(structure_errors)},
+        ))
+
+    by_number = {protocol.number: protocol for protocol in protocols.values()}
+    duplicate_row_ids = sorted({
+        row["id"] for row in rows.values()
+        if sum(other["id"] == row["id"] for other in rows.values()) > 1
+    })
+    duplicate_row_files = sorted({
+        row["filename"] for row in rows.values()
+        if sum(other["filename"] == row["filename"] for other in rows.values()) > 1
+    })
+    mismatched_rows: list[str] = []
+    for number in sorted(set(rows) & set(by_number), key=int):
+        protocol = by_number[number]
+        expected = {
+            "id": protocol.semantic_id,
+            "filename": protocol.filename,
+            "criticality": protocol.criticality,
+            "injection_mode": protocol.injection_mode,
+            "stages": ",".join(protocol.stages),
+            "triggers": ",".join(protocol.triggers) if protocol.triggers else "-",
+        }
+        if rows[number] != expected:
+            mismatched_rows.append(number)
+    missing_numbers = sorted(set(rows) - set(by_number), key=int)
+    orphaned_numbers = sorted(set(by_number) - set(rows), key=int)
+    if duplicate_row_ids or duplicate_row_files or mismatched_rows or missing_numbers or orphaned_numbers:
+        findings.append(_managed_spec_finding(
+            "managed_spec_catalog_invalid",
+            "error",
+            root,
+            index_path,
+            "backend managed spec 的 index 与协议文件/身份不是双向唯一映射。",
+            {
+                "duplicate_ids": duplicate_row_ids,
+                "duplicate_files": duplicate_row_files,
+                "mismatched_numbers": mismatched_rows,
+                "missing_numbers": missing_numbers,
+                "orphaned_numbers": orphaned_numbers,
+            },
+        ))
+    return findings
+
+
+def _validate_managed_specs(root: Path) -> list[dict[str, Any]]:
+    findings: list[dict[str, Any]] = []
+    for lane in MANAGED_SPEC_PROVIDERS:
+        trusted = _trusted_managed_spec_state(root, lane)
+        if trusted is None:
+            continue
+        managed_root, state = trusted
+        state_findings = _validate_managed_state_shape(root, lane, managed_root, state)
+        findings.extend(state_findings)
+        if state_findings:
+            continue
+        if lane == "frontend":
+            findings.extend(_validate_frontend_managed_spec(root, managed_root))
+        else:
+            findings.extend(_validate_backend_managed_spec(root, managed_root))
+    return findings
+
+
+def _structured_authority_document(path: Path) -> Any:
+    try:
+        if path.suffix.casefold() in {".json", ".yaml", ".yml"}:
+            return _load_data(path)
+        text = path.read_text(encoding="utf-8")
+    except Exception:
+        # Unrelated malformed structured documents are governed by their own
+        # validators.  Authority validation only acts on successfully parsed,
+        # explicit keys and must not guess from raw text.
+        return None
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return None
+    try:
+        import yaml  # type: ignore
+    except ImportError:
+        return None
+    try:
+        end = next(index for index, line in enumerate(lines[1:], 1) if line.strip() == "---")
+        return yaml.safe_load("\n".join(lines[1:end]))
+    except (StopIteration, yaml.YAMLError):
+        return None
+
+
+def _iter_authority_documents(root: Path) -> Iterable[Path]:
+    for current, directories, filenames in os.walk(root, topdown=True, followlinks=False):
+        current_path = Path(current)
+        directories[:] = sorted(
+            name for name in directories
+            if name not in AUTHORITY_SCAN_EXCLUDED_DIRS
+            and not _is_link_like(current_path / name)
+        )
+        for filename in sorted(filenames):
+            path = current_path / filename
+            if path.suffix.casefold() in AUTHORITY_SCAN_SUFFIXES and not _is_link_like(path):
+                yield path
+
+
+def _walk_explicit_authorities(
+    value: Any,
+    location: str = "$",
+    seen: set[int] | None = None,
+) -> Iterable[tuple[str, Any, str]]:
+    if seen is None:
+        seen = set()
+    if isinstance(value, (dict, list)):
+        identity = id(value)
+        if identity in seen:
+            return
+        seen.add(identity)
+    if isinstance(value, dict):
+        for key, child in value.items():
+            child_location = f"{location}.{key}"
+            if key in EXPLICIT_AUTHORITY_KEYS:
+                yield key, child, child_location
+            yield from _walk_explicit_authorities(child, child_location, seen)
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            yield from _walk_explicit_authorities(child, f"{location}[{index}]", seen)
+
+
+def _authority_items(value: Any) -> list[Mapping[str, Any]] | None:
+    if isinstance(value, dict):
+        return [value]
+    if isinstance(value, list) and value and all(isinstance(item, dict) for item in value):
+        return value
+    return None
+
+
+def _authority_source_digest(source_type: str, item: Mapping[str, Any]) -> str:
+    source_fields = {
+        key: item.get(key)
+        for key in (
+            "path", "ref", "reference", "uri", "url", "repository", "source",
+            "generator", "generator_ref", "generated_by", "command",
+        )
+        if item.get(key) is not None
+    }
+    payload = json.dumps(
+        {"type": source_type, "source": source_fields},
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        default=str,
+    ).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def _authority_invalid(
+    root: Path,
+    document: Path,
+    field: str,
+    reason: str,
+    *,
+    item_index: int | None = None,
+    source_type: Any = None,
+) -> dict[str, Any]:
+    safe_source_type = source_type if source_type in AUTHORITY_SOURCE_TYPES else None
+    return _finding(
+        "authority_ref_invalid",
+        "error",
+        _display_path(document, root),
+        "显式 authority 引用缺少受支持的类型、owner 或来源信息，或使用了不安全路径。",
+        "将引用声明为 typed local/external/generated/not_packaged 结构；本检查不会猜测正文路径。",
+        {
+            "field": field,
+            "item_index": item_index,
+            "declared_type": safe_source_type,
+            "reason": reason,
+        },
+    )
+
+
+def _validate_authority_refs(root: Path) -> list[dict[str, Any]]:
+    findings: list[dict[str, Any]] = []
+    active_sources: dict[str, list[dict[str, str]]] = {}
+    for document in _iter_authority_documents(root):
+        value = _structured_authority_document(document)
+        if value is None:
+            continue
+        for key, raw, field in _walk_explicit_authorities(value):
+            items = _authority_items(raw)
+            if items is None:
+                findings.append(_authority_invalid(root, document, field, "value_must_be_object_or_non_empty_object_list"))
+                continue
+            for item_index, item in enumerate(items):
+                declared_type = item.get("type", item.get("source_type", item.get("kind")))
+                if not isinstance(declared_type, str):
+                    findings.append(_authority_invalid(
+                        root, document, field, "type_required", item_index=item_index,
+                    ))
+                    continue
+                source_type = declared_type.strip().casefold().replace("-", "_")
+                if source_type not in AUTHORITY_SOURCE_TYPES:
+                    findings.append(_authority_invalid(
+                        root, document, field, "unsupported_type", item_index=item_index,
+                        source_type=source_type,
+                    ))
+                    continue
+                owner = item.get("owner")
+                if source_type != "local" and (not isinstance(owner, str) or not owner.strip()):
+                    findings.append(_authority_invalid(
+                        root, document, field, "owner_required", item_index=item_index,
+                        source_type=source_type,
+                    ))
+                    continue
+                if source_type == "local":
+                    reference = next((item.get(name) for name in ("path", "ref", "reference") if item.get(name) is not None), None)
+                    safe = _safe_repository_relative(reference)
+                    if safe is None:
+                        findings.append(_authority_invalid(
+                            root, document, field, "safe_project_relative_path_required",
+                            item_index=item_index, source_type=source_type,
+                        ))
+                        continue
+                    target = _safe_project_path(root, safe)
+                    if target is None:
+                        candidate = root.joinpath(*PurePosixPath(safe).parts)
+                        if _has_link_like_ancestor(root, safe):
+                            findings.append(_authority_invalid(
+                                root, document, field, "link_like_or_escaping_path",
+                                item_index=item_index, source_type=source_type,
+                            ))
+                        elif not candidate.exists():
+                            findings.append(_finding(
+                                "authority_ref_missing",
+                                "error",
+                                _display_path(document, root),
+                                "显式 local authority 引用的项目内目标不存在。",
+                                "修复仓库相对路径或补齐权威源；本检查不会创建目标。",
+                                {"field": field, "item_index": item_index, "reference_sha256": hashlib.sha256(safe.encode("utf-8")).hexdigest()},
+                            ))
+                        else:
+                            findings.append(_authority_invalid(
+                                root, document, field, "link_like_or_escaping_path",
+                                item_index=item_index, source_type=source_type,
+                            ))
+                        continue
+                elif source_type == "external":
+                    if not any(isinstance(item.get(name), str) and item.get(name).strip() for name in ("uri", "url", "repository", "reference", "source")):
+                        findings.append(_authority_invalid(
+                            root, document, field, "external_source_required",
+                            item_index=item_index, source_type=source_type,
+                        ))
+                        continue
+                elif source_type == "generated":
+                    if not any(isinstance(item.get(name), str) and item.get(name).strip() for name in ("generator", "generator_ref", "generated_by", "command")):
+                        findings.append(_authority_invalid(
+                            root, document, field, "generator_provenance_required",
+                            item_index=item_index, source_type=source_type,
+                        ))
+                        continue
+                elif not any(isinstance(item.get(name), str) and item.get(name).strip() for name in ("repository", "reference", "source", "uri", "url")):
+                    findings.append(_authority_invalid(
+                        root, document, field, "not_packaged_source_required",
+                        item_index=item_index, source_type=source_type,
+                    ))
+                    continue
+
+                identity = next((item.get(name) for name in ("identity", "authority_id", "id") if item.get(name) is not None), None)
+                active = item.get("active", True)
+                if not isinstance(active, bool):
+                    findings.append(_authority_invalid(
+                        root, document, field, "active_must_be_boolean",
+                        item_index=item_index, source_type=source_type,
+                    ))
+                    continue
+                status = item.get("status", item.get("state"))
+                if isinstance(status, str) and status.casefold() in {"inactive", "superseded", "archived", "deprecated"}:
+                    active = False
+                if active and isinstance(identity, str) and identity.strip():
+                    active_sources.setdefault(identity.strip(), []).append({
+                        "path": _display_path(document, root),
+                        "field": field,
+                        "source_sha256": _authority_source_digest(source_type, item),
+                    })
+    for identity, entries in sorted(active_sources.items()):
+        if len({entry["source_sha256"] for entry in entries}) < 2:
+            continue
+        findings.append(_finding(
+            "authority_ref_conflict",
+            "error",
+            entries[0]["path"],
+            "同一 authority identity 声明了多个不同的 active source。",
+            "保留一个 active authority，或显式将被替代来源标记为 inactive/superseded。",
+            {
+                "identity_sha256": hashlib.sha256(identity.encode("utf-8")).hexdigest(),
+                "sources": entries,
+            },
+        ))
+    return findings
+
+
 def _document_governance_adapter(context: CheckContext, spec: CheckSpec, runner: Runner) -> AdapterResult:
     del spec, runner
     task_dir, findings = _resolve_task(context.project_root, context.task_id)
@@ -1176,6 +1756,8 @@ def _document_governance_adapter(context: CheckContext, spec: CheckSpec, runner:
     )
     findings.extend(_validate_output_links(context.project_root))
     findings.extend(_validate_schema_coverage(context.project_root))
+    findings.extend(_validate_managed_specs(context.project_root))
+    findings.extend(_validate_authority_refs(context.project_root))
     error_count = sum(item["severity"] == "error" for item in findings)
     review_count = sum(item["severity"] == "review" for item in findings)
     details = {"findings": findings, "error_count": error_count, "review_count": review_count}
@@ -1183,7 +1765,7 @@ def _document_governance_adapter(context: CheckContext, spec: CheckSpec, runner:
         return AdapterResult("failed", "文档治理发现可确定的契约违规。", details)
     if review_count:
         return AdapterResult("needs_review", "文档治理存在需要人工复核的覆盖缺口。", details)
-    return AdapterResult("passed", "任务上下文与生成 Markdown 链接检查通过。", details)
+    return AdapterResult("passed", "任务上下文、文档结构与 authority 引用检查通过。", details)
 
 
 def _registry(context: CheckContext) -> tuple[CheckSpec, ...]:
@@ -1222,7 +1804,7 @@ def _registry(context: CheckContext) -> tuple[CheckSpec, ...]:
         CheckSpec("frontend-delivery", "frontend delivery", "pomaster/frontend", "校验 frontend 机器契约与交付闭环。", "local_read_only", ("frontend outputs",), (), _frontend_applicability, _frontend_delivery_adapter),
         CheckSpec("frontend-anatomy", "frontend anatomy", "pomaster/frontend", "校验 frontend Anatomy 来源与生成字节。", "local_read_only", ("frontend anatomy sources",), (), _frontend_applicability, _frontend_anatomy_adapter),
         CheckSpec("backend-delivery-gates", "backend delivery gates", "pomaster/backend", "评估 Backend B0-B7 delivery gates。", "local_read_only", ("backend outputs",), (), _backend_applicability, _backend_gates_adapter),
-        CheckSpec("document-governance", "document governance", "pomaster", "只读校验任务上下文、ownership、索引、链接和 Schema 执行覆盖。", "local_read_only", ("task id/name/title",), (), _always_applicable, _document_governance_adapter),
+        CheckSpec("document-governance", "document governance", "pomaster", "只读校验任务上下文、ownership、索引、链接、Schema、managed spec 与显式 authority 引用。", "local_read_only", ("task id/name/title",), (), _always_applicable, _document_governance_adapter),
         CheckSpec("spec-replay", "spec replay", "pomaster/test", "对代码变更回放适用规范并生成证据。", "local_workspace_effect", (".trellis/spec", "task id", "review range"), replay_command, _trellis_applicability, _spec_replay_adapter),
         CheckSpec("import-boundary", "import boundary", "pomaster/test", "运行项目登记的 import 边界正则初筛。", "local_read_only", ("Node.js", "project quality-gate config"), (), _import_boundary_applicability, _import_boundary_adapter),
         CheckSpec("coverage", "coverage", "project", "读取已有 coverage 结果；不自动生成覆盖率。", "local_read_only", ("existing coverage result",), (), _coverage_applicability, _coverage_adapter),
