@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unified dry-run-first PoMaster prepare/maintain/closeout/status/recover entrypoint."""
+"""Unified dry-run-first PoMaster lifecycle and transparent code-check entrypoint."""
 
 from __future__ import annotations
 
@@ -70,6 +70,7 @@ from compile_indexes import (  # noqa: E402
 from evaluate_semantic_completeness import (  # noqa: E402
     evaluate_semantic_completeness,
 )
+import code_check  # noqa: E402
 
 sys.path.insert(0, str(BACKEND_SCRIPTS))
 from manage_backend_lifecycle import (  # noqa: E402
@@ -493,9 +494,50 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     for name in ("prepare", "maintain", "closeout", "status", "recover", "semantic-completeness"):
         sub.add_parser(name)
+    check_parser = sub.add_parser("check")
+    check_parser.add_argument(
+        "--select",
+        action="extend",
+        nargs="+",
+        default=[],
+        metavar="CHECK_ID",
+        help="Explicit check IDs to execute; recommendations never select checks",
+    )
+    check_parser.add_argument(
+        "--allow-local-write",
+        action="store_true",
+        help="Allow selected local_workspace_effect checks to create caches or build artifacts",
+    )
+    check_parser.add_argument(
+        "--output",
+        type=Path,
+        help="Optional project-local path for one unified JSON receipt",
+    )
     args = parser.parse_args(argv)
     try:
         root = args.project_root.resolve()
+        if args.command == "check":
+            try:
+                result = code_check.run_code_check(
+                    root,
+                    args.task_id,
+                    args.review_range,
+                    selected_ids=args.select,
+                    confirm=args.confirm,
+                    allow_local_write=args.allow_local_write,
+                    output=args.output,
+                )
+            except ValueError as exc:
+                print(json.dumps({
+                    "ok": False,
+                    "execution_ok": False,
+                    "phase": "plan",
+                    "decision": "invalid_selection",
+                    "errors": [str(exc)],
+                }, ensure_ascii=False, indent=2, sort_keys=True))
+                return 2
+            print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
+            return int(result["exit_code"])
         if args.lane in {"architect", "designer", "documenter"}:
             if args.command != "status":
                 raise PomasterError(

@@ -232,6 +232,7 @@ pomaster/
 │  ├─ validate_output_ownership.py
 │  ├─ audit_spec_intrusion.py
 │  ├─ compile_indexes.py
+│  ├─ code_check.py
 │  ├─ evaluate_semantic_completeness.py
 │  ├─ install_spec_enforcement.py
 │  ├─ pomaster.py

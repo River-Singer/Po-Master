@@ -14,11 +14,13 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 COMPILER = PACKAGE_ROOT / "scripts/compile_indexes.py"
@@ -211,6 +213,21 @@ class CompileIndexesTests(unittest.TestCase):
         self.assertIn("BP-DEMO", text)
         self.assertIn("API_REQ.GET_COST_LINES", text)
 
+    def test_generated_markdown_links_resolve_from_outputs_directory(self) -> None:
+        result = _run_cli("--task-id", "demo-task", env_root=self.fixture.root)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+        for relative in self.module.OUTPUT_PATHS.values():
+            if not relative.endswith(".md"):
+                continue
+            markdown = self.fixture.root / relative
+            for target in re.findall(r"(?<!!)\[[^\]\n]+\]\(([^)]+)\)", markdown.read_text(encoding="utf-8")):
+                target = target.split("#", 1)[0].split("?", 1)[0]
+                if not target or target.startswith(("http://", "https://", "mailto:")):
+                    continue
+                resolved = (markdown.parent / target).resolve()
+                self.assertTrue(resolved.exists(), f"{relative}: broken link {target}")
+
     def test_artifact_index_contains_dependency_fields(self) -> None:
         _run_cli("--task-id", "demo-task", env_root=self.fixture.root)
         artifact_path = self.fixture.root / "outputs/INDEX-ARTIFACT.md"
@@ -240,6 +257,18 @@ class CompileIndexesTests(unittest.TestCase):
             for path in self.module.OUTPUT_PATHS.values()
         }
         self.assertEqual(first, second)
+
+    def test_compile_all_accepts_persisted_timestamp_for_read_only_freshness(self) -> None:
+        compiler = self.module.IndexCompiler(self.fixture.root, task_id="demo-task")
+        persisted = "2026-08-01T12:00:00Z"
+
+        with patch.object(self.module, "_format_timestamp", side_effect=AssertionError("clock must not be read")):
+            first = compiler.compile_all(generated_at=persisted)
+            second = compiler.compile_all(generated_at=persisted)
+
+        self.assertEqual(first, second)
+        manifest = json.loads(first[self.module.OUTPUT_PATHS["task_manifest"]])
+        self.assertEqual(persisted, manifest["generated_at"])
 
 
 if __name__ == "__main__":

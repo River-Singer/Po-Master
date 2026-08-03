@@ -17,7 +17,7 @@
     "what-documenter-should-do"
   ],
   "structure": {
-    "canonical_tree_sha256": "7c5408f78bad74b3f7694fbc5900d45d59aa4330ce9888b88936b3346332db2f",
+    "canonical_tree_sha256": "a0845c05d30280c8aac3a1c022834131d9eec9b6bac0c5d2ae329999e3a2a3de",
     "controlled_children": [
       {
         "path": ".",
@@ -141,6 +141,7 @@
           "audit_spec_intrusion.py",
           "install_spec_enforcement.py",
           "compile_indexes.py",
+          "code_check.py",
           "evaluate_semantic_completeness.py",
           "pomaster.py",
           "pomaster_transaction.py",
@@ -157,6 +158,7 @@
           "audit_spec_intrusion.py",
           "install_spec_enforcement.py",
           "compile_indexes.py",
+          "code_check.py",
           "evaluate_semantic_completeness.py",
           "pomaster.py",
           "pomaster_transaction.py",
@@ -1182,6 +1184,15 @@
   "orchestrator_ownership": {
     "active_roots": [
       "outputs/INDEX.md",
+      "outputs/INDEX-LIFECYCLE.md",
+      "outputs/INDEX-ROLE.md",
+      "outputs/INDEX-ARTIFACT.md",
+      "outputs/INDEX-GATE.md",
+      "outputs/INDEX-TRACEABILITY.md",
+      "outputs/INDEX-TASK-CONTEXT.md",
+      "outputs/INDEX-CURRENT-STATE.md",
+      "outputs/INDEX-EXCEPTION.md",
+      "outputs/TASK-CONTEXT-MANIFEST.yaml",
       "outputs/DECISION-INDEX.md",
       "outputs/traceability/index.yaml",
       "outputs/handoffs/index.yaml",

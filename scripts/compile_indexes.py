@@ -36,6 +36,7 @@ import argparse
 import hashlib
 import json
 import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -141,6 +142,12 @@ def _format_timestamp() -> str:
     if override:
         return override
     return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _index_link(project_relative_path: str) -> str:
+    """Return a Markdown target relative to an index stored in ``outputs/``."""
+
+    return posixpath.relpath(project_relative_path, start="outputs")
 
 
 @dataclass
@@ -451,7 +458,7 @@ class LifecycleIndexBuilder(_MarkdownBuilder):
             for dt in document_types:
                 artifacts = self.ctx.catalog.artifacts_by_document_type(dt)
                 if artifacts:
-                    entries.extend(f"[{a.document_type}]({a.relative_path})" for a in artifacts[:3])
+                    entries.extend(f"[{a.document_type}]({_index_link(a.relative_path)})" for a in artifacts[:3])
                 else:
                     contract = self.ctx.catalog.document_contract(dt)
                     if contract:
@@ -523,11 +530,11 @@ class RoleIndexBuilder(_MarkdownBuilder):
                 entries = []
                 for dt in document_types:
                     if dt.startswith("outputs/"):
-                        entries.append(f"[{dt}]({dt})")
+                        entries.append(f"`{dt}` (待生成)")
                         continue
                     artifacts = self.ctx.catalog.artifacts_by_document_type(dt)
                     if artifacts:
-                        entries.extend(f"[{a.document_type}]({a.relative_path})" for a in artifacts[:2])
+                        entries.extend(f"[{a.document_type}]({_index_link(a.relative_path)})" for a in artifacts[:2])
                     else:
                         entries.append(f"`{dt}` (未生成)")
                 rows.append([label, ", ".join(entries)])
@@ -627,7 +634,7 @@ class GateIndexBuilder(_MarkdownBuilder):
                 artifacts = self.ctx.catalog.artifacts_by_document_type(dt)
                 if artifacts:
                     for a in artifacts:
-                        self.add(f"- [{a.document_type}]({a.relative_path}) `{a.sha256[:16]}`")
+                        self.add(f"- [{a.document_type}]({_index_link(a.relative_path)}) `{a.sha256[:16]}`")
                 else:
                     self.add(f"- `{dt}` ⚠️ 缺失")
             self.add()
@@ -665,7 +672,7 @@ class TraceabilityIndexBuilder(_MarkdownBuilder):
         if baseline and baseline.parsed:
             bp_id = baseline.parsed.get("blueprint", {}).get("id", "unknown")
             bp_sha = baseline.parsed.get("blueprint", {}).get("sha256", "unknown")
-            rows.append(["Requirement", bp_id, f"[{baseline.relative_path}]({baseline.relative_path}) `{bp_sha[:16]}`"])
+            rows.append(["Requirement", bp_id, f"[{baseline.relative_path}]({_index_link(baseline.relative_path)}) `{bp_sha[:16]}`"])
         else:
             rows.append(["Requirement", "MISSING", "未找到 blueprint-baseline"])
 
@@ -673,25 +680,25 @@ class TraceabilityIndexBuilder(_MarkdownBuilder):
             tasks = process.parsed.get("tasks", []) or []
             pages = process.parsed.get("pages", []) or []
             scenes = process.parsed.get("scenes", []) or []
-            rows.append(["Task", f"{len(tasks)} tasks", f"[{process.relative_path}]({process.relative_path})"])
-            rows.append(["Screen", f"{len(pages)} pages", f"[{process.relative_path}]({process.relative_path})"])
-            rows.append(["Scene", f"{len(scenes)} scenes", f"[{process.relative_path}]({process.relative_path})"])
+            rows.append(["Task", f"{len(tasks)} tasks", f"[{process.relative_path}]({_index_link(process.relative_path)})"])
+            rows.append(["Screen", f"{len(pages)} pages", f"[{process.relative_path}]({_index_link(process.relative_path)})"])
+            rows.append(["Scene", f"{len(scenes)} scenes", f"[{process.relative_path}]({_index_link(process.relative_path)})"])
         else:
             rows.append(["Task/Screen/Scene", "MISSING", "未找到 process-task-interface-model"])
 
-        rows.append(["Screen Blueprint", f"{len(screens)} blueprint(s)", ", ".join(f"[{s.relative_path}]({s.relative_path})" for s in screens[:3]) or "—"])
+        rows.append(["Screen Blueprint", f"{len(screens)} blueprint(s)", ", ".join(f"[{s.relative_path}]({_index_link(s.relative_path)})" for s in screens[:3]) or "—"])
 
         if api_registry and api_registry.parsed:
             reqs = api_registry.parsed.get("requirements", []) or []
             req_ids = [r.get("id") for r in reqs if isinstance(r, dict) and r.get("id")]
             id_summary = ", ".join(f"`{rid}`" for rid in req_ids[:3]) or "—"
-            rows.append(["API Requirement", f"{len(reqs)} requirement(s): {id_summary}", f"[{api_registry.relative_path}]({api_registry.relative_path})"])
+            rows.append(["API Requirement", f"{len(reqs)} requirement(s): {id_summary}", f"[{api_registry.relative_path}]({_index_link(api_registry.relative_path)})"])
         else:
             rows.append(["API Requirement", "MISSING", "未找到 api-requirement-registry"])
 
         if test_map and test_map.parsed:
             acceptances = test_map.parsed.get("acceptances", []) or []
-            rows.append(["Test", f"{len(acceptances)} acceptance(s)", f"[{test_map.relative_path}]({test_map.relative_path})"])
+            rows.append(["Test", f"{len(acceptances)} acceptance(s)", f"[{test_map.relative_path}]({_index_link(test_map.relative_path)})"])
         else:
             rows.append(["Test", "MISSING", "未找到 test-acceptance-map"])
 
@@ -743,7 +750,7 @@ class TaskContextIndexBuilder(_MarkdownBuilder):
             artifacts = self.ctx.catalog.artifacts_by_document_type(dt)
             if artifacts:
                 for a in artifacts[:2]:
-                    self.add(f"- [{a.relative_path}]({a.relative_path}) `{a.sha256[:16]}`")
+                    self.add(f"- [{a.relative_path}]({_index_link(a.relative_path)}) `{a.sha256[:16]}`")
             else:
                 self.add(f"- `{dt}` ⚠️ 缺失")
         self.add()
@@ -1051,15 +1058,15 @@ class IndexCompiler:
                     return task_json.get("id") or task_json.get("name") or task_json.get("title") or task_dir.name
         return "current-task"
 
-    def _generation_sha256(self, payloads: dict[str, bytes]) -> str:
+    def _generation_sha256(self, payloads: dict[str, bytes], generated_at: str) -> str:
         return sha256_bytes(canonical({
             "task_id": self.task_id,
-            "generated_at": _format_timestamp(),
+            "generated_at": generated_at,
             "outputs": [{"path": p, "sha256": sha256_bytes(b)} for p, b in sorted(payloads.items())],
         }))
 
-    def compile_all(self) -> dict[str, bytes]:
-        generated_at = _format_timestamp()
+    def compile_all(self, generated_at: str | None = None) -> dict[str, bytes]:
+        generated_at = generated_at or _format_timestamp()
         ctx = IndexContext(
             catalog=self.catalog,
             task_id=self.task_id,
@@ -1085,7 +1092,7 @@ class IndexCompiler:
         manifest = TaskContextManifestBuilder().build(ctx)
         payloads[OUTPUT_PATHS["task_manifest"]] = canonical(manifest)
 
-        ctx.generation_sha256 = self._generation_sha256(payloads)
+        ctx.generation_sha256 = self._generation_sha256(payloads, generated_at)
         # Re-build manifest with final generation sha256
         manifest["generation_sha256"] = ctx.generation_sha256
         payloads[OUTPUT_PATHS["task_manifest"]] = canonical(manifest)
