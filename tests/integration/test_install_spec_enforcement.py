@@ -24,6 +24,7 @@ patch without requiring the full Trellis stack.
 """
 from __future__ import annotations
 
+import ast
 import importlib.util
 import json
 import os
@@ -2323,6 +2324,82 @@ class PlannerGateInstallTests(unittest.TestCase):
         self.assertIn('permissionDecision": "deny"', sp)
         self.assertIn("permissionDecisionReason", sp)
         self.assertIn("AGENT_IMPLEMENT", sp)
+
+    def test_subagent_gate_precedes_git_only_repo_root_bailout(self) -> None:
+        """The gate must run in a Trellis project that is not a git repo.
+
+        Trellis's own ``find_repo_root`` accepts only ``.git``, so if the gate
+        call sat after ``repo_root = find_repo_root(cwd)`` it would be silently
+        skipped in a non-git project. Assert the injected block is anchored
+        BEFORE that line and resolves its own root (``.git`` OR ``.trellis``).
+        """
+        self.assertEqual(self._run_installer("--confirm").returncode, 0)
+        sp = self.subagent_path.read_text(encoding="utf-8")
+        gate_idx = sp.index("# pomaster:planner-gate-start")
+        bailout_idx = sp.index("    repo_root = find_repo_root(cwd)")
+        self.assertLess(
+            gate_idx, bailout_idx,
+            "planner-gate call must precede the .git-only find_repo_root bail-out",
+        )
+        # It resolves its own root instead of using Trellis's repo_root.
+        self.assertIn("_pomaster_hook_project_root(cwd)", sp)
+        self.assertIn("def _pomaster_hook_project_root(", sp)
+        self.assertIn('(current / ".trellis").is_dir()', sp)
+
+    def test_subagent_root_resolver_accepts_trellis_without_git(self) -> None:
+        """_pomaster_hook_project_root finds a .trellis-only project root."""
+        ns = _exec_subagent_injection(_detect_platform=lambda _d: None)
+        resolver = ns["_pomaster_hook_project_root"]
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td).resolve()
+            (root / ".trellis").mkdir()          # Trellis project, no .git
+            nested = root / "src" / "deep"
+            nested.mkdir(parents=True)
+            # Resolves upward to the .trellis root even without any .git.
+            self.assertEqual(str(root), resolver(str(nested)))
+            self.assertEqual(str(root), resolver(str(root)))
+        with tempfile.TemporaryDirectory() as td:
+            git_root = Path(td).resolve()
+            (git_root / ".git").mkdir()          # plain git project still works
+            self.assertEqual(str(git_root), resolver(str(git_root)))
+
+    def test_subagent_reinstall_moves_legacy_block_to_new_anchor(self) -> None:
+        """An older install placed the block after the bail-out; re-install moves it."""
+        self.assertEqual(self._run_installer("--confirm").returncode, 0)
+        sp = self.subagent_path.read_text(encoding="utf-8")
+        # Re-running is idempotent and keeps exactly one gate block.
+        self.assertEqual(self._run_installer("--confirm").returncode, 0)
+        sp2 = self.subagent_path.read_text(encoding="utf-8")
+        self.assertEqual(sp, sp2)
+        self.assertEqual(sp2.count("# pomaster:planner-gate-start"), 1)
+        self.assertEqual(sp2.count("# pomaster:planner-gate-end"), 1)
+        self.assertLess(
+            sp2.index("# pomaster:planner-gate-start"),
+            sp2.index("    repo_root = find_repo_root(cwd)"),
+        )
+
+    def test_repeated_installs_are_byte_identical(self) -> None:
+        """Every patched target must be byte-stable across re-installs.
+
+        Regression: the marker-replace helpers cut at the marker instead of the
+        line start and guessed at blank-line separators, so each ``--confirm``
+        grew (or shrank) session-start.py / task.py / the subagent hook by a few
+        bytes and drifted an injected call site right by one indent level. The
+        installer is meant to be idempotent, so drift means the shipped hooks
+        slowly rot in every consumer project.
+        """
+        self.assertEqual(self._run_installer("--confirm").returncode, 0)
+        targets = [self.hook_path, self.task_path, self.subagent_path]
+        first = {p: p.read_text(encoding="utf-8") for p in targets}
+        for _ in range(3):
+            self.assertEqual(self._run_installer("--confirm").returncode, 0)
+        for p in targets:
+            self.assertEqual(
+                first[p], p.read_text(encoding="utf-8"),
+                f"{p.name} is not byte-identical across re-installs",
+            )
+            # And the result must still be importable Python.
+            ast.parse(p.read_text(encoding="utf-8"))
 
     def test_spec_tldr_spec_bound_injection_unaffected(self) -> None:
         """The session-start.py spec-tldr/spec-bound path is unchanged by the

@@ -1610,24 +1610,33 @@ TASK_PY_PLANNER_GATE_CALL = (
 )
 
 
-# Call-site block injected into the subagent hook's ``main()`` (before the
-# ``task_dir = get_current_task(...)`` line).  When the active task's frontend
-# planner gate has not passed, emit a PreToolUse ``deny`` and exit instead of
-# the default allow + rewrite.
+# Call-site block injected into the subagent hook's ``main()``.
+#
+# Anchored BEFORE Trellis's ``repo_root = find_repo_root(cwd)`` bail-out, and it
+# resolves its own project root, because Trellis's ``find_repo_root`` only
+# accepts a ``.git`` directory. In a Trellis project that is not a git
+# repository the upstream helper returns None and ``main()`` exits silently -
+# which would silently disable this gate. ``_pomaster_hook_project_root``
+# accepts ``.trellis`` as well (mirroring frontend-write-gate.py), so the gate
+# runs in non-git projects too. Fails open (allow) when no root is resolvable.
 SUBAGENT_PLANNER_GATE_CALL = (
     "    # pomaster:planner-gate-start\n"
     "    if subagent_type == AGENT_IMPLEMENT:\n"
-    "        _pomaster_deny_reason = _pomaster_subagent_frontend_gate(input_data, repo_root)\n"
-    "        if _pomaster_deny_reason:\n"
-    "            _pomaster_deny_output = {\n"
-    "                \"hookSpecificOutput\": {\n"
-    "                    \"hookEventName\": \"PreToolUse\",\n"
-    "                    \"permissionDecision\": \"deny\",\n"
-    "                    \"permissionDecisionReason\": _pomaster_deny_reason,\n"
-    "                },\n"
-    "            }\n"
-    "            print(json.dumps(_pomaster_deny_output, ensure_ascii=False))\n"
-    "            sys.exit(0)\n"
+    "        _pomaster_gate_root = _pomaster_hook_project_root(cwd)\n"
+    "        if _pomaster_gate_root:\n"
+    "            _pomaster_deny_reason = _pomaster_subagent_frontend_gate(\n"
+    "                input_data, _pomaster_gate_root\n"
+    "            )\n"
+    "            if _pomaster_deny_reason:\n"
+    "                _pomaster_deny_output = {\n"
+    "                    \"hookSpecificOutput\": {\n"
+    "                        \"hookEventName\": \"PreToolUse\",\n"
+    "                        \"permissionDecision\": \"deny\",\n"
+    "                        \"permissionDecisionReason\": _pomaster_deny_reason,\n"
+    "                    },\n"
+    "                }\n"
+    "                print(json.dumps(_pomaster_deny_output, ensure_ascii=False))\n"
+    "                sys.exit(0)\n"
     "    # pomaster:planner-gate-end\n"
 )
 
@@ -1641,6 +1650,31 @@ SUBAGENT_PLANNER_GATE_CALL = (
 SUBAGENT_HOOK_INJECTION = PLANNER_GATE_HELPERS + '''
 
 # --- frontend planner gate: subagent (trellis-implement) deny adapter --------
+
+
+def _pomaster_hook_project_root(start):
+    """Resolve the project root accepting ``.git`` OR ``.trellis``.
+
+    Trellis's own ``find_repo_root`` only accepts ``.git``, so in a Trellis
+    project that is not a git repository it returns None and the hook exits
+    before the planner gate can run. This mirrors frontend-write-gate.py's
+    resolution so the gate also works in non-git projects. Returns a str path
+    or None (caller fails open on None).
+    """
+    from pathlib import Path as _Path
+    try:
+        current = _Path(start or ".").resolve()
+    except Exception:
+        return None
+    while True:
+        try:
+            if (current / ".git").exists() or (current / ".trellis").is_dir():
+                return str(current)
+        except Exception:
+            return None
+        if current == current.parent:
+            return None
+        current = current.parent
 
 
 def _pomaster_subagent_frontend_gate(input_data, repo_root):
@@ -1843,16 +1877,51 @@ def _has_marker(text: str) -> bool:
 
 
 def _replace_marker_block(text: str, replacement: str) -> str:
+    """Replace the FIRST spec-enforcement marker block with *replacement*.
+
+    Cuts the EXACT line range from the line holding the opening marker through
+    the line holding the closing marker - no blank-line guessing. Two subtleties
+    that previously broke byte-stability across repeated ``--confirm`` runs:
+
+    1. Cutting at ``MARKER_START`` instead of the line start preserved the
+       indentation of an anchor the block was inserted in front of (e.g.
+       ``call_block + "    " + anchor``), so that anchor drifted right by one
+       indent level per install.
+    2. Guessing whether to also swallow a following blank line is unreliable,
+       because some insert paths append a separator and others do not. Instead
+       the insert paths embed their own separator inside the wrapped body, so a
+       plain exact-range delete round-trips cleanly.
+    """
     start = text.index(MARKER_START)
+    line_start = text.rfind("\n", 0, start) + 1
+    # Only absorb the marker's leading whitespace; anything else on that line is
+    # real code and must be preserved.
+    if text[line_start:start].strip():
+        line_start = start
     end = text.index(MARKER_END, start) + len(MARKER_END)
     line_end = text.find("\n", end)
     if line_end == -1:
-        line_end = end
-    return text[:start] + replacement.rstrip() + "\n" + text[line_end + 1 :]
+        return text[:line_start] + replacement.rstrip()
+    tail = text[line_end + 1 :]
+    # _wrap_block emits a blank separator line INSIDE the block's range, so a
+    # single following blank line belongs to the block and is reclaimed here.
+    if tail.startswith("\n"):
+        tail = tail[1:]
+    body = replacement.rstrip()
+    if not body:
+        return text[:line_start] + tail
+    return text[:line_start] + body + "\n\n" + tail
 
 
 def _wrap_block(body: str) -> str:
-    return f"{MARKER_START}\n{body.rstrip()}\n{MARKER_END}\n"
+    """Wrap *body* in the spec-enforcement marker pair.
+
+    Callers that insert this in front of existing code want a blank-line
+    separator after it. That separator is emitted HERE, inside the wrapped
+    block's line range, so ``_replace_marker_block`` reclaims it with a plain
+    exact-range delete and repeated installs stay byte-identical.
+    """
+    return f"{MARKER_START}\n{body.rstrip()}\n{MARKER_END}\n\n"
 
 
 def _has_named_marker(text: str, start: str, end: str) -> bool:
@@ -1866,7 +1935,9 @@ def _replace_named_marker_block(text: str, start: str, end: str, replacement: st
     the planner-gate call-site markers, which are distinct from the
     spec-enforcement markers so neither cleaning loop touches the other).
     Operates on whole lines so an indented call site (e.g. inside ``cmd_start``)
-    is replaced without double-indenting the replacement on re-run.
+    is replaced without double-indenting the replacement on re-run. An empty
+    *replacement* deletes the block (see ``_replace_marker_block``); prefer
+    ``_remove_named_marker_block`` for that intent.
     """
     s = text.index(start)
     line_start = text.rfind("\n", 0, s) + 1
@@ -1874,7 +1945,32 @@ def _replace_named_marker_block(text: str, start: str, end: str, replacement: st
     line_end = text.find("\n", e)
     if line_end == -1:
         line_end = len(text)
-    return text[:line_start] + replacement.rstrip("\n") + "\n" + text[line_end + 1 :]
+    tail = text[line_end + 1 :]
+    body = replacement.rstrip("\n")
+    if not body:
+        return text[:line_start] + tail
+    return text[:line_start] + body + "\n" + tail
+
+
+def _remove_named_marker_block(text: str, start: str, end: str) -> str:
+    """Delete the FIRST *start*/*end* marker block, leaving no blank-line residue.
+
+    ``_replace_named_marker_block(..., "")`` would leave an extra newline behind
+    (it always re-emits a line terminator), which makes a re-install non
+    byte-identical. This removes the whole line range - plus the single blank-line
+    separator the insert path may have added after it - so relocating a block
+    across installs stays idempotent.
+    """
+    s = text.index(start)
+    line_start = text.rfind("\n", 0, s) + 1
+    e = text.index(end, s) + len(end)
+    line_end = text.find("\n", e)
+    if line_end == -1:
+        return text[:line_start]
+    tail = text[line_end + 1 :]
+    if tail.startswith("\n"):
+        tail = tail[1:]
+    return text[:line_start] + tail
 
 
 def plan_hook_patch(project_root: Path) -> dict:
@@ -1906,7 +2002,7 @@ def plan_hook_patch(project_root: Path) -> dict:
             break
     if insert_idx is None:
         insert_idx = len(lines)
-    new_lines = lines[:insert_idx] + [definition_block + "\n"] + lines[insert_idx:]
+    new_lines = lines[:insert_idx] + [definition_block] + lines[insert_idx:]
 
     # Insert the call block just before the final `print(json.dumps(result, ...))`
     # line so it lands in additionalContext.  We do this by finding the last
@@ -1951,10 +2047,13 @@ def plan_task_py_patch(project_root: Path) -> dict:
         cleaned = text
 
     # Insert the ``cmd_bind_spec`` definition just before ``def main(``.
+    # The append fallbacks below normalize the trailing newline first: plain
+    # ``cleaned + "\n" + block`` would add one newline per install that block
+    # removal never reclaims, so repeated --confirm runs were not byte-stable.
     if "def main(" in cleaned:
-        cleaned = cleaned.replace("def main(", cmd_block + "\ndef main(", 1)
+        cleaned = cleaned.replace("def main(", cmd_block + "def main(", 1)
     else:
-        cleaned = cleaned + "\n" + cmd_block
+        cleaned = cleaned.rstrip("\n") + "\n\n" + cmd_block
 
     # Insert the subparser registration.  We look for the FIRST occurrence
     # of ``add_parser("archive"`` or ``add_parser("list"`` and prepend our
@@ -1979,7 +2078,7 @@ def plan_task_py_patch(project_root: Path) -> dict:
         if marker in cleaned:
             cleaned = cleaned.replace(marker, subparser_block + "    " + marker, 1)
         else:
-            cleaned = cleaned + "\n" + subparser_block
+            cleaned = cleaned.rstrip("\n") + "\n\n" + subparser_block
 
     # Register the command → callable mapping inside the hardcoded dispatch
     # dict.  task.py routes commands via ``commands[args.command]``, not
@@ -2049,11 +2148,17 @@ def plan_subagent_hook_patch(project_root: Path) -> dict:
        ``_pomaster_subagent_frontend_gate`` adapter.
     2. A call-site block (``SUBAGENT_PLANNER_GATE_CALL``) wrapped in the
        planner-gate marker pair, inserted in ``main()`` before
-       ``task_dir = get_current_task(...)``.
+       ``repo_root = find_repo_root(cwd)``. It must precede that line because
+       Trellis's ``find_repo_root`` only accepts a ``.git`` directory, so in a
+       non-git Trellis project ``main()`` would exit before the gate ran. The
+       injected block resolves its own root via ``_pomaster_hook_project_root``
+       (``.git`` OR ``.trellis``) and fails open when neither is found.
 
-    Both are idempotent: re-runs replace the marker blocks. Symlinks are
-    refused; a missing file is skipped (non-fatal) so the installer still
-    patches the other two targets.
+    Both are idempotent: re-runs replace the marker blocks. An older install may
+    have the call block at the previous post-bail-out anchor, so the block is
+    stripped and re-inserted at the current anchor rather than replaced in place.
+    Symlinks are refused; a missing file is skipped (non-fatal) so the installer
+    still patches the other targets.
     """
     hook_path = project_root / TARGETS["subagent_hook"]
     if not hook_path.is_file():
@@ -2077,19 +2182,29 @@ def plan_subagent_hook_patch(project_root: Path) -> dict:
             break
     if insert_idx is None:
         insert_idx = len(lines)
-    new_lines = lines[:insert_idx] + [def_block + "\n"] + lines[insert_idx:]
+    new_lines = lines[:insert_idx] + [def_block] + lines[insert_idx:]
     joined = "".join(new_lines)
 
-    # Inject the planner-gate call into main() before task_dir resolution.
+    # Inject the planner-gate call into main().
+    #
+    # The block must sit BEFORE Trellis's ``repo_root = find_repo_root(cwd)``
+    # bail-out: that helper only accepts ``.git``, so in a non-git Trellis
+    # project main() returns before the gate would ever run. An existing block
+    # from an older install may still be at the old (post-bail-out) position, so
+    # always strip it first and re-insert at the current anchor rather than
+    # replacing it in place.
     call_block = SUBAGENT_PLANNER_GATE_CALL.rstrip("\n")
     if _has_named_marker(joined, PLANNER_GATE_MARKER_START, PLANNER_GATE_MARKER_END):
-        joined = _replace_named_marker_block(
-            joined, PLANNER_GATE_MARKER_START, PLANNER_GATE_MARKER_END, call_block
+        joined = _remove_named_marker_block(
+            joined, PLANNER_GATE_MARKER_START, PLANNER_GATE_MARKER_END
         )
-    else:
-        call_anchor = "    task_dir = get_current_task(repo_root, input_data)"
-        if call_anchor in joined:
-            joined = joined.replace(call_anchor, call_block + "\n" + call_anchor, 1)
+    call_anchor = "    repo_root = find_repo_root(cwd)"
+    legacy_anchor = "    task_dir = get_current_task(repo_root, input_data)"
+    if call_anchor in joined:
+        joined = joined.replace(call_anchor, call_block + "\n" + call_anchor, 1)
+    elif legacy_anchor in joined:
+        # Fallback for a hook shape without the find_repo_root line.
+        joined = joined.replace(legacy_anchor, call_block + "\n" + legacy_anchor, 1)
 
     return {
         "path": str(hook_path),
