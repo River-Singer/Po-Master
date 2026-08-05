@@ -98,10 +98,13 @@ class InjectTests(unittest.TestCase):
 
     def test_catalog_snapshot_is_locked_with_stable_provider_hash(self) -> None:
         install_files, provider_sha256 = inject.build_catalog()
-        # 45 protocols + index.md = 46 flat files (v14 removed meta/ + stacks/)
+        # 45 protocols + index.md = 46 flat files (v14 removed meta/ + stacks/).
+        # provider_sha256 changes only on an intentional protocol content change;
+        # updated 2026-08-05 when protocol 30 (data-grid) gained the interaction-state
+        # MUST (B3 of the interaction-state-governance research).
         self.assertEqual(46, len(install_files))
         self.assertEqual(
-            "573221e14c153cd854d4ff973d75425e53ad9e5784d0bee5528b089a833d8721",
+            "9eab695a39019921763a3abc63c0755b79030d4d8b5edbbab31eca455bfbb009",
             provider_sha256,
         )
 

@@ -1,0 +1,267 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/prototype-ux-content-spec.schema.json",
+  "title": "PoMaster Frontend Prototype UX Content Spec",
+  "description": "Machine-readable factsource recording what was extracted from a prototype for the UX Scope / Structure / Skeleton layers (Jesse James Garrett's Elements of User Experience layers 2-4). Lives at outputs/frontend/10_planned/prototype-ux-content-spec.yaml (JSON-formatted YAML, like the other 10_planned artifacts). This is one of the TWO prototype extraction outputs; the other is prototype-visual-spec.yaml (Surface layer). Splitting them lets a project freely decide whether to adopt the prototype's visual styling (style_adoption in prototype-visual-spec) WITHOUT ever losing the prototype's UX content. Strategy layer (layer 1) is NOT governed here: it is BP product truth (outputs/bp/**). This spec does NOT duplicate 08_uiux-functional-spec.yaml or screen-blueprints/<page-id>.yaml; it records the prototype extraction itself, the missed-aspects closure, and the alignment references into those artifacts. The gate is conditional: it activates only when style-ownership-registry.yaml declares design_baseline.baseline_source == 'prototype-derived'. Per outputs/archive/discussions/log-20260731.md section 4, a prototype MUST NOT be coded directly; it MUST be compiled into a Screen Blueprint first, and the aspects a prototype typically fails to express MUST be explicitly closed.",
+  "type": "object",
+  "required": ["document_type", "schema_version", "prototype_ref", "extracted_layers", "pages"],
+  "properties": {
+    "document_type": {"const": "prototype-ux-content-spec"},
+    "schema_version": {"const": 1},
+    "blueprint_sha256": {"$ref": "#/$defs/sha256"},
+    "updated_at": {"type": "string"},
+    "prototype_ref": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Reference to the prototype source: repository path, design-tool URL, or export directory. MUST match style-ownership-registry.design_baseline.source_ref when that baseline is prototype-derived, so the two extraction outputs and the design baseline all cite the same prototype."
+    },
+    "prototype_version": {
+      "type": "string",
+      "description": "Prototype version / revision / export timestamp, so a later prototype revision is a detectable change rather than silent drift."
+    },
+    "extracted_layers": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "uniqueItems": true,
+      "items": {"enum": ["scope", "structure", "skeleton"]},
+      "description": "Locked to exactly the three UX layers this artifact owns: scope (what content/features exist), structure (how they are organised and flow), skeleton (where they sit on screen). The surface layer is deliberately excluded and belongs to prototype-visual-spec.yaml."
+    },
+    "pages": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/page-extraction"},
+      "description": "One entry per page extracted from the prototype. Every page_id MUST resolve to a Screen Blueprint under outputs/frontend/10_planned/screen-blueprints/."
+    },
+    "completeness_attestation": {"$ref": "#/$defs/attestation"},
+    "unresolved": {
+      "type": "array",
+      "items": {"type": "string"},
+      "description": "Open questions raised by the extraction that are not yet closed. A non-empty unresolved list is allowed at DRAFT, but blocks when the page is claimed READY."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "page-extraction": {
+      "type": "object",
+      "required": ["page_id", "status", "scope_extraction", "structure_extraction", "skeleton_extraction", "missed_aspects_checklist"],
+      "properties": {
+        "page_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Page id matching a Screen Blueprint page.id and 02_process-task-interface.yaml pages[].id, e.g. PAGE.BUC_DETAIL."
+        },
+        "status": {
+          "enum": ["DRAFT", "READY"],
+          "description": "READY asserts all three layers are extracted AND every missed_aspects_checklist item is addressed. Only READY satisfies the prototype-extraction gate."
+        },
+        "prototype_frame_ref": {
+          "type": "string",
+          "description": "The specific prototype frame / screen / artboard this page was extracted from, e.g. 'frames/buc-detail.png' or a design-tool node id."
+        },
+        "screen_blueprint_ref": {
+          "type": "string",
+          "description": "Path to the Screen Blueprint this extraction was compiled into, e.g. outputs/frontend/10_planned/screen-blueprints/PAGE.BUC_DETAIL.yaml. The prototype is evidence; the Screen Blueprint is the development contract."
+        },
+        "scope_extraction": {"$ref": "#/$defs/scope-extraction"},
+        "structure_extraction": {"$ref": "#/$defs/structure-extraction"},
+        "skeleton_extraction": {"$ref": "#/$defs/skeleton-extraction"},
+        "missed_aspects_checklist": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/missed-aspect"},
+          "description": "The aspects a prototype typically fails to express (log-20260731.md section 4). Every item MUST be explicitly addressed before the page is READY: this is the mechanism that guarantees no UX content is lost when a prototype is the design source."
+        }
+      },
+      "additionalProperties": true
+    },
+    "scope-extraction": {
+      "type": "object",
+      "required": ["content_elements"],
+      "description": "Scope layer (范围层): WHAT is on the page - the content and functional elements the prototype shows.",
+      "properties": {
+        "content_elements": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type": "string"},
+          "description": "Content/functional elements read off the prototype, e.g. titles, buttons, inputs, tables, tabs, cards, dialogs (log-20260731.md section 4 extractable list)."
+        },
+        "functional_requirements": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Functional intents the prototype implies, e.g. 'user can export the current filter result'."
+        },
+        "out_of_scope": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Elements visible in the prototype that are deliberately NOT in this delivery's scope. Recording them prevents silent scope creep and silent omission alike."
+        },
+        "business_document_crosscheck": {
+          "type": "string",
+          "description": "How this scope was reconciled against the business/BP document (log-20260731.md: 对照业务文档). A prototype is not product truth; conflicts MUST resolve toward BP."
+        }
+      },
+      "additionalProperties": true
+    },
+    "structure-extraction": {
+      "type": "object",
+      "required": ["information_architecture"],
+      "description": "Structure layer (结构层): HOW content is organised and how the user moves through it.",
+      "properties": {
+        "information_architecture": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type": "string"},
+          "description": "Grouping/hierarchy of information as the prototype organises it, e.g. 'summary above tabs; tabs group related detail sets'."
+        },
+        "interaction_flows": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/interaction-flow"},
+          "description": "User flows the prototype implies (entry -> steps -> outcome)."
+        },
+        "navigation_relations": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Relations to other pages, e.g. 'entered from PAGE.BUC_LIST row click; back returns to preserved list filters'."
+        },
+        "state_transitions": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "State/interaction transitions extractable from the prototype (log-20260731.md: 提取状态和交互). Prototype-visible states only; the missed_aspects_checklist covers the states prototypes omit."
+        }
+      },
+      "additionalProperties": true
+    },
+    "interaction-flow": {
+      "type": "object",
+      "required": ["id", "steps"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "description": "Flow id, e.g. FLOW.EDIT_AND_SAVE."},
+        "entry": {"type": "string", "description": "How the flow starts."},
+        "steps": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "outcome": {"type": "string", "description": "Terminal outcome of the flow."}
+      },
+      "additionalProperties": true
+    },
+    "skeleton-extraction": {
+      "type": "object",
+      "required": ["layout_regions"],
+      "description": "Skeleton layer (框架层): WHERE things sit - the wireframe-level layout, placement and navigation arrangement. This is layout position, NOT visual styling; colours/typography/spacing tokens belong to prototype-visual-spec.yaml.",
+      "properties": {
+        "layout_regions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/layout-region"},
+          "description": "Regions read off the prototype, aligned to page-anatomy-registry slots where possible."
+        },
+        "action_placements": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/action-placement"},
+          "description": "Where each action sits in the prototype, aligned to action-placement-registry rules."
+        },
+        "matched_page_template": {
+          "type": "string",
+          "description": "The page-template-registry template id this prototype layout matched, e.g. PAGE.DETAIL (log-20260731.md: 匹配项目页面模板). A prototype layout that matches no registered template MUST be resolved by either adapting to a template or registering one - not by free-form layout."
+        },
+        "matched_components": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/matched-component"},
+          "description": "Prototype elements mapped onto registered components (log-20260731.md: 匹配组件注册表). Self-made components remain forbidden; an unmatched element becomes a COMPONENT-GAP, not a bespoke build."
+        },
+        "responsive_notes": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Responsive/overflow behaviour the prototype shows or implies."
+        }
+      },
+      "additionalProperties": true
+    },
+    "layout-region": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "description": "Region id, aligned to Screen Blueprint regions, e.g. REGION.PAGE_HEADER."},
+        "slot": {"type": "string", "description": "page-anatomy-registry slot id this region occupies, e.g. PAGE_SLOT.HEADER."},
+        "contains": {"type": "array", "items": {"type": "string"}, "description": "Elements placed in this region."},
+        "position_notes": {"type": "string", "description": "Wireframe-level position/ordering notes (not styling)."}
+      },
+      "additionalProperties": true
+    },
+    "action-placement": {
+      "type": "object",
+      "required": ["action"],
+      "properties": {
+        "action": {"type": "string", "minLength": 1, "description": "Action id, aligned to action-placement-registry, e.g. ACTION.EDIT."},
+        "slot": {"type": "string", "description": "Slot the prototype places this action in."},
+        "prototype_position": {"type": "string", "description": "Where it appeared in the prototype, in wireframe terms."},
+        "registry_conflict": {"type": "string", "description": "Set when the prototype's placement contradicts action-placement-registry. A conflict MUST be resolved explicitly; the registry wins unless the registry is amended."}
+      },
+      "additionalProperties": true
+    },
+    "matched-component": {
+      "type": "object",
+      "required": ["prototype_element", "match_status"],
+      "properties": {
+        "prototype_element": {"type": "string", "minLength": 1, "description": "The element as it appears in the prototype, e.g. 'status pill in header'."},
+        "component_id": {"type": "string", "description": "Registered component id from component-registry, e.g. DISPLAY.TAG."},
+        "match_status": {
+          "enum": ["matched", "adapted", "gap"],
+          "description": "matched = a registered component fits as-is; adapted = a registered component fits with declared adaptation; gap = no registered component fits, which MUST become a COMPONENT-GAP record rather than a self-made component."
+        },
+        "gap_ref": {"type": "string", "description": "COMPONENT-GAP id when match_status is gap."},
+        "notes": {"type": "string"}
+      },
+      "additionalProperties": true
+    },
+    "missed-aspect": {
+      "type": "object",
+      "required": ["aspect", "addressed"],
+      "properties": {
+        "aspect": {
+          "enum": [
+            "permission",
+            "error",
+            "loading",
+            "empty_data",
+            "concurrent_conflict",
+            "save_failure",
+            "partial_success",
+            "real_data_volume",
+            "keyboard_behavior",
+            "api_contract",
+            "audit"
+          ],
+          "description": "The aspect prototypes typically fail to express (log-20260731.md section 4: 权限/错误/加载/空数据/并发冲突/保存失败/部分成功/真实数据量/键盘行为/接口/审计)."
+        },
+        "addressed": {
+          "type": "boolean",
+          "description": "Whether this aspect has been explicitly resolved for this page. The gate requires true on every item before the page is READY - a prototype's silence MUST NOT become the implementation's silence."
+        },
+        "resolution": {
+          "type": "string",
+          "description": "How it was resolved and where the resolution lives, e.g. 'page states loading/empty/error declared in screen-blueprints/PAGE.BUC_DETAIL.yaml'. Required in substance whenever addressed is true; an empty resolution on an addressed item is treated as unaddressed."
+        },
+        "resolved_in": {
+          "type": "string",
+          "description": "The artifact that now owns this aspect, e.g. outputs/frontend/10_planned/permission-registry.yaml."
+        }
+      },
+      "additionalProperties": true
+    },
+    "attestation": {
+      "type": "object",
+      "required": ["confirmed"],
+      "properties": {
+        "confirmed": {
+          "type": "boolean",
+          "description": "The extractor attests that scope/structure/skeleton were extracted from the cited prototype and reconciled against BP, and that every missed aspect was explicitly closed."
+        },
+        "confirmed_by": {"type": "string"},
+        "confirmed_at": {"type": "string"},
+        "notes": {"type": "string"}
+      },
+      "additionalProperties": true
+    }
+  }
+}

@@ -51,6 +51,10 @@ from compile_frontend_governance_factsources import (  # noqa: E402
     GovernanceError,
     compile_governance_factsources,
 )
+from compile_frontend_prototype_extraction import (  # noqa: E402
+    PrototypeExtractionError,
+    scaffold_prototype_extraction,
+)
 from frontend_backend_contract import validate_backend_response  # noqa: E402
 from manage_frontend_lifecycle import LifecycleError, closeout as lifecycle_closeout  # noqa: E402
 from pomaster_transaction import (  # noqa: E402
@@ -434,6 +438,15 @@ def _plan(args: argparse.Namespace) -> tuple[dict[str, bytes], dict[str, Any]]:
         # no baseline is present, so prepare simply skips them on a fresh project.
         for rel_path, document in compile_governance_factsources(root).items():
             payloads[rel_path] = canonical(document)
+        # Prototype extraction scaffolds (UX layers scope+structure+skeleton /
+        # surface). Conditional twice over: returns {} without a blueprint
+        # baseline, and again unless design_baseline.baseline_source is
+        # prototype-derived. Existing files are never overwritten, so a completed
+        # human extraction survives re-running prepare.
+        for rel_path, document in scaffold_prototype_extraction(root).items():
+            target = root.joinpath(*Path(rel_path).parts)
+            if not target.is_file():
+                payloads[rel_path] = canonical(document)
     elif args.command in {"maintain", "closeout"}:
         try:
             verify_current_p2_authorization(root, args.task_id)

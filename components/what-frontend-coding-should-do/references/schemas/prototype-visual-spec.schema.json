@@ -1,0 +1,152 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/prototype-visual-spec.schema.json",
+  "title": "PoMaster Frontend Prototype Visual Spec",
+  "description": "Machine-readable factsource recording what was extracted from a prototype for the UX Surface layer (表现层, layer 5 of Jesse James Garrett's Elements of User Experience). Lives at outputs/frontend/10_planned/prototype-visual-spec.yaml (JSON-formatted YAML, like the other 10_planned artifacts). This is the second of the TWO prototype extraction outputs; the first is prototype-ux-content-spec.yaml (scope+structure+skeleton). The split exists so that adopting the prototype's LOOK is an explicit, revocable decision (style_adoption) that is independent of adopting the prototype's UX CONTENT: a project may reject the prototype's visuals entirely (style_adoption: reference-only) while still being held to every UX element the prototype expressed. When style_adoption is copy or adapt, the extracted tokens MUST flow into the project's declared token source of truth (style-ownership-registry.token_source) rather than into page-local CSS - hand-editing the generated token entry stays forbidden. The gate is conditional: it activates only when style-ownership-registry.yaml declares design_baseline.baseline_source == 'prototype-derived'. Token categories align with frontend-hard-spec universal:design-system (21-design-system-protocol) and universal:theme (22-theme-protocol); the design-to-code handoff contract is universal:design-handoff (41-design-handoff-protocol).",
+  "type": "object",
+  "required": ["document_type", "schema_version", "prototype_ref", "extracted_layers", "style_adoption"],
+  "properties": {
+    "document_type": {"const": "prototype-visual-spec"},
+    "schema_version": {"const": 1},
+    "blueprint_sha256": {"$ref": "#/$defs/sha256"},
+    "updated_at": {"type": "string"},
+    "prototype_ref": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Reference to the prototype source. MUST match prototype-ux-content-spec.prototype_ref so both extraction outputs cite the same prototype, and MUST match style-ownership-registry.design_baseline.source_ref when that baseline is prototype-derived."
+    },
+    "prototype_version": {
+      "type": "string",
+      "description": "Prototype version / revision / export timestamp, so a later prototype revision is a detectable change rather than silent visual drift."
+    },
+    "extracted_layers": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1,
+      "items": {"const": "surface"},
+      "description": "Locked to the surface layer only. Scope/structure/skeleton belong to prototype-ux-content-spec.yaml."
+    },
+    "style_adoption": {
+      "enum": ["copy", "adapt", "reference-only"],
+      "description": "THE decision this artifact exists to make explicit. copy = adopt the prototype's visual system as the project's token values; adapt = take the prototype as a starting point but reconcile it with an existing design system / brand constraints (differences MUST be recorded in adaptation_decisions); reference-only = do NOT adopt the prototype's visuals at all (the project keeps its own design baseline; the prototype still binds the UX content via prototype-ux-content-spec.yaml). Because this is a single declared enum rather than an implicit habit, choosing not to copy a prototype's styling can no longer be confused with ignoring the prototype."
+    },
+    "adoption_rationale": {
+      "type": "string",
+      "description": "Why this style_adoption value was chosen. Required in substance for adapt and reference-only, where the delivered look will visibly differ from the prototype and a reviewer would otherwise read the difference as drift."
+    },
+    "token_chain_ref": {"$ref": "#/$defs/token-chain-ref"},
+    "visual_tokens": {"$ref": "#/$defs/visual-tokens"},
+    "component_visual_treatment": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/component-treatment"},
+      "description": "Per-component visual treatment extracted from the prototype. Populated for copy/adapt; typically empty for reference-only."
+    },
+    "design_baseline_ref": {"$ref": "#/$defs/design-baseline-ref"},
+    "rejected_visuals": {
+      "type": "array",
+      "items": {"type": "string"},
+      "description": "Prototype visual choices deliberately NOT adopted, e.g. 'prototype uses 6 accent colours; project palette allows 2'. Recording rejections is what keeps reference-only and adapt honest rather than silent."
+    },
+    "extraction_notes": {
+      "type": "array",
+      "items": {"type": "string"},
+      "description": "Notes on how the visual values were read off the prototype and any measurement uncertainty."
+    },
+    "unresolved": {
+      "type": "array",
+      "items": {"type": "string"},
+      "description": "Open visual questions not yet closed."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "token-chain-ref": {
+      "type": "object",
+      "description": "Binds the extracted visuals into the project's declared token derivation chain. Required when style_adoption is copy or adapt: extracted values MUST land in token_source (the machine-readable source of truth) and reach the stylesheet only through token_generation_command. Writing extracted values straight into CSS, or hand-editing the generated token entry, is the drift anti-pattern the style gate already blocks.",
+      "properties": {
+        "token_source": {
+          "type": "string",
+          "description": "MUST equal style-ownership-registry.token_source, e.g. src/styles/tokens.json."
+        },
+        "token_entry": {
+          "type": "string",
+          "description": "MUST equal style-ownership-registry.token_entry, e.g. src/styles/tokens.css."
+        },
+        "token_generation_command": {
+          "type": "string",
+          "description": "MUST equal style-ownership-registry.token_generation_command, e.g. 'pnpm run tokens:build'."
+        },
+        "written_to_source": {
+          "type": "boolean",
+          "description": "Whether the extracted token values have actually been written into token_source. False with style_adoption copy/adapt means the extraction is recorded but not yet landed."
+        }
+      },
+      "additionalProperties": true
+    },
+    "visual-tokens": {
+      "type": "object",
+      "description": "Visual values extracted from the prototype, grouped by the token categories of universal:design-system (21-design-system-protocol): color / typography / spacing / radius / shadow / elevation / motion / breakpoint. Each category is a list of named tokens rather than raw literals, so the prototype's values enter the project as tokens and never as hardcoded colours or pixel values.",
+      "properties": {
+        "color": {"type": "array", "items": {"$ref": "#/$defs/token"}},
+        "typography": {"type": "array", "items": {"$ref": "#/$defs/token"}},
+        "spacing": {"type": "array", "items": {"$ref": "#/$defs/token"}},
+        "radius": {"type": "array", "items": {"$ref": "#/$defs/token"}},
+        "shadow": {"type": "array", "items": {"$ref": "#/$defs/token"}},
+        "elevation": {"type": "array", "items": {"$ref": "#/$defs/token"}},
+        "motion": {"type": "array", "items": {"$ref": "#/$defs/token"}},
+        "breakpoint": {"type": "array", "items": {"$ref": "#/$defs/token"}}
+      },
+      "additionalProperties": true
+    },
+    "token": {
+      "type": "object",
+      "required": ["name", "value"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Semantic token name, e.g. color.brand.primary, spacing.md. Semantic naming (not literal naming like color.blue600) is what lets style_adoption change without renaming every usage."
+        },
+        "value": {"type": "string", "minLength": 1, "description": "The value as extracted, e.g. #1F6FEB, 16px, 200ms ease-out."},
+        "prototype_source": {"type": "string", "description": "Where in the prototype this value was read from."},
+        "adopted": {
+          "type": "boolean",
+          "description": "Whether this specific token is adopted. Allows partial adoption under style_adoption: adapt without dropping the record of what the prototype actually specified."
+        },
+        "adapted_value": {"type": "string", "description": "The value actually used when it differs from the prototype value (style_adoption: adapt)."},
+        "notes": {"type": "string"}
+      },
+      "additionalProperties": true
+    },
+    "component-treatment": {
+      "type": "object",
+      "required": ["component_id"],
+      "properties": {
+        "component_id": {"type": "string", "minLength": 1, "description": "Registered component id from component-registry, e.g. INPUT.SELECT."},
+        "prototype_appearance": {"type": "string", "description": "How the prototype renders this component."},
+        "token_refs": {"type": "array", "items": {"type": "string"}, "description": "visual_tokens names this component's appearance resolves to."},
+        "owner_scope": {
+          "type": "string",
+          "description": "Which style-ownership-registry layer owns this treatment, e.g. shared-component or vendor-adapter. A prototype's component appearance MUST be applied in its owning scope, never as page-local overrides of a shared component."
+        },
+        "deviation": {"type": "string", "description": "Declared deviation from the prototype's appearance."}
+      },
+      "additionalProperties": true
+    },
+    "design-baseline-ref": {
+      "type": "object",
+      "description": "Links this extraction to the confirmed design baseline in style-ownership-registry. When baseline_source is prototype-derived, this artifact is the evidence behind that confirmation.",
+      "properties": {
+        "baseline_source": {
+          "const": "prototype-derived",
+          "description": "Fixed: this artifact only exists in the prototype-derived baseline case. Other baseline_source values (skill-derived / framework-default / copied-css / design-system / manual) do not require prototype extraction."
+        },
+        "source_ref": {"type": "string", "description": "MUST equal style-ownership-registry.design_baseline.source_ref."},
+        "confirmed_by": {"type": "string"},
+        "confirmed_at": {"type": "string"}
+      },
+      "additionalProperties": true
+    }
+  }
+}

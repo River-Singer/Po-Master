@@ -133,6 +133,57 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         # direct_usage_in_business_pages + adapter_dir left absent (gate fail-closed)
         self.assertFalse(any("direct_usage_in_business_pages" in l or "adapter_dir" in l for l in libs.values()))
 
+    def test_dependency_registry_scaffolds_every_dep_as_pending(self) -> None:
+        # Closes the structural defect where scan_ai_coding_violations read a
+        # factsource no compiler produced -> every dep flagged unapproved.
+        self.fixture.write_package_json({"vue": "3.4.0", "axios": "1.6.0", "vite": "5.0.0"})
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        registry = docs["outputs/frontend/10_planned/dependency-registry.yaml"]
+        by_pkg = {d["package"]: d for d in registry["dependencies"]}
+        self.assertEqual({"vue", "axios", "vite"}, set(by_pkg))
+        # Producer never auto-approves - that would defeat the gate. The gate
+        # (scan_ai_coding_violations._approved_dependencies) counts only
+        # status=approved, so pending entries leave the dep flagged.
+        self.assertTrue(all(d["status"] == "pending" for d in registry["dependencies"]))
+        self.assertEqual(by_pkg["vue"]["version"], "3.4.0")
+        self.assertEqual([], [d for d in registry["dependencies"] if d["status"] == "approved"])
+
+    def test_dependency_registry_merge_preserves_human_approvals(self) -> None:
+        # Re-prepare must not clobber a human's approval decisions.
+        self.fixture.write_package_json({"vue": "3.4.0", "axios": "1.6.0"})
+        first = self.module.compile_governance_factsources(self.fixture.root)
+        first_reg = first["outputs/frontend/10_planned/dependency-registry.yaml"]
+        for entry in first_reg["dependencies"]:
+            if entry["package"] == "vue":
+                entry["status"] = "approved"
+                entry["category"] = "approved"
+                entry["description"] = "human-reviewed"
+            if entry["package"] == "axios":
+                entry["status"] = "banned"
+        self.fixture.governance_path("dependency-registry.yaml").parent.mkdir(parents=True, exist_ok=True)
+        self.fixture.governance_path("dependency-registry.yaml").write_text(
+            json.dumps(first_reg, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+        # package.json changes: axios removed, dayjs added, vue version bumped.
+        self.fixture.write_package_json({"vue": "3.5.0", "dayjs": "1.11.0"})
+        second = self.module.compile_governance_factsources(self.fixture.root)
+        second_reg = second["outputs/frontend/10_planned/dependency-registry.yaml"]
+        by_pkg = {d["package"]: d for d in second_reg["dependencies"]}
+        # vue approval preserved + version refreshed
+        self.assertEqual("approved", by_pkg["vue"]["status"])
+        self.assertEqual("3.5.0", by_pkg["vue"]["version"])
+        self.assertEqual("human-reviewed", by_pkg["vue"]["description"])
+        # dayjs is new -> pending (never auto-approved)
+        self.assertEqual("pending", by_pkg["dayjs"]["status"])
+        # axios removed from package.json -> superseded (decision not silently lost)
+        self.assertEqual("superseded", by_pkg["axios"]["status"])
+
+    def test_dependency_registry_idempotent_when_unchanged(self) -> None:
+        self.fixture.write_package_json({"vue": "3.4.0"})
+        first = self.module.compile_governance_factsources(self.fixture.root)["outputs/frontend/10_planned/dependency-registry.yaml"]
+        second = self.module.compile_governance_factsources(self.fixture.root)["outputs/frontend/10_planned/dependency-registry.yaml"]
+        self.assertEqual(first, second)
+
     def test_architecture_layers_derived_from_src(self) -> None:
         self.fixture.write_src()
         docs = self.module.compile_governance_factsources(self.fixture.root)
@@ -165,12 +216,14 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
     def test_missing_upstream_still_produces_valid_scaffolds(self) -> None:
         # baseline only - no process-interface, no package.json, no src/
         docs = self.module.compile_governance_factsources(self.fixture.root)
-        self.assertEqual(len(docs), 13)
+        self.assertEqual(len(docs), 14)
         for path, doc in docs.items():
             self.assertEqual(doc["blueprint_sha256"], BASELINE_SHA)
-        # state-ownership empty (no process model), vendor empty (no package.json)
+        # state-ownership empty (no process model), vendor empty (no package.json),
+        # dependency-registry empty (no package.json) - all derived from absent inputs
         self.assertEqual(docs["outputs/frontend/10_planned/state-ownership-matrix.yaml"]["states"], [])
         self.assertEqual(docs["outputs/frontend/10_planned/vendor-adapter-registry.yaml"]["libraries"], [])
+        self.assertEqual(docs["outputs/frontend/10_planned/dependency-registry.yaml"]["dependencies"], [])
 
     # --- validation -----------------------------------------------------
 
@@ -197,17 +250,17 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         payload = json.loads(result.stdout)
         self.assertTrue(payload["ok"])
         self.assertTrue(payload["dry_run"])
-        self.assertEqual(len(payload["changes"]), 13)
+        self.assertEqual(len(payload["changes"]), 14)
         self.assertTrue(all(c["status"] == "added" for c in payload["changes"]))
 
-    def test_confirm_writes_thirteen_files(self) -> None:
+    def test_confirm_writes_fourteen_files(self) -> None:
         result = _run_cli("--confirm", env_root=self.fixture.root)
         self.assertEqual(result.returncode, 0, result.stderr)
         for name in ("component-selection-register.yaml", "architecture-constraints.yaml",
                      "state-ownership-matrix.yaml", "vendor-adapter-registry.yaml", "migration-ledger.yaml",
                      "api-error-mapping.yaml", "mock-contract.yaml", "formatter-registry.yaml",
                      "component-registry.yaml", "pattern-registry.yaml", "style-ownership-registry.yaml",
-                     "request-classification.yaml", "http-client-policy.yaml"):
+                     "request-classification.yaml", "http-client-policy.yaml", "dependency-registry.yaml"):
             self.assertTrue(self.fixture.governance_path(name).is_file(), name)
 
     def test_confirm_is_byte_identical_and_preserves_mtime(self) -> None:

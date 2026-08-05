@@ -77,6 +77,7 @@ SCHEMA_ROOT = COMPONENT_ROOT / "references" / "schemas"
 BLUEPRINT_BASELINE_PATH = "outputs/frontend/00_input/blueprint-baseline.yaml"
 PROCESS_INTERFACE_PATH = "outputs/frontend/10_planned/02_process-task-interface.yaml"
 IMPLEMENTATION_PLAN_PATH = "outputs/frontend/10_planned/09_implementation-plan.yaml"
+DEPENDENCY_REGISTRY_PATH = "outputs/frontend/10_planned/dependency-registry.yaml"
 
 OUTPUTS: dict[str, str] = {
     "outputs/frontend/10_planned/component-selection-register.yaml": "component-selection-register",
@@ -320,6 +321,30 @@ def _derive_state_ownership(baseline_sha: str, process_model: dict[str, Any] | N
     }
 
 
+def _read_package_json_deps(root: Path) -> dict[str, str]:
+    """Return {dep-name: version} merged from package.json dep sections.
+
+    Shared by the vendor-adapter and dependency-registry derivations. Returns an
+    empty dict when package.json is absent or unparseable, so a non-frontend
+    project root does not crash the compiler.
+    """
+    package_json = root / "package.json"
+    if not package_json.is_file():
+        return {}
+    try:
+        data = json.loads(package_json.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    deps: dict[str, str] = {}
+    for key in ("dependencies", "devDependencies", "peerDependencies"):
+        section = data.get(key)
+        if isinstance(section, dict):
+            deps.update({str(name): str(version) for name, version in section.items()})
+    return deps
+
+
 def _derive_vendor_adapters(baseline_sha: str, root: Path) -> dict[str, Any]:
     """Derive vendor-adapter-registry entries from package.json deps.
 
@@ -328,18 +353,7 @@ def _derive_vendor_adapters(baseline_sha: str, root: Path) -> dict[str, Any]:
     declares the adapter dir and forbids direct usage.
     """
     libraries: list[dict[str, Any]] = []
-    package_json = root / "package.json"
-    deps: dict[str, str] = {}
-    if package_json.is_file():
-        try:
-            data = json.loads(package_json.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError, UnicodeDecodeError):
-            data = None
-        if isinstance(data, dict):
-            for key in ("dependencies", "devDependencies", "peerDependencies"):
-                section = data.get(key)
-                if isinstance(section, dict):
-                    deps.update({str(name): str(version) for name, version in section.items()})
+    deps = _read_package_json_deps(root)
     seen: set[str] = set()
     for dep_name, version in sorted(deps.items()):
         library = _VENDOR_PACKAGES.get(dep_name)
@@ -355,6 +369,85 @@ def _derive_vendor_adapters(baseline_sha: str, root: Path) -> dict[str, Any]:
         "document_type": "vendor-adapter-registry",
         "blueprint_sha256": baseline_sha,
         "libraries": libraries,
+    }
+
+
+def _derive_dependency_registry(baseline_sha: str, root: Path) -> dict[str, Any]:
+    """Derive dependency-registry from package.json, merge-preserving human decisions.
+
+    The dependency-registry is read by the AI-coding gate
+    (``scan_ai_coding_violations._approved_dependencies``) to decide which
+    ``package.json`` deps are consciously approved. Before this producer existed
+    the factsource was read by a gate but produced by nothing, so every dep was
+    flagged ``dependency-not-approved`` purely because the file was absent -
+    a structural defect (research 08-05-interaction-state-governance-research,
+    gap A1).
+
+    This producer scaffolds one entry per ``package.json`` dep at
+    ``status: pending``. It is **merge-preserving**: on re-prepare it reads the
+    existing registry, keeps every human decision (``approved`` / ``banned`` /
+    ``radar`` / ``description``), updates versions, adds newly-introduced deps
+    as ``pending``, and marks deps no longer in ``package.json`` as
+    ``superseded``. Re-running prepare therefore never clobbers a human's
+    approvals - unlike the static seed scaffolds, this registry is both
+    human-edited and package.json-derived, so it must reconcile rather than
+    overwrite. A dep passes the gate only when a human has flipped it to
+    ``approved``; the producer never auto-approves, because that would defeat
+    the gate's purpose.
+    """
+    deps = _read_package_json_deps(root)
+    existing = _load_json(root.joinpath(*Path(DEPENDENCY_REGISTRY_PATH).parts))
+    existing_by_package: dict[str, dict[str, Any]] = {}
+    if isinstance(existing, dict):
+        for entry in existing.get("dependencies", []) or []:
+            if not isinstance(entry, dict):
+                continue
+            key = entry.get("package") or entry.get("name")
+            if isinstance(key, str) and key:
+                existing_by_package[key] = entry
+
+    dependencies: list[dict[str, Any]] = []
+    consumed: set[str] = set()
+    for name, version in sorted(deps.items()):
+        consumed.add(name)
+        prior = existing_by_package.get(name)
+        if isinstance(prior, dict):
+            # Preserve the human's status/category/description/id; refresh version.
+            entry = dict(prior)
+            entry["package"] = name
+            if version:
+                entry["version"] = version
+            entry.setdefault("id", f"DEP.{name.replace("/", "-").replace("@", "")}")
+            entry.setdefault("status", "pending")
+            entry.setdefault("category", "pending")
+        else:
+            entry = {
+                "id": f"DEP.{name.replace('/', '-').replace('@', '')}",
+                "package": name,
+                "version": version or "",
+                "status": "pending",
+                "category": "pending",
+                "description": "TODO: review and set status=approved (or banned) before P2 authorize",
+            }
+        dependencies.append(entry)
+
+    # Deps that were in the registry but are no longer in package.json: keep
+    # them visible as superseded rather than dropping them, so an approval
+    # decision is not silently lost when a dep is removed and later re-added.
+    for name, prior in sorted(existing_by_package.items()):
+        if name in consumed:
+            continue
+        entry = dict(prior)
+        entry["package"] = name
+        entry["status"] = "superseded"
+        entry.setdefault("id", f"DEP.{name.replace('/', '-').replace('@', '')}")
+        dependencies.append(entry)
+
+    return {
+        "schema_version": 1,
+        "document_type": "dependency-registry",
+        "blueprint_sha256": baseline_sha,
+        "dependencies": dependencies,
     }
 
 
@@ -526,6 +619,7 @@ def compile_governance_factsources(root: Path) -> dict[str, dict[str, Any]]:
         "outputs/frontend/10_planned/architecture-constraints.yaml": _derive_architecture(baseline_sha, root),
         "outputs/frontend/10_planned/state-ownership-matrix.yaml": _derive_state_ownership(baseline_sha, process_model),
         "outputs/frontend/10_planned/vendor-adapter-registry.yaml": _derive_vendor_adapters(baseline_sha, root),
+        "outputs/frontend/10_planned/dependency-registry.yaml": _derive_dependency_registry(baseline_sha, root),
         "outputs/frontend/10_planned/migration-ledger.yaml": _scaffold_migration_ledger(baseline_sha),
         "outputs/frontend/10_planned/api-error-mapping.yaml": _scaffold_api_error_mapping(baseline_sha),
         "outputs/frontend/10_planned/mock-contract.yaml": _scaffold_mock_contract(baseline_sha),

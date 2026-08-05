@@ -541,8 +541,11 @@ class FrontendLifecycleV3Tests(unittest.TestCase):
                                 "confirmed_at": "2026-08-04T00:00:00+00:00", "notes": ""},
         })
         # Isolate the design-baseline check: the minimal registry above lacks
-        # the token/style-entry fields _style_governance_errors also checks.
-        with patch("manage_frontend_lifecycle._style_governance_errors", return_value=[]):
+        # the token/style-entry fields _style_governance_errors also checks, and
+        # a prototype-derived baseline additionally demands the two prototype
+        # extraction artifacts (covered by test_frontend_prototype_extraction).
+        with patch("manage_frontend_lifecycle._style_governance_errors", return_value=[]), \
+             patch("manage_frontend_lifecycle._prototype_extraction_governance_errors", return_value=[]):
             authorized = self.authorize_parallel()
         self.assertEqual("implementation-authorized", authorized["tracks"]["planning"]["state"])
 
@@ -567,10 +570,11 @@ class FrontendLifecycleV3Tests(unittest.TestCase):
         self.assertEqual("confirmed", result["design_baseline"]["status"])
         self.assertEqual("prototype-derived", result["design_baseline"]["baseline_source"])
 
-        # Write the payload back, then P2 authorize succeeds (style governance
-        # patched to isolate the design-baseline check).
+        # Write the payload back, then P2 authorize succeeds (style governance and
+        # prototype extraction patched to isolate the design-baseline check).
         registry_path.write_bytes(result["payload"])
-        with patch("manage_frontend_lifecycle._style_governance_errors", return_value=[]):
+        with patch("manage_frontend_lifecycle._style_governance_errors", return_value=[]), \
+             patch("manage_frontend_lifecycle._prototype_extraction_governance_errors", return_value=[]):
             authorized = self.authorize_parallel()
         self.assertEqual("implementation-authorized", authorized["tracks"]["planning"]["state"])
 

@@ -22,6 +22,7 @@ P1。定义表格壳、列 schema、列宽、固定列、分页、排序筛选�
 - 列配置按页面、表格、用户和 schema 版本隔离。
 - 列宽修复先判断单页、同类型、领域 preset、表格壳或全局 token。
 - 公共壳变更验证全部 Grid Type。
+- 表格的交互状态（行 click / double-click / select / drag-select / 列头排序 click / 单元格 focus 等）MUST 在 `interaction-contract-registry` 中逐项声明，每项绑定触发的 `action_id` 与调用的 `api_requirement_ids`；表格不得存在未声明的交互。并非每个表格都要支持所有交互，但所支持的交互子集 MUST 显式界定并说明触发后果。排斥键盘的交互（drag / drag-select / hover-only）MUST 声明键盘等价路径（协议 23）。
 
 ## MUST NOT
 
@@ -39,7 +40,8 @@ P1。定义表格壳、列 schema、列宽、固定列、分页、排序筛选�
 
 ```text
 GridType, RowKey, ColumnSchema[], ServerOperations,
-Virtualization, SavedViewKey, ExportScope, Permissions
+Virtualization, SavedViewKey, ExportScope, Permissions,
+InteractionContracts[]
 ```
 
 ## Checklist
@@ -48,6 +50,7 @@ Virtualization, SavedViewKey, ExportScope, Permissions
 - [ ] 列宽影响层级正确。
 - [ ] 大数据和配置隔离安全。
 - [ ] 导出与当前视图一致。
+- [ ] 每个支持的交互（行点击/双击/拖选/排序/聚焦）在 interaction-contract-registry 声明并绑定 action + API。
 
 ## Examples
 

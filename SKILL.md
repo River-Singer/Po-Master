@@ -260,9 +260,11 @@ pomaster/
    │  │  ├─ compile_frontend_error_to_ui_state.py
    │  │  ├─ compile_frontend_governance_factsources.py
    │  │  ├─ compile_frontend_http_client_policy.py
+   │  │  ├─ compile_frontend_interaction_contracts.py
    │  │  ├─ compile_frontend_page_composition.py
    │  │  ├─ compile_frontend_preimplementation.py
    │  │  ├─ compile_frontend_product_engineering.py
+   │  │  ├─ compile_frontend_prototype_extraction.py
    │  │  ├─ compile_frontend_readiness.py
    │  │  ├─ compile_frontend_request_classification.py
    │  │  ├─ compile_frontend_side_effect_graph.py
@@ -384,7 +386,8 @@ pomaster/
    ├─ what-designer-should-do/
    │  ├─ SKILL.md
    │  └─ skills/
-   │     └─ .gitkeep
+   │     └─ visual-design-execution-pack/
+   │        └─ SKILL.md
    └─ what-documenter-should-do/
       ├─ SKILL.md
       └─ skills/

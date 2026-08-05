@@ -45,6 +45,8 @@ python <component>/scripts/compile_frontend_technical_audit.py ... --output outp
 python <component>/scripts/compile_frontend_preimplementation.py --project-root . --blueprint-baseline <file> --technical-assessment <file> [--bp-feedback-register <file> --bp-decision-delta <file> --bp-delta-acceptance-receipt <file>] [--provider-overlay <file>] [--backend-contract <file> | --backend-not-applicable] [--implementation-mode integrated|contract-first-parallel] [--hard-spec-id <semantic-id>] [--confirm]
 python <component>/scripts/compile_frontend_governance_factsources.py --project-root . [--blueprint-baseline <file>] [--confirm]
 python <component>/scripts/compile_frontend_page_composition.py --project-root . [--blueprint-baseline <file>] [--confirm]
+python <component>/scripts/compile_frontend_prototype_extraction.py --project-root . [--scaffold [--confirm] | --check]
+python <component>/scripts/compile_frontend_interaction_contracts.py --project-root . [--scaffold [--confirm] | --check]
 python <component>/scripts/compile_frontend_api_requirements.py --project-root . [--blueprint-baseline <file>] [--confirm]
 python <component>/scripts/manage_frontend_backend_source.py --project-root . init ...
 python <component>/scripts/manage_frontend_backend_source.py --project-root . audit
@@ -127,8 +129,60 @@ A page MUST NOT enter production development without a completed Screen Blueprin
 - **Screen Blueprint** per page: every page in `02_process-task-interface.yaml` MUST have a `screen-blueprints/<page-id>.yaml` with a non-TODO `template.id` and non-empty `regions`. The compiler derives one blueprint per page with states mapped from the process model; the human fills the template, regions, and actions.
 - **API Requirement Registry**: MUST exist with at least one requirement. `compile_frontend_api_requirements.py` derives one requirement per Screen Blueprint action (command/query/file/async_task by action id). Only `ACCEPTED` requirements feed `frontend-backend-contract`.
 - **Component Registry / Pattern Registry / Style Ownership Registry**: MUST exist. The governance factsources compiler scaffolds them; the human fills real entries and style-layer owners.
+- **Prototype extraction** (only when `design_baseline.baseline_source` is `prototype-derived`): both `prototype-ux-content-spec.yaml` and `prototype-visual-spec.yaml` MUST be complete. See the UX layer sections below.
 
 `mark-code-complete` must bind P3 to the review range and at least one explicit test evidence reference. When tests genuinely do not apply, pass `--test-evidence not-applicable:<reason>`; an empty waiver is invalid. Normal closeout must use the same `task_id` stored by authorization; adoption must bind its own task in verification reconciliation. Closeout reads the two persisted receipts only from the exact task-derived paths shown above and requires their parsed content to equal the supplied objects. It then recomputes the current Anatomy bytes/source/snapshot and backend contract/Markdown/source (including a persisted no-impact receipt). In-memory receipt dictionaries or plausible digest strings cannot pass. Missing, stale, edited, or scope-mismatched material blocks P4, P5, and P7. P7 records the non-self-referential `closeout_basis_sha256`; it never hashes a receipt that is still being assembled.
+
+## Use the UX layer model to locate governance
+
+The five UX layers (Jesse James Garrett, *The Elements of User Experience*) are the knowledge frame for WHERE a frontend decision belongs. They are not five new documents: layer 1 is BP's, and layers 2–5 map onto artifacts that already exist. Use this table to find the owning factsource instead of inventing a new place to record a UX decision.
+
+| Layer | Question it answers | Owning artifact | Owner |
+| --- | --- | --- | --- |
+| 战略层 Strategy | Why does this product/page exist, for whom, to what end? | `outputs/bp/**` (BP blueprint) | **BP, not this skill** |
+| 范围层 Scope | What content and features exist? | `10_planned/08_uiux-functional-spec.yaml` | Frontend |
+| 结构层 Structure | How is it organised; how does the user move through it? | `screen-blueprints/<page-id>.yaml` + `page-template-registry.yaml` + `navigation-transition-registry.yaml` | Frontend |
+| 框架层 Skeleton | Where does each thing sit on screen? | `screen-blueprints/<page-id>.yaml` regions + `page-anatomy-registry.yaml` + `action-placement-registry.yaml` | Frontend |
+| 表现层 Surface | What does it look like? | `style-ownership-registry.yaml` + the token chain (`token_source` → `token_generation_command` → `token_entry`) | Frontend |
+
+Strategy is deliberately absent from `outputs/frontend/**`. A strategy-level question (who the user is, which business outcome a page serves) is a BP question and goes through the BP feedback loop; it is never settled by a frontend planned artifact.
+
+Two consequences worth stating plainly. Scope/Structure/Skeleton decisions are **business-derived**: they come from BP and the process model, so they hold whether or not a prototype exists. Surface decisions are **baseline-derived**: they come from whatever `design_baseline.baseline_source` the project confirmed. That difference is why the two are governed separately, and why the next section splits prototype extraction in two.
+
+## Extract a prototype into two artifacts, never one
+
+A prototype (原型图) is design evidence, not a page spec. It MUST be compiled into a Screen Blueprint before code (log-20260731 §4); reading a prototype and writing code directly is forbidden.
+
+PoMaster splits that compilation along the UX layers, into **two** independent outputs:
+
+- `10_planned/prototype-ux-content-spec.yaml` — 范围层 + 结构层 + 框架层. What the prototype shows, how it is organised, where things sit.
+- `10_planned/prototype-visual-spec.yaml` — 表现层. What it looks like, plus the one decision that matters most: `style_adoption`.
+
+The split buys two properties that a single artifact cannot have at once:
+
+- **Adopting the look is optional and explicit.** `style_adoption: copy | adapt | reference-only` is a declared enum. `reference-only` means the project keeps its own visual baseline and adopts none of the prototype's styling — a legitimate choice, but now a recorded one with a required `adoption_rationale`, so "we chose our own look" can never be confused with "we ignored the prototype". Under `copy`/`adapt` the extracted values MUST land in the project's `token_source` and reach CSS only through `token_generation_command`; writing prototype values into page-local CSS, or hand-editing the generated token entry, stays forbidden.
+- **The UX content is never lost.** Every page carries a `missed_aspects_checklist` covering the eleven things prototypes habitually omit: permission, error, loading, empty_data, concurrent_conflict, save_failure, partial_success, real_data_volume, keyboard_behavior, api_contract, audit. Each item MUST be `addressed: true` with a substantive `resolution` before the page is `READY`. A prototype's silence does not become the implementation's silence.
+
+The gate is **conditional on the design baseline**, not on the presence of a file. It activates only when `style-ownership-registry.yaml` declares `design_baseline.baseline_source == "prototype-derived"`; for every other source (`skill-derived` / `framework-default` / `copied-css` / `design-system` / `manual`) it stays silent, because there is no prototype to extract. When it does activate, `validate_frontend_delivery.py` and P2 `authorize` both fail-closed on:
+
+- either artifact missing;
+- any Screen Blueprint page with no extraction record, or any extraction page with no Screen Blueprint (no silently skipped page, in either direction);
+- any page not `READY`, or missing substance in any of the three layers;
+- a framework-layer extraction that matches no registered page template — a prototype layout MUST land on a registered template, not free-form layout;
+- a prototype element with no matching component and no `COMPONENT-GAP` record — the no-self-made-components rule is not waived by "the prototype drew it this way";
+- any unclosed `missed_aspects_checklist` item;
+- `style_adoption` undeclared, or `copy`/`adapt` whose `token_chain_ref` does not match the project's declared token chain;
+- the two artifacts citing different prototypes, or citing a prototype other than the confirmed `design_baseline.source_ref`.
+
+`compile_frontend_prototype_extraction.py --scaffold --confirm` derives both skeletons from the existing Screen Blueprints, pre-seeded with the full checklist at `addressed: false`. The scaffold deliberately fails its own gate: it never invents extraction content, and it never overwrites a file a human has already completed. Surface-layer extraction SOP lives in the designer role's `visual-design-execution-pack` sub-skill.
+
+## Declare interaction triggers for every action
+
+PoMaster governs actions, slots, navigation, and visual states, but the gesture that fires an action (click / double-click / hover / focus / drag / select / ...) is a separate layer that MUST be declared once a project adopts it. Not every component supports every interaction - but the supported subset, and what each triggers, must be defined rather than left implicit. This closes the gap between the user's gesture and the action->API edge the state-machine and side-effect graphs already model.
+
+`interaction-contract-registry.yaml` binds a `trigger.type` (closed enum: click / double-click / hover / focus / blur / select / drag / drag-select / drop / context-menu / keydown / keyup) to an `action_id` and the `api_requirement_ids` it calls, scoped to a page and component. Adoption is **opt-in via file presence**: the gate is silent when the registry is absent (existing projects are not retroactively blocked) and fail-closed once a project creates it. `compile_frontend_interaction_contracts.py --scaffold --confirm` derives one entry per Screen Blueprint action with the trigger left as a TODO - the scaffold never invents which gesture triggers an action, so it deliberately fails its own gate until a human fills it.
+
+When adopted, the gate (validator + P2 `authorize`) fail-closes on: any Screen Blueprint action with no interaction binding; any interaction whose `action_id` or `api_requirement_ids` do not resolve; any interaction not `APPROVED`/`CONDITIONAL`; an invalid or TODO `trigger.type`; and a keyboard-exclusive gesture (`drag` / `drag-select` / `hover` / `context-menu` / `drop`) without a `keyboard_equivalent` (protocol 23). Protocol 30 (data-grid) makes this a MUST for grids - the canonical row-click / double-click / drag-select component.
 
 ## Keep the Anatomy descriptive, not normative
 

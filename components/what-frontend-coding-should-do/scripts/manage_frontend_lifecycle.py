@@ -776,6 +776,43 @@ def _migration_completion_governance_errors(project_root: Path) -> list[str]:
     return validator._cross_check_migration_completion(project_root)
 
 
+def _prototype_extraction_governance_errors(project_root: Path) -> list[str]:
+    """原型双层提取治理 gate for P2 implementation authorization（UX 五层模型）.
+
+    Conditional on the confirmed design baseline: fail-closed only when
+    ``design_baseline.baseline_source == "prototype-derived"``. When a prototype is
+    the design source, both extraction outputs must be complete before
+    implementation is authorized - the scope+structure+skeleton record
+    (``prototype-ux-content-spec.yaml``) with every prototype-omitted aspect
+    explicitly closed, and the surface record (``prototype-visual-spec.yaml``) with
+    an explicit ``style_adoption`` decision. Silent for every other baseline
+    source, which has no prototype to extract from.
+    """
+    try:
+        import validate_frontend_delivery as validator  # noqa: E402
+    except ImportError as exc:
+        return [f"原型提取治理脚本不可用，无法校验原型双层提取: {exc}"]
+    return validator._cross_check_prototype_extraction(project_root)
+
+
+def _interaction_contract_governance_errors(project_root: Path) -> list[str]:
+    """交互契约治理 gate for P2 implementation authorization（UX 五层 gap B）.
+
+    Opt-in via file presence: silent when interaction-contract-registry.yaml is
+    absent, fail-closed when present. When adopted, every Screen Blueprint
+    action must have a declared interaction trigger, and every interaction must
+    be APPROVED with a real trigger type and resolvable action/API references.
+    """
+    registry_path = project_root / "outputs" / "frontend" / "10_planned" / "interaction-contract-registry.yaml"
+    if not registry_path.is_file():
+        return []
+    try:
+        import validate_frontend_delivery as validator  # noqa: E402
+    except ImportError as exc:
+        return [f"交互契约治理脚本不可用，无法校验交互治理: {exc}"]
+    return validator._cross_check_interaction_contracts(project_root)
+
+
 def _authorize_v3(
     status: dict[str, Any],
     readiness: dict[str, Any],
@@ -883,6 +920,18 @@ def _authorize_v3(
     # Fail-closed before implementation authorization (样式未确认就开工是禁止的)。
     if project_root is not None:
         errors.extend(_design_baseline_errors(project_root))
+    # 原型双层提取治理 gate（UX 五层模型）: when the design baseline is prototype-derived,
+    # both the scope+structure+skeleton extraction and the surface extraction must be
+    # complete, with every prototype-omitted aspect explicitly closed and
+    # style_adoption explicitly decided. Silent for non-prototype baselines.
+    if project_root is not None:
+        errors.extend(_prototype_extraction_governance_errors(project_root))
+    # 交互契约治理 gate（UX 五层 gap B）: opt-in via file presence. When the
+    # project has adopted interaction-contract-registry, every Screen Blueprint
+    # action must declare its interaction trigger, and each interaction must be
+    # APPROVED with resolvable action/API refs. Silent when not adopted.
+    if project_root is not None:
+        errors.extend(_interaction_contract_governance_errors(project_root))
     # 六层页面组合治理 gate (Phase 3): template/anatomy/action/navigation registry
     # consistency. Fail-closed before implementation authorization.
     if project_root is not None:

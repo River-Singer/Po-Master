@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "structure_version": 19,
+  "structure_version": 21,
   "package_name": "pomaster",
   "tree_hash_algorithm": "sha256(concat(sort(relative-posix-path + ':' + file-sha256 + LF)))",
   "authoritative_source": "pomaster",
@@ -17,7 +17,7 @@
     "what-documenter-should-do"
   ],
   "structure": {
-    "canonical_tree_sha256": "3cf8e71a09a1cd059b6e0bc8580effed1c0827f292ef7379852680f72f8d2847",
+    "canonical_tree_sha256": "cd38e6d45783a5ab1e32bf24e7dad801cc358e61bee7d3b519423d19c96637c4",
     "controlled_children": [
       {
         "path": ".",
@@ -459,6 +459,8 @@
           "performance-budget.schema.json",
           "permission-registry.schema.json",
           "predevelopment-consistency-report.schema.json",
+          "prototype-ux-content-spec.schema.json",
+          "prototype-visual-spec.schema.json",
           "release-and-rollback-plan.schema.json",
           "request-and-side-effect-graph.schema.json",
           "request-classification.schema.json",
@@ -518,6 +520,8 @@
           "performance-budget.schema.json",
           "permission-registry.schema.json",
           "predevelopment-consistency-report.schema.json",
+          "prototype-ux-content-spec.schema.json",
+          "prototype-visual-spec.schema.json",
           "release-and-rollback-plan.schema.json",
           "request-and-side-effect-graph.schema.json",
           "request-classification.schema.json",
@@ -583,9 +587,11 @@
           "compile_frontend_error_to_ui_state.py",
           "compile_frontend_governance_factsources.py",
           "compile_frontend_http_client_policy.py",
+          "compile_frontend_interaction_contracts.py",
           "compile_frontend_page_composition.py",
           "compile_frontend_preimplementation.py",
           "compile_frontend_product_engineering.py",
+          "compile_frontend_prototype_extraction.py",
           "compile_frontend_readiness.py",
           "compile_frontend_request_classification.py",
           "compile_frontend_side_effect_graph.py",
@@ -630,9 +636,11 @@
           "compile_frontend_error_to_ui_state.py",
           "compile_frontend_governance_factsources.py",
           "compile_frontend_http_client_policy.py",
+          "compile_frontend_interaction_contracts.py",
           "compile_frontend_page_composition.py",
           "compile_frontend_preimplementation.py",
           "compile_frontend_product_engineering.py",
+          "compile_frontend_prototype_extraction.py",
           "compile_frontend_readiness.py",
           "compile_frontend_request_classification.py",
           "compile_frontend_side_effect_graph.py",
@@ -1155,10 +1163,19 @@
       {
         "path": "components/what-designer-should-do/skills",
         "allowed": [
-          ".gitkeep"
+          "visual-design-execution-pack"
         ],
         "required": [
-          ".gitkeep"
+          "visual-design-execution-pack"
+        ]
+      },
+      {
+        "path": "components/what-designer-should-do/skills/visual-design-execution-pack",
+        "allowed": [
+          "SKILL.md"
+        ],
+        "required": [
+          "SKILL.md"
         ]
       },
       {
@@ -1234,10 +1251,10 @@
             "provenance_path": "D:\\Vscode Documents\\po-master\\pomaster\\components\\frontend-hard-spec",
             "runtime_dependency": false
           },
-          "source_revision": "sha256-tree:7ed252c0d256d9f072a2c230a2f2040961b0c5e0594c40c589fcf71fc4c0fe4b",
+          "source_revision": "sha256-tree:8ff962cd4f5fc1199bab8d392aa5f09ede5fa43a1647eb93a3f5a2f7d8323c5f",
           "file_count": 49,
-          "byte_count": 176489,
-          "tree_sha256": "7ed252c0d256d9f072a2c230a2f2040961b0c5e0594c40c589fcf71fc4c0fe4b",
+          "byte_count": 177157,
+          "tree_sha256": "8ff962cd4f5fc1199bab8d392aa5f09ede5fa43a1647eb93a3f5a2f7d8323c5f",
           "files": [
             {
               "path": "README.md",
@@ -1396,8 +1413,8 @@
             },
             {
               "path": "assets/universal/30-data-grid-protocol.md",
-              "sha256": "e80999300d657215e723e17bc95051b811174d1e4697e2dc4764d25823b1c53e",
-              "size": 2033
+              "sha256": "c702a9956fd5e7aac40e1eefebcdd7a3518b95bd1a750bfcb31cbaddb80f41ff",
+              "size": 2701
             },
             {
               "path": "assets/universal/31-performance-protocol.md",
@@ -2174,7 +2191,7 @@
     {
       "component_id": "what-designer-should-do",
       "status": "active",
-      "maturity": "NOT_STARTED",
+      "maturity": "SCAFFOLDED",
       "component_version": "1.0.0-role",
       "path": "components/what-designer-should-do",
       "entry": "components/what-designer-should-do/SKILL.md",

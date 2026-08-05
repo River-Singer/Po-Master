@@ -19,7 +19,8 @@ HARDENED / MATURE）。`router.py` 只读下方 YAML 块做推荐，不解析成
 - `what-bp-should-do`（HARDENED）、`frontend-hard-spec`（MATURE）、`what-frontend-coding-should-do`（OPERATIONAL）承载的 skill 可在真实任务上运行。
 - `what-architect-should-do`（SCAFFOLDED）下的 `foundation-governance` / `frontend-planner` / `architecture-advisor` / `entropy-audit` 多为纯 prompt companion，部分扫描器脚本仍为占位。
 - `what-tester-should-do`（FOUNDATIONAL）下的 skill 有脚本但未完全接入 P-gate 自动化。
-- `what-designer-should-do` / `what-documenter-should-do`（NOT_STARTED）的 `skills/` 仍为空。
+- `what-designer-should-do`（SCAFFOLDED）已挂入 `visual-design-execution-pack`（纯 prompt，校验由 frontend component 的编译器承担）；其余 5 个视觉 skill 待 PR-3。
+- `what-documenter-should-do`（NOT_STARTED）的 `skills/` 仍为空。
 
 ## 索引 schema
 
@@ -217,6 +218,36 @@ HARDENED / MATURE）。`router.py` 只读下方 YAML 块做推荐，不解析成
   notes: 纯 prompt，无脚本；是 frontend-planner 阶段4 熵增审计 scan 的执行引擎，读 foundation-governance 建立的事实源；可执行扫描器脚本 entropy_scan.py defer 到独立任务（避免声明-实现漂移 + 与 v3 snapshot batch 1 解耦）。
 ```
 
+### N2 · 视觉设计与 Handoff
+
+原型到表现层（UX 五层第 5 层）的提取 SOP。仅当项目设计基线为
+`prototype-derived` 时适用；产出物 `prototype-visual-spec.yaml` 由主 agent 落盘，
+designer role 自身无 `outputs/**` 写权限。
+
+```yaml
+- id: visual-design-execution-pack
+  path: components/what-designer-should-do/skills/visual-design-execution-pack
+  sop_node: N2
+  triggers:
+    - 原型提取样式
+    - 表现层提取
+    - 原型到 tokens
+    - 视觉规范提取
+    - design tokens 提取
+    - 设计变量提取
+    - 是否照搬原型样式
+    - prototype to tokens
+    - surface layer extraction
+    - visual design extraction
+    - design token extraction
+  owner_component: what-designer-should-do
+  external_dependencies: []
+  overlaps_with: []   # brand-guidelines / frontend-design / theme-factory 待 PR-3 挂入后再标
+  execution_hint: manual_invoke_only
+  summary_zh: 原型表现层提取 SOP——先拍定 style_adoption（copy/adapt/reference-only），再按 8 类 token 语义化提取并落入 Token 唯一事实源，产出 prototype-visual-spec.yaml。
+  notes: 纯 prompt，无脚本；校验由 what-frontend-coding-should-do 的 compile_frontend_prototype_extraction.py 承担（避免同一门禁两处实现）。仅在 design_baseline.baseline_source == prototype-derived 时适用；UX 内容层（范围/结构/框架）不属本 skill。
+```
+
 ### N5 · 质量与测试
 
 ```yaml
@@ -303,7 +334,6 @@ HARDENED / MATURE）。`router.py` 只读下方 YAML 块做推荐，不解析成
 
 ### PR-2 目标：N2 视觉设计 + N7 文档交付物
 
-- `visual-design-execution-pack`（N2）
 - `brand-guidelines`（N2，overlaps_with visual-design-execution-pack）
 - `canvas-design`（N2）
 - `frontend-design`（N2，overlaps_with visual-design-execution-pack）

@@ -2,54 +2,31 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://pomaster.local/schemas/interaction-contract-registry.schema.json",
   "title": "PoMaster Frontend Interaction Contract Registry",
-  "description": "Machine-readable factsource for interaction-contract-registry. Lives at outputs/frontend/10_planned/interaction-contract-registry.yaml.",
+  "description": "Machine-readable factsource binding a user gesture (click / double-click / hover / focus / drag / select / ...) to the action it triggers and the API it calls. Lives at outputs/frontend/10_planned/interaction-contract-registry.yaml (JSON-formatted YAML). This is the gesture->action->API layer that was previously missing (research 08-05-interaction-state-governance-research, gap B): PoMaster governed actions, slots, navigation, and visual states, but never WHICH interaction triggers WHICH action and WHICH API. Not every component must support every interaction - but the set of supported interactions per page/component, and what each triggers, MUST be declared once this registry is adopted. Adoption is opt-in via file presence: the gate is silent when the registry is absent (existing projects are not retroactively blocked), and fail-closed once a project creates it. The scaffold compiler (compile_frontend_interaction_contracts.py --scaffold) derives one entry per Screen Blueprint action with the trigger left as a TODO, so adoption is a deliberate human act of filling triggers, not a default. trigger.type is a closed enum so the interaction vocabulary is shared across the project; action_id resolves into screen-blueprint actions; api_requirement_ids resolve into the api-requirement-registry.",
   "type": "object",
-  "required": [
-    "document_type",
-    "schema_version",
-    "interactions"
-  ],
+  "required": ["document_type", "schema_version", "interactions"],
   "properties": {
-    "document_type": {
-      "const": "interaction-contract-registry"
-    },
-    "schema_version": {
-      "const": 1
-    },
-    "blueprint_sha256": {
-      "type": "string",
-      "pattern": "^[0-9a-f]{64}$"
-    },
-    "updated_at": {
-      "type": "string"
-    },
+    "document_type": {"const": "interaction-contract-registry"},
+    "schema_version": {"const": 1},
+    "blueprint_sha256": {"$ref": "#/$defs/sha256"},
+    "updated_at": {"type": "string"},
     "interactions": {
       "type": "array",
-      "minItems": 0,
-      "items": {
-        "$ref": "#/$defs/item"
-      },
-      "description": "interactions entries for interaction-contract-registry."
+      "items": {"$ref": "#/$defs/interaction"},
+      "description": "One entry per declared interaction. Every Screen Blueprint action SHOULD have at least one entry once this registry is adopted (the gate enforces coverage)."
     }
   },
   "additionalProperties": true,
   "$defs": {
-    "sha256": {
-      "type": "string",
-      "pattern": "^[0-9a-f]{64}$"
-    },
-    "item": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "interaction": {
       "type": "object",
-      "required": [
-        "id",
-        "status",
-        "trigger",
-        "action_id"
-      ],
+      "required": ["id", "status", "scope", "trigger", "action_id"],
       "properties": {
         "id": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "description": "Interaction id, e.g. INTERACTION.ORDER_ROW_DOUBLE_CLICK. Unique within the registry."
         },
         "status": {
           "enum": [
@@ -63,30 +40,93 @@
             "BLOCKED",
             "DEPRECATED",
             "SUPERSEDED"
-          ]
+          ],
+          "description": "Lifecycle. Only APPROVED (or CONDITIONAL with a recorded condition) satisfies the P2 gate; UNASSESSED/DRAFT/BLOCKED block."
         },
-        "description": {
-          "type": "string"
-        },
-        "trigger": {
-          "type": "string",
-          "minLength": 1
-        },
+        "description": {"type": "string"},
+        "scope": {"$ref": "#/$defs/scope"},
+        "trigger": {"$ref": "#/$defs/trigger"},
         "action_id": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "description": "The action id this interaction triggers. MUST exist as a screen-blueprint action (action-placement-registry) on the scoped page, OR be a navigation/global action. A single action may be triggered by more than one interaction (e.g. click and double-click), declared as separate entries."
         },
-        "precondition": {
-          "type": "string"
-        },
-        "postcondition": {
-          "type": "string"
+        "api_requirement_ids": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1},
+          "description": "API requirement ids (API_REQ.*) this interaction calls. Each MUST exist in api-requirement-registry.yaml. Empty when the interaction triggers a pure-client action (e.g. open a local dialog) - but a business action with a backend effect MUST declare its API."
         },
         "side_effect_ids": {
           "type": "array",
-          "items": {
-            "type": "string"
-          }
+          "items": {"type": "string", "minLength": 1},
+          "description": "Side-effect ids fired by this interaction (state changes, navigation, broadcasts). Aligns with side-effect-graph edges."
+        },
+        "postcondition": {
+          "type": "string",
+          "description": "Observable state after the interaction completes, e.g. 'navigates to PAGE.ORDER_DETAIL with the selected order id'."
+        },
+        "unresolved": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Open questions. A non-empty list blocks when status is APPROVED/REVIEW_READY."
+        }
+      },
+      "additionalProperties": true
+    },
+    "scope": {
+      "type": "object",
+      "required": ["page_id"],
+      "description": "Where this interaction lives. page_id is required so coverage can be checked per page; component_id/region_id narrow it to a specific element.",
+      "properties": {
+        "page_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Page id matching a Screen Blueprint page.id, e.g. PAGE.ORDER_LIST."
+        },
+        "component_id": {
+          "type": "string",
+          "description": "Registered component id (component-registry) hosting the interaction, e.g. GRID.ORDER, CONTROL.BUTTON."
+        },
+        "region_id": {
+          "type": "string",
+          "description": "Region id within the page, e.g. REGION.CONTENT."
+        }
+      },
+      "additionalProperties": true
+    },
+    "trigger": {
+      "type": "object",
+      "required": ["type"],
+      "description": "The user gesture that fires this interaction. type is a closed enum so the project shares one interaction vocabulary - the vocabulary the gesture->action->API layer was missing. target narrows the gesture to a sub-element (row/cell/button/...).",
+      "properties": {
+        "type": {
+          "enum": [
+            "click",
+            "double-click",
+            "hover",
+            "focus",
+            "blur",
+            "select",
+            "drag",
+            "drag-select",
+            "drop",
+            "context-menu",
+            "keydown",
+            "keyup"
+          ],
+          "description": "DOM interaction type. select = item/row selection (grid/list/checkbox); drag-select = drag-to-select-range; context-menu = right-click / long-press. Form field changes use keydown/keyup or a declared variant, not a loose 'change'."
+        },
+        "target": {
+          "type": "string",
+          "description": "What the gesture acts on, e.g. 'row', 'cell', 'header', 'button', 'link'. Free-form but SHOULD align to component anatomy."
+        },
+        "precondition": {
+          "type": "string",
+          "description": "When this interaction is available, e.g. 'row is selectable and not loading'. A gesture that is only sometimes active MUST state when, so 'sometimes disabled' is not confused with 'not supported'."
+        },
+        "keyboard_equivalent": {
+          "type": "string",
+          "description": "Keyboard path that triggers the same action (a11y parity, protocol 23). Required in substance for interactions that exclude keyboard users (e.g. drag, hover-only)."
         }
       },
       "additionalProperties": true

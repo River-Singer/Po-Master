@@ -23,10 +23,12 @@ MATURITY_LEVELS = (
     "MATURE",
 )
 
-# Expected maturity per component for the 2026-07-31 honesty snapshot. A component
-# is NOT_STARTED/SCAFFOLDED when its compilers still emit placeholders or its
-# skills/ directory is empty; OPERATIONAL when real tasks can run end-to-end;
-# HARDENED/MATURE when validated on real projects with drift/recovery handled.
+# Expected maturity per component for the 2026-07-31 honesty snapshot, updated
+# 2026-08-05 when what-designer-should-do gained its first real sub-skill. A
+# component is NOT_STARTED/SCAFFOLDED when its compilers still emit placeholders
+# or its skills/ directory is empty; OPERATIONAL when real tasks can run
+# end-to-end; HARDENED/MATURE when validated on real projects with drift/recovery
+# handled.
 EXPECTED_MATURITY = {
     "frontend-hard-spec": "MATURE",
     "what-bp-should-do": "HARDENED",
@@ -35,7 +37,10 @@ EXPECTED_MATURITY = {
     "what-backend-coding-should-do": "FOUNDATIONAL",
     "what-architect-should-do": "SCAFFOLDED",
     "what-tester-should-do": "FOUNDATIONAL",
-    "what-designer-should-do": "NOT_STARTED",
+    # SCAFFOLDED (was NOT_STARTED): visual-design-execution-pack is mounted, but
+    # it is a pure-prompt SOP whose enforcement lives in the frontend component's
+    # compiler, and the other five visual skills are still unmounted.
+    "what-designer-should-do": "SCAFFOLDED",
     "what-documenter-should-do": "NOT_STARTED",
 }
 
@@ -64,7 +69,7 @@ class MaturityModelTests(unittest.TestCase):
         # content runs. The two must not collapse into one axis: a vendored
         # component may be SCAFFOLDED (backend-hard-spec) or MATURE
         # (frontend-hard-spec), and an active component may be NOT_STARTED
-        # (what-designer-should-do) or OPERATIONAL (what-frontend-coding-should-do).
+        # (what-documenter-should-do) or OPERATIONAL (what-frontend-coding-should-do).
         seen_pairs: set[tuple[str, str]] = set()
         for component in self.manifest["components"]:
             status = component["status"]

@@ -916,6 +916,63 @@ def _cross_check_migration_completion(root: Path) -> list[str]:
     return errors
 
 
+def _cross_check_prototype_extraction(root: Path) -> list[str]:
+    """原型双层提取 cross-check（UX 五层模型）.
+
+    Conditional on the project's design baseline: it fail-closes only when
+    ``style-ownership-registry.yaml`` declares
+    ``design_baseline.baseline_source == "prototype-derived"``. A project whose
+    look came from a skill / framework default / existing design system has no
+    prototype to extract, so the gate stays silent rather than demanding
+    artifacts that cannot exist.
+
+    When a prototype IS the design source, both extraction outputs are required:
+    ``prototype-ux-content-spec.yaml`` (范围层+结构层+框架层) and
+    ``prototype-visual-spec.yaml`` (表现层). Keeping them separate is what lets a
+    project decline the prototype's styling via ``style_adoption`` while still
+    being held to every UX element the prototype expressed - including the
+    aspects prototypes habitually omit (permissions, error/loading/empty states,
+    concurrency, keyboard behaviour, API contracts, audit).
+    """
+    try:
+        import compile_frontend_prototype_extraction as prototype_module  # noqa: E402
+    except ImportError as exc:
+        return [f"原型提取脚本不可用，无法校验原型双层提取: {exc}"]
+    try:
+        if not prototype_module.is_prototype_derived(root):
+            return []
+        report = prototype_module.check_prototype_extraction(root)
+    except Exception as exc:  # noqa: BLE001
+        return [f"原型提取校验失败: {exc}"]
+    return [f"prototype-extraction: {msg}" for msg in report.get("errors", [])]
+
+
+def _cross_check_interaction_contracts(root: Path) -> list[str]:
+    """交互契约治理 cross-check（手势->动作->接口层，UX 五层 gap B）.
+
+    Opt-in via file presence: silent when ``interaction-contract-registry.yaml``
+    is absent (existing projects are not retroactively blocked), fail-closed
+    once a project adopts it. When present, every Screen Blueprint action must
+    have a declared interaction trigger (click/double-click/hover/focus/drag/
+    select/...), every interaction's action_id and api_requirement_ids must
+    resolve, and every interaction must be APPROVED/CONDITIONAL with a real
+    trigger type. Keyboard-exclusive gestures (drag/hover/context-menu) must
+    declare a keyboard equivalent (protocol 23).
+    """
+    registry_path = root / "outputs" / "frontend" / "10_planned" / "interaction-contract-registry.yaml"
+    if not registry_path.is_file():
+        return []
+    try:
+        import compile_frontend_interaction_contracts as interaction_module  # noqa: E402
+    except ImportError as exc:
+        return [f"交互契约脚本不可用，无法校验交互治理: {exc}"]
+    try:
+        report = interaction_module.check_interaction_contracts(root)
+    except Exception as exc:  # noqa: BLE001
+        return [f"交互契约校验失败: {exc}"]
+    return [f"interaction-contract: {msg}" for msg in report.get("errors", [])]
+
+
 def validate_project(root: Path, index: dict[str, Any], contracts: dict[str, Any]) -> list[str]:
     errors: list[str] = []
     documents: dict[str, dict[str, Any]] = {}
@@ -954,6 +1011,8 @@ def validate_project(root: Path, index: dict[str, Any], contracts: dict[str, Any
             errors.append(f"{relative}: blueprint_sha256 与 baseline 不一致")
     errors.extend(_cross_check_component_usage(documents))
     errors.extend(_cross_check_style_governance(root, documents))
+    errors.extend(_cross_check_prototype_extraction(root))
+    errors.extend(_cross_check_interaction_contracts(root))
     errors.extend(_cross_check_page_composition(root, documents))
     errors.extend(_cross_check_state_data_model_governance(root, documents))
     errors.extend(_cross_check_api_http_client_governance(root, documents))

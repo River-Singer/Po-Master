@@ -1402,6 +1402,40 @@
         ]
       }
     },
+    "prototype-ux-content-spec": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "prototype_ref",
+        "extracted_layers",
+        "pages"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "prototype-ux-content-spec"
+        ],
+        "pages[].status": [
+          "DRAFT",
+          "READY"
+        ]
+      }
+    },
+    "prototype-visual-spec": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "prototype_ref",
+        "extracted_layers",
+        "style_adoption"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "prototype-visual-spec"
+        ]
+      }
+    },
     "screen-scene-action-denominator": {
       "schema_version": 1,
       "required_paths": [
@@ -1486,7 +1520,14 @@
       "required_paths": [
         "schema_version",
         "document_type",
-        "interactions"
+        "interactions",
+        "interactions[].id",
+        "interactions[].status",
+        "interactions[].scope",
+        "interactions[].scope.page_id",
+        "interactions[].trigger",
+        "interactions[].trigger.type",
+        "interactions[].action_id"
       ],
       "enum_paths": {
         "document_type": [
