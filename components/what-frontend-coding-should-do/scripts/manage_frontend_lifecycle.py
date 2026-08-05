@@ -499,6 +499,109 @@ def _style_governance_errors(project_root: Path) -> list[str]:
     return errors
 
 
+def _design_baseline_errors(project_root: Path) -> list[str]:
+    """设计基线确认 gate for P2 implementation authorization.
+
+    Fail-closed when the style-ownership-registry exists but its design_baseline
+    is not confirmed. The project must explicitly confirm the design/style
+    baseline (token values + visual source) before implementation is authorized;
+    the source is the project's choice, the gate only checks confirmation
+    happened. Silent when the registry itself is absent (other gates own that).
+    """
+    root = project_root.resolve()
+    registry_path = root / "outputs" / "frontend" / "10_planned" / "style-ownership-registry.yaml"
+    if not registry_path.is_file():
+        return []
+    try:
+        import yaml  # type: ignore
+        registry = yaml.safe_load(registry_path.read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001
+        return [f"style-ownership-registry 不可解析，无法校验设计基线: {exc}"]
+    if not isinstance(registry, dict):
+        return ["style-ownership-registry 根节点非对象，无法校验设计基线"]
+    db = registry.get("design_baseline")
+    if not isinstance(db, dict):
+        return [
+            "设计基线未确认：style-ownership-registry.yaml 缺 design_baseline 段。"
+            "运行 manage_frontend_lifecycle.py confirm-design --source <enum> [--source-ref <ref>] 完成确认。"
+        ]
+    status = str(db.get("status", "")).lower()
+    if status != "confirmed":
+        return [
+            f"设计基线未确认：design_baseline.status='{status or '未设置'}'，需为 'confirmed'。"
+            "样式/设计基线未走确认流程就授权实现是禁止的。"
+        ]
+    source = db.get("baseline_source", "")
+    if not (isinstance(source, str) and source.strip() and not source.startswith("TODO:")):
+        return [
+            f"设计基线 baseline_source 未设或为 TODO：{source}。"
+            "确认时必须声明样式来源（skill-derived/framework-default/prototype-derived/"
+            "copied-css/design-system/manual 之一）。"
+        ]
+    return []
+
+
+DESIGN_BASELINE_SOURCES = (
+    "skill-derived",
+    "framework-default",
+    "prototype-derived",
+    "copied-css",
+    "design-system",
+    "manual",
+)
+
+
+def confirm_design_baseline(
+    project_root: Path,
+    source: str,
+    actor: str,
+    source_ref: str = "",
+    confirmed_at: str = "",
+    notes: str = "",
+) -> dict[str, Any]:
+    """Mark design_baseline confirmed in the project's style-ownership-registry.
+
+    The source is the project's choice (any of DESIGN_BASELINE_SOURCES); this only
+    records the confirmation act. Returns the new payload bytes + design_baseline.
+    """
+    root = project_root.resolve()
+    registry_path = root / "outputs" / "frontend" / "10_planned" / "style-ownership-registry.yaml"
+    if not registry_path.is_file():
+        raise LifecycleError(
+            "outputs/frontend/10_planned/style-ownership-registry.yaml 不存在；"
+            "先运行 compile_frontend_governance_factsources 生成样式所有权矩阵。"
+        )
+    import yaml  # type: ignore
+    registry = yaml.safe_load(registry_path.read_text(encoding="utf-8"))
+    if not isinstance(registry, dict):
+        raise LifecycleError("style-ownership-registry 根节点非对象")
+    if source not in DESIGN_BASELINE_SOURCES:
+        raise LifecycleError(
+            f"baseline_source 非法: {source}; 可选: {', '.join(DESIGN_BASELINE_SOURCES)}"
+        )
+    if not actor.strip():
+        raise LifecycleError("actor 必须非空")
+    if not confirmed_at:
+        from datetime import timezone
+        confirmed_at = datetime.now(timezone.utc).isoformat()
+    registry["design_baseline"] = {
+        "status": "confirmed",
+        "baseline_source": source,
+        "source_ref": source_ref or "",
+        "confirmed_by": actor,
+        "confirmed_at": confirmed_at,
+        "notes": notes or "",
+    }
+    payload = (
+        json.dumps(registry, ensure_ascii=False, indent=2, sort_keys=True, allow_nan=False) + "\n"
+    ).encode("utf-8")
+    return {
+        "registry_path": str(registry_path),
+        "payload": payload,
+        "design_baseline": registry["design_baseline"],
+    }
+
+
 def _page_composition_governance_errors(project_root: Path) -> list[str]:
     """六层页面组合治理 gate for P2 implementation authorization (Phase 3).
 
@@ -776,6 +879,10 @@ def _authorize_v3(
     # violations. Fail-closed before implementation authorization.
     if project_root is not None:
         errors.extend(_style_governance_errors(project_root))
+    # 设计基线确认 gate: style-ownership-registry 的 design_baseline 必须已显式确认。
+    # Fail-closed before implementation authorization (样式未确认就开工是禁止的)。
+    if project_root is not None:
+        errors.extend(_design_baseline_errors(project_root))
     # 六层页面组合治理 gate (Phase 3): template/anatomy/action/navigation registry
     # consistency. Fail-closed before implementation authorization.
     if project_root is not None:
@@ -2088,8 +2195,55 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument("--project-root", type=Path, default=Path.cwd())
         command.add_argument("--output", type=Path, required=True)
         command.add_argument("--confirm", action="store_true")
+    cdb = sub.add_parser(
+        "confirm-design",
+        help="确认设计/样式基线：把 style-ownership-registry.yaml 的 design_baseline 置为 confirmed",
+    )
+    cdb.add_argument(
+        "--source",
+        required=True,
+        choices=DESIGN_BASELINE_SOURCES,
+        help="样式来源（任一即可，门禁不校验值对不对）",
+    )
+    cdb.add_argument("--source-ref", default="", help="来源引用（原型路径/设计系统 URL/框架名等，可选）")
+    cdb.add_argument("--actor", required=True, help="确认人")
+    cdb.add_argument("--confirmed-at", default="", help="确认时间（ISO-8601，缺省取当前 UTC）")
+    cdb.add_argument("--notes", default="", help="备注")
+    cdb.add_argument("--project-root", type=Path, default=Path.cwd())
+    cdb.add_argument("--confirm", action="store_true", help="实际写回 registry；缺省只预演")
     args = parser.parse_args(argv)
     try:
+        if args.command == "confirm-design":
+            cdb_result = confirm_design_baseline(
+                args.project_root.resolve(),
+                source=args.source,
+                actor=args.actor,
+                source_ref=args.source_ref,
+                confirmed_at=args.confirmed_at,
+                notes=args.notes,
+            )
+            registry_path = Path(cdb_result["registry_path"])
+            payload = cdb_result["payload"]
+            would_change = (
+                not registry_path.is_file() or registry_path.read_bytes() != payload
+            )
+            changed_paths: list[Path] = []
+            if args.confirm and would_change:
+                registry_path.parent.mkdir(parents=True, exist_ok=True)
+                registry_path.write_bytes(payload)
+                changed_paths.append(registry_path)
+            print(json.dumps({
+                "ok": True,
+                "confirmed": args.confirm,
+                "would_change": would_change,
+                "changed": bool(changed_paths),
+                "changed_outputs": sorted(
+                    path.relative_to(args.project_root.resolve()).as_posix()
+                    for path in changed_paths
+                ),
+                "design_baseline": cdb_result["design_baseline"],
+            }, ensure_ascii=False, indent=2, sort_keys=True))
+            return 0
         if args.command == "init":
             result = create_lifecycle(args.blueprint_sha256, args.scope_id)
         elif args.command == "authorize":

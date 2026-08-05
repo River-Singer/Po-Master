@@ -107,16 +107,16 @@ class InjectTests(unittest.TestCase):
             if protocol.injection_mode == "triggered":
                 self.assertTrue(protocol.triggers)
         self.assertEqual(
-            "18adf9ee8db015a759ff2b46316d36df1a78b7ef0f77b3e9ec80b5bd4631584b",
+            "13b618e7cff1365f0fc16882e8422b043afd39ec680553a569cd5715e3514ab8",
             catalog.provider_sha256,
         )
 
     def test_vendored_provider_release_allowlist_is_locked_byte_exactly(self) -> None:
         tree = collect_tree(REPO_ROOT, ignore_ephemeral=True)
         self.assertEqual(71, tree["file_count"])
-        self.assertEqual(132485, tree["byte_count"])
+        self.assertEqual(139713, tree["byte_count"])
         self.assertEqual(
-            "c4a54e41eebf476ecc54b7bbe600b6f0cc1f4dcf41eec59f577995b6cc91d653",
+            "9d15b5834e7ae910b97aad1d2f870ab2f94e138eb0727fc7ea739ffd07d56e43",
             tree["tree_sha256"],
         )
         self.assertIn(
@@ -425,7 +425,8 @@ class InjectTests(unittest.TestCase):
         self.assertFalse((target / "structure-governance.md").exists())
         self.assertFalse((target / "templates").exists())
         self.assertTrue((target / "stacks" / "java" / "java-language-overlay.md").is_file())
-        self.assertTrue((target / ".provider-lock.json").is_file())
+        # Writable-spec model: no provider lock is written.
+        self.assertFalse((target / ".provider-lock.json").exists())
 
         verified = json.loads(self.run_cli("--verify-installed").stdout)
         self.assertEqual(verified["status"], "ok")
@@ -433,7 +434,8 @@ class InjectTests(unittest.TestCase):
         self.assertTrue(all(item["action"] == "unchanged" for item in second["files"]))
         self.assertEqual(first["provider_sha256"], second["provider_sha256"])
 
-    def test_install_and_verify_reject_catalog_external_files(self) -> None:
+    def test_install_and_verify_preserve_project_added_files(self) -> None:
+        """`.trellis/spec/backend/` is the project's own writable spec dir."""
         self.install()
         target = self.project / ".trellis" / "spec" / "backend"
         foreign = target / "local-project-facts.md"
@@ -441,14 +443,17 @@ class InjectTests(unittest.TestCase):
 
         dry_run = json.loads(self.run_cli().stdout)
         self.assertEqual(
-            dry_run["unexpected_files"],
+            dry_run["project_files"],
             ["local-project-facts.md"],
         )
-        confirmed = self.run_cli("--confirm", expected=2)
-        self.assertIn("未受 provider catalog 管理", confirmed.stderr)
-        verified = self.run_cli("--verify-installed", expected=2)
-        self.assertIn("catalog 外文件", verified.stderr)
-        self.assertTrue(foreign.is_file())
+        # Re-seeding succeeds and preserves the project file.
+        self.run_cli("--confirm")
+        self.assertEqual(
+            "# 本地项目事实\n", foreign.read_text(encoding="utf-8")
+        )
+        verified = json.loads(self.run_cli("--verify-installed").stdout)
+        self.assertEqual(verified["status"], "ok")
+        self.assertEqual(["local-project-facts.md"], verified["project_files"])
 
     def test_install_failure_restores_preexisting_bytes_and_removes_partial_files(self) -> None:
         catalog = inject.load_catalog()
@@ -770,7 +775,8 @@ class InjectTests(unittest.TestCase):
         )
         self.assertIn("缺少依赖", missing_dependency.stderr)
 
-    def test_provider_tampering_blocks_verify_and_task_curation(self) -> None:
+    def test_in_place_protocol_edits_are_reported_not_rejected(self) -> None:
+        """The project maintains its backend spec by editing protocols in place."""
         self.install()
         self.prepare_task()
         installed = (
@@ -780,11 +786,25 @@ class InjectTests(unittest.TestCase):
             / "backend"
             / "12-api-contract-protocol.md"
         )
-        installed.write_bytes(installed.read_bytes() + "篡改\n".encode("utf-8"))
-        verify = self.run_cli("--verify-installed", expected=2)
-        self.assertIn("bytes/hash 不一致", verify.stderr)
-        curate = self.run_cli("--curate-task", "sample", "--trigger", "api-contract", expected=2)
-        self.assertIn("bytes/hash 不一致", curate.stderr)
+        edited = installed.read_bytes() + "\n## 项目补充\n".encode("utf-8")
+        installed.write_bytes(edited)
+
+        report = json.loads(self.run_cli("--verify-installed").stdout)
+        self.assertEqual("ok", report["status"])
+        self.assertEqual(
+            ["12-api-contract-protocol.md"], report["project_edited_files"]
+        )
+        self.assertEqual(61, report["pristine_files"])
+
+        # Curation still works, and the edit survives a re-seed.
+        self.run_cli("--curate-task", "sample", "--trigger", "api-contract", "--confirm")
+        self.run_cli("--confirm")
+        self.assertEqual(edited, installed.read_bytes())
+
+        # A genuinely missing provider file still fails verification.
+        installed.unlink()
+        missing = self.run_cli("--verify-installed", expected=2)
+        self.assertIn("缺失", missing.stderr)
 
     def test_task_curation_dry_run_does_not_write_jsonl(self) -> None:
         self.install()

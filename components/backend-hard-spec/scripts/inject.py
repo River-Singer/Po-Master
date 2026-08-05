@@ -4,6 +4,11 @@
 
 脚本仅依赖 Python 标准库。默认 dry-run；只有 --confirm 会写入规范目录或
 通过 Trellis 原生 task.py add-context 写入任务上下文。
+
+可写 spec 模型：`.trellis/spec/backend/` 是项目自己的 spec 目录。本脚本做通用协议
+的初始注入；重跑时**只补齐缺失文件，不覆盖已存在的协议**——项目就是通过就地编辑这些
+编号协议文件来维护自己的 spec 的。要用 provider 当前字节覆盖，显式加 `--refresh-protocols`。
+不写 provider lock，也不删除或拒绝项目自行新增的 spec 文件。
 """
 from __future__ import annotations
 
@@ -761,18 +766,6 @@ def _check_target_tree(root: Path) -> Path:
     return target
 
 
-def _lock_payload(catalog: Catalog) -> dict[str, object]:
-    return {
-        "schema_version": 1,
-        "provider": "backend-hard-spec",
-        "provider_sha256": catalog.provider_sha256,
-        "files": [
-            {"path": item.target_relative, "bytes": item.size, "sha256": item.sha256}
-            for item in catalog.install_files
-        ],
-    }
-
-
 def _atomic_write(path: Path, raw: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     if _is_linklike(path):
@@ -790,14 +783,20 @@ def _atomic_write(path: Path, raw: bytes) -> None:
             temporary.unlink()
 
 
-def _unexpected_installed_paths(target: Path, catalog: Catalog) -> list[str]:
+def _project_installed_paths(target: Path, catalog: Catalog) -> list[str]:
+    """List files under *target* that the provider catalog does not own.
+
+    Writable-spec model: `.trellis/spec/backend/` is the project's own spec
+    directory, so these are legitimate project-added files. They are reported for
+    visibility and always preserved - never a reason to refuse an install.
+    """
     if not target.exists():
         return []
     if not target.is_dir() or _is_linklike(target):
         _fail(f"安装目标必须是可信目录: {target}")
     expected = {item.target_relative for item in catalog.install_files}
     expected.add(LOCK_FILENAME)
-    unexpected: list[str] = []
+    project_paths: list[str] = []
     for current, directory_names, file_names in os.walk(target, followlinks=False):
         current_path = Path(current)
         for name in list(directory_names):
@@ -810,26 +809,42 @@ def _unexpected_installed_paths(target: Path, catalog: Catalog) -> list[str]:
                 _fail(f"安装目录中禁止链接或 reparse point: {child}")
             relative = child.relative_to(target).as_posix()
             if relative not in expected:
-                unexpected.append(relative)
-    return sorted(unexpected)
+                project_paths.append(relative)
+    return sorted(project_paths)
 
 
-def install_provider(root: Path, catalog: Catalog, confirm: bool) -> dict[str, object]:
+def install_provider(
+    root: Path,
+    catalog: Catalog,
+    confirm: bool,
+    refresh_protocols: bool = False,
+) -> dict[str, object]:
+    """Seed the universal protocol/overlay set into the project's spec directory.
+
+    Non-destructive by default: a file that already exists is LEFT ALONE even
+    when its bytes differ from the provider's, because the project maintains its
+    spec by editing those numbered protocol files in place. Pass
+    ``refresh_protocols=True`` to overwrite them with current provider bytes.
+    """
     target = _check_target_tree(root)
-    unexpected = _unexpected_installed_paths(target, catalog)
+    project_files = _project_installed_paths(target, catalog)
     changes: list[dict[str, str]] = []
+    write_set: set[str] = set()
     for record in catalog.install_files:
         destination = target / Path(record.target_relative)
         if destination.is_file() and not _is_linklike(destination):
-            action = (
-                "unchanged"
-                if destination.read_bytes() == record.source.read_bytes()
-                else "update"
-            )
+            if destination.read_bytes() == record.source.read_bytes():
+                action = "unchanged"
+            elif refresh_protocols:
+                action = "refresh"
+                write_set.add(record.target_relative)
+            else:
+                action = "kept-project-edit"
         elif destination.exists():
             _fail(f"安装目标不是普通文件: {destination}")
         else:
             action = "create"
+            write_set.add(record.target_relative)
         changes.append({"path": record.target_relative, "action": action})
     plan: dict[str, object] = {
         "mode": "install",
@@ -837,22 +852,18 @@ def install_provider(root: Path, catalog: Catalog, confirm: bool) -> dict[str, o
         "target": TARGET_REL.as_posix(),
         "provider_sha256": catalog.provider_sha256,
         "files": changes,
-        "unexpected_files": unexpected,
+        "project_files": project_files,
+        "refresh_protocols": refresh_protocols,
     }
     if not confirm:
         return plan
-    if unexpected:
-        _fail(
-            "安装目标含未受 provider catalog 管理的文件，拒绝覆盖或混装: "
-            f"{unexpected}"
-        )
     target.mkdir(parents=True, exist_ok=True)
     destinations = [
         target / Path(record.target_relative)
         for record in catalog.install_files
+        if record.target_relative in write_set
     ]
     lock_path = target / LOCK_FILENAME
-    destinations.append(lock_path)
     snapshots: dict[Path, bytes | None] = {}
     for destination in destinations:
         if destination.exists():
@@ -863,12 +874,12 @@ def install_provider(root: Path, catalog: Catalog, confirm: bool) -> dict[str, o
             snapshots[destination] = None
     try:
         for record in catalog.install_files:
+            if record.target_relative not in write_set:
+                continue
             _atomic_write(target / Path(record.target_relative), record.source.read_bytes())
-        lock_raw = (
-            json.dumps(_lock_payload(catalog), ensure_ascii=False, indent=2, sort_keys=True)
-            + "\n"
-        ).encode("utf-8")
-        _atomic_write(lock_path, lock_raw)
+        # Writable-spec model: no provider lock is written; drop a stale one.
+        if lock_path.is_file() and not _is_linklike(lock_path):
+            lock_path.unlink()
         verify_installed(root, catalog)
     except (OSError, ProviderError) as exc:
         restore_errors: list[str] = []
@@ -896,39 +907,37 @@ def install_provider(root: Path, catalog: Catalog, confirm: bool) -> dict[str, o
 
 
 def verify_installed(root: Path, catalog: Catalog) -> dict[str, object]:
+    """Report how the installed spec directory relates to the provider catalog.
+
+    Writable-spec model: the project maintains its spec by editing the numbered
+    protocol files in place, so a file whose bytes differ from the provider's is
+    an EXPECTED project edit, reported as ``project_edited_files``. Only a
+    genuinely missing file fails - re-run install to seed it.
+    """
     target = _check_target_tree(root)
-    unexpected = _unexpected_installed_paths(target, catalog)
-    if unexpected:
-        _fail(f"安装目录含 catalog 外文件: {unexpected}")
-    lock_path = target / LOCK_FILENAME
-    if not lock_path.is_file() or _is_linklike(lock_path):
-        _fail(f"缺少可信 provider lock: {lock_path}")
-    try:
-        lock = json.loads(lock_path.read_text(encoding="utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        _fail(f"provider lock 无效: {lock_path}: {exc}")
-    expected_lock = _lock_payload(catalog)
-    if lock != expected_lock:
-        _fail("provider lock 与当前 provider bytes/hash 不一致")
-    verified_files = 0
+    project_files = _project_installed_paths(target, catalog)
+    pristine_files = 0
+    project_edited: list[str] = []
+    missing: list[str] = []
     for record in catalog.install_files:
         installed = target / Path(record.target_relative)
         if not installed.is_file() or _is_linklike(installed):
-            _fail(f"已安装文件缺失或为符号链接: {installed}")
+            missing.append(record.target_relative)
+            continue
         raw = installed.read_bytes()
-        actual_sha256 = hashlib.sha256(raw).hexdigest()
-        if len(raw) != record.size or actual_sha256 != record.sha256:
-            _fail(
-                f"已安装文件 bytes/hash 不一致: {record.target_relative}: "
-                f"expected={record.size}/{record.sha256}, actual={len(raw)}/{actual_sha256}"
-            )
-        if raw != record.source.read_bytes():
-            _fail(f"已安装文件不是 provider 的 byte-exact 副本: {record.target_relative}")
-        verified_files += 1
+        if len(raw) != record.size or hashlib.sha256(raw).hexdigest() != record.sha256:
+            project_edited.append(record.target_relative)
+        else:
+            pristine_files += 1
+    if missing:
+        _fail(f"provider 文件缺失（重跑安装可补齐）: {missing}")
     return {
         "mode": "verify-installed",
         "provider_sha256": catalog.provider_sha256,
-        "verified_files": verified_files,
+        "verified_files": pristine_files + len(project_edited),
+        "pristine_files": pristine_files,
+        "project_edited_files": sorted(project_edited),
+        "project_files": project_files,
         "status": "ok",
     }
 
@@ -1366,7 +1375,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--dry-run", action="store_true", help="只预演；这是默认行为")
     parser.add_argument("--confirm", action="store_true", help="确认执行写入")
     parser.add_argument("--validate-catalog", action="store_true", help="只校验 provider catalog")
-    parser.add_argument("--verify-installed", action="store_true", help="校验已安装 provider bytes/hash")
+    parser.add_argument("--verify-installed", action="store_true", help="校验 provider 文件是否齐全（项目就地编辑只做报告）")
+    parser.add_argument(
+        "--refresh-protocols",
+        action="store_true",
+        help="用 provider 当前字节覆盖已存在的协议文件（会丢弃项目就地维护，默认不覆盖）",
+    )
     parser.add_argument("--curate-task", help="为指定 Trellis task 编排上下文")
     parser.add_argument("--stage", choices=STAGES, default="implement", help="当前任务阶段")
     parser.add_argument("--trigger", action="append", default=[], help="任务命中的稳定 trigger；可重复")
@@ -1403,6 +1417,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             _fail("--validate-catalog、--verify-installed 与 --curate-task 不能组合")
         if args.confirm and (args.validate_catalog or args.verify_installed):
             _fail("--validate-catalog 与 --verify-installed 是只读模式，不接受 --confirm")
+        if args.refresh_protocols and (
+            args.validate_catalog or args.verify_installed or args.curate_task
+        ):
+            _fail("--refresh-protocols 只用于安装模式")
         if not args.curate_task and (
             args.stage != "implement"
             or args.trigger
@@ -1436,7 +1454,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     confirm=args.confirm,
                 )
             else:
-                result = install_provider(root, catalog, args.confirm)
+                result = install_provider(root, catalog, args.confirm, args.refresh_protocols)
         print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
         return 0
     except ProviderError as exc:

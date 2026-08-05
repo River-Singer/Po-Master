@@ -32,7 +32,7 @@ def pending_provider_report(*_args: object, **_kwargs: object) -> dict[str, obje
         "dry_run": True,
         "provider": "backend-hard-spec",
         "provider_tree_sha256": "b" * 64,
-        "changed_baseline_files": ["stacks/java/index.md"],
+        "changed_protocol_files": ["stacks/java/index.md"],
     }
 
 

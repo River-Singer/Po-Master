@@ -101,7 +101,7 @@ class InjectTests(unittest.TestCase):
         # 45 protocols + index.md = 46 flat files (v14 removed meta/ + stacks/)
         self.assertEqual(46, len(install_files))
         self.assertEqual(
-            "6a54e343be6772cf867c116ed70f93ffd5d35cbbf6bc39f56bdc9fa5741e2b73",
+            "573221e14c153cd854d4ff973d75425e53ad9e5784d0bee5528b089a833d8721",
             provider_sha256,
         )
 
@@ -126,54 +126,92 @@ class InjectTests(unittest.TestCase):
         plan = self.install()
         self.assertFalse(plan["dry_run"])
         frontend = self.project / ".trellis/spec/frontend"
-        lock_path = frontend / ".provider-lock.json"
-        self.assertTrue(lock_path.is_file())
-        lock = json.loads(lock_path.read_text(encoding="utf-8"))
-        self.assertEqual(1, lock["schema_version"])
-        self.assertEqual("frontend-hard-spec", lock["provider"])
-        self.assertEqual(46, len(lock["files"]))
-        for entry in lock["files"]:
-            installed = frontend / entry["path"]
-            self.assertTrue(installed.is_file(), entry["path"])
-            self.assertEqual(entry["bytes"], len(installed.read_bytes()))
+        # Writable-spec model: no provider lock is written.
+        self.assertFalse((frontend / ".provider-lock.json").exists())
+        for record in plan["files"]:
+            installed = frontend / record
+            self.assertTrue(installed.is_file(), record)
 
         verified = json.loads(self.run_cli("--verify-installed").stdout)
         self.assertTrue(verified["ok"])
         self.assertEqual(46, verified["files"])
 
-        before_bytes = lock_path.read_bytes()
         self.run_cli("--confirm")
-        self.assertEqual(before_bytes, lock_path.read_bytes())
         verified_again = json.loads(self.run_cli("--verify-installed").stdout)
         self.assertEqual(46, verified_again["files"])
 
-    def test_install_and_verify_reject_catalog_external_files(self) -> None:
+    def test_install_and_verify_preserve_project_added_files(self) -> None:
+        """`.trellis/spec/frontend/` is the project's own writable spec dir."""
         self.install()
         frontend = self.project / ".trellis/spec/frontend"
-        (frontend / "rogue.md").write_bytes(b"not in catalog\n")
-        self.run_cli("--confirm", expected=2)
-        self.run_cli("--verify-installed", expected=2)
+        own = frontend / "project-conventions.md"
+        own.write_bytes(b"# project rule\n")
 
-    def test_install_rewrites_corrupted_bytes(self) -> None:
+        # Re-seeding succeeds and reports the project file instead of failing.
+        self.run_cli("--confirm")
+        self.assertEqual(b"# project rule\n", own.read_bytes())
+        verified = json.loads(self.run_cli("--verify-installed").stdout)
+        self.assertTrue(verified["ok"])
+        self.assertEqual(["project-conventions.md"], verified["project_files"])
+
+    def test_install_preserves_in_place_protocol_edits(self) -> None:
+        """The project maintains its spec by editing protocols in place."""
+        self.install()
+        frontend = self.project / ".trellis/spec/frontend"
+        existing = frontend / "18-state-management-protocol.md"
+        edited = existing.read_bytes() + b"\n## project rule\n"
+        existing.write_bytes(edited)
+
+        plan = json.loads(self.run_cli("--confirm").stdout)
+
+        # Re-running never overwrites an existing protocol file.
+        self.assertEqual(edited, existing.read_bytes())
+        self.assertIn("18-state-management-protocol.md", plan["kept"])
+        self.assertEqual([], plan["refreshed"])
+
+    def test_refresh_protocols_restores_provider_bytes_on_demand(self) -> None:
         self.install()
         frontend = self.project / ".trellis/spec/frontend"
         existing = frontend / "18-state-management-protocol.md"
         original_bytes = existing.read_bytes()
         existing.write_bytes(b"corrupted\n")
-        self.run_cli("--confirm")
-        self.assertEqual(original_bytes, existing.read_bytes())
 
-    def test_provider_tampering_blocks_verify_and_task_curation(self) -> None:
+        plan = json.loads(self.run_cli("--confirm", "--refresh-protocols").stdout)
+
+        self.assertEqual(original_bytes, existing.read_bytes())
+        self.assertEqual(["18-state-management-protocol.md"], plan["refreshed"])
+
+    def test_missing_protocol_is_reseeded_without_touching_edited_ones(self) -> None:
+        self.install()
+        frontend = self.project / ".trellis/spec/frontend"
+        edited = frontend / "18-state-management-protocol.md"
+        edited_bytes = edited.read_bytes() + b"\n## project rule\n"
+        edited.write_bytes(edited_bytes)
+        (frontend / "20-testing-protocol.md").unlink()
+
+        plan = json.loads(self.run_cli("--confirm").stdout)
+
+        self.assertEqual(["20-testing-protocol.md"], plan["created"])
+        self.assertTrue((frontend / "20-testing-protocol.md").is_file())
+        self.assertEqual(edited_bytes, edited.read_bytes())
+
+    def test_verify_reports_edits_and_missing_files_fail(self) -> None:
         self.install()
         frontend = self.project / ".trellis/spec/frontend"
         target = frontend / "18-state-management-protocol.md"
-        original = target.read_bytes()
-        target.write_bytes(original + b"# tampered\n")
-        self.run_cli("--verify-installed", expected=2)
-        self.run_cli("--curate-task", "ignored", expected=2)
-        target.write_bytes(original)
-        self.run_cli("--verify-installed")
+        target.write_bytes(target.read_bytes() + b"\n## project rule\n")
+
+        # An in-place edit is expected, not an error.
+        report = json.loads(self.run_cli("--verify-installed").stdout)
+        self.assertEqual("ok", report["status"])
+        self.assertEqual(["18-state-management-protocol.md"], report["project_edited_files"])
+        self.assertEqual(45, report["pristine_files"])
+        # Curation still works with edited protocols in place.
         self.run_cli("--curate-task", str(self.prepare_task()), "--confirm")
+
+        # A genuinely missing provider file still fails verification.
+        target.unlink()
+        self.run_cli("--verify-installed", expected=2)
 
     def test_task_curation_dry_run_does_not_write_jsonl(self) -> None:
         self.install()

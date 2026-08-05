@@ -6,6 +6,8 @@ Start from the current Trellis task and an explicit diff/review range. Map affec
 
 Repository behavior is current implementation evidence, never BP product truth. A changed API use cannot silently promote a backend proposal. Expired exceptions, mismatched hashes, moved symbols, failed tests, and runtime drift remain explicit blockers or stale facts.
 
+UI content maintenance uses one schema and one selected extractor profile. React JSX/TSX and Vue 3 SFC route closures are supported with package-pinned tree-sitter adapters. Vue template/script syntax, interpolations and directives, local component imports, custom-component/slot projection, parser versions, and external or dynamic render boundaries are validated fail-closed. A closure containing both React and Vue render files is blocked explicitly until the contract can represent multiple profiles.
+
 ## Required lane sequence
 
 1. Scan code into discovered candidates.

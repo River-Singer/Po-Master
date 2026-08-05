@@ -104,31 +104,15 @@ class CodeCheckTest(unittest.TestCase):
             self._write_json(f"{schema_root}/orphan.schema.json", {"type": "object"})
 
     def _managed_spec_fixture(self, lane: str) -> Path:
+        """Seed a lane's spec directory the way the provider injector does.
+
+        Writable-spec model: no `.provider-lock.json` / `.pomaster-baseline.json`
+        is written; the seeded `index.md` is what opts the lane into the checks.
+        """
         provider = f"{lane}-hard-spec"
         source = PACKAGE_ROOT / "components" / provider / "assets" / "universal"
         target = self.root / ".trellis" / "spec" / lane
         shutil.copytree(source, target, dirs_exist_ok=True)
-        self._write_json(f".trellis/spec/{lane}/.provider-lock.json", {
-            "schema_version": 1,
-            "provider": provider,
-            "provider_sha256": "a" * 64,
-            "files": [],
-        })
-        files = {
-            path.relative_to(target).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
-            for path in target.rglob("*")
-            if path.is_file()
-        }
-        tree_input = "".join(
-            f"{name}:{files[name]}\n" for name in sorted(files)
-        ).encode("utf-8")
-        self._write_json(f".trellis/spec/{lane}/.pomaster-baseline.json", {
-            "schema_version": 1,
-            "provider": provider,
-            "managed_root": f".trellis/spec/{lane}",
-            "provider_tree_sha256": hashlib.sha256(tree_input).hexdigest(),
-            "files": files,
-        })
         return target
 
     def _all_file_bytes(self) -> dict[str, bytes]:
@@ -505,22 +489,43 @@ class CodeCheckTest(unittest.TestCase):
 
         self.assertEqual([], findings)
 
-    def test_untrusted_or_linked_managed_baseline_does_not_enable_protocol_rules(self) -> None:
+    def test_mangled_provider_protocol_is_reported_and_linked_root_is_skipped(self) -> None:
         frontend = self._managed_spec_fixture("frontend")
         protocol = frontend / "01-development-checklist-protocol.md"
         protocol.write_text("# User-owned\n\n## Wrong\n", encoding="utf-8")
-        state_path = frontend / ".pomaster-baseline.json"
-        state = json.loads(state_path.read_text(encoding="utf-8"))
-        state["provider_tree_sha256"] = "0" * 64
-        state_path.write_text(json.dumps(state), encoding="utf-8")
 
         findings = code_check._validate_managed_specs(self.root)
 
-        self.assertEqual(["managed_spec_catalog_invalid"], [item["code"] for item in findings])
-        self.assertFalse(any(item["code"] == "managed_spec_structure_invalid" for item in findings))
+        # Writable-spec model: the seeded index.md opts the lane in, so a mangled
+        # provider protocol body is reported rather than silently skipped.
+        self.assertIn(
+            "managed_spec_structure_invalid", [item["code"] for item in findings]
+        )
 
         with patch.object(code_check, "_is_link_like", side_effect=lambda path: path == frontend):
             self.assertEqual([], code_check._validate_managed_specs(self.root))
+
+    def test_project_added_spec_files_do_not_trigger_findings(self) -> None:
+        """`.trellis/spec/<lane>/` is writable; project files are ignored."""
+        frontend = self._managed_spec_fixture("frontend")
+        (frontend / "project-conventions.md").write_text(
+            "# 项目约定\n\n本项目特定规则。\n", encoding="utf-8"
+        )
+        (frontend / "carline-ebr-facts.md").write_text(
+            "# Carline EBR\n\n业务事实。\n", encoding="utf-8"
+        )
+
+        findings = code_check._validate_managed_specs(self.root)
+
+        # No finding may reference a project-added file, and the project files
+        # must not make the provider catalog look invalid.
+        offending = [
+            item for item in findings
+            if "project-conventions.md" in item["path"]
+            or "carline-ebr-facts.md" in item["path"]
+            or item["code"] == "managed_spec_catalog_invalid"
+        ]
+        self.assertEqual([], offending)
 
     def test_authority_validation_accepts_local_external_generated_and_not_packaged(self) -> None:
         self._write_text("contracts/local.yaml", "contract: local\n")

@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Install universal frontend specs and curate native Trellis task context.
+"""Seed universal frontend specs and curate native Trellis task context.
 
 Self-contained: locates its own bundled assets/ via __file__, so it works regardless
 of cwd. Stdlib-only. Safe by default (--dry-run); writes only under
 .trellis/spec/frontend/ (atomic tempfile + fsync + os.replace, with snapshot
-rollback on failure), the legacy compatibility catalog, the provider lock, and
-explicitly selected Trellis task implement/check JSONL files through Trellis'
-native task.py command.
+rollback on failure), the legacy compatibility catalog, and explicitly selected
+Trellis task implement/check JSONL files through Trellis' native task.py command.
 
-Provider lock: install --confirm writes .provider-lock.json (schema_version:1,
-provider_sha256, files[] with size+sha256). --verify-installed is read-only
-byte-exact verification.
+Writable-spec model: `.trellis/spec/frontend/` is the project's own spec
+directory. This script performs the initial injection of the universal protocol
+set and afterwards only fills in MISSING protocol files - it never overwrites an
+existing one, because the project maintains its spec by editing those numbered
+protocol files in place. Pass --refresh-protocols to deliberately overwrite them
+with current provider bytes. It writes no provider lock and never removes or
+rejects project-added spec files. --verify-installed checks only that the
+provider's protocol files are present, reporting in-place project edits.
 """
 from __future__ import annotations
 
@@ -288,18 +292,6 @@ def _atomic_write(path: Path, raw: bytes) -> None:
         raise
 
 
-def _lock_payload(install_files: Sequence[InstallFile], provider_sha256: str) -> dict[str, object]:
-    return {
-        "schema_version": 1,
-        "provider": PROVIDER_NAME,
-        "provider_sha256": provider_sha256,
-        "files": [
-            {"path": entry.target_relative, "bytes": entry.size, "sha256": entry.sha256}
-            for entry in sorted(install_files, key=lambda e: e.target_relative)
-        ],
-    }
-
-
 def _collect_install_files(assets: Iterable[Path]) -> tuple[InstallFile, ...]:
     install_files: list[InstallFile] = []
     for path in assets:
@@ -315,42 +307,71 @@ def _collect_install_files(assets: Iterable[Path]) -> tuple[InstallFile, ...]:
     return tuple(install_files)
 
 
-def install_provider(root: Path, install_files: Sequence[InstallFile], provider_sha256: str, confirm: bool):
+def install_provider(
+    root: Path,
+    install_files: Sequence[InstallFile],
+    provider_sha256: str,
+    confirm: bool,
+    refresh_protocols: bool = False,
+):
+    """Seed the universal protocol set into the project's spec directory.
+
+    Non-destructive by default: a protocol file that already exists is LEFT
+    ALONE, even when its bytes differ from the provider's. The project maintains
+    its spec by editing these numbered protocol files in place, so overwriting
+    them would silently destroy project rules.
+
+    Pass ``refresh_protocols=True`` to deliberately overwrite existing protocol
+    files with the current provider bytes (discarding project edits to them).
+    """
     target = root / FRONTEND_TARGET
     lock_path = target / LOCK_FILENAME
     manifest = root / MANIFEST_PATH
-    plan: list[dict[str, object]] = []
 
+    created: list[str] = []
+    kept: list[str] = []
+    refreshed: list[str] = []
     for record in install_files:
         destination = target / record.target_relative
         if destination.is_file() and not _is_linklike(destination):
-            original = destination.read_bytes()
+            if destination.read_bytes() == record.source.read_bytes():
+                kept.append(record.target_relative)
+            elif refresh_protocols:
+                refreshed.append(record.target_relative)
+            else:
+                kept.append(record.target_relative)
         else:
-            original = None
-        plan.append({"record": record, "original": original})
+            created.append(record.target_relative)
 
     if not confirm:
         return {
             "dry_run": True,
             "target": str(target),
             "files": [record.target_relative for record in install_files],
+            "created": created,
+            "kept": kept,
+            "refreshed": refreshed,
+            "refresh_protocols": refresh_protocols,
             "provider_sha256": provider_sha256,
         }
 
     if target.exists() and _is_linklike(target):
         _fail(f"安装目标目录是符号链接或 reparse point: {target}")
     target.mkdir(parents=True, exist_ok=True)
+    write_set = set(created) | set(refreshed)
     for record in install_files:
+        if record.target_relative not in write_set:
+            continue
         destination = target / record.target_relative
         if destination.exists() and _is_linklike(destination):
             _fail(f"安装目标是符号链接或 reparse point: {destination}")
         _atomic_write(destination, record.source.read_bytes())
 
-    lock_raw = (
-        json.dumps(_lock_payload(install_files, provider_sha256), ensure_ascii=False, indent=2, sort_keys=True)
-        + "\n"
-    ).encode("utf-8")
-    _atomic_write(lock_path, lock_raw)
+    # Writable-spec model: no provider lock is written. `.trellis/spec/frontend/`
+    # is the project's own spec directory - this script only seeds missing
+    # protocol files and leaves every existing/project-added file untouched.
+    if lock_path.is_file() and not _is_linklike(lock_path):
+        lock_path.unlink()
     verify_installed(root, install_files, provider_sha256)
 
     # Update legacy/custom-hook compatibility catalog.
@@ -384,48 +405,54 @@ def install_provider(root: Path, install_files: Sequence[InstallFile], provider_
         "dry_run": False,
         "target": str(target),
         "files": [record.target_relative for record in install_files],
+        "created": created,
+        "kept": kept,
+        "refreshed": refreshed,
+        "refresh_protocols": refresh_protocols,
         "provider_sha256": provider_sha256,
     }
 
 
 def verify_installed(root: Path, install_files: Sequence[InstallFile], provider_sha256: str) -> dict[str, object]:
+    """Report how the installed spec directory relates to the provider catalog.
+
+    Writable-spec model: the project owns `.trellis/spec/frontend/`, maintains its
+    spec by editing the numbered protocol files in place, and may add its own
+    files. So a protocol whose bytes differ from the provider's is an EXPECTED
+    project edit, reported as ``project_edited_files`` rather than an error.
+    A genuinely missing protocol file is still a failure - re-run install to
+    seed it.
+    """
     target = root / FRONTEND_TARGET
-    lock_path = target / LOCK_FILENAME
-    if not lock_path.is_file() or _is_linklike(lock_path):
-        _fail(f"provider lock 缺失或为链接: {lock_path}")
-    expected_lock = _lock_payload(install_files, provider_sha256)
-    try:
-        actual_lock = json.loads(lock_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        _fail(f"provider lock 读取或解析失败: {exc}")
-    if actual_lock != expected_lock:
-        _fail(f"provider lock 内容不一致: expected {expected_lock!r}, actual {actual_lock!r}")
     expected = {record.target_relative: record.sha256 for record in install_files}
-    mismatches = []
+    missing = []
+    project_edited: list[str] = []
+    pristine = 0
     for target_relative, expected_sha in expected.items():
         installed = target / target_relative
         if not installed.is_file() or _is_linklike(installed):
-            mismatches.append(f"missing or link: {target_relative}")
+            missing.append(target_relative)
             continue
-        actual_sha = hashlib.sha256(installed.read_bytes()).hexdigest()
-        if actual_sha != expected_sha:
-            mismatches.append(f"hash mismatch: {target_relative}")
-    if mismatches:
-        _fail(f"已安装文件与 catalog 不一致: {mismatches}")
-    allowed = set(expected) | {LOCK_FILENAME}
-    unexpected = sorted(
+        if hashlib.sha256(installed.read_bytes()).hexdigest() != expected_sha:
+            project_edited.append(target_relative)
+        else:
+            pristine += 1
+    if missing:
+        _fail(f"provider 协议文件缺失（重跑安装可补齐）: {missing}")
+    project_files = sorted(
         p.name
         for p in target.iterdir()
-        if p.is_file() and p.name not in allowed
+        if p.is_file() and p.name not in expected and p.name != LOCK_FILENAME
     )
-    if unexpected:
-        _fail(f"安装目录存在未在 catalog 中的文件: {unexpected}")
     return {
         "ok": True,
         "status": "ok",
         "provider_sha256": provider_sha256,
         "files": len(install_files),
         "verified_files": len(install_files),
+        "pristine_files": pristine,
+        "project_edited_files": sorted(project_edited),
+        "project_files": project_files,
     }
 
 
@@ -594,7 +621,12 @@ def main() -> int:
     ap.add_argument("--project-root", default=None, help="项目根绝对路径（默认自动探测）")
     ap.add_argument("--dry-run", action="store_true", help="默认行为：只预演不写入")
     ap.add_argument("--confirm", action="store_true", help="实际写入")
-    ap.add_argument("--verify-installed", action="store_true", help="只读校验已安装 baseline 字节级一致")
+    ap.add_argument("--verify-installed", action="store_true", help="只读校验 provider 协议文件是否齐全（项目就地编辑与自有文件只做报告）")
+    ap.add_argument(
+        "--refresh-protocols",
+        action="store_true",
+        help="用 provider 当前字节覆盖已存在的协议文件（会丢弃项目对这些文件的就地维护，默认不覆盖）",
+    )
     ap.add_argument("--curate-task", help="不安装；为指定 Trellis task 编排 implement/check 上下文")
     ap.add_argument(
         "--protocol",
@@ -616,6 +648,8 @@ def main() -> int:
         ap.error("--dry-run 与 --confirm 互斥")
     if args.curate_task and args.dry_run:
         ap.error("--curate-task 与 --dry-run 互斥")
+    if args.refresh_protocols and (args.verify_installed or args.curate_task):
+        ap.error("--refresh-protocols 只用于安装模式")
 
     root = find_project_root(args.project_root)
     safety_check_root(root)
@@ -632,7 +666,9 @@ def main() -> int:
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 0
 
-        plan = install_provider(root, install_files, provider_sha256, args.confirm)
+        plan = install_provider(
+            root, install_files, provider_sha256, args.confirm, args.refresh_protocols
+        )
         plan["provider_sha256"] = provider_sha256
         print(json.dumps(plan, ensure_ascii=False, indent=2))
         if not args.confirm:

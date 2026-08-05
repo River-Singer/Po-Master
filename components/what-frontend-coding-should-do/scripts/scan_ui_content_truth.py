@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Scan and verify production-reachable React JSX/TSX user-visible content."""
+"""Scan and verify production-reachable framework-supported UI content."""
 
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
+import os
 import re
 import sys
 from copy import deepcopy
@@ -15,17 +16,28 @@ from typing import Any
 from delivery_truth_contract import DeliveryTruthError, atomic_write, digest_value, load_object, pretty_bytes
 from frontend_backend_contract import require_id_list, require_records, require_text
 from react_content_adapter import (
-    ADAPTER_ID,
-    ADAPTER_VERSION,
+    ADAPTER_ID as REACT_ADAPTER_ID,
+    ADAPTER_VERSION as REACT_ADAPTER_VERSION,
     ReactContentAdapterError,
-    adapter_sha256,
-    extract,
-    import_specifiers,
+    adapter_sha256 as react_adapter_sha256,
+    extract as extract_react,
+    import_specifiers as react_import_specifiers,
+)
+from vue_content_adapter import (
+    ADAPTER_ID as VUE_ADAPTER_ID,
+    ADAPTER_VERSION as VUE_ADAPTER_VERSION,
+    TREE_SITTER_HTML_VERSION,
+    TREE_SITTER_TYPESCRIPT_VERSION,
+    TREE_SITTER_VERSION,
+    VueContentAdapterError,
+    adapter_sha256 as vue_adapter_sha256,
+    extract as extract_vue,
+    import_details as vue_import_details,
 )
 
 
 OUTPUT_PATH = "outputs/frontend/20_verified/07_ui-content-truth-map.yaml"
-SOURCE_EXTENSIONS = (".tsx", ".jsx", ".ts", ".js", ".mjs", ".cjs")
+SOURCE_EXTENSIONS = (".tsx", ".jsx", ".ts", ".js", ".mjs", ".cjs", ".vue")
 SEMANTIC_CLASSES = {
     "business-fact", "business-action", "business-feedback", "business-guidance",
     "error-recovery", "accessibility-label", "technical-governance", "unknown",
@@ -49,6 +61,7 @@ ALLOWED_EXTERNAL_RENDER_IMPORTS = {
     "react/jsx-dev-runtime",
     "react/jsx-runtime",
 }
+ALLOWED_VUE_EXTERNAL_RENDER_IMPORTS = {"vue", "@vue/runtime-core", "@vue/runtime-dom"}
 
 
 def _safe_source(root: Path, relative: str) -> Path:
@@ -77,14 +90,31 @@ def _resolve_import(root: Path, importer: Path, specifier: str) -> Path | None:
     if not base.suffix:
         candidates.extend(base.with_suffix(ext) for ext in SOURCE_EXTENSIONS)
         candidates.extend(base / f"index{ext}" for ext in SOURCE_EXTENSIONS)
+    matches: list[Path] = []
+    resolved_root = root.resolve()
     for candidate in candidates:
-        if candidate.is_file():
-            resolved = candidate.resolve()
-            try:
-                resolved.relative_to(root.resolve())
-            except ValueError as exc:
-                raise DeliveryTruthError(f"local import escapes project root: {specifier}") from exc
-            return resolved
+        if not candidate.is_file():
+            continue
+        lexical = Path(os.path.abspath(candidate))
+        try:
+            lexical_relative = lexical.relative_to(resolved_root)
+        except ValueError as exc:
+            raise DeliveryTruthError(f"local import escapes project root: {specifier}") from exc
+        safe = _safe_source(root, lexical_relative.as_posix())
+        matches.append(Path(os.path.abspath(safe)))
+    if len(matches) > 1:
+        relative_matches = sorted(candidate.relative_to(resolved_root).as_posix() for candidate in matches)
+        raise DeliveryTruthError(
+            f"CONTENT-IMPORT-AMBIGUOUS: production import {specifier!r} from "
+            f"{importer.relative_to(root).as_posix()} matches {relative_matches}"
+        )
+    if matches:
+        resolved = matches[0].resolve()
+        try:
+            resolved.relative_to(resolved_root)
+        except ValueError as exc:
+            raise DeliveryTruthError(f"local import escapes project root: {specifier}") from exc
+        return resolved
     raise DeliveryTruthError(f"cannot resolve production import {specifier!r} from {importer.relative_to(root).as_posix()}")
 
 
@@ -93,12 +123,15 @@ def _route_id(relative: str) -> str:
     return f"ROUTE-{token}"
 
 
-def discover(root: Path, route_entries: list[str]) -> tuple[list[dict[str, Any]], dict[str, Any], list[dict[str, str]]]:
+def discover(
+    root: Path, route_entries: list[str],
+) -> tuple[list[dict[str, Any]], dict[str, Any], list[dict[str, str]], str]:
     if not route_entries or len(route_entries) != len(set(route_entries)):
         raise DeliveryTruthError("--route-entry must be a non-empty unique list")
     queue = [_safe_source(root, value) for value in sorted(route_entries)]
     entry_routes = {path.resolve(): _route_id(path.relative_to(root).as_posix()) for path in queue}
     visited: dict[Path, set[str]] = {}
+    closed_vue_components: dict[Path, set[str]] = {}
     blockers: list[dict[str, str]] = []
     source_sets: list[dict[str, Any]] = []
     while queue:
@@ -114,7 +147,17 @@ def discover(root: Path, route_entries: list[str]) -> tuple[list[dict[str, Any]]
         new_routes = route_ids - previous
         previous.update(route_ids)
         source = path.read_bytes()
-        static_imports, unresolved_imports = import_specifiers(source, path.suffix)
+        relative = path.relative_to(root).as_posix()
+        suffix = path.suffix.lower()
+        if suffix == ".vue":
+            static_imports, unresolved_imports, vue_bindings = vue_import_details(source, path.suffix, relative)
+        elif suffix in {".tsx", ".jsx", ".ts", ".js", ".mjs", ".cjs"}:
+            static_imports, unresolved_imports = react_import_specifiers(source, path.suffix)
+            vue_bindings = {}
+        else:
+            raise DeliveryTruthError(
+                f"CONTENT-EXTRACTOR-UNSUPPORTED: no import parser for {relative} ({suffix or '<no suffix>'})"
+            )
         for expression in unresolved_imports:
             blockers.append({
                 "code": "UNRESOLVED-RENDER-BOUNDARY", "object": path.relative_to(root).as_posix(),
@@ -123,18 +166,24 @@ def discover(root: Path, route_entries: list[str]) -> tuple[list[dict[str, Any]]
         for specifier in static_imports:
             imported = _resolve_import(root, path, specifier)
             if imported is None:
-                if path.suffix.lower() in {".tsx", ".jsx"} and specifier not in ALLOWED_EXTERNAL_RENDER_IMPORTS:
+                if suffix in {".tsx", ".jsx"} and specifier not in ALLOWED_EXTERNAL_RENDER_IMPORTS:
                     blockers.append({
                         "code": "EXTERNAL-RENDER-DEPENDENCY", "object": path.relative_to(root).as_posix(),
                         "message": f"external render import {specifier!r} needs a registered content adapter or explicit closure",
                     })
+                elif suffix == ".vue" and specifier not in ALLOWED_VUE_EXTERNAL_RENDER_IMPORTS:
+                    blockers.append({
+                        "code": "EXTERNAL-RENDER-DEPENDENCY", "object": relative,
+                        "message": f"external Vue render import {specifier!r} needs a registered content adapter or explicit closure",
+                    })
                 continue
+            if suffix == ".vue" and imported.suffix.lower() == ".vue":
+                closed_vue_components.setdefault(path, set()).update(vue_bindings.get(specifier, []))
             imported_routes = visited.setdefault(imported, set())
             before = set(imported_routes)
             imported_routes.update(previous)
             if imported not in queue and imported_routes != before:
                 queue.append(imported)
-        relative = path.relative_to(root).as_posix()
         lower_parts = {part.lower() for part in Path(relative).parts}
         source_kind = "production"
         if lower_parts.intersection({"fixture", "fixtures", "mock", "mocks", "demo", "research", "storybook", "stories"}):
@@ -144,14 +193,31 @@ def discover(root: Path, route_entries: list[str]) -> tuple[list[dict[str, Any]]
                 "message": "fixture/synthetic/demo/research source is reachable from a production route",
             })
         source_sets.append({"path": relative, "kind": source_kind, "route_ids": sorted(previous)})
+    render_sources = {
+        "react": sorted(path.relative_to(root).as_posix() for path in visited if path.suffix.lower() in {".tsx", ".jsx"}),
+        "vue": sorted(path.relative_to(root).as_posix() for path in visited if path.suffix.lower() == ".vue"),
+    }
+    if render_sources["react"] and render_sources["vue"]:
+        raise DeliveryTruthError(
+            "CONTENT-EXTRACTOR-MIXED-STACK: one truth map cannot represent both render adapters; "
+            f"react={render_sources['react']}; vue={render_sources['vue']}"
+        )
+    framework = "vue" if render_sources["vue"] else "react"
     items: list[dict[str, Any]] = []
     for path, route_ids in sorted(visited.items(), key=lambda pair: pair[0].as_posix()):
-        if path.suffix.lower() not in {".tsx", ".jsx"}:
+        suffix = path.suffix.lower()
+        if suffix not in {".tsx", ".jsx", ".vue"}:
             continue
         relative = path.relative_to(root).as_posix()
         source = path.read_bytes()
         file_sha = hashlib.sha256(source).hexdigest()
-        file_items, file_blockers = extract(relative, source, file_sha, sorted(route_ids), path.suffix)
+        if suffix == ".vue":
+            file_items, file_blockers = extract_vue(
+                relative, source, file_sha, sorted(route_ids), path.suffix,
+                closed_vue_components.get(path, set()),
+            )
+        else:
+            file_items, file_blockers = extract_react(relative, source, file_sha, sorted(route_ids), path.suffix)
         items.extend(file_items)
         blockers.extend(file_blockers)
     item_ids = [item["id"] for item in items]
@@ -171,7 +237,34 @@ def discover(root: Path, route_entries: list[str]) -> tuple[list[dict[str, Any]]
             "code": "CONTENT-DENOMINATOR-EMPTY", "object": ",".join(route_entries),
             "message": "production route closure contains no supported user-visible content sinks",
         })
-    return sorted(items, key=lambda item: item["id"]), coverage, blockers
+    return sorted(items, key=lambda item: item["id"]), coverage, blockers, framework
+
+
+def _extractor_profile(framework: str) -> dict[str, str]:
+    if framework == "vue":
+        return {
+            "id": VUE_ADAPTER_ID,
+            "version": VUE_ADAPTER_VERSION,
+            "adapter_sha256": vue_adapter_sha256(),
+            "framework": "vue3-sfc",
+            "parser": "tree-sitter-html+tree-sitter-typescript",
+            "parser_version": (
+                f"tree-sitter-html=={TREE_SITTER_HTML_VERSION};"
+                f"tree-sitter-typescript=={TREE_SITTER_TYPESCRIPT_VERSION}"
+            ),
+            "runtime_version": f"tree-sitter=={TREE_SITTER_VERSION}",
+            "coverage_policy": "ast-production-import-closure-fail-closed",
+        }
+    return {
+        "id": REACT_ADAPTER_ID,
+        "version": REACT_ADAPTER_VERSION,
+        "adapter_sha256": react_adapter_sha256(),
+        "framework": "react-jsx-tsx",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2",
+        "runtime_version": "tree-sitter==0.25.2",
+        "coverage_policy": "ast-production-import-closure-fail-closed",
+    }
 
 
 def _normalize_completion(value: Any, location: str) -> dict[str, Any]:
@@ -270,7 +363,7 @@ def build_document(
     evidence_document: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     root = args.project_root.resolve()
-    items, coverage, blockers = discover(root, args.route_entry)
+    items, coverage, blockers, framework = discover(root, args.route_entry)
     blueprint_sha256 = None
     baseline_path = root / "outputs/frontend/00_input/blueprint-baseline.yaml"
     if baseline_path.is_file():
@@ -286,16 +379,7 @@ def build_document(
         "task_id": args.task_id,
         "review_range": args.review_range,
         "repository_revision": args.repository_revision,
-        "extractor_profile": {
-            "id": ADAPTER_ID,
-            "version": ADAPTER_VERSION,
-            "adapter_sha256": adapter_sha256(),
-            "framework": "react-jsx-tsx",
-            "parser": "tree-sitter-typescript",
-            "parser_version": "0.23.2",
-            "runtime_version": "tree-sitter==0.25.2",
-            "coverage_policy": "ast-production-import-closure-fail-closed",
-        },
+        "extractor_profile": _extractor_profile(framework),
         "coverage": coverage,
         "items": items,
         "blockers": blockers,
@@ -403,7 +487,10 @@ def main(argv: list[str] | None = None) -> int:
         }
         print(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True))
         return 0 if complete else 1
-    except (DeliveryTruthError, ReactContentAdapterError, OSError, UnicodeError, ValueError) as exc:
+    except (
+        DeliveryTruthError, ReactContentAdapterError, VueContentAdapterError,
+        OSError, UnicodeError, ValueError,
+    ) as exc:
         errors = exc.args[0] if exc.args and isinstance(exc.args[0], list) else [str(exc)]
         print(json.dumps({
             "ok": False, "dry_run": not args.confirm, "decision": "blocked", "changed_outputs": [],

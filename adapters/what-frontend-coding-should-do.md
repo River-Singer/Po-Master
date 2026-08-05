@@ -16,7 +16,7 @@ Use for enterprise Web frontend preparation, implementation handoff, existing-fe
 10. Load frontend-hard-spec only at governance sync or implementation. It owns universal code rules; this component must not reproduce code conventions or directory conventions in product/anatomy output.
 11. Return a component receipt using `load_state: loaded` and one of `changed`, `already_current`, `no_relevant_impact`, or `blocked`.
 12. Treat `10_action-responsibility-matrix.yaml` as the page/scene/action/acceptance denominator, not modules or handoff index. A backend handoff and P2 require exact current matrix bindings.
-13. Scan production-reachable React JSX/TSX content with the versioned tree-sitter adapter into `07_ui-content-truth-map.yaml`; missing adapters and dynamic render boundaries fail closed.
+13. Scan production-reachable UI content into `07_ui-content-truth-map.yaml` with the selected package-pinned React JSX/TSX or Vue 3 SFC tree-sitter adapter. One completed closure selects one extractor profile; mixed React/Vue closures, missing or mismatched parsers, and unresolved dynamic/component/slot boundaries fail closed.
 14. Generate the independent machine/Markdown predevelopment confirmation and bind P2 to its semantic hash and exact bytes. Later mark/reconcile/closeout must revalidate the receipt.
 15. Prefer root `scripts/pomaster.py prepare|maintain|closeout|status|recover` for one dry-run/confirm boundary and the current-state projection. It may orchestrate Frontend/PoMaster outputs only.
 

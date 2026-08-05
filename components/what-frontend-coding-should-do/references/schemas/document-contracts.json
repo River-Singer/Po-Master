@@ -1,1 +1,2155 @@
-{"contract_id": "POMASTER-FRONTEND-DOCUMENTS-V3", "schema_version": 1, "consumer_model_version": 3, "document_types": {"blueprint-baseline": {"schema_version": 2, "required_paths": ["schema_version", "document_type", "blueprint.id", "blueprint.version", "blueprint.sha256", "blueprint.approval_state", "blueprint.effective_state", "intake.source_kind", "intake.authority", "scope_ids", "semantic_model"], "enum_paths": {"blueprint.approval_state": ["approved"], "blueprint.effective_state": ["effective"], "intake.source_kind": ["bp-blueprint"], "intake.authority": ["bp-owner"]}}, "blueprint-decision-delta": {"schema_version": 2, "required_paths": ["schema_version", "document_type", "authority", "delta.id", "delta.version", "delta.base_blueprint_sha256", "delta.approval_state", "delta.affected_ids", "delta.changes"], "enum_paths": {"authority": ["bp-owner"], "delta.approval_state": ["approved"]}}, "blueprint-delta-acceptance-receipt": {"schema_version": 2, "required_paths": ["schema_version", "document_type", "delta_id", "delta_version", "delta_sha256", "base_blueprint_sha256", "authority", "owner", "approval_ref", "approved_at", "affected_ids", "resolved_feedback_ids", "supersedes"], "enum_paths": {"authority": ["bp-owner"]}}, "frontend-lifecycle": {"schema_version": 3, "required_paths": ["schema_version", "document_type", "blueprint_sha256", "implementation_mode", "tracks.planning.state", "tracks.implementation.state", "tracks.backend_contract.state", "tracks.anatomy.state", "gates.P0.state", "gates.P1.state", "gates.P2.state", "gates.P3.state", "gates.P4.state", "gates.P5.state", "gates.P6.state", "gates.P7.state"], "enum_paths": {"implementation_mode": ["undecided", "integrated", "contract-first-parallel"], "tracks.planning.state": ["intake", "assessing", "needs-bp", "plan-ready", "implementation-authorized"], "tracks.implementation.state": ["not-started", "in-progress", "frontend-code-complete", "verified", "failed"], "tracks.backend_contract.state": ["not-applicable", "proposal-drafting", "proposal-synced", "confirmed", "baseline", "controlled-change", "integration-verified", "drifted"], "tracks.anatomy.state": ["absent", "current", "stale", "reconciling", "blocked"], "gates.P0.state": ["pending", "passed", "blocked", "not-applicable"], "gates.P1.state": ["pending", "passed", "blocked", "not-applicable"], "gates.P2.state": ["pending", "passed", "blocked", "not-applicable"], "gates.P3.state": ["pending", "passed", "blocked", "not-applicable"], "gates.P4.state": ["pending", "passed", "blocked", "not-applicable"], "gates.P5.state": ["pending", "passed", "blocked", "not-applicable"], "gates.P6.state": ["pending", "passed", "blocked", "not-applicable"], "gates.P7.state": ["pending", "passed", "blocked", "not-applicable"]}}, "frontend-domain-projection": {"schema_version": 3, "required_paths": ["schema_version", "document_type", "blueprint_sha256", "projections"], "enum_paths": {}}, "process-task-interface-model": {"schema_version": 3, "required_paths": ["schema_version", "document_type", "blueprint_sha256", "processes", "tasks", "pages", "states", "scenes"], "enum_paths": {}}, "technical-assessment": {"schema_version": 3, "required_paths": ["schema_version", "document_type", "blueprint_sha256", "audit_complete", "coverage_receipt.digest", "assessments"], "enum_paths": {"assessments[].disposition": ["engineering-decision", "bp-feedback", "no-action"], "assessments[].priority": ["blocker", "high", "medium", "low"]}}, "bp-feedback-register": {"schema_version": 3, "required_paths": ["schema_version", "document_type", "blueprint_sha256", "response_mode", "questions"], "enum_paths": {"response_mode": ["unselected", "dialog", "batch"], "questions[].status": ["open", "awaiting-response", "answered-pending-normalization", "resolved", "accepted-risk", "deferred", "superseded", "stale", "conflict"]}}, "engineering-decision-log": {"schema_version": 3, "required_paths": ["schema_version", "document_type", "blueprint_sha256", "decisions"], "enum_paths": {"decisions[].status": ["proposed", "accepted", "superseded", "stale"]}}, "traceability-plan": {"schema_version": 3, "required_paths": ["schema_version", "document_type", "blueprint_sha256", "nodes", "edges"], "enum_paths": {"nodes[].coordinate_state": ["planned", "stale", "missing"], "edges[].evidence_state": ["transitive-candidate", "unknown"]}}, "frontend-readiness-audit": {"schema_version": 3, "required_paths": ["schema_version", "document_type", "blueprint_sha256", "modules", "exceptions"], "enum_paths": {}}, "uiux-functional-spec": {"schema_version": 3, "required_paths": ["schema_version", "document_type", "blueprint_sha256", "provider_neutral", "page_contracts", "acceptance_scenarios", "provider_overlay.required", "provider_overlay.present"], "enum_paths": {}}, "frontend-implementation-plan": {"schema_version": 3, "required_paths": ["schema_version", "document_type", "blueprint_sha256", "implementation_mode", "scope_ids", "slices", "acceptance_plan", "hard_spec_semantic_ids", "blockers"], "enum_paths": {"implementation_mode": ["undecided", "integrated", "contract-first-parallel"], "slices[].status": ["planned", "authorized", "in-progress", "complete", "blocked"]}}, "frontend-action-responsibility-matrix": {"schema_version": 3, "required_paths": ["schema_version", "document_type", "matrix_id", "matrix_version", "blueprint_sha256", "source_bindings", "denominator_sha256", "rows", "coverage.state", "matrix_semantic_sha256"], "enum_paths": {"rows[].scope_state": ["current", "future", "deferred"], "rows[].disposition.kind": ["backend-api", "frontend-local", "not-applicable", "deferred", "unresolved"], "coverage.state": ["complete", "blocked"]}}, "frontend-predevelopment-confirmation": {"schema_version": 3, "required_paths": ["schema_version", "document_type", "confirmation_id", "confirmation_version", "blueprint_sha256", "source_bindings", "pages", "responsibilities", "copy_samples", "unimplemented_or_deferred", "active_decisions", "superseded_decisions", "fine_grained_scope", "ai_predevelopment_output", "semantic_sha256"], "enum_paths": {}}, "frontend-p2-authorization-receipt": {"schema_version": 3, "required_paths": ["schema_version", "document_type", "task_id", "actor", "authorized_at", "expires_at", "confirmation_binding.path", "confirmation_binding.id", "confirmation_binding.version", "confirmation_binding.semantic_sha256", "confirmation_binding.artifact_sha256", "responsibility_binding.matrix_semantic_sha256", "fine_grained_scope.page_ids", "fine_grained_scope.scene_ids", "fine_grained_scope.action_ids", "fine_grained_scope.acceptance_ids", "fine_grained_scope.capability_ids", "fine_grained_scope.responsibility_ids", "hard_spec_context", "authorization_semantic_sha256"], "enum_paths": {}}, "frontend-verification-snapshot": {"schema_version": 3, "required_paths": ["schema_version", "document_type", "blueprint_sha256", "task_id", "review_range", "repository_revision", "source_digest", "evidence_state", "verified_at"], "enum_paths": {"evidence_state": ["discovered", "verified", "failed", "stale"]}}, "code-anatomy": {"schema_version": 3, "required_paths": ["schema_version", "document_type", "blueprint_sha256", "task_id", "review_range", "modules"], "enum_paths": {"modules[].evidence_state": ["discovered", "verified", "stale", "missing"]}}, "runtime-build-map": {"schema_version": 3, "required_paths": ["schema_version", "document_type", "blueprint_sha256", "task_id", "review_range", "entries"], "enum_paths": {"entries[].evidence_state": ["discovered", "verified", "stale", "missing"]}}, "api-integration-map": {"schema_version": 3, "required_paths": ["schema_version", "document_type", "blueprint_sha256", "task_id", "review_range", "operations"], "enum_paths": {"operations[].evidence_state": ["discovered", "verified", "stale", "missing"]}}, "test-acceptance-map": {"schema_version": 3, "required_paths": ["schema_version", "document_type", "blueprint_sha256", "task_id", "review_range", "acceptances"], "enum_paths": {"acceptances[].evidence_state": ["discovered", "verified", "stale", "missing"]}}, "traceability-impact-graph": {"schema_version": 3, "required_paths": ["schema_version", "document_type", "blueprint_sha256", "task_id", "review_range", "nodes", "edges"], "enum_paths": {"nodes[].coordinate_state": ["discovered", "verified", "stale", "missing"], "edges[].evidence_state": ["direct-verified", "transitive-candidate", "unknown"]}}, "drift-register": {"schema_version": 3, "required_paths": ["schema_version", "document_type", "blueprint_sha256", "task_id", "review_range", "items"], "enum_paths": {"items[].state": ["open", "accepted", "resolved", "stale"]}}, "ui-content-truth-map": {"schema_version": 3, "required_paths": ["schema_version", "document_type", "blueprint_sha256", "task_id", "review_range", "repository_revision", "extractor_profile.id", "extractor_profile.version", "extractor_profile.adapter_sha256", "coverage.coverage_state", "items", "blockers", "evidence_state", "source_digest"], "enum_paths": {"coverage.coverage_state": ["complete", "blocked"], "evidence_state": ["discovered", "verified", "failed", "stale"]}}, "frontend-current-state": {"schema_version": 3, "required_paths": ["schema_version", "document_type", "task_id", "review_range", "observed_generation_sha256", "delivery_state", "execution_ok", "summary", "missing_count", "conditions"], "enum_paths": {"delivery_state": ["complete", "blocked"], "conditions[].state": ["passed", "pending", "blocked", "not-applicable"]}}, "frontend-anatomy-sync-receipt": {"schema_version": 3, "required_paths": ["schema_version", "document_type", "blueprint_sha256", "task_id", "review_range", "lane", "state", "decision", "source_digest", "anatomy_sha256", "repository_revision", "verified_at", "affected_stable_ids", "changed_outputs", "validations", "evidence", "blockers"], "enum_paths": {"lane": ["anatomy"], "state": ["current"], "decision": ["changed", "already_current", "no_relevant_impact", "blocked"]}}, "frontend-maintenance-receipt": {"schema_version": 3, "required_paths": ["schema_version", "document_type", "blueprint_sha256", "task_id", "review_range", "decision", "closeout_basis_sha256", "source_digest", "reviewed_paths", "affected_ids", "changed_outputs", "metadata_outputs", "anatomy_lane.decision", "handoff_lane.decision", "blockers", "post_development_output.state_changes", "post_development_output.api_changes"], "enum_paths": {"decision": ["changed", "already_current", "no_relevant_impact", "blocked"], "anatomy_lane.decision": ["changed", "already_current", "no_relevant_impact", "blocked"], "handoff_lane.decision": ["changed", "already_current", "no_relevant_impact", "blocked"]}}, "frontend-backend-handoff-index": {"schema_version": 3, "required_paths": ["schema_version", "document_type", "blueprint_sha256", "feature_ids", "source_digest"], "enum_paths": {}}, "frontend-backend-feature-source": {"schema_version": 3, "required_paths": ["schema_version", "document_type", "blueprint_sha256", "feature_id", "capability", "authority_state", "implementation_state", "transport", "frontend_usage", "backend_authority_ref", "integration_evidence", "drift"], "enum_paths": {"authority_state": ["proposal", "confirmed", "baseline", "changed"], "implementation_state": ["planned", "discovered", "verified", "stale", "missing"]}}, "frontend-backend-contract": {"schema_version": 3, "required_paths": ["schema_version", "document_type", "producer_role", "blueprint_sha256", "source_digest", "contract_id", "proposal_version", "proposal_binding.contract_id", "proposal_binding.version", "proposal_binding.sha256", "responsibility_binding.matrix_id", "responsibility_binding.matrix_semantic_sha256", "responsibility_binding.denominator_sha256", "responsibility_binding.artifact_sha256", "candidate_openapi.path", "candidate_openapi.sha256", "candidate_openapi.state", "compiled_context.task_id", "compiled_context.review_range", "readiness.proposal_complete", "readiness.backend_review_complete", "readiness.authority_ready", "readiness.frontend_implementation_verified", "readiness.provider_integration_verified", "readiness.api_requirement_coverage", "readiness.release_ready", "api_requirement_traceability.registry_present", "api_requirement_traceability.accepted_requirement_ids", "api_requirement_traceability.coverage", "feature_ids", "features", "authority_state", "implementation_state"], "enum_paths": {"producer_role": ["frontend"], "authority_state": ["proposal", "confirmed", "baseline", "changed"], "implementation_state": ["planned", "discovered", "verified", "stale", "missing"], "candidate_openapi.state": ["proposal"], "api_requirement_traceability.coverage": ["complete", "partial", "none", "no-registry"], "readiness.api_requirement_coverage": ["complete", "partial", "none", "no-registry"]}}, "frontend-backend-sync-receipt": {"schema_version": 3, "required_paths": ["schema_version", "document_type", "blueprint_sha256", "task_id", "review_range", "lane", "state", "decision", "source_digest", "affected_stable_ids", "changed_outputs", "validations", "evidence", "blockers", "compiled_hashes", "responsibility_binding.matrix_semantic_sha256"], "enum_paths": {"lane": ["backend-handoff"], "state": ["not-applicable", "proposal-synced", "confirmed", "baseline", "controlled-change", "integration-verified", "drifted"], "decision": ["changed", "already_current", "no_relevant_impact", "blocked"]}}, "component-selection-register": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "component_selections"], "enum_paths": {"document_type": ["component-selection-register"], "component_selections[].category": ["control", "data", "chart", "typography", "content", "feedback", "overlay", "layout", "nav", "form", "pattern", "grid", "a11y", "system", "vendor"], "component_selections[].status": ["UNASSESSED", "REQUIREMENTS_DEFINED", "CANDIDATE", "POC_REQUIRED", "POC_PASSED", "APPROVED", "EXPERIMENTAL", "DEPRECATED", "BLOCKED"]}}, "architecture-constraints": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "architecture_name", "layers"], "enum_paths": {"document_type": ["architecture-constraints"]}}, "state-ownership-matrix": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "states"], "enum_paths": {"document_type": ["state-ownership-matrix"], "states[].category": ["server", "editing", "ui", "form", "permission", "workflow", "async", "authentication", "route", "configuration"]}}, "state-machine-registry": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "machines"], "enum_paths": {"document_type": ["state-machine-registry"]}}, "side-effect-graph": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "edges"], "enum_paths": {"document_type": ["side-effect-graph"]}}, "data-model-registry": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "models"], "enum_paths": {"document_type": ["data-model-registry"]}}, "field-semantic-registry": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "fields"], "enum_paths": {"document_type": ["field-semantic-registry"]}}, "vendor-adapter-registry": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "libraries"], "enum_paths": {"document_type": ["vendor-adapter-registry"], "libraries[].direct_usage_in_business_pages": ["forbidden", "allowed", "required"]}}, "migration-ledger": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "items"], "enum_paths": {"document_type": ["migration-ledger"]}}, "api-error-mapping": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "mappings"], "enum_paths": {"document_type": ["api-error-mapping"], "mappings[].ui_state": ["idle", "loading", "error", "success", "retry", "conflict", "permission", "invalid-credentials", "unauthenticated", "forbidden", "not-found", "deleted", "validation-error", "partial-success", "stale-version", "locked", "rate-limited", "offline", "timeout", "service-unavailable", "origin-rejected", "session-expired"]}}, "request-classification": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "classes"], "enum_paths": {"document_type": ["request-classification"], "classes[].id": ["QUERY", "COMMAND", "AUTH", "SESSION_REFRESH", "FILE_UPLOAD", "FILE_DOWNLOAD", "ASYNC_JOB", "STREAM"]}}, "http-client-policy": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "clients"], "enum_paths": {"document_type": ["http-client-policy"]}}, "error-to-ui-state": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "mappings"], "enum_paths": {"document_type": ["error-to-ui-state"], "mappings[].ui_state": ["idle", "loading", "error", "success", "retry", "conflict", "permission", "invalid-credentials", "unauthenticated", "forbidden", "not-found", "deleted", "validation-error", "partial-success", "stale-version", "locked", "rate-limited", "offline", "timeout", "service-unavailable", "origin-rejected", "session-expired"]}}, "user-message-catalog": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "messages"], "enum_paths": {"document_type": ["user-message-catalog"], "messages[].risk_level": ["low", "medium", "high"]}}, "mock-contract": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "scenarios"], "enum_paths": {"document_type": ["mock-contract"], "scenarios[].status": ["active", "deprecated", "removed"]}}, "formatter-registry": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "formatters"], "enum_paths": {"document_type": ["formatter-registry"], "formatters[].category": ["date", "time", "datetime", "number", "money", "percent", "currency", "unit", "enum", "empty"]}}, "application-shell-registry": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "shell_name", "slots"], "enum_paths": {"document_type": ["application-shell-registry"]}}, "page-template-registry": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "templates"], "enum_paths": {"document_type": ["page-template-registry"]}}, "page-anatomy-registry": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "slots"], "enum_paths": {"document_type": ["page-anatomy-registry"]}}, "action-placement-registry": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "actions"], "enum_paths": {"document_type": ["action-placement-registry"]}}, "navigation-transition-registry": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "transitions"], "enum_paths": {"document_type": ["navigation-transition-registry"], "transitions[].back_behavior": ["restore-source-context", "return-to-parent", "reload", "disabled"]}}, "screen-blueprint": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "page.id", "page.template.id", "page.regions", "page.states"], "enum_paths": {"document_type": ["screen-blueprint"], "page.status": ["DRAFT", "CANDIDATE", "APPROVED", "BLOCKED"]}}, "api-requirement-registry": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "requirements"], "enum_paths": {"document_type": ["api-requirement-registry"], "requirements[].type": ["query", "command", "async_task", "file", "realtime"], "requirements[].status": ["DRAFT", "PROPOSED", "NEEDS_BACKEND_REVIEW", "ACCEPTED", "REJECTED", "SUPERSEDED", "BLOCKED"], "requirements[].classification": ["QUERY", "COMMAND", "AUTH", "SESSION_REFRESH", "FILE_UPLOAD", "FILE_DOWNLOAD", "ASYNC_JOB", "STREAM"], "requirements[].consistency_boundary": ["page", "business_object", "user_session", "realtime"]}}, "component-registry": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "components"], "enum_paths": {"document_type": ["component-registry"], "components[].category": ["control", "data", "chart", "typography", "content", "feedback", "overlay", "layout", "nav", "form", "pattern", "grid", "a11y", "system", "vendor"]}}, "pattern-registry": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "patterns"], "enum_paths": {"document_type": ["pattern-registry"]}}, "style-ownership-registry": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "global_entry", "layers"], "enum_paths": {"document_type": ["style-ownership-registry"]}}, "screen-scene-action-denominator": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "dimensions"], "enum_paths": {"document_type": ["screen-scene-action-denominator"], "dimensions[].status": ["UNASSESSED", "DRAFT", "PROPOSED", "POC_REQUIRED", "REVIEW_READY", "APPROVED", "CONDITIONAL", "BLOCKED", "DEPRECATED", "SUPERSEDED"]}}, "decision-closure-register": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "decisions"], "enum_paths": {"document_type": ["decision-closure-register"], "decisions[].status": ["UNASSESSED", "DRAFT", "PROPOSED", "POC_REQUIRED", "REVIEW_READY", "APPROVED", "CONDITIONAL", "BLOCKED", "DEPRECATED", "SUPERSEDED"]}}, "screen-scene-registry": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "entries"], "enum_paths": {"document_type": ["screen-scene-registry"], "entries[].status": ["UNASSESSED", "DRAFT", "PROPOSED", "POC_REQUIRED", "REVIEW_READY", "APPROVED", "CONDITIONAL", "BLOCKED", "DEPRECATED", "SUPERSEDED"], "entries[].kind": ["screen", "scene"]}}, "interaction-contract-registry": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "interactions"], "enum_paths": {"document_type": ["interaction-contract-registry"], "interactions[].status": ["UNASSESSED", "DRAFT", "PROPOSED", "POC_REQUIRED", "REVIEW_READY", "APPROVED", "CONDITIONAL", "BLOCKED", "DEPRECATED", "SUPERSEDED"]}}, "request-and-side-effect-graph": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "edges"], "enum_paths": {"document_type": ["request-and-side-effect-graph"], "edges[].status": ["UNASSESSED", "DRAFT", "PROPOSED", "POC_REQUIRED", "REVIEW_READY", "APPROVED", "CONDITIONAL", "BLOCKED", "DEPRECATED", "SUPERSEDED"]}}, "vendor-poc-evidence": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "vendors"], "enum_paths": {"document_type": ["vendor-poc-evidence"], "vendors[].status": ["UNASSESSED", "DRAFT", "PROPOSED", "POC_REQUIRED", "REVIEW_READY", "APPROVED", "CONDITIONAL", "BLOCKED", "DEPRECATED", "SUPERSEDED"]}}, "runtime-capability-envelope": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "capabilities"], "enum_paths": {"document_type": ["runtime-capability-envelope"], "capabilities[].status": ["UNASSESSED", "DRAFT", "PROPOSED", "POC_REQUIRED", "REVIEW_READY", "APPROVED", "CONDITIONAL", "BLOCKED", "DEPRECATED", "SUPERSEDED"], "capabilities[].support_level": ["supported", "degraded", "unsupported"]}}, "nonfunctional-requirement-registry": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "requirements"], "enum_paths": {"document_type": ["nonfunctional-requirement-registry"], "requirements[].status": ["UNASSESSED", "DRAFT", "PROPOSED", "POC_REQUIRED", "REVIEW_READY", "APPROVED", "CONDITIONAL", "BLOCKED", "DEPRECATED", "SUPERSEDED"], "requirements[].category": ["performance", "reliability", "accessibility", "security", "i18n", "observability", "maintainability", "compatibility"]}}, "performance-budget": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "metrics"], "enum_paths": {"document_type": ["performance-budget"], "metrics[].status": ["UNASSESSED", "DRAFT", "PROPOSED", "POC_REQUIRED", "REVIEW_READY", "APPROVED", "CONDITIONAL", "BLOCKED", "DEPRECATED", "SUPERSEDED"]}}, "browser-device-matrix": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "matrix"], "enum_paths": {"document_type": ["browser-device-matrix"], "matrix[].status": ["UNASSESSED", "DRAFT", "PROPOSED", "POC_REQUIRED", "REVIEW_READY", "APPROVED", "CONDITIONAL", "BLOCKED", "DEPRECATED", "SUPERSEDED"], "matrix[].support_level": ["supported", "degraded", "unsupported"]}}, "test-fixture-plan": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "fixtures"], "enum_paths": {"document_type": ["test-fixture-plan"], "fixtures[].status": ["UNASSESSED", "DRAFT", "PROPOSED", "POC_REQUIRED", "REVIEW_READY", "APPROVED", "CONDITIONAL", "BLOCKED", "DEPRECATED", "SUPERSEDED"]}}, "test-account-matrix": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "accounts"], "enum_paths": {"document_type": ["test-account-matrix"], "accounts[].status": ["UNASSESSED", "DRAFT", "PROPOSED", "POC_REQUIRED", "REVIEW_READY", "APPROVED", "CONDITIONAL", "BLOCKED", "DEPRECATED", "SUPERSEDED"]}}, "critical-scenario-registry": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "scenarios"], "enum_paths": {"document_type": ["critical-scenario-registry"], "scenarios[].status": ["UNASSESSED", "DRAFT", "PROPOSED", "POC_REQUIRED", "REVIEW_READY", "APPROVED", "CONDITIONAL", "BLOCKED", "DEPRECATED", "SUPERSEDED"]}}, "ui-content-registry": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "entries"], "enum_paths": {"document_type": ["ui-content-registry"], "entries[].status": ["UNASSESSED", "DRAFT", "PROPOSED", "POC_REQUIRED", "REVIEW_READY", "APPROVED", "CONDITIONAL", "BLOCKED", "DEPRECATED", "SUPERSEDED"]}}, "environment-readiness": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "environments"], "enum_paths": {"document_type": ["environment-readiness"], "environments[].status": ["UNASSESSED", "DRAFT", "PROPOSED", "POC_REQUIRED", "REVIEW_READY", "APPROVED", "CONDITIONAL", "BLOCKED", "DEPRECATED", "SUPERSEDED"]}}, "release-and-rollback-plan": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "releases"], "enum_paths": {"document_type": ["release-and-rollback-plan"], "releases[].status": ["UNASSESSED", "DRAFT", "PROPOSED", "POC_REQUIRED", "REVIEW_READY", "APPROVED", "CONDITIONAL", "BLOCKED", "DEPRECATED", "SUPERSEDED"]}}, "migration-plan": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "items"], "enum_paths": {"document_type": ["migration-plan"], "items[].status": ["UNASSESSED", "DRAFT", "PROPOSED", "POC_REQUIRED", "REVIEW_READY", "APPROVED", "CONDITIONAL", "BLOCKED", "DEPRECATED", "SUPERSEDED"]}}, "observability-plan": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "signals"], "enum_paths": {"document_type": ["observability-plan"], "signals[].status": ["UNASSESSED", "DRAFT", "PROPOSED", "POC_REQUIRED", "REVIEW_READY", "APPROVED", "CONDITIONAL", "BLOCKED", "DEPRECATED", "SUPERSEDED"], "signals[].signal_type": ["metric", "log", "trace", "alert"]}}, "frontend-event-registry": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "events"], "enum_paths": {"document_type": ["frontend-event-registry"], "events[].status": ["UNASSESSED", "DRAFT", "PROPOSED", "POC_REQUIRED", "REVIEW_READY", "APPROVED", "CONDITIONAL", "BLOCKED", "DEPRECATED", "SUPERSEDED"]}}, "decision-owner-matrix": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "owners"], "enum_paths": {"document_type": ["decision-owner-matrix"], "owners[].status": ["UNASSESSED", "DRAFT", "PROPOSED", "POC_REQUIRED", "REVIEW_READY", "APPROVED", "CONDITIONAL", "BLOCKED", "DEPRECATED", "SUPERSEDED"]}}, "implementation-boundary-plan": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "boundaries"], "enum_paths": {"document_type": ["implementation-boundary-plan"], "boundaries[].status": ["UNASSESSED", "DRAFT", "PROPOSED", "POC_REQUIRED", "REVIEW_READY", "APPROVED", "CONDITIONAL", "BLOCKED", "DEPRECATED", "SUPERSEDED"]}}, "predevelopment-consistency-report": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "dimensions"], "enum_paths": {"document_type": ["predevelopment-consistency-report"], "dimensions[].status": ["UNASSESSED", "DRAFT", "PROPOSED", "POC_REQUIRED", "REVIEW_READY", "APPROVED", "CONDITIONAL", "BLOCKED", "DEPRECATED", "SUPERSEDED"], "dimensions[].readiness_state": ["UNASSESSED", "DRAFT", "PROPOSED", "POC_REQUIRED", "REVIEW_READY", "APPROVED", "CONDITIONAL", "BLOCKED", "DEPRECATED", "SUPERSEDED"]}}, "ai-coding-forbidden-rules": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "rules"], "enum_paths": {"document_type": ["ai-coding-forbidden-rules"], "rules[].status": ["active", "deprecated", "removed"], "rules[].severity": ["blocker", "warning"]}}, "form-governance": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "forms"], "enum_paths": {"document_type": ["form-governance"], "forms[].status": ["UNASSESSED", "DRAFT", "PROPOSED", "POC_REQUIRED", "REVIEW_READY", "APPROVED", "CONDITIONAL", "BLOCKED", "DEPRECATED", "SUPERSEDED"]}}, "grid-governance": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "grids"], "enum_paths": {"document_type": ["grid-governance"], "grids[].status": ["UNASSESSED", "DRAFT", "PROPOSED", "POC_REQUIRED", "REVIEW_READY", "APPROVED", "CONDITIONAL", "BLOCKED", "DEPRECATED", "SUPERSEDED"], "grids[].type": ["SimpleTable", "DataTable", "DataGrid", "EditableGrid", "TreeGrid", "PivotGrid", "ComparisonTable"]}}, "permission-registry": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "capabilities"], "enum_paths": {"document_type": ["permission-registry"], "capabilities[].status": ["UNASSESSED", "DRAFT", "PROPOSED", "POC_REQUIRED", "REVIEW_READY", "APPROVED", "CONDITIONAL", "BLOCKED", "DEPRECATED", "SUPERSEDED"]}}, "route-registry": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "routes"], "enum_paths": {"document_type": ["route-registry"], "routes[].status": ["UNASSESSED", "DRAFT", "PROPOSED", "POC_REQUIRED", "REVIEW_READY", "APPROVED", "CONDITIONAL", "BLOCKED", "DEPRECATED", "SUPERSEDED"]}}, "dependency-registry": {"schema_version": 1, "required_paths": ["schema_version", "document_type", "dependencies"], "enum_paths": {"document_type": ["dependency-registry"], "dependencies[].status": ["approved", "banned", "pending", "radar", "superseded"], "dependencies[].category": ["approved", "banned", "pending", "radar"]}}}}
+{
+  "contract_id": "POMASTER-FRONTEND-DOCUMENTS-V3",
+  "schema_version": 1,
+  "consumer_model_version": 3,
+  "document_types": {
+    "blueprint-baseline": {
+      "schema_version": 2,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "blueprint.id",
+        "blueprint.version",
+        "blueprint.sha256",
+        "blueprint.approval_state",
+        "blueprint.effective_state",
+        "intake.source_kind",
+        "intake.authority",
+        "scope_ids",
+        "semantic_model"
+      ],
+      "enum_paths": {
+        "blueprint.approval_state": [
+          "approved"
+        ],
+        "blueprint.effective_state": [
+          "effective"
+        ],
+        "intake.source_kind": [
+          "bp-blueprint"
+        ],
+        "intake.authority": [
+          "bp-owner"
+        ]
+      }
+    },
+    "blueprint-decision-delta": {
+      "schema_version": 2,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "authority",
+        "delta.id",
+        "delta.version",
+        "delta.base_blueprint_sha256",
+        "delta.approval_state",
+        "delta.affected_ids",
+        "delta.changes"
+      ],
+      "enum_paths": {
+        "authority": [
+          "bp-owner"
+        ],
+        "delta.approval_state": [
+          "approved"
+        ]
+      }
+    },
+    "blueprint-delta-acceptance-receipt": {
+      "schema_version": 2,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "delta_id",
+        "delta_version",
+        "delta_sha256",
+        "base_blueprint_sha256",
+        "authority",
+        "owner",
+        "approval_ref",
+        "approved_at",
+        "affected_ids",
+        "resolved_feedback_ids",
+        "supersedes"
+      ],
+      "enum_paths": {
+        "authority": [
+          "bp-owner"
+        ]
+      }
+    },
+    "frontend-lifecycle": {
+      "schema_version": 3,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "blueprint_sha256",
+        "implementation_mode",
+        "tracks.planning.state",
+        "tracks.implementation.state",
+        "tracks.backend_contract.state",
+        "tracks.anatomy.state",
+        "gates.P0.state",
+        "gates.P1.state",
+        "gates.P2.state",
+        "gates.P3.state",
+        "gates.P4.state",
+        "gates.P5.state",
+        "gates.P6.state",
+        "gates.P7.state"
+      ],
+      "enum_paths": {
+        "implementation_mode": [
+          "undecided",
+          "integrated",
+          "contract-first-parallel"
+        ],
+        "tracks.planning.state": [
+          "intake",
+          "assessing",
+          "needs-bp",
+          "plan-ready",
+          "implementation-authorized"
+        ],
+        "tracks.implementation.state": [
+          "not-started",
+          "in-progress",
+          "frontend-code-complete",
+          "verified",
+          "failed"
+        ],
+        "tracks.backend_contract.state": [
+          "not-applicable",
+          "proposal-drafting",
+          "proposal-synced",
+          "confirmed",
+          "baseline",
+          "controlled-change",
+          "integration-verified",
+          "drifted"
+        ],
+        "tracks.anatomy.state": [
+          "absent",
+          "current",
+          "stale",
+          "reconciling",
+          "blocked"
+        ],
+        "gates.P0.state": [
+          "pending",
+          "passed",
+          "blocked",
+          "not-applicable"
+        ],
+        "gates.P1.state": [
+          "pending",
+          "passed",
+          "blocked",
+          "not-applicable"
+        ],
+        "gates.P2.state": [
+          "pending",
+          "passed",
+          "blocked",
+          "not-applicable"
+        ],
+        "gates.P3.state": [
+          "pending",
+          "passed",
+          "blocked",
+          "not-applicable"
+        ],
+        "gates.P4.state": [
+          "pending",
+          "passed",
+          "blocked",
+          "not-applicable"
+        ],
+        "gates.P5.state": [
+          "pending",
+          "passed",
+          "blocked",
+          "not-applicable"
+        ],
+        "gates.P6.state": [
+          "pending",
+          "passed",
+          "blocked",
+          "not-applicable"
+        ],
+        "gates.P7.state": [
+          "pending",
+          "passed",
+          "blocked",
+          "not-applicable"
+        ]
+      }
+    },
+    "frontend-domain-projection": {
+      "schema_version": 3,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "blueprint_sha256",
+        "projections"
+      ],
+      "enum_paths": {}
+    },
+    "process-task-interface-model": {
+      "schema_version": 3,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "blueprint_sha256",
+        "processes",
+        "tasks",
+        "pages",
+        "states",
+        "scenes"
+      ],
+      "enum_paths": {}
+    },
+    "technical-assessment": {
+      "schema_version": 3,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "blueprint_sha256",
+        "audit_complete",
+        "coverage_receipt.digest",
+        "assessments"
+      ],
+      "enum_paths": {
+        "assessments[].disposition": [
+          "engineering-decision",
+          "bp-feedback",
+          "no-action"
+        ],
+        "assessments[].priority": [
+          "blocker",
+          "high",
+          "medium",
+          "low"
+        ]
+      }
+    },
+    "bp-feedback-register": {
+      "schema_version": 3,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "blueprint_sha256",
+        "response_mode",
+        "questions"
+      ],
+      "enum_paths": {
+        "response_mode": [
+          "unselected",
+          "dialog",
+          "batch"
+        ],
+        "questions[].status": [
+          "open",
+          "awaiting-response",
+          "answered-pending-normalization",
+          "resolved",
+          "accepted-risk",
+          "deferred",
+          "superseded",
+          "stale",
+          "conflict"
+        ]
+      }
+    },
+    "engineering-decision-log": {
+      "schema_version": 3,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "blueprint_sha256",
+        "decisions"
+      ],
+      "enum_paths": {
+        "decisions[].status": [
+          "proposed",
+          "accepted",
+          "superseded",
+          "stale"
+        ]
+      }
+    },
+    "traceability-plan": {
+      "schema_version": 3,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "blueprint_sha256",
+        "nodes",
+        "edges"
+      ],
+      "enum_paths": {
+        "nodes[].coordinate_state": [
+          "planned",
+          "stale",
+          "missing"
+        ],
+        "edges[].evidence_state": [
+          "transitive-candidate",
+          "unknown"
+        ]
+      }
+    },
+    "frontend-readiness-audit": {
+      "schema_version": 3,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "blueprint_sha256",
+        "modules",
+        "exceptions"
+      ],
+      "enum_paths": {}
+    },
+    "uiux-functional-spec": {
+      "schema_version": 3,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "blueprint_sha256",
+        "provider_neutral",
+        "page_contracts",
+        "acceptance_scenarios",
+        "provider_overlay.required",
+        "provider_overlay.present"
+      ],
+      "enum_paths": {}
+    },
+    "frontend-implementation-plan": {
+      "schema_version": 3,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "blueprint_sha256",
+        "implementation_mode",
+        "scope_ids",
+        "slices",
+        "acceptance_plan",
+        "hard_spec_semantic_ids",
+        "blockers"
+      ],
+      "enum_paths": {
+        "implementation_mode": [
+          "undecided",
+          "integrated",
+          "contract-first-parallel"
+        ],
+        "slices[].status": [
+          "planned",
+          "authorized",
+          "in-progress",
+          "complete",
+          "blocked"
+        ]
+      }
+    },
+    "frontend-action-responsibility-matrix": {
+      "schema_version": 3,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "matrix_id",
+        "matrix_version",
+        "blueprint_sha256",
+        "source_bindings",
+        "denominator_sha256",
+        "rows",
+        "coverage.state",
+        "matrix_semantic_sha256"
+      ],
+      "enum_paths": {
+        "rows[].scope_state": [
+          "current",
+          "future",
+          "deferred"
+        ],
+        "rows[].disposition.kind": [
+          "backend-api",
+          "frontend-local",
+          "not-applicable",
+          "deferred",
+          "unresolved"
+        ],
+        "coverage.state": [
+          "complete",
+          "blocked"
+        ]
+      }
+    },
+    "frontend-predevelopment-confirmation": {
+      "schema_version": 3,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "confirmation_id",
+        "confirmation_version",
+        "blueprint_sha256",
+        "source_bindings",
+        "pages",
+        "responsibilities",
+        "copy_samples",
+        "unimplemented_or_deferred",
+        "active_decisions",
+        "superseded_decisions",
+        "fine_grained_scope",
+        "ai_predevelopment_output",
+        "semantic_sha256"
+      ],
+      "enum_paths": {}
+    },
+    "frontend-p2-authorization-receipt": {
+      "schema_version": 3,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "task_id",
+        "actor",
+        "authorized_at",
+        "expires_at",
+        "confirmation_binding.path",
+        "confirmation_binding.id",
+        "confirmation_binding.version",
+        "confirmation_binding.semantic_sha256",
+        "confirmation_binding.artifact_sha256",
+        "responsibility_binding.matrix_semantic_sha256",
+        "fine_grained_scope.page_ids",
+        "fine_grained_scope.scene_ids",
+        "fine_grained_scope.action_ids",
+        "fine_grained_scope.acceptance_ids",
+        "fine_grained_scope.capability_ids",
+        "fine_grained_scope.responsibility_ids",
+        "hard_spec_context",
+        "authorization_semantic_sha256"
+      ],
+      "enum_paths": {}
+    },
+    "frontend-verification-snapshot": {
+      "schema_version": 3,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "blueprint_sha256",
+        "task_id",
+        "review_range",
+        "repository_revision",
+        "source_digest",
+        "evidence_state",
+        "verified_at"
+      ],
+      "enum_paths": {
+        "evidence_state": [
+          "discovered",
+          "verified",
+          "failed",
+          "stale"
+        ]
+      }
+    },
+    "code-anatomy": {
+      "schema_version": 3,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "blueprint_sha256",
+        "task_id",
+        "review_range",
+        "modules"
+      ],
+      "enum_paths": {
+        "modules[].evidence_state": [
+          "discovered",
+          "verified",
+          "stale",
+          "missing"
+        ]
+      }
+    },
+    "runtime-build-map": {
+      "schema_version": 3,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "blueprint_sha256",
+        "task_id",
+        "review_range",
+        "entries"
+      ],
+      "enum_paths": {
+        "entries[].evidence_state": [
+          "discovered",
+          "verified",
+          "stale",
+          "missing"
+        ]
+      }
+    },
+    "api-integration-map": {
+      "schema_version": 3,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "blueprint_sha256",
+        "task_id",
+        "review_range",
+        "operations"
+      ],
+      "enum_paths": {
+        "operations[].evidence_state": [
+          "discovered",
+          "verified",
+          "stale",
+          "missing"
+        ]
+      }
+    },
+    "test-acceptance-map": {
+      "schema_version": 3,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "blueprint_sha256",
+        "task_id",
+        "review_range",
+        "acceptances"
+      ],
+      "enum_paths": {
+        "acceptances[].evidence_state": [
+          "discovered",
+          "verified",
+          "stale",
+          "missing"
+        ]
+      }
+    },
+    "traceability-impact-graph": {
+      "schema_version": 3,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "blueprint_sha256",
+        "task_id",
+        "review_range",
+        "nodes",
+        "edges"
+      ],
+      "enum_paths": {
+        "nodes[].coordinate_state": [
+          "discovered",
+          "verified",
+          "stale",
+          "missing"
+        ],
+        "edges[].evidence_state": [
+          "direct-verified",
+          "transitive-candidate",
+          "unknown"
+        ]
+      }
+    },
+    "drift-register": {
+      "schema_version": 3,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "blueprint_sha256",
+        "task_id",
+        "review_range",
+        "items"
+      ],
+      "enum_paths": {
+        "items[].state": [
+          "open",
+          "accepted",
+          "resolved",
+          "stale"
+        ]
+      }
+    },
+    "ui-content-truth-map": {
+      "schema_version": 3,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "blueprint_sha256",
+        "task_id",
+        "review_range",
+        "repository_revision",
+        "extractor_profile.id",
+        "extractor_profile.version",
+        "extractor_profile.adapter_sha256",
+        "coverage.coverage_state",
+        "items",
+        "blockers",
+        "evidence_state",
+        "source_digest"
+      ],
+      "enum_paths": {
+        "coverage.coverage_state": [
+          "complete",
+          "blocked"
+        ],
+        "evidence_state": [
+          "discovered",
+          "verified",
+          "failed",
+          "stale"
+        ]
+      }
+    },
+    "frontend-current-state": {
+      "schema_version": 3,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "task_id",
+        "review_range",
+        "observed_generation_sha256",
+        "delivery_state",
+        "execution_ok",
+        "summary",
+        "missing_count",
+        "conditions"
+      ],
+      "enum_paths": {
+        "delivery_state": [
+          "complete",
+          "blocked"
+        ],
+        "conditions[].state": [
+          "passed",
+          "pending",
+          "blocked",
+          "not-applicable"
+        ]
+      }
+    },
+    "frontend-anatomy-sync-receipt": {
+      "schema_version": 3,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "blueprint_sha256",
+        "task_id",
+        "review_range",
+        "lane",
+        "state",
+        "decision",
+        "source_digest",
+        "anatomy_sha256",
+        "repository_revision",
+        "verified_at",
+        "affected_stable_ids",
+        "changed_outputs",
+        "validations",
+        "evidence",
+        "blockers"
+      ],
+      "enum_paths": {
+        "lane": [
+          "anatomy"
+        ],
+        "state": [
+          "current"
+        ],
+        "decision": [
+          "changed",
+          "already_current",
+          "no_relevant_impact",
+          "blocked"
+        ]
+      }
+    },
+    "frontend-maintenance-receipt": {
+      "schema_version": 3,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "blueprint_sha256",
+        "task_id",
+        "review_range",
+        "decision",
+        "closeout_basis_sha256",
+        "source_digest",
+        "reviewed_paths",
+        "affected_ids",
+        "changed_outputs",
+        "metadata_outputs",
+        "anatomy_lane.decision",
+        "handoff_lane.decision",
+        "blockers",
+        "post_development_output.state_changes",
+        "post_development_output.api_changes"
+      ],
+      "enum_paths": {
+        "decision": [
+          "changed",
+          "already_current",
+          "no_relevant_impact",
+          "blocked"
+        ],
+        "anatomy_lane.decision": [
+          "changed",
+          "already_current",
+          "no_relevant_impact",
+          "blocked"
+        ],
+        "handoff_lane.decision": [
+          "changed",
+          "already_current",
+          "no_relevant_impact",
+          "blocked"
+        ]
+      }
+    },
+    "frontend-backend-handoff-index": {
+      "schema_version": 3,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "blueprint_sha256",
+        "feature_ids",
+        "source_digest"
+      ],
+      "enum_paths": {}
+    },
+    "frontend-backend-feature-source": {
+      "schema_version": 3,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "blueprint_sha256",
+        "feature_id",
+        "capability",
+        "authority_state",
+        "implementation_state",
+        "transport",
+        "frontend_usage",
+        "backend_authority_ref",
+        "integration_evidence",
+        "drift"
+      ],
+      "enum_paths": {
+        "authority_state": [
+          "proposal",
+          "confirmed",
+          "baseline",
+          "changed"
+        ],
+        "implementation_state": [
+          "planned",
+          "discovered",
+          "verified",
+          "stale",
+          "missing"
+        ]
+      }
+    },
+    "frontend-backend-contract": {
+      "schema_version": 3,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "producer_role",
+        "blueprint_sha256",
+        "source_digest",
+        "contract_id",
+        "proposal_version",
+        "proposal_binding.contract_id",
+        "proposal_binding.version",
+        "proposal_binding.sha256",
+        "responsibility_binding.matrix_id",
+        "responsibility_binding.matrix_semantic_sha256",
+        "responsibility_binding.denominator_sha256",
+        "responsibility_binding.artifact_sha256",
+        "candidate_openapi.path",
+        "candidate_openapi.sha256",
+        "candidate_openapi.state",
+        "compiled_context.task_id",
+        "compiled_context.review_range",
+        "readiness.proposal_complete",
+        "readiness.backend_review_complete",
+        "readiness.authority_ready",
+        "readiness.frontend_implementation_verified",
+        "readiness.provider_integration_verified",
+        "readiness.api_requirement_coverage",
+        "readiness.release_ready",
+        "api_requirement_traceability.registry_present",
+        "api_requirement_traceability.accepted_requirement_ids",
+        "api_requirement_traceability.coverage",
+        "feature_ids",
+        "features",
+        "authority_state",
+        "implementation_state"
+      ],
+      "enum_paths": {
+        "producer_role": [
+          "frontend"
+        ],
+        "authority_state": [
+          "proposal",
+          "confirmed",
+          "baseline",
+          "changed"
+        ],
+        "implementation_state": [
+          "planned",
+          "discovered",
+          "verified",
+          "stale",
+          "missing"
+        ],
+        "candidate_openapi.state": [
+          "proposal"
+        ],
+        "api_requirement_traceability.coverage": [
+          "complete",
+          "partial",
+          "none",
+          "no-registry"
+        ],
+        "readiness.api_requirement_coverage": [
+          "complete",
+          "partial",
+          "none",
+          "no-registry"
+        ]
+      }
+    },
+    "frontend-backend-sync-receipt": {
+      "schema_version": 3,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "blueprint_sha256",
+        "task_id",
+        "review_range",
+        "lane",
+        "state",
+        "decision",
+        "source_digest",
+        "affected_stable_ids",
+        "changed_outputs",
+        "validations",
+        "evidence",
+        "blockers",
+        "compiled_hashes",
+        "responsibility_binding.matrix_semantic_sha256"
+      ],
+      "enum_paths": {
+        "lane": [
+          "backend-handoff"
+        ],
+        "state": [
+          "not-applicable",
+          "proposal-synced",
+          "confirmed",
+          "baseline",
+          "controlled-change",
+          "integration-verified",
+          "drifted"
+        ],
+        "decision": [
+          "changed",
+          "already_current",
+          "no_relevant_impact",
+          "blocked"
+        ]
+      }
+    },
+    "component-selection-register": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "component_selections"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "component-selection-register"
+        ],
+        "component_selections[].category": [
+          "control",
+          "data",
+          "chart",
+          "typography",
+          "content",
+          "feedback",
+          "overlay",
+          "layout",
+          "nav",
+          "form",
+          "pattern",
+          "grid",
+          "a11y",
+          "system",
+          "vendor"
+        ],
+        "component_selections[].status": [
+          "UNASSESSED",
+          "REQUIREMENTS_DEFINED",
+          "CANDIDATE",
+          "POC_REQUIRED",
+          "POC_PASSED",
+          "APPROVED",
+          "EXPERIMENTAL",
+          "DEPRECATED",
+          "BLOCKED"
+        ]
+      }
+    },
+    "architecture-constraints": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "architecture_name",
+        "layers"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "architecture-constraints"
+        ]
+      }
+    },
+    "state-ownership-matrix": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "states"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "state-ownership-matrix"
+        ],
+        "states[].category": [
+          "server",
+          "editing",
+          "ui",
+          "form",
+          "permission",
+          "workflow",
+          "async",
+          "authentication",
+          "route",
+          "configuration"
+        ]
+      }
+    },
+    "state-machine-registry": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "machines"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "state-machine-registry"
+        ]
+      }
+    },
+    "side-effect-graph": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "edges"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "side-effect-graph"
+        ]
+      }
+    },
+    "data-model-registry": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "models"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "data-model-registry"
+        ]
+      }
+    },
+    "field-semantic-registry": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "fields"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "field-semantic-registry"
+        ]
+      }
+    },
+    "vendor-adapter-registry": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "libraries"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "vendor-adapter-registry"
+        ],
+        "libraries[].direct_usage_in_business_pages": [
+          "forbidden",
+          "allowed",
+          "required"
+        ]
+      }
+    },
+    "migration-ledger": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "items"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "migration-ledger"
+        ]
+      }
+    },
+    "api-error-mapping": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "mappings"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "api-error-mapping"
+        ],
+        "mappings[].ui_state": [
+          "idle",
+          "loading",
+          "error",
+          "success",
+          "retry",
+          "conflict",
+          "permission",
+          "invalid-credentials",
+          "unauthenticated",
+          "forbidden",
+          "not-found",
+          "deleted",
+          "validation-error",
+          "partial-success",
+          "stale-version",
+          "locked",
+          "rate-limited",
+          "offline",
+          "timeout",
+          "service-unavailable",
+          "origin-rejected",
+          "session-expired"
+        ]
+      }
+    },
+    "request-classification": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "classes"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "request-classification"
+        ],
+        "classes[].id": [
+          "QUERY",
+          "COMMAND",
+          "AUTH",
+          "SESSION_REFRESH",
+          "FILE_UPLOAD",
+          "FILE_DOWNLOAD",
+          "ASYNC_JOB",
+          "STREAM"
+        ]
+      }
+    },
+    "http-client-policy": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "clients"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "http-client-policy"
+        ]
+      }
+    },
+    "error-to-ui-state": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "mappings"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "error-to-ui-state"
+        ],
+        "mappings[].ui_state": [
+          "idle",
+          "loading",
+          "error",
+          "success",
+          "retry",
+          "conflict",
+          "permission",
+          "invalid-credentials",
+          "unauthenticated",
+          "forbidden",
+          "not-found",
+          "deleted",
+          "validation-error",
+          "partial-success",
+          "stale-version",
+          "locked",
+          "rate-limited",
+          "offline",
+          "timeout",
+          "service-unavailable",
+          "origin-rejected",
+          "session-expired"
+        ]
+      }
+    },
+    "user-message-catalog": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "messages"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "user-message-catalog"
+        ],
+        "messages[].risk_level": [
+          "low",
+          "medium",
+          "high"
+        ]
+      }
+    },
+    "mock-contract": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "scenarios"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "mock-contract"
+        ],
+        "scenarios[].status": [
+          "active",
+          "deprecated",
+          "removed"
+        ]
+      }
+    },
+    "formatter-registry": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "formatters"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "formatter-registry"
+        ],
+        "formatters[].category": [
+          "date",
+          "time",
+          "datetime",
+          "number",
+          "money",
+          "percent",
+          "currency",
+          "unit",
+          "enum",
+          "empty"
+        ]
+      }
+    },
+    "application-shell-registry": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "shell_name",
+        "slots"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "application-shell-registry"
+        ]
+      }
+    },
+    "page-template-registry": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "templates"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "page-template-registry"
+        ]
+      }
+    },
+    "page-anatomy-registry": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "slots"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "page-anatomy-registry"
+        ]
+      }
+    },
+    "action-placement-registry": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "actions"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "action-placement-registry"
+        ]
+      }
+    },
+    "navigation-transition-registry": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "transitions"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "navigation-transition-registry"
+        ],
+        "transitions[].back_behavior": [
+          "restore-source-context",
+          "return-to-parent",
+          "reload",
+          "disabled"
+        ]
+      }
+    },
+    "screen-blueprint": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "page.id",
+        "page.template.id",
+        "page.regions",
+        "page.states"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "screen-blueprint"
+        ],
+        "page.status": [
+          "DRAFT",
+          "CANDIDATE",
+          "APPROVED",
+          "BLOCKED"
+        ]
+      }
+    },
+    "api-requirement-registry": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "requirements"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "api-requirement-registry"
+        ],
+        "requirements[].type": [
+          "query",
+          "command",
+          "async_task",
+          "file",
+          "realtime"
+        ],
+        "requirements[].status": [
+          "DRAFT",
+          "PROPOSED",
+          "NEEDS_BACKEND_REVIEW",
+          "ACCEPTED",
+          "REJECTED",
+          "SUPERSEDED",
+          "BLOCKED"
+        ],
+        "requirements[].classification": [
+          "QUERY",
+          "COMMAND",
+          "AUTH",
+          "SESSION_REFRESH",
+          "FILE_UPLOAD",
+          "FILE_DOWNLOAD",
+          "ASYNC_JOB",
+          "STREAM"
+        ],
+        "requirements[].consistency_boundary": [
+          "page",
+          "business_object",
+          "user_session",
+          "realtime"
+        ]
+      }
+    },
+    "component-registry": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "components"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "component-registry"
+        ],
+        "components[].category": [
+          "control",
+          "data",
+          "chart",
+          "typography",
+          "content",
+          "feedback",
+          "overlay",
+          "layout",
+          "nav",
+          "form",
+          "pattern",
+          "grid",
+          "a11y",
+          "system",
+          "vendor"
+        ]
+      }
+    },
+    "pattern-registry": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "patterns"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "pattern-registry"
+        ]
+      }
+    },
+    "style-ownership-registry": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "global_entry",
+        "layers",
+        "design_baseline",
+        "design_baseline.status",
+        "design_baseline.baseline_source"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "style-ownership-registry"
+        ],
+        "design_baseline.status": [
+          "unconfirmed",
+          "confirmed"
+        ]
+      }
+    },
+    "screen-scene-action-denominator": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "dimensions"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "screen-scene-action-denominator"
+        ],
+        "dimensions[].status": [
+          "UNASSESSED",
+          "DRAFT",
+          "PROPOSED",
+          "POC_REQUIRED",
+          "REVIEW_READY",
+          "APPROVED",
+          "CONDITIONAL",
+          "BLOCKED",
+          "DEPRECATED",
+          "SUPERSEDED"
+        ]
+      }
+    },
+    "decision-closure-register": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "decisions"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "decision-closure-register"
+        ],
+        "decisions[].status": [
+          "UNASSESSED",
+          "DRAFT",
+          "PROPOSED",
+          "POC_REQUIRED",
+          "REVIEW_READY",
+          "APPROVED",
+          "CONDITIONAL",
+          "BLOCKED",
+          "DEPRECATED",
+          "SUPERSEDED"
+        ]
+      }
+    },
+    "screen-scene-registry": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "entries"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "screen-scene-registry"
+        ],
+        "entries[].status": [
+          "UNASSESSED",
+          "DRAFT",
+          "PROPOSED",
+          "POC_REQUIRED",
+          "REVIEW_READY",
+          "APPROVED",
+          "CONDITIONAL",
+          "BLOCKED",
+          "DEPRECATED",
+          "SUPERSEDED"
+        ],
+        "entries[].kind": [
+          "screen",
+          "scene"
+        ]
+      }
+    },
+    "interaction-contract-registry": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "interactions"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "interaction-contract-registry"
+        ],
+        "interactions[].status": [
+          "UNASSESSED",
+          "DRAFT",
+          "PROPOSED",
+          "POC_REQUIRED",
+          "REVIEW_READY",
+          "APPROVED",
+          "CONDITIONAL",
+          "BLOCKED",
+          "DEPRECATED",
+          "SUPERSEDED"
+        ]
+      }
+    },
+    "request-and-side-effect-graph": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "edges"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "request-and-side-effect-graph"
+        ],
+        "edges[].status": [
+          "UNASSESSED",
+          "DRAFT",
+          "PROPOSED",
+          "POC_REQUIRED",
+          "REVIEW_READY",
+          "APPROVED",
+          "CONDITIONAL",
+          "BLOCKED",
+          "DEPRECATED",
+          "SUPERSEDED"
+        ]
+      }
+    },
+    "vendor-poc-evidence": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "vendors"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "vendor-poc-evidence"
+        ],
+        "vendors[].status": [
+          "UNASSESSED",
+          "DRAFT",
+          "PROPOSED",
+          "POC_REQUIRED",
+          "REVIEW_READY",
+          "APPROVED",
+          "CONDITIONAL",
+          "BLOCKED",
+          "DEPRECATED",
+          "SUPERSEDED"
+        ]
+      }
+    },
+    "runtime-capability-envelope": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "capabilities"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "runtime-capability-envelope"
+        ],
+        "capabilities[].status": [
+          "UNASSESSED",
+          "DRAFT",
+          "PROPOSED",
+          "POC_REQUIRED",
+          "REVIEW_READY",
+          "APPROVED",
+          "CONDITIONAL",
+          "BLOCKED",
+          "DEPRECATED",
+          "SUPERSEDED"
+        ],
+        "capabilities[].support_level": [
+          "supported",
+          "degraded",
+          "unsupported"
+        ]
+      }
+    },
+    "nonfunctional-requirement-registry": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "requirements"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "nonfunctional-requirement-registry"
+        ],
+        "requirements[].status": [
+          "UNASSESSED",
+          "DRAFT",
+          "PROPOSED",
+          "POC_REQUIRED",
+          "REVIEW_READY",
+          "APPROVED",
+          "CONDITIONAL",
+          "BLOCKED",
+          "DEPRECATED",
+          "SUPERSEDED"
+        ],
+        "requirements[].category": [
+          "performance",
+          "reliability",
+          "accessibility",
+          "security",
+          "i18n",
+          "observability",
+          "maintainability",
+          "compatibility"
+        ]
+      }
+    },
+    "performance-budget": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "metrics"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "performance-budget"
+        ],
+        "metrics[].status": [
+          "UNASSESSED",
+          "DRAFT",
+          "PROPOSED",
+          "POC_REQUIRED",
+          "REVIEW_READY",
+          "APPROVED",
+          "CONDITIONAL",
+          "BLOCKED",
+          "DEPRECATED",
+          "SUPERSEDED"
+        ]
+      }
+    },
+    "browser-device-matrix": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "matrix"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "browser-device-matrix"
+        ],
+        "matrix[].status": [
+          "UNASSESSED",
+          "DRAFT",
+          "PROPOSED",
+          "POC_REQUIRED",
+          "REVIEW_READY",
+          "APPROVED",
+          "CONDITIONAL",
+          "BLOCKED",
+          "DEPRECATED",
+          "SUPERSEDED"
+        ],
+        "matrix[].support_level": [
+          "supported",
+          "degraded",
+          "unsupported"
+        ]
+      }
+    },
+    "test-fixture-plan": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "fixtures"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "test-fixture-plan"
+        ],
+        "fixtures[].status": [
+          "UNASSESSED",
+          "DRAFT",
+          "PROPOSED",
+          "POC_REQUIRED",
+          "REVIEW_READY",
+          "APPROVED",
+          "CONDITIONAL",
+          "BLOCKED",
+          "DEPRECATED",
+          "SUPERSEDED"
+        ]
+      }
+    },
+    "test-account-matrix": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "accounts"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "test-account-matrix"
+        ],
+        "accounts[].status": [
+          "UNASSESSED",
+          "DRAFT",
+          "PROPOSED",
+          "POC_REQUIRED",
+          "REVIEW_READY",
+          "APPROVED",
+          "CONDITIONAL",
+          "BLOCKED",
+          "DEPRECATED",
+          "SUPERSEDED"
+        ]
+      }
+    },
+    "critical-scenario-registry": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "scenarios"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "critical-scenario-registry"
+        ],
+        "scenarios[].status": [
+          "UNASSESSED",
+          "DRAFT",
+          "PROPOSED",
+          "POC_REQUIRED",
+          "REVIEW_READY",
+          "APPROVED",
+          "CONDITIONAL",
+          "BLOCKED",
+          "DEPRECATED",
+          "SUPERSEDED"
+        ]
+      }
+    },
+    "ui-content-registry": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "entries"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "ui-content-registry"
+        ],
+        "entries[].status": [
+          "UNASSESSED",
+          "DRAFT",
+          "PROPOSED",
+          "POC_REQUIRED",
+          "REVIEW_READY",
+          "APPROVED",
+          "CONDITIONAL",
+          "BLOCKED",
+          "DEPRECATED",
+          "SUPERSEDED"
+        ]
+      }
+    },
+    "environment-readiness": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "environments"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "environment-readiness"
+        ],
+        "environments[].status": [
+          "UNASSESSED",
+          "DRAFT",
+          "PROPOSED",
+          "POC_REQUIRED",
+          "REVIEW_READY",
+          "APPROVED",
+          "CONDITIONAL",
+          "BLOCKED",
+          "DEPRECATED",
+          "SUPERSEDED"
+        ]
+      }
+    },
+    "release-and-rollback-plan": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "releases"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "release-and-rollback-plan"
+        ],
+        "releases[].status": [
+          "UNASSESSED",
+          "DRAFT",
+          "PROPOSED",
+          "POC_REQUIRED",
+          "REVIEW_READY",
+          "APPROVED",
+          "CONDITIONAL",
+          "BLOCKED",
+          "DEPRECATED",
+          "SUPERSEDED"
+        ]
+      }
+    },
+    "migration-plan": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "items"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "migration-plan"
+        ],
+        "items[].status": [
+          "UNASSESSED",
+          "DRAFT",
+          "PROPOSED",
+          "POC_REQUIRED",
+          "REVIEW_READY",
+          "APPROVED",
+          "CONDITIONAL",
+          "BLOCKED",
+          "DEPRECATED",
+          "SUPERSEDED"
+        ]
+      }
+    },
+    "observability-plan": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "signals"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "observability-plan"
+        ],
+        "signals[].status": [
+          "UNASSESSED",
+          "DRAFT",
+          "PROPOSED",
+          "POC_REQUIRED",
+          "REVIEW_READY",
+          "APPROVED",
+          "CONDITIONAL",
+          "BLOCKED",
+          "DEPRECATED",
+          "SUPERSEDED"
+        ],
+        "signals[].signal_type": [
+          "metric",
+          "log",
+          "trace",
+          "alert"
+        ]
+      }
+    },
+    "frontend-event-registry": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "events"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "frontend-event-registry"
+        ],
+        "events[].status": [
+          "UNASSESSED",
+          "DRAFT",
+          "PROPOSED",
+          "POC_REQUIRED",
+          "REVIEW_READY",
+          "APPROVED",
+          "CONDITIONAL",
+          "BLOCKED",
+          "DEPRECATED",
+          "SUPERSEDED"
+        ]
+      }
+    },
+    "decision-owner-matrix": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "owners"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "decision-owner-matrix"
+        ],
+        "owners[].status": [
+          "UNASSESSED",
+          "DRAFT",
+          "PROPOSED",
+          "POC_REQUIRED",
+          "REVIEW_READY",
+          "APPROVED",
+          "CONDITIONAL",
+          "BLOCKED",
+          "DEPRECATED",
+          "SUPERSEDED"
+        ]
+      }
+    },
+    "implementation-boundary-plan": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "boundaries"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "implementation-boundary-plan"
+        ],
+        "boundaries[].status": [
+          "UNASSESSED",
+          "DRAFT",
+          "PROPOSED",
+          "POC_REQUIRED",
+          "REVIEW_READY",
+          "APPROVED",
+          "CONDITIONAL",
+          "BLOCKED",
+          "DEPRECATED",
+          "SUPERSEDED"
+        ]
+      }
+    },
+    "predevelopment-consistency-report": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "dimensions"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "predevelopment-consistency-report"
+        ],
+        "dimensions[].status": [
+          "UNASSESSED",
+          "DRAFT",
+          "PROPOSED",
+          "POC_REQUIRED",
+          "REVIEW_READY",
+          "APPROVED",
+          "CONDITIONAL",
+          "BLOCKED",
+          "DEPRECATED",
+          "SUPERSEDED"
+        ],
+        "dimensions[].readiness_state": [
+          "UNASSESSED",
+          "DRAFT",
+          "PROPOSED",
+          "POC_REQUIRED",
+          "REVIEW_READY",
+          "APPROVED",
+          "CONDITIONAL",
+          "BLOCKED",
+          "DEPRECATED",
+          "SUPERSEDED"
+        ]
+      }
+    },
+    "ai-coding-forbidden-rules": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "rules"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "ai-coding-forbidden-rules"
+        ],
+        "rules[].status": [
+          "active",
+          "deprecated",
+          "removed"
+        ],
+        "rules[].severity": [
+          "blocker",
+          "warning"
+        ]
+      }
+    },
+    "form-governance": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "forms"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "form-governance"
+        ],
+        "forms[].status": [
+          "UNASSESSED",
+          "DRAFT",
+          "PROPOSED",
+          "POC_REQUIRED",
+          "REVIEW_READY",
+          "APPROVED",
+          "CONDITIONAL",
+          "BLOCKED",
+          "DEPRECATED",
+          "SUPERSEDED"
+        ]
+      }
+    },
+    "grid-governance": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "grids"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "grid-governance"
+        ],
+        "grids[].status": [
+          "UNASSESSED",
+          "DRAFT",
+          "PROPOSED",
+          "POC_REQUIRED",
+          "REVIEW_READY",
+          "APPROVED",
+          "CONDITIONAL",
+          "BLOCKED",
+          "DEPRECATED",
+          "SUPERSEDED"
+        ],
+        "grids[].type": [
+          "SimpleTable",
+          "DataTable",
+          "DataGrid",
+          "EditableGrid",
+          "TreeGrid",
+          "PivotGrid",
+          "ComparisonTable"
+        ]
+      }
+    },
+    "permission-registry": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "capabilities"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "permission-registry"
+        ],
+        "capabilities[].status": [
+          "UNASSESSED",
+          "DRAFT",
+          "PROPOSED",
+          "POC_REQUIRED",
+          "REVIEW_READY",
+          "APPROVED",
+          "CONDITIONAL",
+          "BLOCKED",
+          "DEPRECATED",
+          "SUPERSEDED"
+        ]
+      }
+    },
+    "route-registry": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "routes"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "route-registry"
+        ],
+        "routes[].status": [
+          "UNASSESSED",
+          "DRAFT",
+          "PROPOSED",
+          "POC_REQUIRED",
+          "REVIEW_READY",
+          "APPROVED",
+          "CONDITIONAL",
+          "BLOCKED",
+          "DEPRECATED",
+          "SUPERSEDED"
+        ]
+      }
+    },
+    "dependency-registry": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "dependencies"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "dependency-registry"
+        ],
+        "dependencies[].status": [
+          "approved",
+          "banned",
+          "pending",
+          "radar",
+          "superseded"
+        ],
+        "dependencies[].category": [
+          "approved",
+          "banned",
+          "pending",
+          "radar"
+        ]
+      }
+    }
+  }
+}

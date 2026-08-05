@@ -584,8 +584,8 @@ def provider_component_receipt(
         "decision": decision,
         "reviewed_paths": [".trellis/spec/backend"],
         "affected_stable_ids": [],
-        "changed_outputs": list(report.get("changed_baseline_files", [])) if decision == "changed" else [],
-        "validations": ["provider-catalog", "provider-lock", "pomaster-three-way-state"]
+        "changed_outputs": list(report.get("changed_protocol_files", [])) if decision == "changed" else [],
+        "validations": ["provider-catalog", "provider-bytes-verified"]
         if not blocked
         else [],
         "evidence": [

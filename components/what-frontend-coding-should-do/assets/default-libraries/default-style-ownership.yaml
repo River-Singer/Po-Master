@@ -69,3 +69,16 @@ layers:
     forbidden: [direct_vendor_import_in_page, page_local_vendor_override, page_local_vendor_theme_param]
 
 third_party_style_owners: []
+
+# 设计基线确认段（fail-closed 门禁）
+# scaffold 出来即 unconfirmed，planner gate 与 P2 授权都会拦，直到项目显式确认。
+# 确认方式：manage_frontend_lifecycle.py confirm-design --source <enum> [--source-ref <ref>]
+# baseline_source 取值（任一即可，门禁不校验值对不对，只校验"确认过没有"）：
+#   skill-derived | framework-default | prototype-derived | copied-css | design-system | manual
+design_baseline:
+  status: unconfirmed
+  baseline_source: "TODO:confirm"
+  source_ref: ""
+  confirmed_by: ""
+  confirmed_at: ""
+  notes: ""

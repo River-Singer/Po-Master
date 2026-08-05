@@ -127,6 +127,64 @@ P2 表示默认注入优先级较低，不表示协议中的 MUST 可以忽略�
 - 低优先级 Mock、示例、临时样式和页面封装不得反向修改高优先级契约。
 - 裁决后必须更新产生歧义的协议或契约，不能只保留口头说明。
 
+## 维护 spec：主题 → 协议路由表
+
+**要给本项目补充/修改前端规则时，MUST 就地编辑下表命中的编号协议文件，MUST NOT 新建平行文件。**
+把规则写进目标文件的 `MUST` / `MUST NOT` / `SHOULD` / `Contract` / `Checklist` 章节。
+
+| 你要维护的主题（关键词） | 就地编辑这个文件 |
+|---|---|
+| 开发流程、改动范围、提交前自检、验证证据 | `01-development-checklist-protocol.md` |
+| AI 生成代码、复用、临场发明、事实核对 | `02-ai-generated-code-protocol.md` |
+| Review、提测、上线门禁、验收标准 | `03-acceptance-gate-protocol.md` |
+| 登录鉴权、XSS/CSRF、敏感数据、文件上传下载 | `04-security-protocol.md` |
+| 环境变量、API base、Mock 开关、构建配置 | `05-environment-configuration-protocol.md` |
+| 公共变更、破坏性改动、废弃迁移、兼容窗口 | `06-change-governance-protocol.md` |
+| 前后端契约、幂等、并发、接口版本、错误码约定 | `07-frontend-backend-communication-protocol.md` |
+| Owner、RACI、评审与裁决边界 | `08-role-responsibility-protocol.md` |
+| 目录职责、模块依赖方向、公开入口 | `09-module-boundary-protocol.md` |
+| TypeScript、Lint、契约测试、CI、ADR | `10-engineering-tooling-protocol.md` |
+| 依赖包管理、锁文件、供应链审查 | `11-dependency-package-management-protocol.md` |
+| 业务规则、领域状态流转、后端兜底 | `12-business-rules-protocol.md` |
+| 金额、币种、精度、舍入、汇总（如 4c2d） | `13-monetary-precision-protocol.md` |
+| DTO、Adapter、Domain Model、ViewModel 分层 | `14-data-model-protocol.md` |
+| 请求封装、HTTP client、取消、重试、错误归一化 | `15-request-api-protocol.md` |
+| 错误分类、错误呈现、错误边界、恢复策略 | `16-error-handling-protocol.md` |
+| 菜单/页面/按钮/字段/数据范围权限 | `17-permission-protocol.md` |
+| 状态分层（local/page/global/server/url/form）、状态库选型 | `18-state-management-protocol.md` |
+| 缓存 key、缓存隔离、刷新与失效 | `19-cache-protocol.md` |
+| 单元/组件/契约/E2E/视觉/性能测试 | `20-testing-protocol.md` |
+| 设计 token、组件视觉规范、设计合法性 | `21-design-system-protocol.md` |
+| 主题切换、暗色模式、token 持久化 | `22-theme-protocol.md` |
+| 键盘、焦点、语义化、读屏、对比度 | `23-accessibility-protocol.md` |
+| 组件分层、复用、Props/Events/Slots、组件体积 | `24-component-protocol.md` |
+| Page Contract、页面类型、区域顺序、页面骨架 | `25-page-structure-protocol.md` |
+| CSS 方案、尺寸、溢出、层级、响应式断点 | `26-style-layout-protocol.md` |
+| loading/empty/error/partial/offline 渲染态 | `27-rendering-state-protocol.md` |
+| 表单模型、校验、提交、草稿、冲突处理 | `28-form-protocol.md` |
+| 路由、URL 状态、返回恢复、异常页面 | `29-routing-url-protocol.md` |
+| 表格/Grid、分页、排序、筛选、虚拟滚动 | `30-data-grid-protocol.md` |
+| 性能预算、首屏、包体积、懒加载 | `31-performance-protocol.md` |
+| 文件导入导出、Excel、大文件、模板 | `32-file-import-export-protocol.md` |
+| 发布、版本号、回滚 | `33-release-versioning-protocol.md` |
+| 前端监控、日志上报、告警 | `34-monitoring-logging-protocol.md` |
+| Mock 数据、契约漂移、mock 生命周期 | `35-mock-protocol.md` |
+| Feature flag、灰度、开关清理 | `36-feature-flag-protocol.md` |
+| 浏览器/设备兼容矩阵、polyfill | `37-browser-device-compatibility-protocol.md` |
+| i18n、多语言、格式化器（日期/数字/货币/空值） | `38-internationalization-protocol.md` |
+| 文案、术语表、提示语口径 | `39-copywriting-protocol.md` |
+| 埋点、指标定义、数据分析 | `40-analytics-protocol.md` |
+| 设计稿交付、还原验收、切图资源 | `41-design-handoff-protocol.md` |
+| 浏览器生命周期、可见性、卸载、资源释放 | `42-browser-runtime-lifecycle-protocol.md` |
+| 时间、时区、日期语义、Temporal | `43-time-temporal-protocol.md` |
+| 隐私、数据最小化、留存与删除 | `44-privacy-data-lifecycle-protocol.md` |
+| localStorage/sessionStorage/IndexedDB/Cookie | `45-browser-storage-protocol.md` |
+
+只有当一条规则在上表里**找不到任何归属主题**时，才允许新增协议文件；此时必须同步下方「协议地图」
+与任务注入矩阵，保持双向索引完整。
+
+重跑注入默认只补齐缺失文件、不覆盖已存在的协议，所以就地维护不会被覆盖。
+
 ## 协议地图
 
 | 编号 | 优先级 | 文档 id | 固定文件名 | 核心职责 |

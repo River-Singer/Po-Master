@@ -517,6 +517,63 @@ class FrontendLifecycleV3Tests(unittest.TestCase):
             self.authorize_parallel()
         self.assertIn("page.template.id", str(raised.exception))
 
+    def test_p2_rejects_unconfirmed_design_baseline(self) -> None:
+        planned = self.root / "outputs/frontend/10_planned"
+        self.write_json(planned / "style-ownership-registry.yaml", {
+            "schema_version": 1, "document_type": "style-ownership-registry",
+            "blueprint_sha256": SHA, "global_entry": "src/styles/index.css",
+            "layers": [{"scope": "global-reset", "owner": "src/styles"}],
+            "design_baseline": {"status": "unconfirmed", "baseline_source": "TODO:confirm",
+                                "source_ref": "", "confirmed_by": "", "confirmed_at": "", "notes": ""},
+        })
+        with self.assertRaises(LifecycleError) as raised:
+            self.authorize_parallel()
+        self.assertIn("设计基线未确认", str(raised.exception))
+
+    def test_p2_accepts_confirmed_design_baseline(self) -> None:
+        planned = self.root / "outputs/frontend/10_planned"
+        self.write_json(planned / "style-ownership-registry.yaml", {
+            "schema_version": 1, "document_type": "style-ownership-registry",
+            "blueprint_sha256": SHA, "global_entry": "src/styles/index.css",
+            "layers": [{"scope": "global-reset", "owner": "src/styles"}],
+            "design_baseline": {"status": "confirmed", "baseline_source": "prototype-derived",
+                                "source_ref": "doc/prototype.html", "confirmed_by": "test",
+                                "confirmed_at": "2026-08-04T00:00:00+00:00", "notes": ""},
+        })
+        # Isolate the design-baseline check: the minimal registry above lacks
+        # the token/style-entry fields _style_governance_errors also checks.
+        with patch("manage_frontend_lifecycle._style_governance_errors", return_value=[]):
+            authorized = self.authorize_parallel()
+        self.assertEqual("implementation-authorized", authorized["tracks"]["planning"]["state"])
+
+    def test_confirm_design_cli_marks_confirmed_and_writes_back(self) -> None:
+        import manage_frontend_lifecycle as mfl  # noqa: E402
+        planned = self.root / "outputs/frontend/10_planned"
+        registry_path = planned / "style-ownership-registry.yaml"
+        self.write_json(registry_path, {
+            "schema_version": 1, "document_type": "style-ownership-registry",
+            "blueprint_sha256": SHA, "global_entry": "src/styles/index.css",
+            "layers": [{"scope": "global-reset", "owner": "src/styles"}],
+        })
+        # No design_baseline yet -> P2 rejects on design baseline (style governance
+        # also errors on the minimal registry, but design-baseline is in the list).
+        with self.assertRaises(LifecycleError):
+            self.authorize_parallel()
+
+        result = mfl.confirm_design_baseline(
+            self.root, source="prototype-derived", actor="USER-OWNER",
+            source_ref="doc/prototype.html",
+        )
+        self.assertEqual("confirmed", result["design_baseline"]["status"])
+        self.assertEqual("prototype-derived", result["design_baseline"]["baseline_source"])
+
+        # Write the payload back, then P2 authorize succeeds (style governance
+        # patched to isolate the design-baseline check).
+        registry_path.write_bytes(result["payload"])
+        with patch("manage_frontend_lifecycle._style_governance_errors", return_value=[]):
+            authorized = self.authorize_parallel()
+        self.assertEqual("implementation-authorized", authorized["tracks"]["planning"]["state"])
+
     def test_closeout_requires_same_scope_anatomy_and_backend_receipts(self) -> None:
         completed = mark_code_complete(
             self.authorize_parallel(),

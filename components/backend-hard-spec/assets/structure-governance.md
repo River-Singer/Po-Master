@@ -8,7 +8,7 @@
 
 - 不记录任何消费项目的 endpoint、table、column、业务状态、环境阈值或责任人。
 - 不替代 `assets/universal/` 中的编号协议正文。
-- 不创建或维护 `.trellis/spec/backend-project/`。
+- 不代替消费项目维护其在 `.trellis/spec/backend/` 内新增的项目专属规范文件。
 
 ## Package Zones
 
@@ -34,7 +34,8 @@
 
 ## Injection Governance
 
-- 安装目标只能位于消费项目的 `.trellis/spec/backend/`。
+- 注入目标只能位于消费项目的 `.trellis/spec/backend/`，且只写 provider 自己的协议/overlay 文件。
+- 该目录是消费项目可写的 spec 目录：注入不删除、不覆盖、不拒绝项目自行新增的规范文件，也不写 provider lock。
 - 注入先按 stage 过滤，再加入 always 基线、triggered 命中项和显式 reference。
 - `criticality` 只决定违规严重度，不参与是否默认加载的计算。
 - Profile 展开必须去重并校验 Overlay 的依赖、冲突和确定性顺序。

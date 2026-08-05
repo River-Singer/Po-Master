@@ -2,12 +2,19 @@
 
 Treat paths in `manifests/components.lock.yaml` as repository-relative roots. Active roots grant write authority; reserved roots only prevent incompatible claims until a placeholder becomes active.
 
-- `frontend-hard-spec`: only its installed universal baseline file set under `.trellis/spec/frontend/`, including the elaboration subdirectory `.trellis/spec/frontend/meta/**` (authority-and-priority, lifecycle, dev-checklist, global-prohibitions).
+- `frontend-hard-spec`: only the universal protocol files it seeds under
+  `.trellis/spec/frontend/` (`index.md` + the flat numbered protocols). That
+  directory is a writable project spec directory: the provider refreshes its own
+  seeded files and never claims, removes, or rejects project-added spec files in
+  it.
 - `what-bp-should-do`: `outputs/bp/**` and `.trellis/spec/guides/product/BP-BLUEPRINT.md`.
 - `what-frontend-coding-should-do`: `outputs/frontend/**`, `outputs/handoffs/frontend-to-bp/**`, `outputs/handoffs/frontend-to-backend/**`, `.trellis/spec/guides/frontend/FRONTEND-ANATOMY.md`, and `.trellis/spec/guides/frontend/FRONTEND-IMPLEMENTATION-BRIEF.md`. Inside that authority, v3 fixes planned, verified, generated, handoff, and archive lanes; `outputs/frontend-anatomy/**`, `10_working`, `20_delivery`, `outputs/FRONTEND-ANATOMY.md`, and `outputs/frontend/30_generated/FRONTEND-IMPLEMENTATION-BRIEF.md` are migration-only.
-- `backend-hard-spec`: only the provider-managed file set under
-  `.trellis/spec/backend/**`. Guides, outputs, Trellis hooks/runtime, and
-  provider authoring templates are outside its authority.
+- `backend-hard-spec`: only the universal protocol / stack overlay / profile files
+  it seeds under `.trellis/spec/backend/**`. That directory is a writable project
+  spec directory: the provider seeds missing files only, never overwrites an
+  existing protocol (the project edits those in place to hold its own rules), and
+  never claims, removes, or rejects project-added spec files in it. Guides, outputs, Trellis
+  hooks/runtime, and provider authoring templates are outside its authority.
 - `what-backend-coding-should-do`: active roots are exactly
   `outputs/backend/**`, `outputs/handoffs/backend-to-bp/**`,
   `outputs/handoffs/backend-to-frontend/**`,

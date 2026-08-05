@@ -871,7 +871,7 @@ class WriteGateHookRuntimeTests(unittest.TestCase):
         for _name, _body in (
             ("component-registry.yaml", {"components": [{"capability_id": "CONTROL.BUTTON", "name_zh": "按钮", "category": "control"}]}),
             ("pattern-registry.yaml", {"patterns": [{"id": "PATTERN.FILTER_BAR", "name_zh": "筛选栏", "composes": ["CONTROL.BUTTON"]}]}),
-            ("style-ownership-registry.yaml", {"global_entry": "src/styles/index.css", "layers": [{"scope": "global-reset", "owner": "src/styles"}]}),
+            ("style-ownership-registry.yaml", {"global_entry": "src/styles/index.css", "layers": [{"scope": "global-reset", "owner": "src/styles"}], "design_baseline": {"status": "confirmed", "baseline_source": "manual", "source_ref": "", "confirmed_by": "test", "confirmed_at": "2026-08-04T00:00:00+00:00", "notes": ""}}),
             ("application-shell-registry.yaml", {"shell_name": "master-shell", "slots": [{"id": "SHELL.MAIN_CONTENT", "layout": "full", "owner": "AppLayout"}]}),
             ("page-template-registry.yaml", {"templates": [{"id": "PAGE.DETAIL", "name_zh": "详情页", "regions": ["REGION.PAGE_HEADER"]}]}),
             ("page-anatomy-registry.yaml", {"slots": [{"id": "PAGE_SLOT.TITLE", "name_zh": "标题"}]}),
@@ -1355,6 +1355,7 @@ class PlannerGateEvalTests(unittest.TestCase):
             "document_type": "style-ownership-registry", "schema_version": 1,
             "global_entry": "src/styles/index.css",
             "layers": [{"scope": "global-reset", "owner": "src/styles"}],
+            "design_baseline": {"status": "confirmed", "baseline_source": "manual", "source_ref": "", "confirmed_by": "test", "confirmed_at": "2026-08-04T00:00:00+00:00", "notes": ""},
         }), encoding="utf-8")
 
     def _write_application_shell_registry(self):
@@ -1856,6 +1857,70 @@ class PlannerGateEvalTests(unittest.TestCase):
         self.assertIn("迁移未闭环", r["reason"])
         self.assertIn("migration not closed", r["reason"])
 
+    # --- design baseline confirmation (fail-closed) ---------------------------
+
+    def _overwrite_style_ownership(self, design_baseline):
+        path = self.root / "outputs" / "frontend" / "10_planned" / "style-ownership-registry.yaml"
+        body = {
+            "document_type": "style-ownership-registry", "schema_version": 1,
+            "global_entry": "src/styles/index.css",
+            "layers": [{"scope": "global-reset", "owner": "src/styles"}],
+        }
+        if design_baseline is not None:
+            body["design_baseline"] = design_baseline
+        path.write_text(json.dumps(body), encoding="utf-8")
+
+    def test_design_baseline_blocks_when_section_missing(self) -> None:
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        self._write_lifecycle(p2_state="passed")
+        self._write_register()
+        self._overwrite_style_ownership(design_baseline=None)  # no design_baseline
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertFalse(r["passed"])
+        self.assertEqual(r["failed_check"], "design_baseline_confirmation")
+        self.assertIn("design baseline not confirmed", r["reason"])
+
+    def test_design_baseline_blocks_when_unconfirmed(self) -> None:
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        self._write_lifecycle(p2_state="passed")
+        self._write_register()
+        self._overwrite_style_ownership(design_baseline={
+            "status": "unconfirmed", "baseline_source": "manual",
+            "source_ref": "", "confirmed_by": "", "confirmed_at": "", "notes": "",
+        })
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertFalse(r["passed"])
+        self.assertEqual(r["failed_check"], "design_baseline_confirmation")
+        self.assertIn("confirmed", r["reason"])
+
+    def test_design_baseline_blocks_when_source_is_todo(self) -> None:
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        self._write_lifecycle(p2_state="passed")
+        self._write_register()
+        self._overwrite_style_ownership(design_baseline={
+            "status": "confirmed", "baseline_source": "TODO:confirm",
+            "source_ref": "", "confirmed_by": "test", "confirmed_at": "2026-08-04T00:00:00+00:00", "notes": "",
+        })
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertFalse(r["passed"])
+        self.assertEqual(r["failed_check"], "design_baseline_confirmation")
+        self.assertIn("baseline_source", r["reason"])
+
+    def test_design_baseline_passes_when_confirmed_with_any_source(self) -> None:
+        # The source is the project's choice; the gate only checks confirmation.
+        for source in ("skill-derived", "framework-default", "prototype-derived",
+                       "copied-css", "design-system", "manual"):
+            self._write_task(["master:x-protocol"], gate_status="passed")
+            self._write_lifecycle(p2_state="passed")
+            self._write_register()
+            self._overwrite_style_ownership(design_baseline={
+                "status": "confirmed", "baseline_source": source,
+                "source_ref": "", "confirmed_by": "test",
+                "confirmed_at": "2026-08-04T00:00:00+00:00", "notes": "",
+            })
+            r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+            self.assertTrue(r["passed"], f"source={source}: {r['reason']}")
+
     # --- extended gate signals (fail-open when unset) -------------------------
 
     def _write_passing_gate(self):
@@ -2095,7 +2160,7 @@ class PlannerGateInstallTests(unittest.TestCase):
         for _name, _body in (
             ("component-registry.yaml", {"document_type": "component-registry", "schema_version": 1, "components": [{"capability_id": "CONTROL.BUTTON", "name_zh": "按钮", "category": "control"}]}),
             ("pattern-registry.yaml", {"document_type": "pattern-registry", "schema_version": 1, "patterns": [{"id": "PATTERN.FILTER_BAR", "name_zh": "筛选栏", "composes": ["CONTROL.BUTTON"]}]}),
-            ("style-ownership-registry.yaml", {"document_type": "style-ownership-registry", "schema_version": 1, "global_entry": "src/styles/index.css", "layers": [{"scope": "global-reset", "owner": "src/styles"}]}),
+            ("style-ownership-registry.yaml", {"document_type": "style-ownership-registry", "schema_version": 1, "global_entry": "src/styles/index.css", "layers": [{"scope": "global-reset", "owner": "src/styles"}], "design_baseline": {"status": "confirmed", "baseline_source": "manual", "source_ref": "", "confirmed_by": "test", "confirmed_at": "2026-08-04T00:00:00+00:00", "notes": ""}}),
             ("application-shell-registry.yaml", {"document_type": "application-shell-registry", "schema_version": 1, "shell_name": "master-shell", "slots": [{"id": "SHELL.MAIN_CONTENT", "layout": "full", "owner": "AppLayout"}]}),
             ("page-template-registry.yaml", {"document_type": "page-template-registry", "schema_version": 1, "templates": [{"id": "PAGE.DETAIL", "name_zh": "详情页", "regions": ["REGION.PAGE_HEADER"]}]}),
             ("page-anatomy-registry.yaml", {"document_type": "page-anatomy-registry", "schema_version": 1, "slots": [{"id": "PAGE_SLOT.TITLE", "name_zh": "标题"}]}),

@@ -5,7 +5,7 @@
 - `10_planned/10_action-responsibility-matrix.yaml` is the typed page/scene/action/acceptance denominator. Every current action has exactly one explicit responsibility disposition; modules are grouping only.
 - `10_planned/11_predevelopment-confirmation.yaml` and `30_generated/FRONTEND-PREDEVELOPMENT-CONFIRMATION.md` are deterministic decision views. They exclude lifecycle, themselves, P2 receipts, and generated Markdown from their source generation.
 - `10_planned/authorizations/<task-id>.p2.yaml` binds the exact confirmation/matrix bytes and fine-grained stable-ID scope. Any source-generation change invalidates it.
-- `20_verified/07_ui-content-truth-map.yaml` is the production-route AST content inventory required by Anatomy P5/P7.
+- `20_verified/07_ui-content-truth-map.yaml` is the production-route AST content inventory required by Anatomy P5/P7. Its single `extractor_profile` is selected deterministically from the completed closure: React JSX/TSX uses `CONTENT-EXTRACTOR-REACT-TREE-SITTER`, Vue 3 SFC uses `CONTENT-EXTRACTOR-VUE3-TREE-SITTER`, and a mixed render closure fails closed instead of silently under-counting either framework.
 - `20_verified/08_current-state.yaml` projects seven orthogonal conditions by source generation and is the last commit marker of the root PoMaster transaction.
 
 Use `pomaster/scripts/pomaster.py` for the unified dry-run/confirm transaction. Its journal lives in orchestrator-owned `outputs/.pomaster/**`; this does not change Frontend, BP, Backend receiver, or Trellis ownership.

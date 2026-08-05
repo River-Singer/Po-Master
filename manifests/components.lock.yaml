@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "structure_version": 14,
+  "structure_version": 18,
   "package_name": "pomaster",
   "tree_hash_algorithm": "sha256(concat(sort(relative-posix-path + ':' + file-sha256 + LF)))",
   "authoritative_source": "pomaster",
@@ -17,7 +17,7 @@
     "what-documenter-should-do"
   ],
   "structure": {
-    "canonical_tree_sha256": "a0845c05d30280c8aac3a1c022834131d9eec9b6bac0c5d2ae329999e3a2a3de",
+    "canonical_tree_sha256": "3cf8e71a09a1cd059b6e0bc8580effed1c0827f292ef7379852680f72f8d2847",
     "controlled_children": [
       {
         "path": ".",
@@ -616,7 +616,8 @@
           "scan_unauthorized_vendor_usage.py",
           "update_anatomy_sources.py",
           "validate_frontend_anatomy.py",
-          "validate_frontend_delivery.py"
+          "validate_frontend_delivery.py",
+          "vue_content_adapter.py"
         ],
         "required": [
           "_guide_frontmatter.py",
@@ -662,7 +663,8 @@
           "scan_unauthorized_vendor_usage.py",
           "update_anatomy_sources.py",
           "validate_frontend_anatomy.py",
-          "validate_frontend_delivery.py"
+          "validate_frontend_delivery.py",
+          "vue_content_adapter.py"
         ]
       },
       {
@@ -1229,23 +1231,23 @@
           "ignore_ephemeral": true,
           "source": {
             "kind": "directory",
-            "provenance_path": "D:\\Vscode Documents\\po-master\\doc\\frontend-hard-spec-main",
+            "provenance_path": "D:\\Vscode Documents\\po-master\\pomaster\\components\\frontend-hard-spec",
             "runtime_dependency": false
           },
-          "source_revision": "sha256-tree:688e4cffe5fdcb0dcd29bea6213f6c8febf310599021d6168baf7213491e4241",
+          "source_revision": "sha256-tree:7ed252c0d256d9f072a2c230a2f2040961b0c5e0594c40c589fcf71fc4c0fe4b",
           "file_count": 49,
-          "byte_count": 166963,
-          "tree_sha256": "011c3dca0bc58546c6f12e5e72086959d6f87e11a399208699bcb38fa2232d0b",
+          "byte_count": 176489,
+          "tree_sha256": "7ed252c0d256d9f072a2c230a2f2040961b0c5e0594c40c589fcf71fc4c0fe4b",
           "files": [
             {
               "path": "README.md",
-              "sha256": "d1e3c60f1a5922221f30583fa7294986a43c39947661e182398c2c609ab97f5a",
-              "size": 5813
+              "sha256": "3e8dd2ff73f43d726e2f96dabbdc15c03466919d4b10deff1a6760c987f2d895",
+              "size": 6722
             },
             {
               "path": "SKILL.md",
-              "sha256": "421b2dad8233ba01cca3428bb564637d3b2673145c77d87fc2f421266b587fec",
-              "size": 5048
+              "sha256": "cc9adc3eb8908d22e83891b48de520d50a6abd361b7fbb198b803a99ff9d3da4",
+              "size": 7241
             },
             {
               "path": "assets/universal/01-development-checklist-protocol.md",
@@ -1474,13 +1476,13 @@
             },
             {
               "path": "assets/universal/index.md",
-              "sha256": "0d5b14f7d28bcad80dc67950415d304e7373644b54041dbc9a9fef160a14169c",
-              "size": 16999
+              "sha256": "38716ccbbf752117a198eaafc6370cf22b01ed0075c789ada399675f4a9b142c",
+              "size": 21647
             },
             {
               "path": "scripts/inject.py",
-              "sha256": "e9c15b2f051749a95236b05fab515bfcfbcbc090a0927ffa64c0795c80ba6b6f",
-              "size": 24225
+              "sha256": "3d09b581c5f2abd8da965d62f5d7124e961a3897a2559c34755cd41ec8691e82",
+              "size": 26001
             }
           ]
         }
@@ -1511,7 +1513,7 @@
           "ignore_ephemeral": true,
           "source": {
             "kind": "directory",
-            "provenance_path": "D:\\Vscode Documents\\backend-hard-spec",
+            "provenance_path": "D:\\Vscode Documents\\po-master\\pomaster\\components\\backend-hard-spec",
             "runtime_dependency": false,
             "include": [
               "README.md",
@@ -1520,20 +1522,20 @@
               "scripts/inject.py"
             ]
           },
-          "source_revision": "sha256-tree:c4a54e41eebf476ecc54b7bbe600b6f0cc1f4dcf41eec59f577995b6cc91d653",
+          "source_revision": "sha256-tree:9d15b5834e7ae910b97aad1d2f870ab2f94e138eb0727fc7ea739ffd07d56e43",
           "file_count": 71,
-          "byte_count": 132485,
-          "tree_sha256": "c4a54e41eebf476ecc54b7bbe600b6f0cc1f4dcf41eec59f577995b6cc91d653",
+          "byte_count": 139713,
+          "tree_sha256": "9d15b5834e7ae910b97aad1d2f870ab2f94e138eb0727fc7ea739ffd07d56e43",
           "files": [
             {
               "path": "README.md",
-              "sha256": "337ae09fa0343daf1ad77fbbee8abefabd92e77f7284c988f602371c47de1233",
-              "size": 1855
+              "sha256": "4452aaf1a413fc27f50c420b73212c3e804a74b020a8c927db4fc6491e30bdd9",
+              "size": 2403
             },
             {
               "path": "SKILL.md",
-              "sha256": "65c4b7a441fea1c73ac78c34c2a73773c1df937b5a107e40c0fcffbebaa57027",
-              "size": 2378
+              "sha256": "8ac6761aaca0eb8024404ab05eb9909c78eb8eff801c3398e0c74ea9896b5355",
+              "size": 4090
             },
             {
               "path": "assets/stacks/java/index.md",
@@ -1682,8 +1684,8 @@
             },
             {
               "path": "assets/structure-governance.md",
-              "sha256": "6f1ebac4a3fe50be8e2996b864226038f09b5cb4ec03ca6c3bd6302ab416538b",
-              "size": 3556
+              "sha256": "75899da457c208d2940da87dfb7ad8a17361bacd8262eb98c5214758143f5964",
+              "size": 3804
             },
             {
               "path": "assets/templates/index-template.md",
@@ -1872,13 +1874,13 @@
             },
             {
               "path": "assets/universal/index.md",
-              "sha256": "fd3dcdf670e440e4e102b903ee7ea3b80e51502206881c5c6246984a4afbc797",
-              "size": 11269
+              "sha256": "b50c1fdcab5d1a3217a6e28059580195f681b6e68f465eb8e055bd8e5310c479",
+              "size": 14733
             },
             {
               "path": "scripts/inject.py",
-              "sha256": "5e53c0ee3c900f793b569e3d2beee9ced7aed5dd2664026bd9252c8b46153909",
-              "size": 54435
+              "sha256": "b1ada5ec77d407b1254409a7e398cebdf62115f99f65355401521aae00e083cf",
+              "size": 55691
             }
           ]
         }
@@ -2059,7 +2061,8 @@
               "sha256": "5d72c465f53473c437bf0efe05799b0de3a0937ee8346d5ac9080e5d90d7cfd3",
               "size": 18672
             }
-          ]
+          ],
+          "ignore_ephemeral": true
         },
         {
           "zone": "external",
@@ -2080,7 +2083,8 @@
               "sha256": "59e1d7c3f62da0789b2ea8ff2c69b97b1f4b1f2f95871b31a835413398f6dd05",
               "size": 53440
             }
-          ]
+          ],
+          "ignore_ephemeral": true
         }
       ]
     },

@@ -479,12 +479,14 @@ def _scaffold_style_ownership_registry(baseline_sha: str) -> dict[str, Any]:
     }
     # Copy the declared fields from the seed (global_entry, token_entry,
     # token_source, token_generation_command, scoped_style_rule, load_order,
-    # style_entries, layers, third_party_style_owners). Drop the seed envelope
-    # fields (document_type/description) so they do not leak into the project doc.
+    # style_entries, layers, third_party_style_owners, design_baseline). Drop
+    # the seed envelope fields (document_type/description) so they do not leak
+    # into the project doc. design_baseline seeds as unconfirmed so the planner
+    # gate stays fail-closed until the project explicitly confirms it.
     for key in (
         "global_entry", "token_entry", "token_source", "token_generation_command",
         "scoped_style_rule", "load_order", "style_entries", "layers",
-        "third_party_style_owners",
+        "third_party_style_owners", "design_baseline",
     ):
         if key in seed:
             document[key] = seed[key]

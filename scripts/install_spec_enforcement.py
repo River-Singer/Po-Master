@@ -580,6 +580,12 @@ def _pomaster_eval_frontend_planner_gate(repo_root, task_dir):
         parseability (log-20260731 page-composition governance).
       - "style_ownership_registry": fail-closed on existence + every layer has
         a non-TODO owner (log-20260730-3 §39 Style Gate).
+      - "design_baseline_confirmation": fail-closed; style-ownership-registry.yaml
+        MUST carry design_baseline.status == "confirmed" with a non-TODO
+        baseline_source. The project must explicitly confirm the design/style
+        baseline before implementation is authorized; the source
+        (skill/framework-default/prototype-derived/copied-css/design-system/manual)
+        is the project's choice - the gate only checks confirmation happened.
       - "screen_blueprint": fail-closed; every page in 02_process-task-interface
         MUST have a Screen Blueprint with a non-TODO template id and non-empty
         regions (log-20260731 §2.6, SCREEN_BLUEPRINT_NOT_READY).
@@ -1065,6 +1071,45 @@ def _pomaster_eval_frontend_planner_gate(repo_root, task_dir):
         result["reason"] = (
             "样式层缺 owner / style layer(s) missing owner: "
             + ", ".join(_bad_style) + ". 每个样式 scope 必须有非 TODO 的 owner (log-20260730-3 §39)。"
+        )
+        return result
+    # design_baseline confirmation: fail-closed. The project MUST explicitly
+    # confirm the design/style baseline before implementation is authorized.
+    # The source (skill / framework-default / prototype-derived / copied-css /
+    # design-system / manual) is the project's choice; the gate only checks
+    # that confirmation happened, not that the token values are "correct".
+    _db = _sor.get("design_baseline")
+    if not isinstance(_db, dict):
+        result["passed"] = False
+        result["failed_check"] = "design_baseline_confirmation"
+        result["reason"] = (
+            "设计基线未确认 / design baseline not confirmed: style-ownership-registry.yaml "
+            "缺少 design_baseline 段。样式/设计基线（token 值、视觉来源）必须显式确认后才能开工。"
+            " 运行 manage_frontend_lifecycle.py confirm-design --source <enum> [--source-ref <ref>] "
+            "完成确认；baseline_source 可选 skill-derived/framework-default/prototype-derived/"
+            "copied-css/design-system/manual（任一即可，门禁不校验值对不对）。"
+        )
+        return result
+    _db_status = str(_db.get("status", "")).lower()
+    if _db_status != "confirmed":
+        result["passed"] = False
+        result["failed_check"] = "design_baseline_confirmation"
+        result["reason"] = (
+            "设计基线未确认 / design baseline not confirmed: design_baseline.status='"
+            + (_db_status or "未设置")
+            + "'，需为 'confirmed'。样式/设计基线（token 值、视觉来源）未走确认流程就开工是"
+            "禁止的。运行 manage_frontend_lifecycle.py confirm-design --source <enum> "
+            "[--source-ref <ref>] 完成确认。"
+        )
+        return result
+    _db_source = _db.get("baseline_source", "")
+    if not (isinstance(_db_source, str) and _db_source.strip() and not _db_source.startswith("TODO:")):
+        result["passed"] = False
+        result["failed_check"] = "design_baseline_confirmation"
+        result["reason"] = (
+            "设计基线 baseline_source 未设 / baseline_source missing or TODO: "
+            + str(_db_source) + ". 确认时必须声明样式来源（skill-derived/framework-default/"
+            "prototype-derived/copied-css/design-system/manual 之一）。"
         )
         return result
     # screen_blueprint: every page in 02_process-task-interface MUST have a

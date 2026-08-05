@@ -1210,62 +1210,20 @@ def _managed_spec_finding(
     )
 
 
-def _trusted_managed_spec_state(root: Path, lane: str) -> tuple[Path, Mapping[str, Any]] | None:
-    state_relative = f".trellis/spec/{lane}/.pomaster-baseline.json"
-    state_path = _safe_project_path(root, state_relative)
-    if state_path is None or not state_path.is_file():
-        return None
-    try:
-        state = json.loads(state_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-        return None
-    expected_provider = MANAGED_SPEC_PROVIDERS[lane]
-    expected_root = f".trellis/spec/{lane}"
-    if not isinstance(state, dict):
-        return None
-    if state.get("provider") != expected_provider or state.get("managed_root") != expected_root:
-        return None
-    return state_path.parent, state
+def _seeded_managed_spec_root(root: Path, lane: str) -> Path | None:
+    """Return the lane's spec directory when the provider protocol set is seeded.
 
-
-def _validate_managed_state_shape(
-    root: Path,
-    lane: str,
-    managed_root: Path,
-    state: Mapping[str, Any],
-) -> list[dict[str, Any]]:
-    files = state.get("files")
-    valid_files = isinstance(files, dict) and bool(files) and all(
-        _safe_repository_relative(name) == name
-        and isinstance(digest, str)
-        and re.fullmatch(r"[0-9a-f]{64}", digest) is not None
-        for name, digest in files.items()
-    )
-    expected_tree_sha256 = None
-    if valid_files:
-        tree_input = "".join(
-            f"{name}:{files[name]}\n" for name in sorted(files)
-        ).encode("utf-8")
-        expected_tree_sha256 = hashlib.sha256(tree_input).hexdigest()
-    required_files_present = (
-        valid_files
-        and "index.md" in files
-        and ".provider-lock.json" in files
-    )
-    if (
-        state.get("schema_version") == 1
-        and required_files_present
-        and state.get("provider_tree_sha256") == expected_tree_sha256
-    ):
-        return []
-    return [_managed_spec_finding(
-        "managed_spec_catalog_invalid",
-        "error",
-        root,
-        managed_root / ".pomaster-baseline.json",
-        f"{lane} managed baseline state 的 schema_version/files 契约无效。",
-        {"lane": lane, "reason": "baseline_state_not_self_consistent"},
-    )]
+    Writable-spec model: there is no `.pomaster-baseline.json` state to trust, so
+    the presence of the seeded `index.md` is what opts a lane into the provider
+    catalog / fixed-H2 / normative-duplicate checks. Project-added files in the
+    same directory are ignored by those checks.
+    """
+    managed_root = _safe_project_path(root, f".trellis/spec/{lane}")
+    if managed_root is None or not managed_root.is_dir():
+        return None
+    if not (managed_root / "index.md").is_file():
+        return None
+    return managed_root
 
 
 def _normative_duplicate_findings(root: Path, protocol: Path) -> list[dict[str, Any]]:
@@ -1326,15 +1284,21 @@ def _validate_frontend_managed_spec(root: Path, managed_root: Path) -> list[dict
             {"lane": "frontend", "reason": type(exc).__name__},
         )]
 
+    expected_names = {str(metadata["filename"]) for metadata in docmap.values()}
+    # Writable-spec model: the project may add its own spec files next to the
+    # seeded provider protocols. Only files matching the provider protocol
+    # filename pattern participate in the index<->file mapping check; anything
+    # else is a project-owned file and is ignored here.
     actual_paths = {
         path.name: path
         for path in managed_root.glob("*.md")
-        if path.is_file() and path.name != "index.md"
+        if path.is_file()
+        and path.name != "index.md"
+        and (
+            path.name in expected_names
+            or provider.PROTOCOL_FILE_RE.fullmatch(path.name) is not None
+        )
     }
-    expected_names = {str(metadata["filename"]) for metadata in docmap.values()}
-    invalid_names = sorted(
-        name for name in actual_paths if provider.PROTOCOL_FILE_RE.fullmatch(name) is None
-    )
     missing = sorted(expected_names - set(actual_paths))
     orphaned = sorted(set(actual_paths) - expected_names)
     identity_mismatches: list[str] = []
@@ -1346,7 +1310,7 @@ def _validate_frontend_managed_spec(root: Path, managed_root: Path) -> list[dict
             continue
         if str(metadata["number"]) != match.group("number"):
             identity_mismatches.append(filename)
-    if invalid_names or missing or orphaned or identity_mismatches:
+    if missing or orphaned or identity_mismatches:
         findings.append(_managed_spec_finding(
             "managed_spec_catalog_invalid",
             "error",
@@ -1354,7 +1318,6 @@ def _validate_frontend_managed_spec(root: Path, managed_root: Path) -> list[dict
             index_path,
             "frontend managed spec 的 index 与协议文件/编号不是双向唯一映射。",
             {
-                "invalid_names": invalid_names,
                 "missing": missing,
                 "orphaned": orphaned,
                 "identity_mismatches": sorted(identity_mismatches),
@@ -1420,10 +1383,15 @@ def _validate_backend_managed_spec(root: Path, managed_root: Path) -> list[dict[
             {"lane": "backend", "reason": type(exc).__name__},
         )]
 
+    # Writable-spec model: only files matching the provider protocol filename
+    # pattern are parsed as provider protocols. Project-added spec files living
+    # in the same directory are ignored by this check.
     actual_paths = {
         path.name: path
         for path in managed_root.glob("*.md")
-        if path.is_file() and path.name != "index.md"
+        if path.is_file()
+        and path.name != "index.md"
+        and provider.PROTOCOL_FILE_RE.fullmatch(path.name) is not None
     }
     protocols: dict[str, Any] = {}
     structure_errors: list[str] = []
@@ -1493,13 +1461,8 @@ def _validate_backend_managed_spec(root: Path, managed_root: Path) -> list[dict[
 def _validate_managed_specs(root: Path) -> list[dict[str, Any]]:
     findings: list[dict[str, Any]] = []
     for lane in MANAGED_SPEC_PROVIDERS:
-        trusted = _trusted_managed_spec_state(root, lane)
-        if trusted is None:
-            continue
-        managed_root, state = trusted
-        state_findings = _validate_managed_state_shape(root, lane, managed_root, state)
-        findings.extend(state_findings)
-        if state_findings:
+        managed_root = _seeded_managed_spec_root(root, lane)
+        if managed_root is None:
             continue
         if lane == "frontend":
             findings.extend(_validate_frontend_managed_spec(root, managed_root))

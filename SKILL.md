@@ -87,13 +87,15 @@ This component accepts heterogeneous source material and formats, produces a str
 
 Read `components/frontend-hard-spec/SKILL.md`, then `adapters/frontend-hard-spec.md`.
 
-Use `scripts/governance_sync.py` to install the embedded universal protocols safely into `.trellis/spec/frontend/**`. The original injector runs only against staging; three-way hash comparison blocks local baseline drift. At implementation, select default plus task-matched semantic IDs and let the original `inject.py --curate-task` call native `task.py add-context`.
+Use `scripts/governance_sync.py` to seed the embedded universal protocols into `.trellis/spec/frontend/**`. The original injector runs only against staging; the apply step seeds missing protocol files one at a time, never overwrites an existing protocol, and preserves every project-added spec file. `--refresh-protocols` opts into restoring provider bytes. At implementation, select default plus task-matched semantic IDs and let the original `inject.py --curate-task` call native `task.py add-context`.
 
-Frontend-hard-spec owns universal frontend code rules. Project-facing knowledge
-such as business facts, project overview, architecture decisions, and stable
-local contracts belongs under `.trellis/spec/guides/**` or `outputs/**`
-according to the guides governance contract; the managed baseline under
-`.trellis/spec/frontend/**` is not a project-knowledge surface.
+Frontend-hard-spec owns the universal frontend code rules it seeds.
+`.trellis/spec/frontend/**` is a writable project spec directory: project-specific
+conventions MUST be written into the matching numbered protocol file (use the
+topic-to-protocol routing table in `index.md`), NOT into a new parallel file.
+Business facts, project overview, architecture decisions, and compiled living
+manuals belong under `.trellis/spec/guides/**` or `outputs/**` according to the
+guides governance contract.
 
 ### Enterprise Web frontend
 
@@ -160,7 +162,7 @@ Direct native Trellis work must invoke `$pomaster maintain` explicitly when non-
 ## Enforce authority and ownership
 
 - Reject writes outside active roots in `manifests/components.lock.yaml` and overlaps with another active/reserved owner.
-- Keep `document-governance` behind explicit `check --select document-governance --confirm`. It is report-only: trusted `.pomaster-baseline.json` state opts frontend/backend installed specs into provider catalog, identity, fixed-H2, and exact-normalized normative-duplicate checks; only typed `authority_ref` / `source_of_truth` / `generated_from` fields are validated, never ordinary prose or backtick paths.
+- Keep `document-governance` behind explicit `check --select document-governance --confirm`. It is report-only: a seeded `index.md` opts a frontend/backend spec lane into provider catalog, identity, fixed-H2, and exact-normalized normative-duplicate checks (project-added spec files in the same directory are ignored); only typed `authority_ref` / `source_of_truth` / `generated_from` fields are validated, never ordinary prose or backtick paths.
 - Accept BP truth only through the BP authority flow. Repository observations, mocks, chat, and inference cannot become product truth.
 - Accept frontend API details as `proposal`; only the accountable Backend/API receiver response, bound to the exact proposal ID/version/hash and persisted bytes, may record `confirmed`, `baseline`, or `changed`.
 - Keep generated Markdown read-only. Planned sources cannot masquerade as verified code facts; generated Markdown cannot be a compiler source.
@@ -171,15 +173,14 @@ Read `references/component-contract.md` for slot states, `references/output-owne
 
 ## Directory Lock
 
-This exact `structure_version: 14` tree is the package contract. Version 14
-removes the frontend-hard-spec protocol YAML frontmatter layer, the `meta/`
-elaboration subdirectory, and the `assets/stacks/` overlay/profile layer in
-favor of a flat, no-frontmatter universal protocol directory. Selection
-dimensions (stage/trigger/criticality/injection_mode) and stack overlays are
-abandoned to eliminate source-side drift and keep the provider aligned with its
-external source. Runtime enforcement (`<spec-tldr>`, `<spec-bound>`, `bind-spec`)
-continues to derive MUST/MUST NOT bullets from the H2 body sections and
-priority from the protocol map. v14 preserves the v9 dual-layer scope
+This exact `structure_version: 15` tree is the package contract. Version 15
+adds the first-class Vue 3 SFC content adapter beside the existing React
+JSX/TSX adapter while preserving one framework-neutral UI truth-map contract.
+Version 15 retains the version 14 flat, no-frontmatter universal frontend
+protocol directory and its removal of source-side stack overlays. Runtime
+enforcement (`<spec-tldr>`, `<spec-bound>`, `bind-spec`) continues to derive
+MUST/MUST NOT bullets from the H2 body sections and priority from the protocol
+map. Version 15 preserves the v9 dual-layer scope
 (frontend `master:*-protocol`, backend `backend:*-protocol`,
 backend `backend-stack:*`) and the nine fixed component IDs / role-component
 model. Changes require the controlled migration policy in
@@ -294,7 +295,8 @@ pomaster/
    │  │  ├─ tests/test_bp_machine_contract.py
    │  │  ├─ update_anatomy_sources.py
    │  │  ├─ validate_frontend_anatomy.py
-   │  │  └─ validate_frontend_delivery.py
+   │  │  ├─ validate_frontend_delivery.py
+   │  │  └─ vue_content_adapter.py
    │  └─ legacy/
    │     ├─ scripts/
    │     │  ├─ compile_frontend_anatomy_v2.py
@@ -395,5 +397,5 @@ pomaster/
 - Treat `components/frontend-hard-spec/**`, `components/backend-hard-spec/**`, `components/what-bp-should-do/original/**`, and `components/what-bp-should-do/external/**` as immutable vendored zones. Upgrade them only through the declared staged, dry-run-first, explicit-confirm transaction.
 - Put orchestration changes in adapters/root references; do not patch a vendor file in place.
 - Treat repository-root `pomaster/` as authoritative and `.agents/skills/pomaster/` as generated. Publish only with `scripts/publish_skill.py`; never edit the discovery copy directly.
-- Install the exact runtime dependencies in `requirements.txt` before accepting ordinary YAML or React content sources. Without PyYAML and the pinned tree-sitter TypeScript parser, tooling fails closed.
+- Install the exact runtime dependencies in `requirements.txt` before accepting ordinary YAML, React content, or Vue SFC sources. React requires the pinned tree-sitter TypeScript parser; Vue additionally requires the pinned tree-sitter HTML grammar. Missing or mismatched parser distributions fail closed.
 - Before handoff run directory/source lock, ownership validation, Python compilation, the full test suite, Skill quick validation, dry-run publication, confirmed publication, and verify-only publication with zero cache artifacts.

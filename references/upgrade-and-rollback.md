@@ -15,12 +15,20 @@ deletions, and changes against that release set before changing its 71-file
 lock. Consumer runtime installation remains only
 `assets/universal/** + assets/stacks/**`.
 
-Governance sync is the only confirmed install/upgrade path for a managed
-consumer. Preview first. A pre-existing `.trellis/spec/backend/**` without
-trusted `.pomaster-baseline.json` blocks for migration classification; local
-drift or incoming removal also blocks. Never overwrite or auto-move project
-knowledge, and never touch guides, outputs, hooks/runtime, or the preserved
-backend receiver lane.
+The optional re-seed (`scripts/governance_sync.py`) is the convenience path for
+a managed consumer; the vendored injector may also be run directly. Preview
+first. A pre-existing `.trellis/spec/backend/**` is adopted as-is: provider
+protocol/overlay files are refreshed and project-added spec files are preserved
+byte-for-byte, so there is no migration block and no drift block. Never touch
+guides, outputs, hooks/runtime, or the preserved backend receiver lane.
+
+> **Historical note.** The sections below describe the structure v7-v10
+> provider-lock era, when `.trellis/spec/{frontend,backend}/` were immutable
+> hash-locked baselines guarded by `.provider-lock.json` +
+> `.pomaster-baseline.json` and a three-way drift block. That model was removed
+> by the writable-spec migration (see `.trellis/spec/pomaster/structure-history.md`);
+> those two files are no longer written and are deleted on re-seed. The sections
+> are retained as upgrade/rollback history for consumers still on old snapshots.
 
 ## Structure-v7 rollback
 

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import hashlib
 import shutil
 import subprocess
 import sys
@@ -20,6 +19,14 @@ import governance_sync as governance_module  # noqa: E402
 
 
 class GovernanceSyncTests(unittest.TestCase):
+    """Re-seeding is optional and non-locking.
+
+    `.trellis/spec/{frontend,backend}/` are writable project spec directories:
+    the provider seeds the universal protocol set, the project adds its own files
+    alongside, and re-seeding refreshes only the provider files while preserving
+    everything the project added.
+    """
+
     def make_project(self, root: Path) -> Path:
         project = root / "consumer"
         guides = project / ".trellis/spec/guides/project"
@@ -58,14 +65,9 @@ class GovernanceSyncTests(unittest.TestCase):
             self.assertTrue(preview["dry_run"])
             self.assertFalse((project / ".trellis/spec/frontend").exists())
             self.assertTrue(
-                governance_module.FRONTEND_META_FILES.issubset(
-                    set(preview["changed_baseline_files"])
-                )
+                all("\\" not in path for path in preview["changed_protocol_files"])
             )
-            self.assertTrue(
-                all("\\" not in path for path in preview["changed_baseline_files"])
-            )
-            self.assertEqual([], preview["newly_tracked_files"])
+            self.assertEqual([], preview["preserved_project_files"])
 
             applied = governance_module.governance_sync(PACKAGE_ROOT, project, True)
             self.assertFalse(applied["dry_run"])
@@ -74,62 +76,102 @@ class GovernanceSyncTests(unittest.TestCase):
                 list((PACKAGE_ROOT / "components/frontend-hard-spec/assets/universal").glob("*.md"))
             )
             self.assertEqual(expected, len(list(frontend.glob("*.md"))))
-            self.assertEqual(
-                governance_module.FRONTEND_META_FILES,
-                {
-                    path.relative_to(frontend).as_posix()
-                    for path in (frontend / "meta").glob("*.md")
-                },
-            )
-            self.assertTrue((frontend / governance_module.BASELINE_STATE_NAME).is_file())
-            state = json.loads(
-                (frontend / governance_module.BASELINE_STATE_NAME).read_text(encoding="utf-8")
-            )
-            self.assertTrue(
-                governance_module.FRONTEND_META_FILES.issubset(set(state["files"]))
-            )
+            # Writable-spec model: no lock/state files are written.
+            for name in governance_module.LEGACY_STATE_NAMES:
+                self.assertFalse((frontend / name).exists())
             self.assertEqual(before, guide.read_bytes())
 
-            state_mtime = (frontend / governance_module.BASELINE_STATE_NAME).stat().st_mtime_ns
             repeated = governance_module.governance_sync(PACKAGE_ROOT, project, True)
             self.assertFalse(repeated["changed"])
-            self.assertEqual([], repeated["changed_baseline_files"])
-            self.assertEqual([], repeated["newly_tracked_files"])
-            self.assertEqual(state_mtime, (frontend / governance_module.BASELINE_STATE_NAME).stat().st_mtime_ns)
+            self.assertEqual([], repeated["changed_protocol_files"])
             self.assertEqual(before, guide.read_bytes())
 
-    def test_local_baseline_drift_blocks_without_overwrite(self) -> None:
+    def test_seed_preserves_in_place_protocol_edits_and_project_files(self) -> None:
+        """The project maintains its spec IN the numbered protocol files."""
         with tempfile.TemporaryDirectory() as temporary:
             project = self.make_project(Path(temporary))
             governance_module.governance_sync(PACKAGE_ROOT, project, True)
-            baseline = project / ".trellis/spec/frontend/01-development-checklist-protocol.md"
-            baseline.write_bytes(b"local edit\n")
-            result = governance_module.governance_sync(PACKAGE_ROOT, project, True)
-            self.assertFalse(result["ok"])
-            self.assertTrue(result["blocked"])
-            self.assertEqual(b"local edit\n", baseline.read_bytes())
+            frontend = project / ".trellis/spec/frontend"
 
-    def test_untracked_nested_frontend_file_blocks_even_without_state(self) -> None:
+            # Project rules written IN place, plus an extra project file.
+            protocol = frontend / "01-development-checklist-protocol.md"
+            edited = protocol.read_bytes() + b"## project rule\n"
+            protocol.write_bytes(edited)
+            own = frontend / "domain/carline.md"
+            own.parent.mkdir(parents=True)
+            own.write_bytes(b"# carline facts\n")
+
+            preview = governance_module.governance_sync(PACKAGE_ROOT, project, False)
+            self.assertTrue(preview["ok"])
+            self.assertFalse(preview["blocked"])
+            # The edit is reported as preserved, NOT queued for overwrite.
+            self.assertIn(
+                "01-development-checklist-protocol.md",
+                preview["project_edited_protocols"],
+            )
+            self.assertEqual([], preview["changed_protocol_files"])
+            self.assertEqual(["domain/carline.md"], preview["preserved_project_files"])
+
+            governance_module.governance_sync(PACKAGE_ROOT, project, True)
+            # In-place rules and project files both survive byte-for-byte.
+            self.assertEqual(edited, protocol.read_bytes())
+            self.assertEqual(b"# carline facts\n", own.read_bytes())
+
+    def test_refresh_protocols_overwrites_only_when_requested(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             project = self.make_project(Path(temporary))
-            unexpected = project / ".trellis/spec/frontend/unexpected/nested.md"
-            unexpected.parent.mkdir(parents=True)
-            unexpected.write_text("local unmanaged file\n", encoding="utf-8")
+            governance_module.governance_sync(PACKAGE_ROOT, project, True)
+            frontend = project / ".trellis/spec/frontend"
+            protocol = frontend / "01-development-checklist-protocol.md"
+            protocol.write_bytes(b"local edit\n")
 
-            result = governance_module.governance_sync(PACKAGE_ROOT, project, False)
-            self.assertFalse(result["ok"])
-            conflict = next(
-                item for item in result["conflicts"]
-                if item["path"] == "unexpected/nested.md"
+            applied = governance_module.governance_sync(
+                PACKAGE_ROOT, project, True, refresh_protocols=True
             )
-            self.assertIn("unexpected untracked", conflict["reason"])
-            self.assertEqual("local unmanaged file\n", unexpected.read_text(encoding="utf-8"))
+
+            self.assertTrue(applied["ok"])
+            self.assertIn(
+                "01-development-checklist-protocol.md", applied["written_files"]
+            )
+            self.assertNotEqual(b"local edit\n", protocol.read_bytes())
+
+    def test_missing_protocol_is_seeded_without_touching_edited_ones(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            project = self.make_project(Path(temporary))
+            governance_module.governance_sync(PACKAGE_ROOT, project, True)
+            frontend = project / ".trellis/spec/frontend"
+            edited = frontend / "01-development-checklist-protocol.md"
+            edited_bytes = edited.read_bytes() + b"## project rule\n"
+            edited.write_bytes(edited_bytes)
+            (frontend / "20-testing-protocol.md").unlink()
+
+            applied = governance_module.governance_sync(PACKAGE_ROOT, project, True)
+
+            self.assertEqual(["20-testing-protocol.md"], applied["written_files"])
+            self.assertTrue((frontend / "20-testing-protocol.md").is_file())
+            self.assertEqual(edited_bytes, edited.read_bytes())
+
+    def test_preexisting_project_spec_dir_is_adopted_without_migration_block(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            project = self.make_project(Path(temporary))
+            frontend = project / ".trellis/spec/frontend"
+            frontend.mkdir(parents=True)
+            own = frontend / "index.md"
+            own.write_bytes(b"project-specific spec\n")
+
+            result = governance_module.governance_sync(PACKAGE_ROOT, project, True)
+
+            self.assertTrue(result["ok"])
+            self.assertFalse(result["blocked"])
+            # index.md already exists, so it is preserved, not overwritten.
+            self.assertEqual(b"project-specific spec\n", own.read_bytes())
+            self.assertIn("index.md", result["project_edited_protocols"])
 
     def test_frontend_provider_shape_rejects_unexpected_nested_file(self) -> None:
+        """The shape check guards the incoming provider catalog, not the project."""
         incoming = {
             "index.md": "index",
             "01-development-checklist-protocol.md": "protocol",
-            **{name: name for name in governance_module.FRONTEND_META_FILES},
             "nested/extra.md": "unexpected",
         }
         with self.assertRaisesRegex(
@@ -146,18 +188,25 @@ class GovernanceSyncTests(unittest.TestCase):
             ):
                 with self.assertRaises(RuntimeError):
                     governance_module.governance_sync(PACKAGE_ROOT, project, True)
-            self.assertFalse((project / ".trellis/spec/frontend").exists())
             self.assertFalse((project / ".trellis/spec/spec-manifest.jsonl").exists())
 
-    def test_existing_untracked_baseline_with_different_bytes_blocks(self) -> None:
+    def test_legacy_lock_and_state_files_are_cleaned_up_on_reseed(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             project = self.make_project(Path(temporary))
+            governance_module.governance_sync(PACKAGE_ROOT, project, True)
             frontend = project / ".trellis/spec/frontend"
-            frontend.mkdir(parents=True)
-            (frontend / "index.md").write_bytes(b"project-specific baseline\n")
-            result = governance_module.governance_sync(PACKAGE_ROOT, project, False)
-            self.assertFalse(result["ok"])
-            self.assertEqual(b"project-specific baseline\n", (frontend / "index.md").read_bytes())
+            for name in governance_module.LEGACY_STATE_NAMES:
+                (frontend / name).write_bytes(b"{}\n")
+
+            preview = governance_module.governance_sync(PACKAGE_ROOT, project, False)
+            self.assertEqual(
+                sorted(governance_module.LEGACY_STATE_NAMES),
+                sorted(preview["legacy_state_removed"]),
+            )
+
+            governance_module.governance_sync(PACKAGE_ROOT, project, True)
+            for name in governance_module.LEGACY_STATE_NAMES:
+                self.assertFalse((frontend / name).exists())
 
     def test_native_trellis_task_context_curation_is_idempotent(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -218,29 +267,17 @@ class GovernanceSyncTests(unittest.TestCase):
             self.assertFalse(applied["dry_run"])
             backend = project / ".trellis/spec/backend"
             self.assertTrue((backend / "stacks/java/java-language-overlay.md").is_file())
-            self.assertTrue((backend / ".provider-lock.json").is_file())
-            state_path = backend / governance_module.BASELINE_STATE_NAME
-            state = json.loads(state_path.read_text(encoding="utf-8"))
-            self.assertEqual("backend-hard-spec", state["provider"])
-            self.assertEqual(".trellis/spec/backend", state["managed_root"])
-            self.assertIn("stacks/java/java-language-overlay.md", state["files"])
-            self.assertIn(".provider-lock.json", state["files"])
-            provider_lock = json.loads(
-                (backend / ".provider-lock.json").read_text(encoding="utf-8")
-            )
-            self.assertEqual("backend-hard-spec", provider_lock["provider"])
-            self.assertEqual(62, len(provider_lock["files"]))
+            for name in governance_module.LEGACY_STATE_NAMES:
+                self.assertFalse((backend / name).exists())
             for path, payload in protected.items():
                 self.assertEqual(payload, path.read_bytes())
 
-            state_mtime = state_path.stat().st_mtime_ns
             repeated = self.backend_sync(project, True)
             self.assertFalse(repeated["changed"])
-            self.assertEqual(state_mtime, state_path.stat().st_mtime_ns)
             for path, payload in protected.items():
                 self.assertEqual(payload, path.read_bytes())
 
-    def test_backend_existing_unmanaged_tree_requires_migration_even_when_bytes_match(self) -> None:
+    def test_backend_existing_tree_is_adopted_without_migration_block(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             project, protected = self.make_backend_project(Path(temporary))
             backend = project / ".trellis/spec/backend"
@@ -253,99 +290,53 @@ class GovernanceSyncTests(unittest.TestCase):
 
             result = self.backend_sync(project, True)
 
-            self.assertFalse(result["ok"])
-            self.assertTrue(result["blocked"])
-            self.assertTrue(result["migration_required"])
-            self.assertEqual(["index.md"], [item["path"] for item in result["existing_files"]])
+            self.assertTrue(result["ok"])
+            self.assertFalse(result["blocked"])
             self.assertEqual(incoming, (backend / "index.md").read_bytes())
-            self.assertFalse((backend / governance_module.BASELINE_STATE_NAME).exists())
             for path, payload in protected.items():
                 self.assertEqual(payload, path.read_bytes())
 
-    def test_backend_recursive_drift_untracked_and_removed_files_block(self) -> None:
+    def test_backend_seed_preserves_in_place_overlay_edits(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             project, _ = self.make_backend_project(Path(temporary))
             self.backend_sync(project, True)
             backend = project / ".trellis/spec/backend"
 
             nested = backend / "stacks/java/java-language-overlay.md"
-            nested.write_bytes(b"local nested edit\n")
-            drift = self.backend_sync(project, True)
-            self.assertFalse(drift["ok"])
+            edited = nested.read_bytes() + b"## project rule\n"
+            nested.write_bytes(edited)
+            own = backend / "local-project-rule.md"
+            own.write_bytes(b"local rule\n")
+
+            preview = self.backend_sync(project, False)
+            self.assertTrue(preview["ok"])
             self.assertIn(
-                "current project baseline differs",
-                next(item for item in drift["conflicts"] if item["path"] == nested.relative_to(backend).as_posix())["reason"],
+                "stacks/java/java-language-overlay.md",
+                preview["project_edited_protocols"],
             )
-            self.assertEqual(b"local nested edit\n", nested.read_bytes())
+            self.assertEqual([], preview["changed_protocol_files"])
+            self.assertIn("local-project-rule.md", preview["preserved_project_files"])
 
-            self.backend_sync(project, False)
-            state_path = backend / governance_module.BASELINE_STATE_NAME
-            state = json.loads(state_path.read_text(encoding="utf-8"))
-            nested.write_bytes(
-                (
-                    PACKAGE_ROOT
-                    / "components/backend-hard-spec/assets/stacks/java/java-language-overlay.md"
-                ).read_bytes()
-            )
-            foreign = backend / "local-project-rule.md"
-            foreign.write_bytes(b"local rule\n")
-            untracked = self.backend_sync(project, False)
-            self.assertFalse(untracked["ok"])
-            self.assertTrue(
-                any(
-                    item["path"] == "local-project-rule.md"
-                    and "unexpected untracked" in item["reason"]
-                    for item in untracked["conflicts"]
-                )
-            )
+            self.backend_sync(project, True)
+            self.assertEqual(edited, nested.read_bytes())
+            self.assertEqual(b"local rule\n", own.read_bytes())
 
-            foreign.unlink()
-            obsolete = backend / "obsolete-provider-file.md"
-            obsolete.write_bytes(b"old provider bytes\n")
-            state["files"]["obsolete-provider-file.md"] = hashlib.sha256(
-                obsolete.read_bytes()
-            ).hexdigest()
-            state_path.write_text(
-                json.dumps(state, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
-                encoding="utf-8",
-                newline="\n",
-            )
-            removed = self.backend_sync(project, False)
-            self.assertFalse(removed["ok"])
-            self.assertTrue(
-                any(
-                    item["path"] == "obsolete-provider-file.md"
-                    and "removed a previously managed file" in item["reason"]
-                    for item in removed["conflicts"]
-                )
-            )
-
-    def test_backend_post_write_verification_failure_rolls_back_target_and_manifest(self) -> None:
+    def test_post_write_verification_failure_restores_manifest(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             project, protected = self.make_backend_project(Path(temporary))
             manifest = project / ".trellis/spec/spec-manifest.jsonl"
             manifest.parent.mkdir(parents=True, exist_ok=True)
             manifest_before = b'{"owner":"consumer"}\r\n'
             manifest.write_bytes(manifest_before)
-            real_verify = governance_module._verify_backend_install
-            calls = 0
-
-            def fail_after_replacement(*args, **kwargs):
-                nonlocal calls
-                calls += 1
-                if calls == 2:
-                    raise RuntimeError("injected backend post-write failure")
-                return real_verify(*args, **kwargs)
 
             with mock.patch.object(
                 governance_module,
-                "_verify_backend_install",
-                side_effect=fail_after_replacement,
+                "_managed_hashes",
+                side_effect=RuntimeError("injected post-write failure"),
             ):
                 with self.assertRaises(RuntimeError):
                     self.backend_sync(project, True)
 
-            self.assertFalse((project / ".trellis/spec/backend").exists())
             self.assertEqual(manifest_before, manifest.read_bytes())
             for path, payload in protected.items():
                 self.assertEqual(payload, path.read_bytes())

@@ -335,6 +335,7 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
             "document_type": "style-ownership-registry", "schema_version": 1,
             "global_entry": "src/styles/index.css",
             "layers": [{"scope": "global-reset", "owner": "src/styles"}],
+            "design_baseline": {"status": "confirmed", "baseline_source": "manual", "source_ref": "", "confirmed_by": "test", "confirmed_at": "2026-08-04T00:00:00+00:00", "notes": ""},
         }), encoding="utf-8")
         for _name, _body in (
             ("application-shell-registry.yaml", {"document_type": "application-shell-registry", "schema_version": 1, "shell_name": "master-shell", "slots": [{"id": "SHELL.MAIN_CONTENT", "layout": "full", "owner": "AppLayout"}]}),

@@ -11,6 +11,53 @@ stages: [prepare, implement, check, release]
 
 注入顺序固定为：按当前 stage 过滤、加入 always 基线、加入命中 trigger 的 triggered 协议、加入显式请求的 reference 协议，最后去重并校验依赖。`criticality` 只决定违规严重度，不参与默认选择。
 
+## 维护 spec：主题 → 协议路由表
+
+**要给本项目补充/修改后端规则时，MUST 就地编辑下表命中的编号协议文件，MUST NOT 新建平行文件。**
+把规则写进目标文件的 `MUST` / `MUST NOT` / `SHOULD` / `Contract` / `Checklist` 章节；
+技术栈特有规则进 `stacks/<slug>/<slug>-overlay.md`。
+
+| 你要维护的主题（关键词） | 就地编辑这个文件 |
+|---|---|
+| 架构治理、架构决策、ADR | `01-architecture-governance-protocol.md` |
+| 工程结构、模块划分、包组织 | `02-project-structure-governance-protocol.md` |
+| 目录边界、依赖方向 | `03-directory-boundary-protocol.md` |
+| 分层架构、Controller/Service/Repository 职责 | `04-layering-architecture-protocol.md` |
+| 任务流程、开发工作流 | `05-task-workflow-protocol.md` |
+| AI 生成代码约束 | `06-ai-generated-code-protocol.md` |
+| 证据、验收标准 | `07-evidence-acceptance-protocol.md` |
+| 契约变更、破坏性改动、兼容窗口 | `08-contract-change-protocol.md` |
+| Owner、角色责任 | `09-role-responsibility-protocol.md` |
+| 认证授权、加密、注入防护、安全边界 | `10-security-protocol.md` |
+| 环境变量、配置中心、多环境 | `11-environment-configuration-protocol.md` |
+| API 契约、OpenAPI、REST 风格、版本 | `12-api-contract-protocol.md` |
+| 隐私、数据留存与删除、脱敏 | `13-privacy-data-lifecycle-protocol.md` |
+| 业务规则、领域状态机 | `14-business-rules-state-protocol.md` |
+| 实体、DTO、领域模型、字段语义 | `15-data-model-protocol.md` |
+| 错误码、异常体系、错误响应 | `16-error-code-protocol.md` |
+| 权限模型、RBAC、数据范围 | `17-permission-authorization-protocol.md` |
+| 数据库 schema、migration、Flyway/Liquibase | `18-database-schema-migration-protocol.md` |
+| SQL、索引、慢查询、查询优化 | `19-query-index-sql-protocol.md` |
+| 事务边界、传播行为、回滚 | `20-transaction-boundary-protocol.md` |
+| 并发、锁、乐观/悲观锁、竞态 | `21-concurrency-locking-protocol.md` |
+| 幂等、重复请求、去重 | `22-idempotency-protocol.md` |
+| 缓存、Redis 一致性、缓存失效 | `23-cache-redis-consistency-protocol.md` |
+| 外部集成、熔断、降级、重试、超时 | `24-external-integration-resilience-protocol.md` |
+| 异步任务、定时调度、消息消费 | `25-async-job-scheduler-protocol.md` |
+| 构建工具、静态检查、CI | `26-engineering-tooling-protocol.md` |
+| 依赖管理、供应链安全 | `27-dependency-supply-chain-protocol.md` |
+| 单元/集成/契约测试、覆盖率 | `28-testing-protocol.md` |
+| 日志、链路追踪、可观测性、指标 | `29-observability-logging-tracing-protocol.md` |
+| 性能、容量、压测、限流 | `30-performance-capacity-protocol.md` |
+| 运行时、部署、容器、健康检查 | `31-runtime-deployment-protocol.md` |
+| 发布、版本、回滚 | `32-release-versioning-rollback-protocol.md` |
+| 语言/框架/中间件特有细则（Java、Spring、MyBatis、MySQL、Redis、Nginx…） | `stacks/<slug>/<slug>-overlay.md` |
+
+只有当一条规则在上表与所有 overlay 里**找不到任何归属主题**时，才允许新增协议文件；此时必须同步
+下方「协议目录」与「任务 Trigger 矩阵」，保持双向索引完整。
+
+重跑注入默认只补齐缺失文件、不覆盖已存在的协议，所以就地维护不会被覆盖。
+
 ## 协议目录
 
 | No | Semantic ID | Canonical filename | Criticality | Injection | Stages | Triggers | 核心职责 |

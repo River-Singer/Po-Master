@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
@@ -339,6 +340,8 @@ class UiContentTruthGateTests(unittest.TestCase):
         self.assertEqual("complete", confirmed["coverage_state"])
         document = json.loads(target.read_text(encoding="utf-8"))
         self.assertEqual("verified", document["evidence_state"])
+        self.assertEqual("CONTENT-EXTRACTOR-REACT-TREE-SITTER", document["extractor_profile"]["id"])
+        self.assertEqual("react-jsx-tsx", document["extractor_profile"]["framework"])
         surfaces = {item["surface"] for item in document["items"]}
         self.assertTrue({"heading", "label", "placeholder", "title", "aria-label", "button"}.issubset(surfaces))
         self.assertIn("adapter_sha256", document["extractor_profile"])
@@ -464,6 +467,237 @@ export function Orders() {
             expected=1,
         )
         self.assertIn("UNRESOLVED-RENDER-BOUNDARY", json.dumps(report, ensure_ascii=False))
+
+    def test_vue_sfc_content_closure_exact_evidence_and_audit(self) -> None:
+        route = self.root / "src/routes/Orders.vue"
+        child = self.root / "src/components/OrderActions.vue"
+        child.parent.mkdir(parents=True, exist_ok=True)
+        route.write_text(
+            """<template>
+  <main v-if="title">
+    <h1>Order maintenance {{ title }}</h1>
+    <input placeholder="Enter order number" :title="hint" />
+    <section role="status">Review the order before saving.</section>
+    <OrderActions />
+  </main>
+</template>
+<script>
+export default { name: 'OrdersRoute' }
+</script>
+<script setup lang="ts">
+import { ref } from 'vue'
+import OrderActions from '../components/OrderActions'
+const title = ref('Orders')
+const hint: string = 'Search criteria'
+</script>
+""",
+            encoding="utf-8",
+        )
+        child.write_text(
+            """<template>
+  <button v-for="(action, index) in actions" :key="index" aria-label="Save order" @click="save(action)">Save {{ action }}</button>
+</template>
+<script setup lang="ts">
+const actions: string[] = ['order']
+const save = (value: string) => value
+</script>
+""",
+            encoding="utf-8",
+        )
+        route_entry = "src/routes/Orders.vue"
+        preview = self.cli(
+            "scan", "--task-id", "truth-vue", "--review-range", "base..head",
+            "--repository-revision", "rev-vue", "--route-entry", route_entry,
+            expected=1,
+        )
+        document = preview["document"]
+        self.assertEqual("CONTENT-EXTRACTOR-VUE3-TREE-SITTER", document["extractor_profile"]["id"])
+        self.assertEqual("vue3-sfc", document["extractor_profile"]["framework"])
+        self.assertEqual(2, document["coverage"]["scanned_file_count"])
+        self.assertEqual(
+            {"src/components/OrderActions.vue", "src/routes/Orders.vue"},
+            {item["coordinate"]["file_path"] for item in document["items"]},
+        )
+        self.assertTrue({"heading", "placeholder", "title", "live-region", "button", "aria-label"}.issubset(
+            {item["surface"] for item in document["items"]}
+        ))
+        self.assertIn("dynamic-expression", {item["value_kind"] for item in document["items"]})
+
+        evidence = self.root / "vue-content-evidence.yaml"
+        self.write(evidence, {
+            "schema_version": 3,
+            "document_type": "frontend-content-truth-evidence",
+            "task_id": "truth-vue",
+            "review_range": "base..head",
+            "repository_revision": "rev-vue",
+            "items": [{
+                "id": item["id"],
+                "semantic_class": "business-action" if item["surface"] == "button" else "business-guidance",
+                "claim_kind": "none",
+                "authority_class": "frontend-engineering",
+                "data_origin": "static-copy" if item["value_kind"] == "literal" else "approved-derived",
+                "origin_refs": ["DECISION-VUE-CONTENT"],
+                "evidence_refs": ["EVIDENCE-VUE-REVIEW"],
+                "isolation_evidence": [],
+                "completion_evidence": None,
+            } for item in document["items"]],
+        })
+        confirmed = self.cli(
+            "--confirm", "scan", "--task-id", "truth-vue", "--review-range", "base..head",
+            "--repository-revision", "rev-vue", "--route-entry", route_entry,
+            "--evidence", str(evidence),
+        )
+        self.assertEqual("complete", confirmed["coverage_state"])
+        audit = self.cli("audit")
+        self.assertTrue(audit["ok"])
+        self.assertEqual("CONTENT-EXTRACTOR-VUE3-TREE-SITTER", audit["document"]["extractor_profile"]["id"])
+        child.write_text(child.read_text(encoding="utf-8").replace("Save {{ action }}", "Submit {{ action }}"), encoding="utf-8")
+        stale = self.cli("audit", expected=1)
+        self.assertIn("stale against current production sources", json.dumps(stale, ensure_ascii=False))
+
+    def test_vue_render_boundaries_fail_closed_without_hiding_observable_items(self) -> None:
+        route = self.root / "src/routes/Orders.vue"
+        route.write_text(
+            """<template>
+  <main>
+    <component :is="kind" v-bind="attrs" />
+    <slot name="body" />
+    <BusinessCard title="Order details"><template #default="{ item }"><span>Projected guidance {{ item }}</span></template></BusinessCard>
+    <div v-html="markup" />
+  </main>
+</template>
+<script setup lang="ts">
+const kind = 'section'
+const attrs = { title: 'Dynamic title' }
+const markup = '<strong>Unsafe projection</strong>'
+</script>
+""",
+            encoding="utf-8",
+        )
+        report = self.cli(
+            "scan", "--task-id", "truth-vue", "--review-range", "base..head",
+            "--repository-revision", "rev-boundary", "--route-entry", "src/routes/Orders.vue",
+            expected=1,
+        )
+        payload = json.dumps(report, ensure_ascii=False)
+        self.assertIn("UNRESOLVED-RENDER-BOUNDARY", payload)
+        self.assertIn("COMPONENT-CONTENT-ADAPTER-REQUIRED", payload)
+        self.assertIn("Projected guidance", {item.get("normalized_text") for item in report["document"]["items"]})
+        self.assertIn("dynamic-expression", {item["value_kind"] for item in report["document"]["items"]})
+
+    def test_vue_bind_shorthand_and_unclosed_component_targets_fail_closed(self) -> None:
+        route = self.root / "src/routes/Orders.vue"
+        route.write_text(
+            """<template><main><div .title="hint">Orders</div></main></template>
+<script setup lang="ts">const hint = 'Order guidance'</script>
+""",
+            encoding="utf-8",
+        )
+        shorthand = self.cli(
+            "scan", "--task-id", "truth-vue", "--review-range", "base..head",
+            "--repository-revision", "rev-shorthand", "--route-entry", "src/routes/Orders.vue",
+            expected=1,
+        )
+        self.assertIn("title", {item["surface"] for item in shorthand["document"]["items"]})
+
+        route.write_text(
+            """<template><main><GlobalBanner /><tr :is="rowComponent" /></main></template>
+<script setup lang="ts">const rowComponent = 'vue:OrderRow'</script>
+""",
+            encoding="utf-8",
+        )
+        blocked = self.cli(
+            "scan", "--task-id", "truth-vue", "--review-range", "base..head",
+            "--repository-revision", "rev-unclosed", "--route-entry", "src/routes/Orders.vue",
+            expected=1,
+        )
+        payload = json.dumps(blocked, ensure_ascii=False)
+        self.assertIn("COMPONENT-CONTENT-ADAPTER-REQUIRED", payload)
+        self.assertIn("UNRESOLVED-RENDER-BOUNDARY", payload)
+
+    def test_vue_dynamic_external_and_mixed_render_closures_fail_closed(self) -> None:
+        route = self.root / "src/routes/Orders.vue"
+        route.write_text(
+            """<template><main><h1>Orders</h1></main></template>
+<script setup lang="ts">
+import { Card } from '@acme/design-system'
+const name = 'OrderCard'
+const loader = import(`../components/${name}.vue`)
+</script>
+""",
+            encoding="utf-8",
+        )
+        blocked = self.cli(
+            "scan", "--task-id", "truth-vue", "--review-range", "base..head",
+            "--repository-revision", "rev-dynamic", "--route-entry", "src/routes/Orders.vue",
+            expected=1,
+        )
+        payload = json.dumps(blocked, ensure_ascii=False)
+        self.assertIn("EXTERNAL-RENDER-DEPENDENCY", payload)
+        self.assertIn("UNRESOLVED-RENDER-BOUNDARY", payload)
+
+        react = self.root / "src/components/ReactPanel.tsx"
+        react.parent.mkdir(parents=True, exist_ok=True)
+        react.write_text("export function ReactPanel(){ return <p>React panel</p>; }\n", encoding="utf-8")
+        route.write_text(
+            """<template><main><h1>Orders</h1></main></template>
+<script setup lang="ts">import { ReactPanel } from '../components/ReactPanel'</script>
+""",
+            encoding="utf-8",
+        )
+        mixed = self.cli(
+            "scan", "--task-id", "truth-vue", "--review-range", "base..head",
+            "--repository-revision", "rev-mixed", "--route-entry", "src/routes/Orders.vue",
+            expected=1,
+        )
+        self.assertIn("CONTENT-EXTRACTOR-MIXED-STACK", json.dumps(mixed, ensure_ascii=False))
+
+    def test_vue_malformed_sfc_template_script_and_expression_fail_closed(self) -> None:
+        route = self.root / "src/routes/Orders.vue"
+        cases = {
+            "malformed-template": ("<template><main><p>Orders</main></template>", "CONTENT-PARSER-FAILED"),
+            "duplicate-template": ("<template><p>A</p></template><template><p>B</p></template>", "CONTENT-SFC-UNSUPPORTED"),
+            "malformed-script": ("<template><p>A</p></template><script setup lang=\"ts\">const = 1</script>", "CONTENT-PARSER-FAILED"),
+            "malformed-expression": ("<template><p>{{ ( }}</p></template>", "CONTENT-PARSER-FAILED"),
+            "unsupported-template-lang": ("<template lang=\"pug\"><p>A</p></template>", "CONTENT-SFC-UNSUPPORTED"),
+        }
+        for name, (source, code) in cases.items():
+            with self.subTest(name=name):
+                route.write_text(source, encoding="utf-8")
+                report = self.cli(
+                    "scan", "--task-id", "truth-vue", "--review-range", "base..head",
+                    "--repository-revision", f"rev-{name}", "--route-entry", "src/routes/Orders.vue",
+                    expected=1,
+                )
+                self.assertIn(code, json.dumps(report, ensure_ascii=False))
+
+    def test_vue_parser_dependency_versions_are_verified_exactly(self) -> None:
+        import vue_content_adapter as adapter
+
+        source = b"<template><p>Orders</p></template>"
+        real_version = adapter.metadata.version
+
+        distributions = ("tree-sitter", "tree-sitter-html", "tree-sitter-typescript")
+        for target in distributions:
+            with self.subTest(target=target, failure="mismatch"):
+                def mismatched(distribution: str) -> str:
+                    return "0.0.0" if distribution == target else real_version(distribution)
+
+                with mock.patch.object(adapter.metadata, "version", side_effect=mismatched):
+                    with self.assertRaisesRegex(
+                        adapter.VueContentAdapterError, "CONTENT-EXTRACTOR-VERSION-MISMATCH",
+                    ):
+                        adapter.import_specifiers(source, ".vue", "src/routes/Orders.vue")
+
+            with self.subTest(target=target, failure="missing"):
+                def missing(distribution: str) -> str:
+                    if distribution == target:
+                        raise adapter.metadata.PackageNotFoundError(distribution)
+                    return real_version(distribution)
+
+                with mock.patch.object(adapter.metadata, "version", side_effect=missing):
+                    with self.assertRaisesRegex(adapter.VueContentAdapterError, "CONTENT-EXTRACTOR-UNAVAILABLE"):
+                        adapter.import_specifiers(source, ".vue", "src/routes/Orders.vue")
 
 
 class AnatomySourceDigestGateTests(unittest.TestCase):

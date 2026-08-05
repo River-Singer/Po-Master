@@ -46,9 +46,9 @@ class ComponentIntegrityTests(unittest.TestCase):
         self.assertGreater(frontend["byte_count"], 100_000)
         self.assertEqual(71, backend["file_count"])
         self.assertEqual(backend["file_count"], len(backend["files"]))
-        self.assertEqual(132_485, backend["byte_count"])
+        self.assertEqual(139_713, backend["byte_count"])
         self.assertEqual(
-            "c4a54e41eebf476ecc54b7bbe600b6f0cc1f4dcf41eec59f577995b6cc91d653",
+            "9d15b5834e7ae910b97aad1d2f870ab2f94e138eb0727fc7ea739ffd07d56e43",
             backend["tree_sha256"],
         )
         self.assertEqual(
@@ -118,7 +118,7 @@ class ComponentIntegrityTests(unittest.TestCase):
         components = {item["component_id"]: item for item in self.manifest["components"]}
         hard_spec = components["backend-hard-spec"]
         lifecycle = components["what-backend-coding-should-do"]
-        self.assertEqual(14, self.manifest["structure_version"])
+        self.assertEqual(18, self.manifest["structure_version"])
         self.assertEqual("vendored", hard_spec["status"])
         self.assertEqual([".trellis/spec/backend"], hard_spec["output_ownership"]["active_roots"])
         self.assertEqual("active", lifecycle["status"])

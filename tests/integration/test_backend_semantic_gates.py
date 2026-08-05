@@ -68,7 +68,7 @@ class BackendSemanticGatesTests(unittest.TestCase):
             "dry_run": True,
             "provider": "backend-hard-spec",
             "provider_tree_sha256": "a" * 64,
-            "changed_baseline_files": [],
+            "changed_protocol_files": [],
         }
 
     def _fill_b0_b2(self, project: Path) -> None:

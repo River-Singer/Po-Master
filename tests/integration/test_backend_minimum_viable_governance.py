@@ -49,7 +49,7 @@ class BackendMinimumViableGovernanceTests(unittest.TestCase):
             "dry_run": True,
             "provider": "backend-hard-spec",
             "provider_tree_sha256": "a" * 64,
-            "changed_baseline_files": [],
+            "changed_protocol_files": [],
         }
 
     def test_empty_project_blocks_all_gates(self) -> None:

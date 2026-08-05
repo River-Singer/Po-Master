@@ -66,7 +66,7 @@ Input is the current task, explicit diff/review range, current repository revisi
 1. Mark the authorized scope frontend-code-complete without claiming integration/release complete.
 2. Scan affected implementation into discovered code/API/test/runtime candidates.
 3. Reconcile candidates against evidence. Only reviewable file/symbol hashes and applicable contract/test/runtime evidence may become `verified`; record moved, missing, conflicting, and planned-but-unimplemented items as drift.
-4. Scan all production route content sinks into `07_ui-content-truth-map.yaml`. Fixture/demo/research reachability, unknown semantic/source classification, false completion feedback, missing AST adapter, or an unresolved dynamic boundary blocks P5/P7.
+4. Scan all production route content sinks into `07_ui-content-truth-map.yaml`. The scanner selects the pinned React JSX/TSX or Vue 3 SFC AST adapter from the completed route closure; a mixed React/Vue render closure is rejected explicitly because one truth map records one extractor profile. Fixture/demo/research reachability, unknown semantic/source classification, false completion feedback, missing/mismatched parser dependencies, or an unresolved dynamic/component/slot boundary blocks P5/P7.
 5. Reconcile actual API usage into the backend handoff. Emit a same-task/same-review-range receipt even for `no_relevant_impact`.
 6. Compile `FRONTEND-ANATOMY.md` only from machine sources after the verified gate passes. The manual must be a Chinese, single-file, self-contained product operation and precise code dissection guide usable by a developer who did not join the project.
 7. Emit the Anatomy lane receipt and run lifecycle `closeout`. P4 and P5 are required for P7. P6 integration/release remains independent and may stay blocked in contract-first-parallel work.
@@ -103,7 +103,7 @@ Typical commands:
 python <component>/scripts/manage_frontend_lifecycle.py mark-code-complete ... --test-evidence <ref> --output outputs/frontend/10_planned/00_lifecycle.yaml [--confirm]
 python <component>/scripts/scan_frontend_implementation.py --help
 python <component>/scripts/reconcile_frontend_verification.py --help
-python <component>/scripts/scan_ui_content_truth.py --project-root . scan --task-id <task> --review-range <range> --repository-revision <rev> --route-entry <tsx> [--evidence <file>] [--confirm]
+python <component>/scripts/scan_ui_content_truth.py --project-root . scan --task-id <task> --review-range <range> --repository-revision <rev> --route-entry <tsx-or-vue> [--evidence <file>] [--confirm]
 python <component>/scripts/compile_frontend_backend_handoff.py --project-root . --task-id <task> --review-range <range> [--no-relevant-impact] [--confirm]
 python <component>/scripts/compile_frontend_anatomy.py --project-root . --apply --receipt-output outputs/frontend/20_verified/lane-receipts/anatomy/<task>.yaml
 python <component>/scripts/manage_frontend_lifecycle.py reconcile ... --output outputs/frontend/10_planned/00_lifecycle.yaml [--confirm]
