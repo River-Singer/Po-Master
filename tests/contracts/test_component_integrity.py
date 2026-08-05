@@ -118,7 +118,7 @@ class ComponentIntegrityTests(unittest.TestCase):
         components = {item["component_id"]: item for item in self.manifest["components"]}
         hard_spec = components["backend-hard-spec"]
         lifecycle = components["what-backend-coding-should-do"]
-        self.assertEqual(21, self.manifest["structure_version"])
+        self.assertEqual(22, self.manifest["structure_version"])
         self.assertEqual("vendored", hard_spec["status"])
         self.assertEqual([".trellis/spec/backend"], hard_spec["output_ownership"]["active_roots"])
         self.assertEqual("active", lifecycle["status"])

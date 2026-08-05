@@ -1,0 +1,276 @@
+"""Integration tests for compile_frontend_page_spec.py.
+
+Covers the per-page tech spec (PAGE_SPEC_READY) governance layer:
+
+- Opt-in via file presence: gate silent when registry absent.
+- Coverage: every Screen Blueprint page must have a READY/CONDITIONAL entry.
+- Readiness booleans derived (composition from screen-blueprint; interaction
+  from interaction-contract-registry when adopted).
+- Scaffold is merge-preserving (never clobbers human status/non-derived booleans).
+- BRIEF per-page section becomes a TOC when the registry is adopted.
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+PACKAGE_ROOT = Path(__file__).resolve().parents[2]
+SCRIPTS = PACKAGE_ROOT / "components/what-frontend-coding-should-do/scripts"
+PAGE_SPEC_SCRIPT = SCRIPTS / "compile_frontend_page_spec.py"
+BRIEF_SCRIPT = SCRIPTS / "compile_frontend_preimplementation.py"
+
+BASELINE_SHA = "a" * 64
+
+
+def _load_module(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _write(path: Path, doc: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(doc, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+class _PageSpecFixture:
+    def __init__(self, tmp: Path):
+        self.root = tmp
+        self.planned = tmp / "outputs/frontend/10_planned"
+        self.planned.mkdir(parents=True, exist_ok=True)
+        _write(tmp / "outputs/frontend/00_input/blueprint-baseline.yaml", {
+            "schema_version": 1, "document_type": "blueprint-baseline",
+            "blueprint": {"sha256": BASELINE_SHA},
+        })
+        self.write_screen_blueprint("PAGE.X", template_id="PAGE.DETAIL", actions=["ACTION.EDIT"])
+
+    def write_screen_blueprint(self, page_id: str, template_id: str = "PAGE.DETAIL",
+                               actions: list[str] | None = None, regions: list | None = None) -> None:
+        safe = page_id.replace("/", "-").replace(":", "-")
+        _write(self.planned / "screen-blueprints" / f"{safe}.yaml", {
+            "schema_version": 1, "document_type": "screen-blueprint",
+            "blueprint_sha256": BASELINE_SHA,
+            "page": {
+                "id": page_id, "status": "APPROVED", "template": {"id": template_id},
+                "regions": regions if regions is not None else [{"id": "REGION.CONTENT", "slots": {}}],
+                "states": ["ready"],
+                "actions": [{"action": a} for a in (actions or [])],
+                "api_requirements": [],
+            },
+        })
+
+    def write_registry(self, pages: list[dict]) -> dict:
+        document = {
+            "schema_version": 1, "document_type": "page-readiness-registry",
+            "blueprint_sha256": BASELINE_SHA, "pages": pages,
+        }
+        _write(self.planned / "page-readiness-registry.yaml", document)
+        return document
+
+    @staticmethod
+    def entry(page_id: str, status: str = "READY", booleans: dict | None = None,
+              p0: int = 0, p1: int = 0) -> dict:
+        defaults = {dim: True for dim in (
+            "business_complete", "composition_complete", "interaction_complete",
+            "component_complete", "state_complete", "data_complete", "api_complete",
+            "permission_complete", "nonfunctional_complete", "test_material_ready",
+            "implementation_boundary_complete",
+        )}
+        if booleans:
+            defaults.update(booleans)
+        return {
+            "page_id": page_id, "status": status, "readiness": defaults,
+            "unresolved_p0": p0, "unresolved_p1": p1,
+        }
+
+
+class PageSpecGateTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.module = _load_module("compile_frontend_page_spec", PAGE_SPEC_SCRIPT)
+        self.fixture = _PageSpecFixture(Path(self.tmp.name))
+
+    def check(self) -> dict:
+        return self.module.check_page_spec(self.fixture.root)
+
+    # --- opt-in via presence ----------------------------------------------
+
+    def test_absent_registry_leaves_gate_silent(self) -> None:
+        report = self.check()
+        self.assertFalse(report["applicable"])
+        self.assertEqual([], report["errors"])
+
+    def test_present_registry_activates_gate(self) -> None:
+        # Empty pages list -> PAGE.X uncovered
+        self.fixture.write_registry([])
+        report = self.check()
+        self.assertTrue(report["applicable"])
+        self.assertTrue(any("PAGE.X" in e and "缺少" in e for e in report["errors"]))
+
+    # --- coverage ---------------------------------------------------------
+
+    def test_complete_coverage_passes(self) -> None:
+        self.fixture.write_registry([self.fixture.entry("PAGE.X")])
+        report = self.check()
+        self.assertEqual([], report["errors"])
+
+    def test_uncovered_page_blocks(self) -> None:
+        self.fixture.write_registry([self.fixture.entry("PAGE.X")])
+        self.fixture.write_screen_blueprint("PAGE.Y", actions=["ACTION.VIEW"])
+        report = self.check()
+        self.assertTrue(any("PAGE.Y" in e and "缺少" in e for e in report["errors"]))
+
+    def test_entry_for_nonexistent_page_blocks(self) -> None:
+        self.fixture.write_registry([
+            self.fixture.entry("PAGE.X"),
+            self.fixture.entry("PAGE.GHOST"),
+        ])
+        report = self.check()
+        self.assertTrue(any("PAGE.GHOST" in e and "没有对应的 Screen Blueprint" in e for e in report["errors"]))
+
+    # --- status / readiness consistency -----------------------------------
+
+    def test_draft_status_blocks(self) -> None:
+        self.fixture.write_registry([self.fixture.entry("PAGE.X", status="DRAFT")])
+        report = self.check()
+        self.assertTrue(any("status=DRAFT" in e for e in report["errors"]))
+
+    def test_blocked_status_blocks(self) -> None:
+        self.fixture.write_registry([self.fixture.entry("PAGE.X", status="BLOCKED")])
+        report = self.check()
+        self.assertTrue(any("status=BLOCKED" in e for e in report["errors"]))
+
+    def test_ready_with_false_boolean_blocks(self) -> None:
+        # READY status but a boolean is False -> inconsistency
+        self.fixture.write_registry([self.fixture.entry("PAGE.X", booleans={"component_complete": False})])
+        report = self.check()
+        self.assertTrue(any("component_complete" in e and "不一致" in e for e in report["errors"]))
+
+    def test_ready_with_p0_unresolved_blocks(self) -> None:
+        self.fixture.write_registry([self.fixture.entry("PAGE.X", p0=1)])
+        report = self.check()
+        self.assertTrue(any("P0" in e for e in report["errors"]))
+
+    def test_conditional_status_passes(self) -> None:
+        self.fixture.write_registry([self.fixture.entry("PAGE.X", status="CONDITIONAL")])
+        report = self.check()
+        self.assertEqual([], report["errors"])
+
+    # --- derivation -------------------------------------------------------
+
+    def test_scaffold_derives_composition_complete_from_blueprint(self) -> None:
+        # PAGE.X has a valid template + regions -> composition_complete=True
+        result = self.module.scaffold_page_spec(self.fixture.root)
+        registry = result["registry"]["outputs/frontend/10_planned/page-readiness-registry.yaml"]
+        entry = next(e for e in registry["pages"] if e["page_id"] == "PAGE.X")
+        self.assertTrue(entry["readiness"]["composition_complete"])
+        self.assertEqual("DRAFT", entry["status"])  # scaffold never auto-READY
+
+    def test_scaffold_marks_composition_incomplete_for_todo_template(self) -> None:
+        self.fixture.write_screen_blueprint("PAGE.X", template_id="TODO: pick")
+        result = self.module.scaffold_page_spec(self.fixture.root)
+        registry = result["registry"]["outputs/frontend/10_planned/page-readiness-registry.yaml"]
+        entry = next(e for e in registry["pages"] if e["page_id"] == "PAGE.X")
+        self.assertFalse(entry["readiness"]["composition_complete"])
+
+    def test_scaffold_renders_md_view_per_page(self) -> None:
+        result = self.module.scaffold_page_spec(self.fixture.root)
+        md_paths = [p for p in result["md"]]
+        self.assertEqual(1, len(md_paths))
+        md_content = result["md"][md_paths[0]].decode("utf-8")
+        self.assertIn("PAGE.X", md_content)
+        self.assertIn("## 0. 权威来源与反臆想约束", md_content)
+        self.assertIn("## 18. 页面开发就绪门禁", md_content)
+        self.assertIn("## 19. AI Coding 执行协议", md_content)
+
+    def test_scaffold_is_merge_preserving(self) -> None:
+        # Human sets status=READY + fills booleans; re-scaffold must not clobber.
+        self.fixture.write_registry([self.fixture.entry("PAGE.X", status="READY")])
+        result = self.module.scaffold_page_spec(self.fixture.root)
+        registry = result["registry"]["outputs/frontend/10_planned/page-readiness-registry.yaml"]
+        entry = next(e for e in registry["pages"] if e["page_id"] == "PAGE.X")
+        # Human READY preserved; composition_complete refreshed (still True).
+        self.assertEqual("READY", entry["status"])
+        self.assertTrue(entry["readiness"]["composition_complete"])
+
+    def test_scaffold_silent_without_baseline(self) -> None:
+        (self.fixture.root / "outputs/frontend/00_input/blueprint-baseline.yaml").unlink()
+        self.assertEqual({}, self.module.scaffold_page_spec(self.fixture.root))
+
+    def test_scaffold_never_overwrites_human_registry(self) -> None:
+        completed = self.fixture.write_registry([self.fixture.entry("PAGE.X", status="READY")])
+        target = self.fixture.planned / "page-readiness-registry.yaml"
+        before = target.read_bytes()
+        exit_code = self.module.main([
+            "--project-root", str(self.fixture.root), "--scaffold", "--confirm",
+        ])
+        self.assertEqual(0, exit_code)
+        self.assertEqual(before, target.read_bytes())  # registry not clobbered
+        # MD view still written.
+        self.assertTrue((self.fixture.root / "outputs/frontend/30_generated/page-specs/PAGE.X.md").is_file())
+
+
+class PageSpecValidatorWiringTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+
+    def test_validator_gate_silent_when_registry_absent(self) -> None:
+        import sys
+        if str(SCRIPTS) not in sys.path:
+            sys.path.insert(0, str(SCRIPTS))
+        import validate_frontend_delivery as validator
+        _PageSpecFixture(self.root)
+        self.assertEqual([], validator._cross_check_page_spec(self.root))
+
+    def test_validator_gate_blocks_when_registry_present(self) -> None:
+        import sys
+        if str(SCRIPTS) not in sys.path:
+            sys.path.insert(0, str(SCRIPTS))
+        import validate_frontend_delivery as validator
+        fixture = _PageSpecFixture(self.root)
+        fixture.write_registry([])  # uncovered
+        errors = validator._cross_check_page_spec(self.root)
+        self.assertTrue(errors)
+        self.assertTrue(all(e.startswith("page-spec: ") for e in errors))
+
+
+class BriefPageSpecTocTests(unittest.TestCase):
+    """When page-readiness-registry is adopted, BRIEF per-page section -> TOC."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+
+    def test_brief_falls_back_when_registry_absent(self) -> None:
+        import sys
+        if str(SCRIPTS) not in sys.path:
+            sys.path.insert(0, str(SCRIPTS))
+        import compile_frontend_preimplementation as preimp
+        # No page-readiness-registry -> TOC helper returns []
+        self.assertEqual([], preimp._page_spec_toc_lines(self.root))
+
+    def test_brief_toc_when_registry_present(self) -> None:
+        import sys
+        if str(SCRIPTS) not in sys.path:
+            sys.path.insert(0, str(SCRIPTS))
+        import compile_frontend_preimplementation as preimp
+        fixture = _PageSpecFixture(self.root)
+        fixture.write_registry([fixture.entry("PAGE.X", status="READY")])
+        toc = preimp._page_spec_toc_lines(self.root)
+        self.assertEqual(1, len(toc))
+        self.assertIn("PAGE.X", toc[0])
+        self.assertIn("READY", toc[0])
+        self.assertIn("page-specs/PAGE.X.md", toc[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

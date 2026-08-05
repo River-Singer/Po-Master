@@ -177,7 +177,7 @@ def verify_package(root: Path | str, manifest_path: Path | str | None = None, ch
     except (OSError, ValueError) as exc:
         return [f"cannot load lock manifest: {exc}"]
 
-    if manifest.get("schema_version") != 1 or manifest.get("structure_version") != 21:
+    if manifest.get("schema_version") != 1 or manifest.get("structure_version") != 22:
         errors.append("unsupported manifest schema_version or structure_version")
     errors.extend(_verify_controlled_children(root, manifest.get("structure", {})))
 

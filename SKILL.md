@@ -262,6 +262,7 @@ pomaster/
    │  │  ├─ compile_frontend_http_client_policy.py
    │  │  ├─ compile_frontend_interaction_contracts.py
    │  │  ├─ compile_frontend_page_composition.py
+   │  │  ├─ compile_frontend_page_spec.py
    │  │  ├─ compile_frontend_preimplementation.py
    │  │  ├─ compile_frontend_product_engineering.py
    │  │  ├─ compile_frontend_prototype_extraction.py

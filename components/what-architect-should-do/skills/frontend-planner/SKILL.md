@@ -62,6 +62,7 @@ description: Frontend lifecycle stage-gate planner - the 4-stage gate checklists
 - **迁移台账**（非 fail-closed）：`outputs/frontend/10_planned/migration-ledger.yaml` 仅迁移任务需要；台账存在且任一项 `legacy_remaining>0` 且 `zero_reference_verified!=true` -> block（旧实现未删除，log-2 §24 + §6）
 - backend 相关 scope 至少有 current proposal（contract-first-parallel 允许 P3/P7 过而 P6 阻塞）
 - `11_predevelopment-confirmation.yaml` + `10_action-responsibility-matrix.yaml` 已生成且 P2 绑定其字节
+- **页面级 spec（opt-in）**：若 `outputs/frontend/10_planned/page-readiness-registry.yaml` 存在，则每个 Screen Blueprint 页面须有 `READY`/`CONDITIONAL` 条目（`PAGE_SPEC_READY`）；未启用时不拦。启用：`compile_frontend_page_spec.py --scaffold --confirm`
 
 **通过语义**：以上全部 passed → `task.py start` 放行（planning -> in_progress），`trellis-implement` 派发 allow。
 **阻断语义**：任一未过 → `task.py start` return 1（status 留 planning）；试图派 `trellis-implement` → PreToolUse deny + bilingual reason。

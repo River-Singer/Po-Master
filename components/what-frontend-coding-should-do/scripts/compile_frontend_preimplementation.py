@@ -863,12 +863,39 @@ def compile_preimplementation(
     ]
     if errors:
         raise PreparationError("v3 planned contract 校验失败: " + "; ".join(errors))
-    return documents, render_brief(baseline, documents)
+    return documents, render_brief(baseline, documents, project_root=project_root)
 
 
 def _lines(values: Iterable[Any], formatter) -> list[str]:
     result = [formatter(item) for item in values]
     return result or ["- 无"]
+
+
+def _page_spec_toc_lines(project_root: Path) -> list[str]:
+    """Return TOC lines pointing at compiled page-spec MDs, or [] if not adopted.
+
+    Reads page-readiness-registry.yaml (opt-in). When adopted, each entry's
+    spec_md_path + status becomes a TOC row. Returns [] when the registry is
+    absent (caller falls back to the coverage-count display).
+    """
+    registry_path = project_root / "outputs" / "frontend" / "10_planned" / "page-readiness-registry.yaml"
+    if not registry_path.is_file():
+        return []
+    try:
+        registry = json.loads(registry_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+        return []
+    if not isinstance(registry, dict):
+        return []
+    lines: list[str] = []
+    for entry in registry.get("pages", []) or []:
+        if not isinstance(entry, dict) or not isinstance(entry.get("page_id"), str):
+            continue
+        page_id = entry["page_id"]
+        status = entry.get("status", "?")
+        md_path = entry.get("spec_md_path") or f"outputs/frontend/30_generated/page-specs/{page_id.replace('/', '-').replace(':', '-')}.md"
+        lines.append(f"- `{page_id}` [{status}] -> `{md_path}`")
+    return lines
 
 
 def _compute_source_digest(baseline: dict[str, Any], documents: dict[str, dict[str, Any]]) -> str:
@@ -886,7 +913,7 @@ def _compute_source_digest(baseline: dict[str, Any], documents: dict[str, dict[s
     return digest.hexdigest()
 
 
-def render_brief(baseline: dict[str, Any], documents: dict[str, dict[str, Any]]) -> str:
+def render_brief(baseline: dict[str, Any], documents: dict[str, dict[str, Any]], project_root: Path | None = None) -> str:
     blueprint = baseline["blueprint"]
     process = documents["process-task-interface-model"]
     assessment = documents["technical-assessment"]
@@ -911,7 +938,16 @@ def render_brief(baseline: dict[str, Any], documents: dict[str, dict[str, Any]])
     body.extend(["", "## 过程、任务与候选页面", ""])
     body.extend(_lines(process.get("tasks", []), lambda item: f"- `{item.get('id')}`：{item.get('purpose') or item.get('name') or '待补充'}；候选页面 `{item.get('page_id') or '无'}`"))
     body.extend(["", "## UI/UX 功能合同", ""])
-    body.extend(_lines(uiux.get("page_contracts", []), lambda item: f"- `{item.get('id')}`：覆盖 {sum(1 for field in PAGE_FIELDS if isinstance(item.get(field), dict) and item[field].get('value'))}/{len(PAGE_FIELDS)} 个功能维度"))
+    # When the project has adopted per-page tech specs (page-readiness-registry),
+    # render a TOC pointing at the compiled page-spec MDs for depth, instead of
+    # duplicating per-page coverage counts here (research 08-05-per-page-tech-spec,
+    # simplification S5). Fall back to the coverage-count display when not adopted.
+    page_spec_toc = _page_spec_toc_lines(project_root) if project_root is not None else []
+    if page_spec_toc:
+        body.extend(["页面级 spec 已启用，逐页深度见 page-spec MD 视图："])
+        body.extend(page_spec_toc)
+    else:
+        body.extend(_lines(uiux.get("page_contracts", []), lambda item: f"- `{item.get('id')}`：覆盖 {sum(1 for field in PAGE_FIELDS if isinstance(item.get(field), dict) and item[field].get('value'))}/{len(PAGE_FIELDS)} 个功能维度"))
     body.extend(["", "## 技术评估", ""])
     body.extend(_lines(assessment.get("assessments", []), lambda item: f"- `{item.get('id')}` [{item.get('priority')}] {item.get('technical_conflict')} → {item.get('disposition')}"))
     body.extend(["", "## BP 技术反馈", ""])

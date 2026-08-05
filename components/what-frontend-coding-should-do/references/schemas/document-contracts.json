@@ -1547,6 +1547,40 @@
         ]
       }
     },
+    "page-readiness-registry": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "pages",
+        "pages[].page_id",
+        "pages[].status",
+        "pages[].readiness",
+        "pages[].readiness.business_complete",
+        "pages[].readiness.composition_complete",
+        "pages[].readiness.interaction_complete",
+        "pages[].readiness.component_complete",
+        "pages[].readiness.state_complete",
+        "pages[].readiness.data_complete",
+        "pages[].readiness.api_complete",
+        "pages[].readiness.permission_complete",
+        "pages[].readiness.nonfunctional_complete",
+        "pages[].readiness.test_material_ready",
+        "pages[].readiness.implementation_boundary_complete"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "page-readiness-registry"
+        ],
+        "pages[].status": [
+          "DRAFT",
+          "REVIEW_READY",
+          "CONDITIONAL",
+          "READY",
+          "BLOCKED"
+        ]
+      }
+    },
     "request-and-side-effect-graph": {
       "schema_version": 1,
       "required_paths": [

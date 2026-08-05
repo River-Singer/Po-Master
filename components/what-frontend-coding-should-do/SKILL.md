@@ -47,6 +47,7 @@ python <component>/scripts/compile_frontend_governance_factsources.py --project-
 python <component>/scripts/compile_frontend_page_composition.py --project-root . [--blueprint-baseline <file>] [--confirm]
 python <component>/scripts/compile_frontend_prototype_extraction.py --project-root . [--scaffold [--confirm] | --check]
 python <component>/scripts/compile_frontend_interaction_contracts.py --project-root . [--scaffold [--confirm] | --check]
+python <component>/scripts/compile_frontend_page_spec.py --project-root . [--scaffold [--confirm] | --check]
 python <component>/scripts/compile_frontend_api_requirements.py --project-root . [--blueprint-baseline <file>] [--confirm]
 python <component>/scripts/manage_frontend_backend_source.py --project-root . init ...
 python <component>/scripts/manage_frontend_backend_source.py --project-root . audit
@@ -183,6 +184,19 @@ PoMaster governs actions, slots, navigation, and visual states, but the gesture 
 `interaction-contract-registry.yaml` binds a `trigger.type` (closed enum: click / double-click / hover / focus / blur / select / drag / drag-select / drop / context-menu / keydown / keyup) to an `action_id` and the `api_requirement_ids` it calls, scoped to a page and component. Adoption is **opt-in via file presence**: the gate is silent when the registry is absent (existing projects are not retroactively blocked) and fail-closed once a project creates it. `compile_frontend_interaction_contracts.py --scaffold --confirm` derives one entry per Screen Blueprint action with the trigger left as a TODO - the scaffold never invents which gesture triggers an action, so it deliberately fails its own gate until a human fills it.
 
 When adopted, the gate (validator + P2 `authorize`) fail-closes on: any Screen Blueprint action with no interaction binding; any interaction whose `action_id` or `api_requirement_ids` do not resolve; any interaction not `APPROVED`/`CONDITIONAL`; an invalid or TODO `trigger.type`; and a keyboard-exclusive gesture (`drag` / `drag-select` / `hover` / `context-menu` / `drop`) without a `keyboard_equivalent` (protocol 23). Protocol 30 (data-grid) makes this a MUST for grids - the canonical row-click / double-click / drag-select component.
+
+## Give every page a development-ready spec (PAGE_SPEC_READY)
+
+The macro governance (registries, interaction contracts, prototype extraction) is project-level or per-concern. The page-level aggregation layer gives each page a single "development-ready" gate and a human-readable spec, so a developer or coding agent sees - per page - what to build, which components, which states, which APIs, before code. This fills the gap between the machine-readable `screen-blueprint.yaml` (too low-level) and the task-level `FRONTEND-IMPLEMENTATION-BRIEF.md` (too coarse).
+
+Two artifacts (opt-in via file presence, like prototype-extraction and interaction-contracts):
+
+- `10_planned/page-readiness-registry.yaml` - machine-readable §18 readiness (single file, one entry per page, booleans + IDs only; no real repo paths, so it respects the planned-only constraint). The 11 readiness booleans are **derived** from existing per-page factsources (composition from screen-blueprint, interaction from interaction-contract-registry, etc.) by `compile_frontend_page_spec.py` - NOT re-gated per-concern. `scene_denominator_complete` is absent (§2 scene denominator deferred).
+- `30_generated/page-specs/<page-id>.md` - compiled human-readable MD view (§0 anti-臆想 + §14 implementation boundary + §17 unresolved + §18 readiness + §19 AI coding protocol + 附录A traceability; §3-§13/§16/§20 are references to existing factsources, per template 附录B "只引用/绑定 ID"). The MD carries the real repo paths §14 needs (which `10_planned` forbids) because it lives at `30_generated`, not `10_planned`.
+
+Adoption is **opt-in via file presence**: the gate is silent when the registry is absent (existing projects not retroactively blocked), fail-closed once a project creates it. `compile_frontend_page_spec.py --scaffold --confirm` derives one registry entry per Screen Blueprint page (status `DRAFT`, booleans derived where machine-derivable) + renders the MD view. The scaffold is merge-preserving: it never clobbers a human-set status or non-derived boolean. The gate checks **coverage** (every Screen Blueprint page has an entry) and **final_status** (READY/CONDITIONAL) - it does NOT re-implement the 11 existing P2 collectors.
+
+§14 absorbs the orphan `implementation-boundary-plan` factsource (schema existed, no producer/consumer). The BRIEF's per-page section simplifies to a TOC pointing at the page-spec MDs when the registry is adopted.
 
 ## Keep the Anatomy descriptive, not normative
 

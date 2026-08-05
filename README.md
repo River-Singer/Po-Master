@@ -4,7 +4,7 @@
 
 <p>
   <img src="https://img.shields.io/badge/Python-3.11%2B-blue?logo=python&logoColor=white" alt="Python 3.11+">
-  <img src="https://img.shields.io/badge/Tests-675%20passed-brightgreen" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-792%20passed-brightgreen" alt="Tests">
   <img src="https://img.shields.io/badge/Phase-10%20Done-blueviolet" alt="Phase 10 Done">
   <img src="https://img.shields.io/badge/SOP-Codex%20%2B%20Trellis-purple" alt="SOP Codex + Trellis">
 </p>
@@ -188,9 +188,9 @@ PoMaster 协调九个固定组件：五个核心组件承载真实交付权责�
     </tr>
     <tr>
       <td><code>what-designer-should-do</code></td>
-      <td>role skeleton</td>
-      <td>NOT_STARTED</td>
-      <td>视觉设计与 handoff；当前是 PR-1 骨架，<code>skills/</code> 为空。</td>
+      <td>role</td>
+      <td>SCAFFOLDED</td>
+      <td>视觉设计与 handoff；已挂载 <code>visual-design-execution-pack</code>（原型->表现层提取 SOP，校验由 frontend component 承担），无 <code>outputs/**</code> 写权限。</td>
     </tr>
     <tr>
       <td><code>what-documenter-should-do</code></td>
@@ -201,7 +201,7 @@ PoMaster 协调九个固定组件：五个核心组件承载真实交付权责�
   </tbody>
 </table>
 
-<p><code>状态</code>（vendored / active / role / role skeleton）只表示组件是否被挂载和可路由；<code>成熟度</code> 才表示内容做到多深。两者正交：vendored 组件可能 SCAFFOLDED（backend-hard-spec）也可能 MATURE（frontend-hard-spec），active 组件可能 NOT_STARTED（designer/documenter）也可能 OPERATIONAL（frontend-coding）。成熟度定义见 <code>manifests/components.lock.yaml</code> 的 <code>maturity</code> 字段与 <code>tests/contracts/test_maturity_model.py</code>。</p>
+<p><code>状态</code>（vendored / active / role / role skeleton）只表示组件是否被挂载和可路由；<code>成熟度</code> 才表示内容做到多深。两者正交：vendored 组件可能 SCAFFOLDED（backend-hard-spec）也可能 MATURE（frontend-hard-spec），active 组件可能 NOT_STARTED（documenter）也可能 OPERATIONAL（frontend-coding）。成熟度定义见 <code>manifests/components.lock.yaml</code> 的 <code>maturity</code> 字段与 <code>tests/contracts/test_maturity_model.py</code>。</p>
 
 ---
 
@@ -219,11 +219,12 @@ PoMaster 协调九个固定组件：五个核心组件承载真实交付权责�
 | HARDENED | 经真实项目、测试和异常场景验证 |
 | MATURE | 稳定、完整并可持续演进 |
 
-当前快照（2026-08-01）：
+当前快照（2026-08-05）：
 
 - **已做深**：BP 蓝图编译（HARDENED）、前端 Hard Spec（MATURE）、前端交付生命周期（OPERATIONAL）。
 - **已搭骨架并达到 FOUNDATIONAL**：后端 lifecycle（B0–B7 门禁 + verified artifacts 编译器）、测试角色。
-- **未动工**：视觉设计、文档交付角色（NOT_STARTED）。
+- **已挂首个 sub-skill（SCAFFOLDED）**：视觉设计角色（`visual-design-execution-pack`，校验由 frontend component 承担）。
+- **未动工**：文档交付角色（NOT_STARTED）。
 
 后端 Lane 虽已建立生命周期、模板、receiver 与语义门禁，但在真实后端项目施工前仍不应视为与前端同级成熟。
 
@@ -232,18 +233,19 @@ PoMaster 协调九个固定组件：五个核心组件承载真实交付权责�
 ## 能力拓扑图
 
 ```mermaid
-flowchart TB
-  U["User intent / task delta"] --> R["router.py<br/>recommend only, never auto-invoke"]
-  R --> N0["N0 repo / requirement audit"]
-  R --> N1["N1 BP blueprint"]
-  R --> N2["N2 visual handoff"]
-  R --> N3["N3 frontend prepare"]
-  R --> N4["N4 implementation / backend lifecycle"]
-  R --> N5["N5 quality and testing"]
-  R --> N6["N6 frontend maintain / backend receiver"]
-  R --> N7["N7 docs and deliverables"]
-  R --> N8["N8 closeout"]
-  R --> XDBG["X-DBG debug diagnosis"]
+flowchart LR
+  U["User intent / task delta"] --> R["router.py<br/>recommend only,<br/>never auto-invoke"]
+
+  R --> N0["N0 仓库/需求审查"]
+  R --> N1["N1 BP 蓝图"]
+  R --> N2["N2 视觉 handoff"]
+  R --> N3["N3 前端 prepare"]
+  R --> N4["N4 实现/后端 lifecycle"]
+  R --> N5["N5 质量与测试"]
+  R --> N6["N6 前端 maintain/后端 receiver"]
+  R --> N7["N7 文档交付"]
+  R --> N8["N8 收尾"]
+  R --> XDBG["X-DBG 调试"]
 
   N1 --> BP["what-bp-should-do<br/>outputs/bp/**"]
   N3 --> FH["frontend-hard-spec<br/>.trellis/spec/frontend/**"]
@@ -251,13 +253,13 @@ flowchart TB
   N4 --> BH["backend-hard-spec<br/>.trellis/spec/backend/**"]
   N4 --> BE["what-backend-coding-should-do<br/>outputs/backend/**"]
   N6 --> FE
-  N6 --> BR["backend receiver-only<br/>outputs/handoffs/backend-to-frontend/**"]
+  N6 --> BR["后端 receiver-only<br/>outputs/handoffs/backend-to-frontend/**"]
   N0 --> AR["what-architect-should-do<br/>check-project-structure / entropy-audit"]
   N5 --> QA["what-tester-should-do<br/>quality gate / replay / debug"]
   XDBG --> QA
-  N2 --> DS["what-designer-should-do<br/>role catalog, no outputs root"]
+  N2 --> DS["what-designer-should-do<br/>visual-design-execution-pack<br/>(无 outputs 写权限)"]
   N7 --> DOC["what-documenter-should-do<br/>role catalog, no outputs root"]
-  N8 --> TR["Trellis closeout<br/>update-spec / commit / finish-work"]
+  N8 --> TR["Trellis 收尾<br/>update-spec / commit / finish-work"]
 
   BP --> FE
   FE --> BR
@@ -317,7 +319,7 @@ PoMaster 把所有可验证事实写成机器 source（JSON-formed YAML），Mar
 | 交接 | `outputs/handoffs/` | 跨角色能力 / 接口交接 |
 | 指南 | `.trellis/spec/guides/` | 活体手册（`authority: canonical`） |
 
-前端计划层（`outputs/frontend/10_planned/`）包含完整的页面组合治理：六层全局 registry（Application Shell / Page Template / Page Anatomy / Action Placement / Navigation Transition）+ 逐页 Screen Blueprint + API 需求登记 + 组件 / 模式 / 样式归属登记 + 错误映射 / Mock 契约 / 格式化器登记。前端->后端 contract 通过 `api_requirement_traceability` 追溯 ACCEPTED 需求；维护回执通过 `post_development_output` 携带 11 项开发后清单。
+前端计划层（`outputs/frontend/10_planned/`）包含完整的页面组合治理：六层全局 registry（Application Shell / Page Template / Page Anatomy / Action Placement / Navigation Transition）+ 逐页 Screen Blueprint + API 需求登记 + 组件 / 模式 / 样式归属登记 + 依赖登记 + 错误映射 / Mock 契约 / 格式化器登记。在此基础上叠加三层 **opt-in 逐页治理**：原型双层提取（`prototype-ux-content-spec` + `prototype-visual-spec`，仅 `prototype-derived` 基线启用）、交互契约（`interaction-contract-registry`，手势->动作->接口）、页面级 spec（`page-readiness-registry` + `30_generated/page-specs/<page-id>.md` 编译视图，`PAGE_SPEC_READY`）。前端->后端 contract 通过 `api_requirement_traceability` 追溯 ACCEPTED 需求；维护回执通过 `post_development_output` 携带 11 项开发后清单。
 
 完整的输出文档总目录（每份文档的路径 / document_type / 用途 / 结构）见：
 
@@ -345,6 +347,66 @@ outputs/what-skill-will-output/README.md
 ---
 
 ## 使用流程
+
+### SOP 工作流（从左到右）
+
+下图是前端交付的完整 SOP 工作流：BP 蓝图进入 prepare lane，经一系列编译器派生计划事实源，过 P0/P1/P2 门禁后授权实现，再进 maintain lane 扫描/核对/收尾。**opt-in 门禁**（原型提取 / 交互契约 / 页面级 spec）仅在项目显式启用时 fail-closed，不回溯阻断既有项目。
+
+```mermaid
+flowchart LR
+  classDef bp fill:#e8f0fe,stroke:#1a73e8,color:#000
+  classDef opt fill:#fef7e0,stroke:#f9ab00,color:#000
+  classDef gate fill:#fce8e6,stroke:#d93025,color:#000
+  classDef fin fill:#e6f4ea,stroke:#188038,color:#000
+
+  BP["BP 蓝图<br/>00_input/blueprint-baseline.yaml"]:::bp
+
+  subgraph PREP["Prepare lane · N3 · compile_frontend_*"]
+    direction TB
+    C1["product-engineering<br/>01-09 计划模型"]
+    C2["uiux-functional-spec<br/>08 功能规格（18 页面字段）"]
+    C3["page-composition<br/>6 全局 registry + screen-blueprints/&lt;page-id&gt;.yaml"]
+    C4["governance-factsources<br/>component/pattern/style/state/vendor/dependency"]
+    C5["api-requirements<br/>api-requirement-registry"]
+    C6["prototype-extraction<br/>opt-in · prototype-derived"]:::opt
+    C7["interaction-contracts<br/>opt-in · 文件存在"]:::opt
+    C8["page-spec<br/>opt-in · page-readiness + MD 视图"]:::opt
+    C9["preimplementation<br/>FRONTEND-IMPLEMENTATION-BRIEF.md"]
+    C1 --> C2 --> C3 --> C4 --> C5 --> C6 --> C7 --> C8 --> C9
+  end
+
+  subgraph GATES["门禁 · fail-closed"]
+    direction TB
+    P0["P0 BP 有效"]
+    P1["P1 计划就绪<br/>10 维 readiness"]
+    P2["P2 实施授权<br/>11 个 collector"]
+    P0 --> P1 --> P2
+  end
+
+  CODE["P3 实现<br/>授权范围内代码 + 测试"]:::gate
+
+  subgraph MAINT["Maintain lane · N6"]
+    direction TB
+    M1["scan 实现证据"]
+    M2["reconcile 候选为 verified"]
+    M3["ui-content-truth map"]
+    M4["P4 后端 handoff 同步"]
+    M5["P5 编译 Anatomy"]
+    M6["P6 发布证据"]
+    M7["P7 收尾回执"]
+    M1 --> M2 --> M3 --> M4 --> M5 --> M6 --> M7
+  end
+
+  FIN["N8 收尾<br/>update-spec → commit → finish-work"]:::fin
+
+  BP --> PREP
+  PREP --> P0
+  P2 --> CODE
+  CODE --> MAINT
+  MAINT --> FIN
+```
+
+### Agent 交互序列
 
 ```mermaid
 sequenceDiagram
@@ -679,9 +741,9 @@ PoMaster coordinates nine fixed components: five core components with delivery a
     </tr>
     <tr>
       <td><code>what-designer-should-do</code></td>
-      <td>role skeleton</td>
-      <td>NOT_STARTED</td>
-      <td>Visual design and handoff; PR-1 skeleton with an empty <code>skills/</code> directory.</td>
+      <td>role</td>
+      <td>SCAFFOLDED</td>
+      <td>Visual design and handoff; mounts <code>visual-design-execution-pack</code> (prototype -> surface-layer extraction SOP, validation owned by the frontend component), no <code>outputs/**</code> write authority.</td>
     </tr>
     <tr>
       <td><code>what-documenter-should-do</code></td>
@@ -692,7 +754,7 @@ PoMaster coordinates nine fixed components: five core components with delivery a
   </tbody>
 </table>
 
-<p><code>Status</code> (vendored / active / role / role skeleton) only signals whether a component is mounted and routable; <code>Maturity</code> signals how deep its content runs. The two are orthogonal: a vendored component may be SCAFFOLDED (backend-hard-spec) or MATURE (frontend-hard-spec), and an active component may be NOT_STARTED (designer/documenter) or OPERATIONAL (frontend-coding). Maturity levels are defined in the <code>maturity</code> field of <code>manifests/components.lock.yaml</code> and enforced by <code>tests/contracts/test_maturity_model.py</code>.</p>
+<p><code>Status</code> (vendored / active / role / role skeleton) only signals whether a component is mounted and routable; <code>Maturity</code> signals how deep its content runs. The two are orthogonal: a vendored component may be SCAFFOLDED (backend-hard-spec) or MATURE (frontend-hard-spec), and an active component may be NOT_STARTED (documenter) or OPERATIONAL (frontend-coding). Maturity levels are defined in the <code>maturity</code> field of <code>manifests/components.lock.yaml</code> and enforced by <code>tests/contracts/test_maturity_model.py</code>.</p>
 
 ---
 
@@ -710,11 +772,12 @@ The 7-level maturity model is orthogonal to `package_status` and recorded in the
 | HARDENED | Validated on real projects with exceptions/drift handled |
 | MATURE | Stable, complete, and evolvable |
 
-Current snapshot (2026-08-01):
+Current snapshot (2026-08-05):
 
 - **Deep**: BP blueprint compilation (HARDENED), frontend Hard Spec (MATURE), frontend delivery lifecycle (OPERATIONAL).
 - **Skeleton and FOUNDATIONAL**: backend lifecycle (B0–B7 gates + verified artifacts compiler), tester role.
-- **Not started**: visual design, documenter roles (NOT_STARTED).
+- **First sub-skill mounted (SCAFFOLDED)**: visual design role (`visual-design-execution-pack`, validation owned by the frontend component).
+- **Not started**: documenter role (NOT_STARTED).
 
 The backend lane has lifecycle, templates, a receiver, and semantic gates, but its core content must not be treated as peer-mature with the frontend until a real backend project is built on it.
 
@@ -723,8 +786,9 @@ The backend lane has lifecycle, templates, a receiver, and semantic gates, but i
 ## Capability Topology
 
 ```mermaid
-flowchart TB
-  U["User intent / task delta"] --> R["router.py<br/>recommend only, never auto-invoke"]
+flowchart LR
+  U["User intent / task delta"] --> R["router.py<br/>recommend only,<br/>never auto-invoke"]
+
   R --> N0["N0 repo / requirement audit"]
   R --> N1["N1 BP blueprint"]
   R --> N2["N2 visual handoff"]
@@ -734,7 +798,7 @@ flowchart TB
   R --> N6["N6 frontend maintain / backend receiver"]
   R --> N7["N7 docs and deliverables"]
   R --> N8["N8 closeout"]
-  R --> XDBG["X-DBG debug diagnosis"]
+  R --> XDBG["X-DBG debug"]
 
   N1 --> BP["what-bp-should-do<br/>outputs/bp/**"]
   N3 --> FH["frontend-hard-spec<br/>.trellis/spec/frontend/**"]
@@ -746,7 +810,7 @@ flowchart TB
   N0 --> AR["what-architect-should-do<br/>check-project-structure / entropy-audit"]
   N5 --> QA["what-tester-should-do<br/>quality gate / replay / debug"]
   XDBG --> QA
-  N2 --> DS["what-designer-should-do<br/>role catalog, no outputs root"]
+  N2 --> DS["what-designer-should-do<br/>visual-design-execution-pack<br/>(no outputs write authority)"]
   N7 --> DOC["what-documenter-should-do<br/>role catalog, no outputs root"]
   N8 --> TR["Trellis closeout<br/>update-spec / commit / finish-work"]
 
@@ -808,7 +872,7 @@ PoMaster writes every verifiable fact as a machine source (JSON-formed YAML); Ma
 | Handoffs | `outputs/handoffs/` | Cross-role capability / interface handoff |
 | Guides | `.trellis/spec/guides/` | Living manuals (`authority: canonical`) |
 
-The frontend planned layer (`outputs/frontend/10_planned/`) carries the full page-composition governance: six global registries (Application Shell / Page Template / Page Anatomy / Action Placement / Navigation Transition) + per-page Screen Blueprint + API requirement registry + component / pattern / style-ownership registries + error mapping / mock contract / formatter registry. The frontend-to-backend contract traces ACCEPTED requirements via `api_requirement_traceability`; the maintenance receipt carries the 11-item post-development checklist via `post_development_output`.
+The frontend planned layer (`outputs/frontend/10_planned/`) carries the full page-composition governance: six global registries (Application Shell / Page Template / Page Anatomy / Action Placement / Navigation Transition) + per-page Screen Blueprint + API requirement registry + component / pattern / style-ownership registries + dependency registry + error mapping / mock contract / formatter registry. On top of this sit three **opt-in per-page governance layers**: prototype dual extraction (`prototype-ux-content-spec` + `prototype-visual-spec`, active only when the baseline is `prototype-derived`), interaction contracts (`interaction-contract-registry`, gesture -> action -> API), and the page-level spec (`page-readiness-registry` + `30_generated/page-specs/<page-id>.md` compiled view, `PAGE_SPEC_READY`). The frontend-to-backend contract traces ACCEPTED requirements via `api_requirement_traceability`; the maintenance receipt carries the 11-item post-development checklist via `post_development_output`.
 
 The complete output document catalog (path / document_type / purpose / structure for every document) lives at:
 
@@ -836,6 +900,66 @@ Frontend-proposal review remains receiver-only and writes only `outputs/handoffs
 ---
 
 ## Usage Workflow
+
+### SOP workflow (left to right)
+
+The diagram below is the full frontend delivery SOP: the BP blueprint enters the prepare lane, a chain of compilers derives the planned factsources, the P0/P1/P2 gates authorize implementation, then the maintain lane scans / reconciles / closes out. **Opt-in gates** (prototype extraction / interaction contracts / page-level spec) fail-closed only when a project explicitly adopts them; they do not retroactively block existing projects.
+
+```mermaid
+flowchart LR
+  classDef bp fill:#e8f0fe,stroke:#1a73e8,color:#000
+  classDef opt fill:#fef7e0,stroke:#f9ab00,color:#000
+  classDef gate fill:#fce8e6,stroke:#d93025,color:#000
+  classDef fin fill:#e6f4ea,stroke:#188038,color:#000
+
+  BP["BP blueprint<br/>00_input/blueprint-baseline.yaml"]:::bp
+
+  subgraph PREP["Prepare lane · N3 · compile_frontend_*"]
+    direction TB
+    C1["product-engineering<br/>01-09 planned models"]
+    C2["uiux-functional-spec<br/>08 (18 page fields)"]
+    C3["page-composition<br/>6 global registries + screen-blueprints/&lt;page-id&gt;.yaml"]
+    C4["governance-factsources<br/>component/pattern/style/state/vendor/dependency"]
+    C5["api-requirements<br/>api-requirement-registry"]
+    C6["prototype-extraction<br/>opt-in · prototype-derived"]:::opt
+    C7["interaction-contracts<br/>opt-in · file presence"]:::opt
+    C8["page-spec<br/>opt-in · page-readiness + MD view"]:::opt
+    C9["preimplementation<br/>FRONTEND-IMPLEMENTATION-BRIEF.md"]
+    C1 --> C2 --> C3 --> C4 --> C5 --> C6 --> C7 --> C8 --> C9
+  end
+
+  subgraph GATES["Gates · fail-closed"]
+    direction TB
+    P0["P0 BP valid"]
+    P1["P1 plan ready<br/>10-dim readiness"]
+    P2["P2 authorize<br/>11 collectors"]
+    P0 --> P1 --> P2
+  end
+
+  CODE["P3 implement<br/>authorized scope + tests"]:::gate
+
+  subgraph MAINT["Maintain lane · N6"]
+    direction TB
+    M1["scan implementation"]
+    M2["reconcile candidates to verified"]
+    M3["ui-content-truth map"]
+    M4["P4 backend handoff sync"]
+    M5["P5 compile Anatomy"]
+    M6["P6 release evidence"]
+    M7["P7 closeout receipt"]
+    M1 --> M2 --> M3 --> M4 --> M5 --> M6 --> M7
+  end
+
+  FIN["N8 closeout<br/>update-spec -> commit -> finish-work"]:::fin
+
+  BP --> PREP
+  PREP --> P0
+  P2 --> CODE
+  CODE --> MAINT
+  MAINT --> FIN
+```
+
+### Agent interaction sequence
 
 ```mermaid
 sequenceDiagram

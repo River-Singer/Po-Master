@@ -973,6 +973,30 @@ def _cross_check_interaction_contracts(root: Path) -> list[str]:
     return [f"interaction-contract: {msg}" for msg in report.get("errors", [])]
 
 
+def _cross_check_page_spec(root: Path) -> list[str]:
+    """页面级 tech spec 覆盖 gate（PAGE_SPEC_READY）.
+
+    Opt-in via file presence: silent when ``page-readiness-registry.yaml`` is
+    absent (existing projects are not retroactively blocked), fail-closed once
+    a project adopts it. When present, every Screen Blueprint page must have a
+    READY/CONDITIONAL entry with consistent readiness booleans. This is a
+    COVERAGE gate - it does NOT re-implement the 11 per-concern P2 collectors;
+    the readiness booleans are derived by compile_frontend_page_spec.py.
+    """
+    registry_path = root / "outputs" / "frontend" / "10_planned" / "page-readiness-registry.yaml"
+    if not registry_path.is_file():
+        return []
+    try:
+        import compile_frontend_page_spec as page_spec_module  # noqa: E402
+    except ImportError as exc:
+        return [f"页面 spec 脚本不可用，无法校验页面级就绪: {exc}"]
+    try:
+        report = page_spec_module.check_page_spec(root)
+    except Exception as exc:  # noqa: BLE001
+        return [f"页面 spec 校验失败: {exc}"]
+    return [f"page-spec: {msg}" for msg in report.get("errors", [])]
+
+
 def validate_project(root: Path, index: dict[str, Any], contracts: dict[str, Any]) -> list[str]:
     errors: list[str] = []
     documents: dict[str, dict[str, Any]] = {}
@@ -1013,6 +1037,7 @@ def validate_project(root: Path, index: dict[str, Any], contracts: dict[str, Any
     errors.extend(_cross_check_style_governance(root, documents))
     errors.extend(_cross_check_prototype_extraction(root))
     errors.extend(_cross_check_interaction_contracts(root))
+    errors.extend(_cross_check_page_spec(root))
     errors.extend(_cross_check_page_composition(root, documents))
     errors.extend(_cross_check_state_data_model_governance(root, documents))
     errors.extend(_cross_check_api_http_client_governance(root, documents))

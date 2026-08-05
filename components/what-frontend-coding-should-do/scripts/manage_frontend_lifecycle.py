@@ -813,6 +813,25 @@ def _interaction_contract_governance_errors(project_root: Path) -> list[str]:
     return validator._cross_check_interaction_contracts(project_root)
 
 
+def _page_spec_governance_errors(project_root: Path) -> list[str]:
+    """页面级 tech spec 覆盖 gate for P2 implementation authorization.
+
+    Opt-in via file presence: silent when page-readiness-registry.yaml is
+    absent, fail-closed when present. A COVERAGE gate (every Screen Blueprint
+    page has a READY/CONDITIONAL entry) - does NOT re-implement the 11
+    per-concern collectors; the readiness booleans are derived by
+    compile_frontend_page_spec.py.
+    """
+    registry_path = project_root / "outputs" / "frontend" / "10_planned" / "page-readiness-registry.yaml"
+    if not registry_path.is_file():
+        return []
+    try:
+        import validate_frontend_delivery as validator  # noqa: E402
+    except ImportError as exc:
+        return [f"页面 spec 治理脚本不可用，无法校验页面级就绪: {exc}"]
+    return validator._cross_check_page_spec(project_root)
+
+
 def _authorize_v3(
     status: dict[str, Any],
     readiness: dict[str, Any],
@@ -932,6 +951,11 @@ def _authorize_v3(
     # APPROVED with resolvable action/API refs. Silent when not adopted.
     if project_root is not None:
         errors.extend(_interaction_contract_governance_errors(project_root))
+    # 页面级 tech spec 覆盖 gate（PAGE_SPEC_READY）: opt-in via 文件存在。当项目
+    # 启用 page-readiness-registry 时，每个 Screen Blueprint 页面必须有 READY/
+    # CONDITIONAL 条目。这是覆盖 gate（不重实现 11 个 per-concern collector）。
+    if project_root is not None:
+        errors.extend(_page_spec_governance_errors(project_root))
     # 六层页面组合治理 gate (Phase 3): template/anatomy/action/navigation registry
     # consistency. Fail-closed before implementation authorization.
     if project_root is not None:

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "structure_version": 21,
+  "structure_version": 22,
   "package_name": "pomaster",
   "tree_hash_algorithm": "sha256(concat(sort(relative-posix-path + ':' + file-sha256 + LF)))",
   "authoritative_source": "pomaster",
@@ -17,7 +17,7 @@
     "what-documenter-should-do"
   ],
   "structure": {
-    "canonical_tree_sha256": "cd38e6d45783a5ab1e32bf24e7dad801cc358e61bee7d3b519423d19c96637c4",
+    "canonical_tree_sha256": "90132fc7e45433c9fc42a7b404fc75848a131cf60090ebe1e0ccdc4265b0eac1",
     "controlled_children": [
       {
         "path": ".",
@@ -454,6 +454,7 @@
           "nonfunctional-requirement-registry.schema.json",
           "observability-plan.schema.json",
           "page-anatomy-registry.schema.json",
+          "page-readiness-registry.schema.json",
           "page-template-registry.schema.json",
           "pattern-registry.schema.json",
           "performance-budget.schema.json",
@@ -515,6 +516,7 @@
           "nonfunctional-requirement-registry.schema.json",
           "observability-plan.schema.json",
           "page-anatomy-registry.schema.json",
+          "page-readiness-registry.schema.json",
           "page-template-registry.schema.json",
           "pattern-registry.schema.json",
           "performance-budget.schema.json",
@@ -589,6 +591,7 @@
           "compile_frontend_http_client_policy.py",
           "compile_frontend_interaction_contracts.py",
           "compile_frontend_page_composition.py",
+          "compile_frontend_page_spec.py",
           "compile_frontend_preimplementation.py",
           "compile_frontend_product_engineering.py",
           "compile_frontend_prototype_extraction.py",
@@ -638,6 +641,7 @@
           "compile_frontend_http_client_policy.py",
           "compile_frontend_interaction_contracts.py",
           "compile_frontend_page_composition.py",
+          "compile_frontend_page_spec.py",
           "compile_frontend_preimplementation.py",
           "compile_frontend_product_engineering.py",
           "compile_frontend_prototype_extraction.py",
