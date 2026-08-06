@@ -101,10 +101,12 @@ class InjectTests(unittest.TestCase):
         # 45 protocols + index.md = 46 flat files (v14 removed meta/ + stacks/).
         # provider_sha256 changes only on an intentional protocol content change;
         # updated 2026-08-05 when protocol 30 (data-grid) gained the interaction-state
-        # MUST (B3 of the interaction-state-governance research).
+        # MUST (B3 of the interaction-state-governance research); updated 2026-08-06
+        # when protocol 31 (performance) gained the layered performance
+        # responsibilities (PR5 性能工程骨架).
         self.assertEqual(46, len(install_files))
         self.assertEqual(
-            "9eab695a39019921763a3abc63c0755b79030d4d8b5edbbab31eca455bfbb009",
+            "e983d2e6ad3252121f3b1663cde9284b91a45311df7ad92db2fc40afaede637a",
             provider_sha256,
         )
 

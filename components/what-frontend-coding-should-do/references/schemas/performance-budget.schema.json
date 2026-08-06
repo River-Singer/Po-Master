@@ -2,12 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://pomaster.local/schemas/performance-budget.schema.json",
   "title": "PoMaster Frontend Performance Budget",
-  "description": "Machine-readable factsource for performance-budget. Lives at outputs/frontend/10_planned/performance-budget.yaml.",
+  "description": "Machine-readable factsource for performance-budget (PR5 性能工程骨架). Defines differentiated budgets per page type so performance is an architecture-time constraint, not a test-time discovery. Lives at outputs/frontend/10_planned/performance-budget.yaml. Structure: initial-load (js/css/image max, gzip-aware), route (per-page-type max-js), runtime (first-contentful-paint / interaction-ready / long-task targets), page_type_budgets (per-page-type budget templates), pages (per-page budget binding derived from Screen Blueprint page.template).",
   "type": "object",
   "required": [
     "document_type",
     "schema_version",
-    "metrics"
+    "initial_load",
+    "route",
+    "runtime",
+    "page_type_budgets"
   ],
   "properties": {
     "document_type": {
@@ -23,13 +26,37 @@
     "updated_at": {
       "type": "string"
     },
-    "metrics": {
+    "initial_load": {
+      "$ref": "#/$defs/initial-load-budget",
+      "description": "Project-wide first-screen resource budgets. Differentiated per page type via page_type_budgets; this is the default baseline."
+    },
+    "route": {
       "type": "array",
       "minItems": 0,
       "items": {
-        "$ref": "#/$defs/item"
+        "$ref": "#/$defs/route-budget"
       },
-      "description": "metrics entries for performance-budget."
+      "description": "Per-page-type route-level JS budget (max-js the route may ship). Different page types cannot share one uniform budget: a login page must be tiny, an editable workspace may be larger but MUST lazy-load."
+    },
+    "runtime": {
+      "$ref": "#/$defs/runtime-budget",
+      "description": "Runtime performance targets (first-contentful-paint, interaction-ready, long-task). Lab vs real-user measurement口径 is governed by performance-protocol, not this budget."
+    },
+    "page_type_budgets": {
+      "type": "array",
+      "minItems": 0,
+      "items": {
+        "$ref": "#/$defs/page-type-budget"
+      },
+      "description": "Differentiated budget templates per page type (e.g. PAGE.LIST / PAGE.EDITABLE_WORKSPACE / PAGE.DASHBOARD). Each entry may override initial_load / route / runtime for that page type. Seeded from page-template-registry ids; the project tightens or extends them."
+    },
+    "pages": {
+      "type": "array",
+      "minItems": 0,
+      "items": {
+        "$ref": "#/$defs/page-budget-binding"
+      },
+      "description": "Per-page budget binding derived from Screen Blueprint page.template. One entry per page; budget_ref points to the matching page_type_budgets entry (or the default baseline when no page-type-specific budget exists)."
     }
   },
   "additionalProperties": true,
@@ -38,18 +65,104 @@
       "type": "string",
       "pattern": "^[0-9a-f]{64}$"
     },
-    "item": {
+    "resource-budget": {
       "type": "object",
       "required": [
-        "id",
-        "status",
-        "name",
-        "threshold"
+        "max"
       ],
       "properties": {
-        "id": {
+        "max": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "description": "Maximum allowed size, e.g. 500KB, 2MB."
+        },
+        "unit": {
+          "type": "string",
+          "description": "Measurement unit qualifier, e.g. gzip (transfer size) or raw (decoded size). Omit when the max already states the unit."
+        }
+      },
+      "additionalProperties": true
+    },
+    "initial-load-budget": {
+      "type": "object",
+      "properties": {
+        "js": {
+          "$ref": "#/$defs/resource-budget",
+          "description": "Maximum initial JavaScript payload (prefer gzip transfer size)."
+        },
+        "css": {
+          "$ref": "#/$defs/resource-budget",
+          "description": "Maximum initial CSS payload (prefer gzip transfer size)."
+        },
+        "image": {
+          "$ref": "#/$defs/resource-budget",
+          "description": "Maximum initial image payload."
+        }
+      },
+      "additionalProperties": true
+    },
+    "route-budget": {
+      "type": "object",
+      "required": [
+        "page_type",
+        "max_js"
+      ],
+      "properties": {
+        "page_type": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Page template id this route budget applies to, e.g. PAGE.EDITABLE_WORKSPACE."
+        },
+        "max_js": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Maximum JS this route may ship, e.g. 800KB, 2MB."
+        }
+      },
+      "additionalProperties": true
+    },
+    "runtime-target": {
+      "type": "object",
+      "required": [
+        "target"
+      ],
+      "properties": {
+        "target": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Target threshold, e.g. < 1.5s, < 200ms."
+        }
+      },
+      "additionalProperties": true
+    },
+    "runtime-budget": {
+      "type": "object",
+      "properties": {
+        "first_contentful_paint": {
+          "$ref": "#/$defs/runtime-target",
+          "description": "First Contentful Paint target."
+        },
+        "interaction_ready": {
+          "$ref": "#/$defs/runtime-target",
+          "description": "Time-to-interactive / interaction-ready target."
+        },
+        "long_task": {
+          "$ref": "#/$defs/runtime-target",
+          "description": "Long-task threshold (tasks longer than this need attention)."
+        }
+      },
+      "additionalProperties": true
+    },
+    "page-type-budget": {
+      "type": "object",
+      "required": [
+        "page_type"
+      ],
+      "properties": {
+        "page_type": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Page template id this budget template applies to, e.g. PAGE.LIST, PAGE.EDITABLE_WORKSPACE."
         },
         "status": {
           "enum": [
@@ -65,22 +178,42 @@
             "SUPERSEDED"
           ]
         },
-        "description": {
-          "type": "string"
+        "initial_load": {
+          "$ref": "#/$defs/initial-load-budget"
         },
-        "name": {
+        "route": {
+          "$ref": "#/$defs/route-budget"
+        },
+        "runtime": {
+          "$ref": "#/$defs/runtime-budget"
+        },
+        "note": {
+          "type": "string",
+          "description": "Why this page type gets this budget (e.g. login must be tiny; BOM editor allows larger but MUST lazy-load)."
+        }
+      },
+      "additionalProperties": true
+    },
+    "page-budget-binding": {
+      "type": "object",
+      "required": [
+        "page_id",
+        "page_type"
+      ],
+      "properties": {
+        "page_id": {
           "type": "string",
           "minLength": 1
         },
-        "threshold": {
+        "page_type": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "description": "Screen Blueprint page.template id."
         },
-        "unit": {
-          "type": "string"
-        },
-        "actual": {
-          "type": "string"
+        "budget_ref": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The page_type this page's budget is bound to (matches a page_type_budgets entry, or the default baseline)."
         }
       },
       "additionalProperties": true

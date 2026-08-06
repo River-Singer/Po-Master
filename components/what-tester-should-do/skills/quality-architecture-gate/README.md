@@ -34,8 +34,8 @@ backend-checks 子流程（最小集，详见 `references/backend-checks.md`）�
 
 ```text
 请使用 quality-architecture-gate 检查当前项目。
-先读取业务和架构文档，生成 BUSINESS 业务测试用例与五类候选测试范围；
-在执行任何命令前，先让我确认本轮启用 CODE、ARCH、SMOKE、BUSINESS、NF 中的哪些类别及其子范围。
+先读取业务和架构文档，生成 BUSINESS 业务测试用例与八类候选测试范围；
+在执行任何命令前，先让我确认本轮启用 CODE、ARCH、SMOKE、BUSINESS、PERFORMANCE、SECURITY、COMPATIBILITY、NF 中的哪些类别及其子范围。
 ```
 
 ## 文件

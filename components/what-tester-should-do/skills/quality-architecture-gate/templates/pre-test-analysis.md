@@ -54,7 +54,7 @@
 
 ## 6. 事前结论
 
-- 推荐测试类别：CODE / ARCH / SMOKE / BUSINESS / NF
+- 推荐测试类别：CODE / ARCH / SMOKE / BUSINESS / PERFORMANCE / SECURITY / COMPATIBILITY / NF
 - CODE 候选子范围：
 - ARCH 候选子范围：
 - SMOKE 候选子范围：

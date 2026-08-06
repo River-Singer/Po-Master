@@ -34,6 +34,7 @@ Outputs (JSON-formatted YAML, parsed by the gate via ``json.loads``):
   outputs/frontend/10_planned/negative-constraint.yaml        # PR4 §15 (page actions -> 禁忌)
   outputs/frontend/10_planned/issue-register.yaml             # PR4 §17 (blueprint unresolved + readiness counts)
   outputs/frontend/10_planned/business-rule-registry.yaml     # PR4 §10 (scaffold; no structured source)
+  outputs/frontend/10_planned/performance-budget.yaml          # PR5 §21 (page-type differentiated budgets)
 
 Derive + scaffold policy:
 - blueprint_sha256 is stamped from the baseline (the documents are blueprint-bound
@@ -1092,6 +1093,127 @@ def _derive_business_rule_registry(baseline_sha: str, root: Path) -> dict[str, A
     }
 
 
+# --- PR5: performance-budget producer (§21 性能工程骨架) ----------------------
+#
+# Differentiated performance budgets per page type, so performance is an
+# architecture-time constraint rather than a test-time discovery
+# (doc/log-20260806.md §二 Performance Budget). The budget covers initial-load
+# (js/css/image max, gzip-aware), route (per-page-type max-js) and runtime
+# (first-contentful-paint / interaction-ready / long-task targets). Page-type
+# budget templates are seeded from page-template-registry ids (login/entry must
+# be tiny; editable workspace may be larger but MUST lazy-load). Per-page binding
+# is derived from Screen Blueprint page.template. blueprint_sha256 stamped;
+# merge-preserving so a human's tightened thresholds / APPROVED status survive.
+
+PAGE_TEMPLATE_REGISTRY_PATH = "outputs/frontend/10_planned/page-template-registry.yaml"
+
+# Default project-wide budgets (log-20260806.md §二). PROPOSED defaults pending
+# human confirmation; the project tightens them. Fresh dicts per call so a human
+# editing one page-type budget never aliases another entry.
+def _default_initial_load() -> dict[str, Any]:
+    return {
+        "js": {"max": "500KB", "unit": "gzip"},
+        "css": {"max": "100KB", "unit": "gzip"},
+        "image": {"max": "300KB"},
+    }
+
+
+def _default_runtime() -> dict[str, Any]:
+    return {
+        "first_contentful_paint": {"target": "< 1.5s"},
+        "interaction_ready": {"target": "< 3s"},
+        "long_task": {"target": "< 200ms"},
+    }
+
+
+# Per-page-type budget defaults: page_type -> {max_js, note}. Different page
+# types cannot share one uniform budget (login must be tiny; BOM editor allows
+# larger but MUST lazy-load). max_js is the route-level ceiling the page type may
+# ship. Mirrors the 10 default page templates (default-page-templates.yaml).
+_PAGE_TYPE_BUDGET_DEFAULTS: dict[str, dict[str, str]] = {
+    "PAGE.LIST": {"max_js": "800KB", "note": "列表页：快速进入，表格虚拟化、分页服务端化。"},
+    "PAGE.DETAIL": {"max_js": "800KB", "note": "详情页：快速进入，详情区按需懒加载。"},
+    "PAGE.FORM": {"max_js": "600KB", "note": "独立表单页：轻量，快速可交互。"},
+    "PAGE.EDITABLE_WORKSPACE": {"max_js": "2MB", "note": "复杂编辑工作台：允许较大但 MUST 路由懒加载；核心优先、非核心延迟加载。"},
+    "PAGE.MASTER_DETAIL": {"max_js": "1MB", "note": "主从页：主表虚拟化，从详情懒加载。"},
+    "PAGE.DASHBOARD": {"max_js": "1MB", "note": "首页/仪表盘：快速进入，图表懒加载。"},
+    "PAGE.WIZARD": {"max_js": "800KB", "note": "向导页：分步加载，仅当前步加载重型组件。"},
+    "PAGE.COMPARE": {"max_js": "1MB", "note": "对比页：差异计算按需，避免前端全量遍历。"},
+    "PAGE.IMPORT": {"max_js": "800KB", "note": "导入页：解析异步化，不阻塞主线程。"},
+    "PAGE.TASK_CENTER": {"max_js": "800KB", "note": "任务中心：列表虚拟化，轮询轻量。"},
+}
+
+
+def _page_template_ids(root: Path) -> list[str]:
+    """Return the page-template ids declared in page-template-registry (if present).
+
+    Falls back to the canonical default set when the registry is absent (first
+    prepare pass / page-composition not yet compiled), so the budget always
+    opens with real per-page-type templates instead of a single TODO row.
+    """
+    registry = _load_json(root.joinpath(*Path(PAGE_TEMPLATE_REGISTRY_PATH).parts))
+    ids: list[str] = []
+    if isinstance(registry, dict):
+        for template in registry.get("templates", []) or []:
+            if isinstance(template, dict) and isinstance(template.get("id"), str):
+                ids.append(template["id"])
+    return ids or list(_PAGE_TYPE_BUDGET_DEFAULTS.keys())
+
+
+def _derive_performance_budget(baseline_sha: str, root: Path) -> dict[str, Any]:
+    """Derive performance-budget (PR5 §21) from page-template-registry + Screen
+    Blueprint page.template.
+
+    Scaffolds the default initial-load/runtime budgets and one route budget +
+    page-type budget template per page-template id (differentiated: a login/entry
+    page must be tiny, an editable workspace may be larger but MUST lazy-load).
+    ``pages[]`` binds each Screen Blueprint page to its page-type budget via
+    ``page.template`` (budget_ref points to the matching page_type, or ``default``
+    when the page's template has no dedicated budget). blueprint_sha256 stamped;
+    merge-preserving so a human's tightened thresholds / APPROVED status survive
+    re-prepare. Absent screen-blueprints -> empty pages[] (budget templates still
+    seed, so the gate opens with a real budget instead of a TODO placeholder).
+    """
+    page_type_ids = _page_template_ids(root)
+    route: list[dict[str, Any]] = []
+    page_type_budgets: list[dict[str, Any]] = []
+    for page_type in page_type_ids:
+        default = _PAGE_TYPE_BUDGET_DEFAULTS.get(
+            page_type,
+            {"max_js": "1MB", "note": "TODO: 确认本页类型预算（默认 1MB 路由上限）。"},
+        )
+        route.append({"page_type": page_type, "max_js": default["max_js"]})
+        page_type_budgets.append({
+            "page_type": page_type,
+            "status": "PROPOSED",
+            "initial_load": _default_initial_load(),
+            "runtime": _default_runtime(),
+            "note": default["note"],
+        })
+    pages: list[dict[str, Any]] = []
+    for page_id, blueprint_doc in _screen_blueprint_pages(root).items():
+        page = blueprint_doc.get("page", {}) if isinstance(blueprint_doc.get("page"), dict) else {}
+        template = page.get("template")
+        page_type = template.get("id") if isinstance(template, dict) else None
+        if not isinstance(page_type, str) or not page_type:
+            continue
+        pages.append({
+            "page_id": page_id,
+            "page_type": page_type,
+            "budget_ref": page_type if page_type in page_type_ids else "default",
+        })
+    return {
+        "schema_version": 1,
+        "document_type": "performance-budget",
+        "blueprint_sha256": baseline_sha,
+        "initial_load": _default_initial_load(),
+        "route": route,
+        "runtime": _default_runtime(),
+        "page_type_budgets": page_type_budgets,
+        "pages": pages,
+    }
+
+
 def _load_contracts() -> dict[str, Any]:
     path = SCHEMA_ROOT / "document-contracts.json"
     try:
@@ -1136,6 +1258,14 @@ _MERGE_LIST_FIELDS: dict[str, dict[str, str]] = {
     "negative-constraint": {"constraints": "id"},
     "issue-register": {"issues": "id"},
     "business-rule-registry": {"rules": "id"},
+    # PR5 performance-budget: merge by page_type (page_type_budgets + route) and
+    # page_id (pages) so a human's tightened thresholds / APPROVED status /
+    # per-page budget_ref survive re-prepare; new page types / pages are added.
+    "performance-budget": {
+        "page_type_budgets": "page_type",
+        "route": "page_type",
+        "pages": "page_id",
+    },
 }
 
 
@@ -1236,6 +1366,12 @@ def compile_governance_factsources(root: Path) -> dict[str, dict[str, Any]]:
         "outputs/frontend/10_planned/negative-constraint.yaml": _derive_negative_constraint(baseline_sha, root),
         "outputs/frontend/10_planned/issue-register.yaml": _derive_issue_register(baseline_sha, root),
         "outputs/frontend/10_planned/business-rule-registry.yaml": _derive_business_rule_registry(baseline_sha, root),
+    })
+    # PR5: derive the performance-budget factsource (§21 性能工程骨架). Seeded
+    # per-page-type budgets + per-page binding from Screen Blueprint page.template.
+    # blueprint_sha256 stamped; merge-preserving so tightened thresholds survive.
+    documents.update({
+        "outputs/frontend/10_planned/performance-budget.yaml": _derive_performance_budget(baseline_sha, root),
     })
     # Merge-preserving: for each document, if the output file already exists,
     # preserve human-filled fields and only add new derived entries. This

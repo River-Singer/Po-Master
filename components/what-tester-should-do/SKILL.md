@@ -5,7 +5,7 @@ description: "Route quality-gate, testing, and debugging sub-skills for enterpri
 
 # What Tester Should Do
 
-测试与质量 role component。承接**质量门禁（N5）**与**跨阶段调试（X-DBG）**两类工作：提测前的测试计划与范围确认、五类综合验收（CODE / ARCH / SMOKE / BUSINESS / NF）、发布前的最终质量报告、以及任何阶段出现 bug 反复复现时的假设驱动调试 SOP。
+测试与质量 role component。承接**质量门禁（N5）**与**跨阶段调试（X-DBG）**两类工作：提测前的测试计划与范围确认、八类综合验收（CODE / ARCH / SMOKE / BUSINESS / PERFORMANCE / SECURITY / COMPATIBILITY / NF）、发布前的最终质量报告、以及任何阶段出现 bug 反复复现时的假设驱动调试 SOP。
 
 本 component **不持有 `outputs/**` 写权限**，也不改 `.trellis/spec/**`。sub-skill 内附的 scripts（例如 quality-gate 的 4 个 mjs）只在主 agent 与用户显式确认后执行，pomaster 自身不代跑。
 

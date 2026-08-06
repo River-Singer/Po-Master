@@ -692,6 +692,88 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         self.assertEqual(entry["status"], "APPROVED")
         self.assertEqual(entry["scope_out"], ["导出"])
 
+    # --- PR5: performance-budget producer (§21 性能工程骨架) ----------------
+
+    def test_performance_budget_seeds_default_page_type_templates(self) -> None:
+        # No page-template-registry -> seeds the canonical default page types.
+        # Budgets are differentiated (login-style pages tiny; editable workspace
+        # larger) so performance is a page-type-level constraint, not uniform.
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        pb = docs["outputs/frontend/10_planned/performance-budget.yaml"]
+        by_type = {b["page_type"]: b for b in pb["page_type_budgets"]}
+        self.assertIn("PAGE.LIST", by_type)
+        self.assertIn("PAGE.EDITABLE_WORKSPACE", by_type)
+        # Differentiated: editable workspace allows a larger route budget than list.
+        route = {r["page_type"]: r["max_js"] for r in pb["route"]}
+        self.assertNotEqual(route["PAGE.LIST"], route["PAGE.EDITABLE_WORKSPACE"])
+        # Default initial-load + runtime budgets present; status PROPOSED (pending human).
+        self.assertEqual(by_type["PAGE.LIST"]["status"], "PROPOSED")
+        self.assertIn("js", by_type["PAGE.LIST"]["initial_load"])
+        self.assertIn("first_contentful_paint", by_type["PAGE.LIST"]["runtime"])
+
+    def test_performance_budget_seeds_from_page_template_registry(self) -> None:
+        # When page-template-registry is present, budgets are seeded from its ids.
+        self.fixture.governance_path("page-template-registry.yaml").write_text(json.dumps({
+            "schema_version": 1, "document_type": "page-template-registry",
+            "blueprint_sha256": BASELINE_SHA,
+            "templates": [
+                {"id": "PAGE.LOGIN", "name_zh": "登录页", "regions": ["REGION.CONTENT"]},
+                {"id": "PAGE.DASHBOARD", "name_zh": "首页", "regions": ["REGION.CONTENT"]},
+            ],
+        }), encoding="utf-8")
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        pb = docs["outputs/frontend/10_planned/performance-budget.yaml"]
+        types = {b["page_type"] for b in pb["page_type_budgets"]}
+        self.assertEqual({"PAGE.LOGIN", "PAGE.DASHBOARD"}, types)
+        route = {r["page_type"] for r in pb["route"]}
+        self.assertEqual({"PAGE.LOGIN", "PAGE.DASHBOARD"}, route)
+
+    def test_performance_budget_per_page_binding_from_screen_blueprint(self) -> None:
+        # pages[] binds each Screen Blueprint page to its page-type budget via
+        # page.template; budget_ref points to the matching page_type (or default).
+        self.fixture.write_screen_blueprint("PAGE.X")  # template PAGE.DETAIL by default
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        pages = docs["outputs/frontend/10_planned/performance-budget.yaml"]["pages"]
+        by_page = {p["page_id"]: p for p in pages}
+        self.assertEqual(by_page["PAGE.X"]["page_type"], "PAGE.DETAIL")
+        self.assertEqual(by_page["PAGE.X"]["budget_ref"], "PAGE.DETAIL")
+
+    def test_performance_budget_validates_against_document_contracts(self) -> None:
+        # The rewritten contract requires initial_load/route/runtime/page_type_budgets
+        # (no longer the stub `metrics` list). The producer must satisfy it.
+        self.fixture.write_screen_blueprint("PAGE.X")
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        contracts = json.loads((SCHEMA_ROOT / "document-contracts.json").read_text(encoding="utf-8"))
+        vspec = importlib.util.spec_from_file_location("validate_frontend_delivery", VALIDATOR)
+        vmod = importlib.util.module_from_spec(vspec)
+        vspec.loader.exec_module(vmod)
+        doc = docs["outputs/frontend/10_planned/performance-budget.yaml"]
+        errors = vmod.validate_document("performance-budget", doc, contracts)
+        self.assertEqual(errors, [], f"validation failed: {errors}")
+
+    def test_performance_budget_merge_preserves_human_thresholds(self) -> None:
+        # Re-prepare must not clobber a human's tightened threshold / APPROVED status.
+        first = self.module.compile_governance_factsources(self.fixture.root)
+        first_pb = first["outputs/frontend/10_planned/performance-budget.yaml"]
+        # Human tightens the LIST route budget + APPROVES it.
+        for entry in first_pb["page_type_budgets"]:
+            if entry["page_type"] == "PAGE.LIST":
+                entry["status"] = "APPROVED"
+                entry["initial_load"] = {"js": {"max": "300KB", "unit": "gzip"}}
+        for entry in first_pb["route"]:
+            if entry["page_type"] == "PAGE.LIST":
+                entry["max_js"] = "400KB"
+        self.fixture.governance_path("performance-budget.yaml").write_text(
+            json.dumps(first_pb, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        # Re-prepare: human decisions survive.
+        second = self.module.compile_governance_factsources(self.fixture.root)
+        second_pb = second["outputs/frontend/10_planned/performance-budget.yaml"]
+        by_type = {b["page_type"]: b for b in second_pb["page_type_budgets"]}
+        self.assertEqual(by_type["PAGE.LIST"]["status"], "APPROVED")
+        self.assertEqual(by_type["PAGE.LIST"]["initial_load"]["js"]["max"], "300KB")
+        route = {r["page_type"]: r["max_js"] for r in second_pb["route"]}
+        self.assertEqual(route["PAGE.LIST"], "400KB")
+
     # --- missing upstream ------------------------------------------------
 
     def test_no_baseline_returns_empty_no_raise(self) -> None:
@@ -705,8 +787,9 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         # 14 governance factsources + 2 Phase-4 registries (data-model + field-semantic,
         # wired in so §6 is no longer a factsource-no-producer 缺陷) + 6 PR4 page-level
         # registries (bp-business-contract / test-fixture-plan / implementation-boundary-plan
-        # / negative-constraint / issue-register / business-rule-registry).
-        self.assertEqual(len(docs), 22)
+        # / negative-constraint / issue-register / business-rule-registry) + 1 PR5
+        # performance-budget (page-type differentiated budgets).
+        self.assertEqual(len(docs), 23)
         for path, doc in docs.items():
             self.assertEqual(doc["blueprint_sha256"], BASELINE_SHA)
         # state-ownership empty (no process model), vendor empty (no package.json),
@@ -725,6 +808,14 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         self.assertEqual(docs["outputs/frontend/10_planned/negative-constraint.yaml"]["constraints"], [])
         self.assertEqual(docs["outputs/frontend/10_planned/issue-register.yaml"]["issues"], [])
         self.assertEqual(docs["outputs/frontend/10_planned/business-rule-registry.yaml"]["rules"], [])
+        # PR5: performance-budget scaffolds default initial-load/route/runtime +
+        # page-type budget templates (no screen-blueprints -> empty pages[]).
+        pb = docs["outputs/frontend/10_planned/performance-budget.yaml"]
+        self.assertEqual(pb["document_type"], "performance-budget")
+        self.assertIn("js", pb["initial_load"])
+        self.assertIn("first_contentful_paint", pb["runtime"])
+        self.assertGreater(len(pb["page_type_budgets"]), 0)
+        self.assertEqual(pb["pages"], [])
 
     # --- validation -----------------------------------------------------
 
@@ -751,10 +842,10 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         payload = json.loads(result.stdout)
         self.assertTrue(payload["ok"])
         self.assertTrue(payload["dry_run"])
-        self.assertEqual(len(payload["changes"]), 22)
+        self.assertEqual(len(payload["changes"]), 23)
         self.assertTrue(all(c["status"] == "added" for c in payload["changes"]))
 
-    def test_confirm_writes_twenty_two_files(self) -> None:
+    def test_confirm_writes_twenty_three_files(self) -> None:
         result = _run_cli("--confirm", env_root=self.fixture.root)
         self.assertEqual(result.returncode, 0, result.stderr)
         for name in ("component-selection-register.yaml", "architecture-constraints.yaml",
@@ -766,7 +857,9 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
                      # PR4 page-level registries.
                      "bp-business-contract.yaml", "test-fixture-plan.yaml",
                      "implementation-boundary-plan.yaml", "negative-constraint.yaml",
-                     "issue-register.yaml", "business-rule-registry.yaml"):
+                     "issue-register.yaml", "business-rule-registry.yaml",
+                     # PR5 performance-budget.
+                     "performance-budget.yaml"):
             self.assertTrue(self.fixture.governance_path(name).is_file(), name)
 
     def test_confirm_is_byte_identical_and_preserves_mtime(self) -> None:

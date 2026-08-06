@@ -86,8 +86,11 @@ class BackendChecksReferenceTests(unittest.TestCase):
         self.assertTrue(self.REF_PATH.is_file(), f"missing: {self.REF_PATH}")
         self.text = self.REF_PATH.read_text(encoding="utf-8")
 
-    def test_five_categories_present(self) -> None:
-        for category in ("CODE", "ARCH", "SMOKE", "BUSINESS", "NF"):
+    def test_eight_categories_present(self) -> None:
+        # PR5: PERFORMANCE / SECURITY / COMPATIBILITY are now first-class test
+        # dimensions (split out of NF); all 8 categories must appear in backend-checks.
+        for category in ("CODE", "ARCH", "SMOKE", "BUSINESS",
+                         "PERFORMANCE", "SECURITY", "COMPATIBILITY", "NF"):
             self.assertIn(category, self.text, f"missing category: {category}")
 
     def test_layer_terms_present(self) -> None:

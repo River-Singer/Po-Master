@@ -1708,13 +1708,16 @@
       "required_paths": [
         "schema_version",
         "document_type",
-        "metrics"
+        "initial_load",
+        "route",
+        "runtime",
+        "page_type_budgets"
       ],
       "enum_paths": {
         "document_type": [
           "performance-budget"
         ],
-        "metrics[].status": [
+        "page_type_budgets[].status": [
           "UNASSESSED",
           "DRAFT",
           "PROPOSED",

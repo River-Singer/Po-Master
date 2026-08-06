@@ -21,7 +21,7 @@ description: 对前端或后端项目执行业务文档驱动、目录分层感�
 
 本 Skill 将冒烟测试作为综合验收的一部分，而不是全部。测试必须遵循“事前建模与业务用例生成 → 用户确认测试类别及各类别子范围 → 事中分类执行与取证 → 事后归因与放行”的闭环。
 
-本 Skill 的测试范围分为 `CODE` 纯代码测试、`ARCH` 架构与前后端边界审查、`SMOKE` 冒烟测试、`BUSINESS` 文档驱动业务测试和 `NF` 非功能专项。业务测试用例只决定 `BUSINESS` 的执行清单，不能代替对其他测试类别的确认。
+本 Skill 的测试范围分为 `CODE` 纯代码测试、`ARCH` 架构与前后端边界审查、`SMOKE` 冒烟测试、`BUSINESS` 文档驱动业务测试、`PERFORMANCE` 性能工程、`SECURITY` 前端安全、`COMPATIBILITY` 兼容性和 `NF` 非功能专项（剩余）。业务测试用例只决定 `BUSINESS` 的执行清单，不能代替对其他测试类别的确认。
 
 ## 2. 调用方式
 
@@ -231,7 +231,7 @@ COMPLETED
 
 开始测试前，先生成两类候选资产：
 
-1. **测试类别子范围清单**：为 `CODE`、`ARCH`、`SMOKE` 和 `NF` 列出可执行子项、执行方法、环境、风险和证据要求；
+1. **测试类别子范围清单**：为 `CODE`、`ARCH`、`SMOKE`、`BUSINESS`、`PERFORMANCE`、`SECURITY`、`COMPATIBILITY` 和 `NF` 列出可执行子项、执行方法、环境、风险和证据要求；
 2. **BUSINESS 业务测试用例**：依据业务文档生成可追溯的详细用例。
 
 纯代码测试、架构审查和冒烟测试不需要被强行伪装成业务用例 ID，但必须形成可确认的子范围清单。BUSINESS 用例必须至少包含：
@@ -256,7 +256,7 @@ BUSINESS 用例至少覆盖：
 - 状态流转、重复提交、并发和失败恢复；
 - 页面、接口与后端权威规则的一致性。
 
-测试类别清单和 BUSINESS 用例统一写入 `planning/test-cases.md`。必须分别汇总五类测试的候选范围，并单独统计 BUSINESS 的候选用例数量、P0/P1 数量、执行条件和数据写入等级。
+测试类别清单和 BUSINESS 用例统一写入 `planning/test-cases.md`。必须分别汇总八类测试的候选范围，并单独统计 BUSINESS 的候选用例数量、P0/P1 数量、执行条件和数据写入等级。
 
 #### 步骤 5：强制确认测试类别与各类别子范围
 
@@ -272,7 +272,7 @@ BUSINESS 用例至少覆盖：
 
 用户确认必须同时确定“启用哪些测试类别”和“每类测到什么程度”。例如：
 
-> 确认 CODE 全量、ARCH 全量、SMOKE 测试环境核心路由且只读、BUSINESS 仅 P0/P1 用例、NF 仅性能与大表格；允许测试账号登录，禁止生产写入。
+> 确认 CODE 全量、ARCH 全量、SMOKE 测试环境核心路由且只读、BUSINESS 仅 P0/P1 用例、PERFORMANCE 仅 bundle 与大表格、NF 仅可访问性；允许测试账号登录，禁止生产写入。
 
 也可以确认已经完整列明的推荐组合。只有完成上述确认，才可将状态改为 `SCOPE_CONFIRMED`。
 
@@ -614,7 +614,7 @@ outputs/skill-invocations/<YYYYMMDD-HHmmss>-quality-architecture-gate/
 包含：
 
 - `result-check.md` — **主报告**（承担 `report.md` 角色），按第 9 节要求的 20 项验收结果与失败项字段展开
-- `final-report.html` — **HTML 最终汇报**（承担 `summary.html` 角色），面向人类的可读仪表盘，展示放行结论、五类测试统计、关键发现与证据链接
+- `final-report.html` — **HTML 最终汇报**（承担 `summary.html` 角色），面向人类的可读仪表盘，展示放行结论、八类测试统计、关键发现与证据链接
 - `planning/` — 事前阶段产出：`pre-test-analysis.md`、`test-cases.md`、`test-scope-confirmation.md`
 - `report-data.json` — 机器可读的结构化数据，用于 HTML 渲染与后续机器审计
 - `evidence/{logs,coverage,screenshots,network,artifacts}/` — 事中阶段收集到的证据

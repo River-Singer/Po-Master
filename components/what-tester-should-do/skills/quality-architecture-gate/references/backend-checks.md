@@ -2,7 +2,7 @@
 
 当 `SKILL.md` §2.5 目标探测判定为 `backend`（或用户 `--target backend` 覆盖）时，事中执行改走本清单。本文件只列检查项与判定要点，不写具体工具调用命令——实际命令由主 agent 按项目实际配置与用户确认后执行（与 frontend-checks 保持一致：pomaster 不主动调用）。
 
-覆盖五类：CODE / ARCH / SMOKE / BUSINESS / NF。BUSINESS 与 frontend-checks 完全一致（文档驱动业务用例），本文件不重复。
+覆盖八类：CODE / ARCH / SMOKE / BUSINESS / PERFORMANCE / SECURITY / COMPATIBILITY / NF。BUSINESS 与 frontend-checks 完全一致（文档驱动业务用例），本文件不重复。PERFORMANCE / SECURITY / COMPATIBILITY 是从原 NF 拆分出的一等维度；NF 保留失败恢复与弹性等剩余非功能项。
 
 ## CODE：纯代码与工程质量
 
@@ -73,9 +73,9 @@
 
 BUSINESS 用例的字段结构、优先级、追溯要求见 `SKILL.md` §6.2 步骤 4。
 
-## NF：非功能专项
+## PERFORMANCE：性能
 
-- **性能**：
+- **接口延迟与吞吐**：
   - 核心接口 P95 / P99 延迟与吞吐量满足 SLA；
   - 慢查询（>100ms 或项目阈值）有 explain 计划，无全表扫、无 N+1、索引命中；
   - 缓存命中率与失效策略合理（穿透、雪崩、击穿有对应措施）；
@@ -86,14 +86,26 @@ BUSINESS 用例的字段结构、优先级、追溯要求见 `SKILL.md` §6.2 �
 - **慢查询与 SQL**：
   - 关键查询有 explain 结果与索引证据；
   - 无字符串拼接 SQL（防注入）；
-  - 分页避免深度偏移（OFFSET N 大 N 场景）；
-- **安全**：
-  - **注入**：SQL、NoSQL、命令、LDAP、模板注入全部用参数化或转义；
-  - **鉴权边界**：接口按角色/权限过滤，`GET /users/{id}` 类接口检查 `id` 归属；无凭证请求返回 401，权限不足返回 403；
-  - **CSRF**：状态修改接口（POST/PUT/DELETE）在 Cookie 会话模式下有 CSRF token 或 SameSite=Strict/Lax；
-  - **敏感信息**：日志、错误响应、监控指标不泄露密钥、密码、身份证、手机号、token；
-  - **审计**：写操作有审计日志（who / when / what / before / after），可追溯；
-  - **依赖漏洞**：`npm audit` / `pip-audit` / `mvn dependency-check` / `cargo audit` 无 P0/P1 未修复；
+  - 分页避免深度偏移（OFFSET N 大 N 场景）。
+
+## SECURITY：安全
+
+- **注入**：SQL、NoSQL、命令、LDAP、模板注入全部用参数化或转义；
+- **鉴权边界**：接口按角色/权限过滤，`GET /users/{id}` 类接口检查 `id` 归属；无凭证请求返回 401，权限不足返回 403；
+- **CSRF**：状态修改接口（POST/PUT/DELETE）在 Cookie 会话模式下有 CSRF token 或 SameSite=Strict/Lax；
+- **敏感信息**：日志、错误响应、监控指标不泄露密钥、密码、身份证、手机号、token；
+- **审计**：写操作有审计日志（who / when / what / before / after），可追溯；
+- **依赖漏洞**：`npm audit` / `pip-audit` / `mvn dependency-check` / `cargo audit` 无 P0/P1 未修复。
+
+## COMPATIBILITY：兼容性
+
+- **API 版本兼容**：破坏性变更走版本化与废弃窗口，旧版本客户端在窗口内可用；
+- **契约兼容**：OpenAPI / proto 定义与实现一一对应，字段新增不破坏旧消费者，字段移除走废弃流程；
+- **数据兼容**：数据库迁移脚本向前兼容（扩列可空、缩列走窗口），回滚不丢数据；
+- **运行时兼容**：目标 JDK / Python / Go / Node 版本与生产一致，无仅高版本可用的 API。
+
+## NF：非功能专项（剩余）
+
 - **失败恢复**：
   - 下游服务/DB/Redis 不可用时有超时、重试、熔断、降级；
   - 消息消费失败有死信队列或人工干预路径；

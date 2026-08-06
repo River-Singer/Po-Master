@@ -155,6 +155,9 @@ class CodeCheckTest(unittest.TestCase):
                 "project-build",
                 "smoke",
                 "business",
+                "performance",
+                "security",
+                "compatibility",
                 "nf",
             }.issubset(ids)
         )
@@ -253,6 +256,30 @@ class CodeCheckTest(unittest.TestCase):
         self.assertEqual("blocked", rows["smoke"]["status"])
         self.assertEqual("blocked", rows["nf"]["status"])
         self.assertTrue(rows["smoke"]["details"]["scope_confirmation_required"])
+        self.assertEqual([], runner.calls)
+
+    def test_pr5_manual_categories_are_blocked_until_confirmed(self) -> None:
+        # PR5: PERFORMANCE / SECURITY / COMPATIBILITY are manual environment
+        # categories (like smoke/nf). They must be selectable and blocked
+        # (scope_confirmation_required) until the user confirms scope.
+        self._write_json("package.json", {"scripts": {"lint": "eslint ."}})
+        runner = RecordingRunner()
+
+        result = run_code_check(
+            self.root,
+            "TASK",
+            "BASE..HEAD",
+            selected_ids=("performance", "security", "compatibility"),
+            confirm=True,
+            allow_local_write=True,
+            runner=runner,
+        )
+
+        rows = {row["id"]: row for row in result["checks"]}
+        for check_id in ("performance", "security", "compatibility"):
+            self.assertEqual("blocked", rows[check_id]["status"], check_id)
+            self.assertTrue(rows[check_id]["details"]["scope_confirmation_required"], check_id)
+        # external_* side effects never auto-execute in MVP.
         self.assertEqual([], runner.calls)
 
     def test_unknown_selection_is_rejected(self) -> None:

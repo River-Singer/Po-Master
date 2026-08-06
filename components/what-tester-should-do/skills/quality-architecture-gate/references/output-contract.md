@@ -51,7 +51,7 @@ outputs/skill-invocations/<timestamp>-quality-architecture-gate/
 完整技术验收记录，必须包含：
 
 - 事前、事中、事后生命周期；
-- CODE/ARCH/SMOKE/BUSINESS/NF 类别确认与执行统计；
+- CODE/ARCH/SMOKE/BUSINESS/PERFORMANCE/SECURITY/COMPATIBILITY/NF 类别确认与执行统计；
 
 - 验收边界；
 - 执行命令与真实退出状态；
@@ -84,7 +84,7 @@ outputs/skill-invocations/<timestamp>-quality-architecture-gate/
 
 - 项目、分支、提交、环境和执行时间；
 - 生命周期阶段、范围版本和用户确认记录；
-- CODE/ARCH/SMOKE/BUSINESS/NF 类别选择、子范围和执行统计；
+- CODE/ARCH/SMOKE/BUSINESS/PERFORMANCE/SECURITY/COMPATIBILITY/NF 类别选择、子范围和执行统计；
 - BUSINESS 业务用例统计；
 - 总体结论和放行阶段；
 - P0-P3 计数；

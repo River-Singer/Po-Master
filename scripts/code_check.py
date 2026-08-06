@@ -1777,7 +1777,10 @@ def _registry(context: CheckContext) -> tuple[CheckSpec, ...]:
         CheckSpec("project-build", "project build", "project manifest", "运行项目清单登记的 build 命令。", "local_workspace_effect", ("project manifest script",), project_commands["project-build"], _project_command_detector, _project_command_adapter),
         CheckSpec("smoke", "SMOKE", "environment/manual", "在目标环境执行 SMOKE 验证。", "external_read", ("explicit environment scope",), (), _manual_applicability, None),
         CheckSpec("business", "BUSINESS", "environment/manual", "使用已授权业务数据执行 BUSINESS 验收。", "external_read", ("explicit environment and data scope",), (), _manual_applicability, None),
-        CheckSpec("nf", "NF", "environment/manual", "执行性能、安全、可用性等 NF 验证。", "external_write", ("explicit environment scope and change authority",), (), _manual_applicability, None),
+        CheckSpec("performance", "PERFORMANCE", "environment/manual", "执行 PERFORMANCE 性能工程验证（浏览器运行/网络加载/代码体积/运行时/交互体验/资源生命周期/大数据）。", "external_write", ("explicit environment scope and change authority",), (), _manual_applicability, None),
+        CheckSpec("security", "SECURITY", "environment/manual", "执行 SECURITY 前端安全验证（XSS/CSRF/注入/敏感信息/依赖漏洞/鉴权边界）。", "external_write", ("explicit environment scope and change authority",), (), _manual_applicability, None),
+        CheckSpec("compatibility", "COMPATIBILITY", "environment/manual", "执行 COMPATIBILITY 兼容性验证（浏览器/设备/分辨率矩阵、polyfill、降级）。", "external_read", ("explicit environment scope",), (), _manual_applicability, None),
+        CheckSpec("nf", "NF", "environment/manual", "执行可访问性、可用性、失败恢复等剩余 NF 验证（性能/安全/兼容性已拆分为独立维度）。", "external_write", ("explicit environment scope and change authority",), (), _manual_applicability, None),
     )
 
 

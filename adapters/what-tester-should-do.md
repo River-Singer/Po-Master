@@ -1,6 +1,6 @@
 # what-tester-should-do adapter
 
-Use for enterprise Web quality gates, test planning, coverage checks, five-category acceptance (CODE / ARCH / SMOKE / BUSINESS / NF), and hypothesis-driven debugging.
+Use for enterprise Web quality gates, test planning, coverage checks, eight-category acceptance (CODE / ARCH / SMOKE / BUSINESS / PERFORMANCE / SECURITY / COMPATIBILITY / NF), and hypothesis-driven debugging.
 
 1. Read the complete `components/what-tester-should-do/SKILL.md` before applying this adapter.
 2. Route via `scripts/router.py`: when an intent maps to this role, main agent reads the role SKILL.md first, then opens a specific sub-skill's `SKILL.md` (Chinese-native under `components/<role>/skills/<skill-id>/`).

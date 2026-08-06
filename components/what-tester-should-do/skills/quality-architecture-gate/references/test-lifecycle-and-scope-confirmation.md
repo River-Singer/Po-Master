@@ -10,7 +10,7 @@
 事后：追溯 → 归因 → 覆盖复核 → 放行与回归沉淀
 ```
 
-测试范围按照 `CODE / ARCH / SMOKE / BUSINESS / NF` 五类管理，详见 `test-scope-taxonomy.md`。业务测试用例只属于 `BUSINESS` 类别，不能替代对纯代码测试、冒烟测试、架构审查和非功能专项的确认。
+测试范围按照 `CODE / ARCH / SMOKE / BUSINESS / PERFORMANCE / SECURITY / COMPATIBILITY / NF` 八类管理，详见 `test-scope-taxonomy.md`。业务测试用例只属于 `BUSINESS` 类别，不能替代对纯代码测试、冒烟测试、架构审查、性能、安全、兼容性和剩余非功能专项的确认。
 
 ## 2. 事前允许与禁止
 
@@ -88,7 +88,7 @@ AI 必须在开始测试前先展示顶层测试类别，再展示各类别子�
 
 ```text
 请确认本次测试类别与范围：
-A. 推荐组合：CODE + ARCH + SMOKE + BUSINESS(P0/P1)，NF 按项目阶段启用
+A. 推荐组合：CODE + ARCH + SMOKE + BUSINESS(P0/P1)，PERFORMANCE/SECURITY/COMPATIBILITY/NF 按项目阶段启用
 B. 仅 CODE 纯代码测试
 C. CODE + SMOKE，不执行业务测试
 D. BUSINESS 指定套件/用例，并按需附加 CODE/SMOKE
