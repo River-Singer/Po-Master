@@ -287,6 +287,43 @@ class StateDataModelValidationTests(unittest.TestCase):
         errors = [e for e in self._validate() if "直接从 api_dto" in e]
         self.assertTrue(errors)
 
+    # --- PR2: state-variable view variables[] + 10-class category acceptance ---
+
+    def test_form_permission_async_categories_accepted_by_validator(self) -> None:
+        # PR2 item 8: form/permission/async are valid state-category enum values
+        # (the 3 previously-unreachable categories). The validator must accept them.
+        self.fixture.write_state_ownership([
+            {"state_id": "S1", "category": "form", "owner": "A"},
+            {"state_id": "S2", "category": "permission", "owner": "B"},
+            {"state_id": "S3", "category": "async", "owner": "C"},
+        ])
+        errors = [e for e in self._validate() if "枚举值无效" in e and "category" in e]
+        self.assertEqual([], errors)
+
+    def test_variables_classification_accepted_by_validator(self) -> None:
+        # PR2 item 4 B: state-ownership-matrix may carry a variables[] view with
+        # classification Server/UI/Preference/Async. The validator must accept it.
+        self.fixture.write_state_ownership([{"state_id": "S1", "category": "server", "owner": "A"}])
+        doc = yaml.safe_load((self.fixture.root / "outputs/frontend/10_planned/state-ownership-matrix.yaml").read_text(encoding="utf-8"))
+        doc["variables"] = [
+            {"variable_id": "partList", "classification": "Server"},
+            {"variable_id": "selectedId", "classification": "UI"},
+            {"variable_id": "featureFlag", "classification": "Preference"},
+            {"variable_id": "uploadTask", "classification": "Async"},
+        ]
+        _write_yaml(self.fixture.root / "outputs/frontend/10_planned/state-ownership-matrix.yaml", doc)
+        errors = [e for e in self._validate() if "variables" in e and "classification" in e]
+        self.assertEqual([], errors)
+
+    def test_variables_invalid_classification_rejected(self) -> None:
+        # An invalid classification value must be rejected by the enum_paths check.
+        self.fixture.write_state_ownership([{"state_id": "S1", "category": "server", "owner": "A"}])
+        doc = yaml.safe_load((self.fixture.root / "outputs/frontend/10_planned/state-ownership-matrix.yaml").read_text(encoding="utf-8"))
+        doc["variables"] = [{"variable_id": "bad", "classification": "Unknown"}]
+        _write_yaml(self.fixture.root / "outputs/frontend/10_planned/state-ownership-matrix.yaml", doc)
+        errors = [e for e in self._validate() if "枚举值无效" in e and "variables[].classification" in e]
+        self.assertTrue(errors)
+
 
 if __name__ == "__main__":
     unittest.main()

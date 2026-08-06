@@ -37,6 +37,11 @@
           "items": {"type": "string"},
           "description": "Canonical slot order within the template, referencing PAGE_SLOT.* ids."
         },
+        "expected_states": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1},
+          "description": "Baseline expected states for this template type, e.g. [loading, success, error, empty]. The page-spec compiler unions these with states inferred from the page's Actions/API to form the expected state set; page.states (screen-blueprint) MUST be a superset of expected (missing expected = state_complete=False; extra = warning). Optional - a template without expected_states relies solely on action/API inference."
+        },
         "scroll_rule": {"type": "string", "description": "Scroll responsibility, e.g. 'content region scrolls; header sticky'."}
       },
       "additionalProperties": true

@@ -79,6 +79,10 @@ PAGE_SPECS_MD_DIR = "outputs/frontend/30_generated/page-specs"
 STATE_OWNERSHIP_PATH = "outputs/frontend/10_planned/state-ownership-matrix.yaml"
 DATA_MODEL_PATH = "outputs/frontend/10_planned/data-model-registry.yaml"
 FIELD_SEMANTIC_PATH = "outputs/frontend/10_planned/field-semantic-registry.yaml"
+# §8 state_complete tightening (PR2): expected states = page-template
+# expected_states (baseline) union action/API-inferred states. The template
+# registry is looked up by page.template.id.
+PAGE_TEMPLATE_REGISTRY_PATH = "outputs/frontend/10_planned/page-template-registry.yaml"
 
 # Readiness dimensions (template §18.1). scene_denominator_complete is now
 # included (§2): it has no machine-derivable source (screen-blueprint has no
@@ -132,6 +136,93 @@ _DIM_TO_MD_SECTION = {
 
 # Statuses that satisfy the P2 gate (page is development-ready).
 _READY_STATUSES = {"READY", "CONDITIONAL"}
+
+# State-pruning rule library (PR2 item 5 / Requirement 7, C scheme). The expected
+# state set for a page = page-template expected_states (baseline) UNION states
+# inferred from the page's Actions (semantic id prefix) and API requirements
+# (request type). Unmatched actions infer nothing (only the template baseline
+# applies). page.states (screen-blueprint) MUST be a superset of expected:
+# a missing expected state blocks state_complete (error); an extra state is a
+# warning only (does not block).
+_ACTION_STATE_RULES: tuple[tuple[tuple[str, ...], frozenset[str]], ...] = (
+    (("QUERY", "VIEW", "GET", "LIST", "SEARCH"), frozenset({"loading", "success", "error", "empty"})),
+    (("CREATE", "ADD", "EDIT", "SAVE", "SUBMIT", "UPDATE"), frozenset({"dirty", "saving", "save_failed", "conflict"})),
+    (("DELETE", "REMOVE"), frozenset({"confirm", "saving", "save_failed"})),
+    (("IMPORT", "EXPORT"), frozenset({"saving", "save_failed"})),
+)
+
+# API request type -> inferred states (secondary signal; mirrors the action rules
+# so a page with API requirements but undeclared actions still gets coverage).
+_API_TYPE_STATES: dict[str, frozenset[str]] = {
+    "query": frozenset({"loading", "success", "error", "empty"}),
+    "command": frozenset({"dirty", "saving", "save_failed", "conflict"}),
+    "async_task": frozenset({"saving", "save_failed"}),
+    "file": frozenset({"saving", "save_failed"}),
+}
+
+
+def _action_required_states(action_id: str) -> set[str]:
+    """Infer required states from an action semantic id prefix.
+
+    ``ACTION.QUERY_DETAIL`` -> prefix ``QUERY`` -> {loading, success, error,
+    empty}. The prefix is the first segment of the action suffix (before ``_`` or
+    ``-``). Unmatched prefixes infer nothing (the caller falls back to the
+    template baseline only).
+    """
+    if not isinstance(action_id, str) or not action_id:
+        return set()
+    suffix = action_id.split(".")[-1]
+    if not suffix:
+        return set()
+    prefix = re.split(r"[_\-]", suffix)[0].upper()
+    for prefixes, states in _ACTION_STATE_RULES:
+        if prefix in prefixes:
+            return set(states)
+    return set()
+
+
+def _derive_expected_states(
+    page_id: str, blueprint_doc: dict[str, Any], root: Path
+) -> set[str]:
+    """Derive the expected state set for a page (PR2 state pruning, C scheme).
+
+    expected = page-template expected_states (looked up by page.template.id in
+    page-template-registry) UNION action-inferred states (semantic id prefix
+    rule library) UNION API-type-inferred states. Returns an empty set when no
+    template expected_states are declared and no actions/APIs match the rules
+    (state_complete then degrades to the owner+lifecycle-only check).
+    """
+    page = blueprint_doc.get("page", {}) if isinstance(blueprint_doc.get("page"), dict) else {}
+    expected: set[str] = set()
+
+    # 1. Template expected_states baseline (by page.template.id).
+    template = page.get("template")
+    template_id = template.get("id") if isinstance(template, dict) else None
+    if isinstance(template_id, str) and template_id and not _is_todo(template_id):
+        template_registry = _load_json(root.joinpath(*Path(PAGE_TEMPLATE_REGISTRY_PATH).parts))
+        if isinstance(template_registry, dict):
+            for tmpl in template_registry.get("templates", []) or []:
+                if isinstance(tmpl, dict) and tmpl.get("id") == template_id:
+                    for state in tmpl.get("expected_states", []) or []:
+                        if isinstance(state, str) and state:
+                            expected.add(state)
+                    break
+
+    # 2. Action-inferred states (semantic id prefix rule library).
+    for action_entry in page.get("actions", []) or []:
+        if not isinstance(action_entry, dict):
+            continue
+        action_id = blueprint_action_id(action_entry)
+        if action_id:
+            expected |= _action_required_states(action_id)
+
+    # 3. API-type-inferred states (secondary signal).
+    for row in _extract_page_api_rows(blueprint_doc):
+        rtype = str(row.get("type") or "").strip().lower()
+        if rtype in _API_TYPE_STATES:
+            expected |= set(_API_TYPE_STATES[rtype])
+
+    return expected
 
 
 class PageSpecError(ValueError):
@@ -386,6 +477,7 @@ def _derive_readiness(
     blueprint_doc: dict[str, Any],
     interaction_cov: dict[str, bool] | None,
     facts: dict[str, dict[str, list[dict[str, Any]]]] | None = None,
+    expected_states: set[str] | None = None,
 ) -> dict[str, bool | None]:
     """Derive the readiness values for a page (three-state: bool|null).
 
@@ -398,6 +490,11 @@ def _derive_readiness(
     False for the human to confirm. The gate checks coverage + final_status:
     READY requires every NON-NULL dimension True (null = not_applicable, does
     not block); a page with False booleans is DRAFT (not READY) until confirmed.
+
+    PR2: state_complete is tightened to (has state rows) AND (every row owner
+    non-empty) AND (every row lifecycle non-empty) AND (page.states ⊇ expected).
+    ``expected`` is the pruned state set (template expected_states union
+    action/API-inferred states); a missing expected state blocks state_complete.
     """
     values: dict[str, bool | None] = {dim: False for dim in READINESS_DIMENSIONS}
     values["scene_denominator_complete"] = None  # no machine source (§2)
@@ -422,10 +519,20 @@ def _derive_readiness(
         data_rows = facts.get("data", {}).get(page_id, [])
         values["data_complete"] = bool(data_rows) and all(r.get("fields_complete") for r in data_rows)
 
+        # §8/state_complete tightened (PR2): rows exist + every owner non-empty +
+        # every lifecycle non-empty + page.states covers expected.
         state_rows = facts.get("state", {}).get(page_id, [])
-        values["state_complete"] = bool(state_rows) and all(
+        owners_ok = all(
             isinstance(r.get("owner"), str) and bool(r.get("owner", "").strip()) for r in state_rows
         )
+        lifecycle_ok = all(
+            isinstance(r.get("lifecycle"), str) and bool(r.get("lifecycle", "").strip()) for r in state_rows
+        )
+        page = blueprint_doc.get("page", {}) if isinstance(blueprint_doc.get("page"), dict) else {}
+        page_states = {str(s) for s in (page.get("states", []) or []) if isinstance(s, str)}
+        expected = expected_states or set()
+        covers_expected = expected <= page_states
+        values["state_complete"] = bool(state_rows) and owners_ok and lifecycle_ok and covers_expected
     return values
 
 
@@ -843,7 +950,10 @@ def scaffold_page_spec(root: Path) -> dict[str, dict[str, Any]]:
     md_payloads: dict[str, bytes] = {}
     for page_id, blueprint_doc in sorted(blueprint_pages.items()):
         prior = existing_by_page.get(page_id)
-        derived = _derive_readiness(page_id, blueprint_doc, interaction_cov, page_facts)
+        # PR2: derive the expected state set (template baseline + action/API
+        # inference) for the tightened state_complete check.
+        expected_states = _derive_expected_states(page_id, blueprint_doc, root)
+        derived = _derive_readiness(page_id, blueprint_doc, interaction_cov, page_facts, expected_states)
         if isinstance(prior, dict):
             # Preserve human status + non-derived values; refresh derivable ones.
             entry = dict(prior)
@@ -939,6 +1049,46 @@ def _check_coverage(document: dict[str, Any], blueprint_pages: dict[str, dict[st
             errors.append(f"Screen Blueprint 页面 {page_id} 缺少 page-readiness 条目（覆盖不完整）")
 
 
+def _state_coverage_warnings(
+    document: dict[str, Any],
+    blueprint_pages: dict[str, dict[str, Any]],
+    root: Path,
+    warnings: list[str],
+) -> None:
+    """Diagnostic state-coverage warnings (PR2 state pruning).
+
+    For each page with a Screen Blueprint, compare ``page.states`` against the
+    expected set (template expected_states + action/API inference). Missing
+    expected states are ALSO captured by ``state_complete=False`` (which blocks
+    READY); extra states are a non-blocking warning. Both are surfaced here for
+    visibility so a human can see exactly which states are missing/extra without
+    re-deriving by hand. Silent when no expected states are derivable (the rule
+    library matched nothing and the template declared no expected_states).
+    """
+    for entry in document.get("pages", []) or []:
+        if not isinstance(entry, dict):
+            continue
+        page_id = entry.get("page_id")
+        if not isinstance(page_id, str) or not page_id:
+            continue
+        blueprint_doc = blueprint_pages.get(page_id)
+        if not isinstance(blueprint_doc, dict):
+            continue
+        page = blueprint_doc.get("page", {}) if isinstance(blueprint_doc.get("page"), dict) else {}
+        page_states = {str(s) for s in (page.get("states", []) or []) if isinstance(s, str)}
+        expected = _derive_expected_states(page_id, blueprint_doc, root)
+        if not expected:
+            continue  # nothing derivable -> no coverage signal
+        missing = sorted(expected - page_states)
+        extra = sorted(page_states - expected)
+        if missing:
+            warnings.append(
+                f"页面 {page_id} page.states 缺少 expected 状态 {missing}（state_complete=False，阻断 READY）"
+            )
+        if extra:
+            warnings.append(f"页面 {page_id} page.states 多出 expected 之外的状态 {extra}（warning，不阻断）")
+
+
 def _md_section_is_todo(md_text: str, section_num: int) -> bool:
     """A page-spec MD section is 'all-TODO' if it carries a placeholder row or a
     'no entries' note (no real data bound). Used by the attest cross-check."""
@@ -1022,6 +1172,7 @@ def check_page_spec(root: Path) -> dict[str, Any]:
     report["screen_blueprint_pages"] = sorted(blueprint_pages)
     _check_coverage(document, blueprint_pages, errors)
     _attest_cross_check(document, root, errors)
+    _state_coverage_warnings(document, blueprint_pages, root, report["warnings"])
     report["page_count"] = len(document.get("pages", []) or [])
     return report
 

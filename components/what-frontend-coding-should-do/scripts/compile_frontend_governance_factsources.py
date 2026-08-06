@@ -98,6 +98,11 @@ BLUEPRINT_BASELINE_PATH = "outputs/frontend/00_input/blueprint-baseline.yaml"
 PROCESS_INTERFACE_PATH = "outputs/frontend/10_planned/02_process-task-interface.yaml"
 IMPLEMENTATION_PLAN_PATH = "outputs/frontend/10_planned/09_implementation-plan.yaml"
 DEPENDENCY_REGISTRY_PATH = "outputs/frontend/10_planned/dependency-registry.yaml"
+# data-model-registry is produced by compile_frontend_data_model (wired into this
+# orchestrator). _derive_state_ownership reads it from disk to derive the
+# state-variable view (item 4 B); on the first prepare pass it may not be on disk
+# yet -> variables=[] (tolerance), derived on the next pass.
+DATA_MODEL_PATH = "outputs/frontend/10_planned/data-model-registry.yaml"
 
 OUTPUTS: dict[str, str] = {
     "outputs/frontend/10_planned/component-selection-register.yaml": "component-selection-register",
@@ -115,6 +120,11 @@ OUTPUTS: dict[str, str] = {
 # request (idle/loading/success/error) = server state; edit = editing session;
 # mode (view/edit) = ui; business = workflow; auth = authentication;
 # route = route; config = configuration.
+# item 4 B: the 3 previously-unreachable categories (form/permission/async) are
+# now reachable via their dimension aliases (form->form; permission/authz->
+# permission; async/task->async). Before this fix, a process-task-interface
+# state with dimension="form"/"permission"/"async" fell through to the "ui"
+# default, silently mis-classifying it.
 _STATE_CATEGORY = {
     "request": "server",
     "edit": "editing",
@@ -125,6 +135,11 @@ _STATE_CATEGORY = {
     "route": "route",
     "config": "configuration",
     "configuration": "configuration",
+    "form": "form",
+    "permission": "permission",
+    "authz": "permission",
+    "async": "async",
+    "task": "async",
 }
 
 # Curated UI-vendor package names -> semantic library id. Best-effort derivation
@@ -322,12 +337,139 @@ def _derive_architecture(baseline_sha: str, root: Path) -> dict[str, Any]:
     }
 
 
-def _derive_state_ownership(baseline_sha: str, process_model: dict[str, Any] | None) -> dict[str, Any]:
+# State-variable classification (item 4 B): data-model layer -> Server/UI.
+# view/form/grid_row are presentation/editable shapes -> UI; api_dto/domain/
+# command/export are server-shaped -> Server. Preference/Async are not derivable
+# from a data-model layer alone (no configuration/async layer); Preference is
+# detected by a field-name heuristic below, Async comes from process-task-
+# interface owned_variables[] or human fill.
+_VARIABLE_UI_LAYERS = {"view", "form", "grid_row"}
+_VARIABLE_SERVER_LAYERS = {"api_dto", "domain", "command", "export"}
+# Field-name keywords that signal a configuration/preference variable (配置类字段).
+_VARIABLE_CONFIG_KEYWORDS = ("config", "flag", "setting", "preference", "theme", "env")
+
+
+def _classify_variable(field_id: str, source_field_id: str, layers: set[str]) -> str:
+    """Classify a state variable from its data-model layers + field name.
+
+    Preference wins when the field name looks like a configuration/preference
+    field (配置类字段). Otherwise UI layers (view/form/grid_row) take priority
+    over Server layers (api_dto/domain/command/export): if a field appears in a
+    view/form model it is a UI variable (rendered/edited), even if it also
+    appears in an api_dto model. Unknown layers default to UI (same default as
+    the state-category fallback).
+    """
+    name = (source_field_id or field_id).lower()
+    if any(keyword in name for keyword in _VARIABLE_CONFIG_KEYWORDS):
+        return "Preference"
+    if layers & _VARIABLE_UI_LAYERS:
+        return "UI"
+    if layers & _VARIABLE_SERVER_LAYERS:
+        return "Server"
+    return "UI"
+
+
+def _owned_variables(process_model: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """Read process-task-interface owned_variables[] (human/source-declared).
+
+    Each declared variable takes priority over the data-model-derived ones. Only
+    entries with a valid variable_id + classification (Server/UI/Preference/
+    Async) are kept; owner is optional. Returns ``[]`` when the process model
+    carries no owned_variables[].
+    """
+    if not isinstance(process_model, dict):
+        return []
+    owned = process_model.get("owned_variables")
+    if not isinstance(owned, list):
+        return []
+    result: list[dict[str, Any]] = []
+    for entry in owned:
+        if not isinstance(entry, dict):
+            continue
+        variable_id = entry.get("variable_id")
+        classification = entry.get("classification")
+        if not isinstance(variable_id, str) or not variable_id:
+            continue
+        if classification not in ("Server", "UI", "Preference", "Async"):
+            continue
+        var: dict[str, Any] = {"variable_id": variable_id, "classification": classification}
+        owner = entry.get("owner")
+        if isinstance(owner, str) and owner:
+            var["owner"] = owner
+        result.append(var)
+    return result
+
+
+def _derive_state_variables(
+    process_model: dict[str, Any] | None, root: Path
+) -> list[dict[str, Any]]:
+    """Derive the state-variable view (item 4 B) from data-model-registry fields.
+
+    One variable per unique field_id, classified by the layers it appears in
+    (view/form/grid_row -> UI; api_dto/domain/command/export -> Server) with a
+    field-name heuristic for Preference (配置类字段). process-task-interface
+    owned_variables[] (human/source-declared) take priority over the derived
+    ones. Returns ``[]`` when data-model-registry is absent (first prepare pass
+    tolerance - the registry is produced by compile_data_model in the same pass
+    and may not be on disk yet).
+    """
+    data_model = _load_json(root.joinpath(*Path(DATA_MODEL_PATH).parts))
+    # field_id -> {layers: set, source_field_id: str}
+    field_info: dict[str, dict[str, Any]] = {}
+    if isinstance(data_model, dict):
+        for model in data_model.get("models", []) or []:
+            if not isinstance(model, dict):
+                continue
+            layer = model.get("layer")
+            if not isinstance(layer, str):
+                continue
+            for ref in model.get("fields", []) or []:
+                if not isinstance(ref, dict):
+                    continue
+                field_id = ref.get("field_id")
+                if not isinstance(field_id, str) or not field_id:
+                    continue
+                info = field_info.setdefault(field_id, {"layers": set(), "source_field_id": ""})
+                info["layers"].add(layer)
+                src = ref.get("source_field_id")
+                if isinstance(src, str) and src and not info["source_field_id"]:
+                    info["source_field_id"] = src
+
+    variables: list[dict[str, Any]] = []
+    for field_id, info in field_info.items():
+        classification = _classify_variable(field_id, info["source_field_id"], info["layers"])
+        var: dict[str, Any] = {
+            "variable_id": field_id,
+            "classification": classification,
+        }
+        if info["source_field_id"]:
+            var["source_field_id"] = info["source_field_id"]
+        variables.append(var)
+
+    # process-task-interface owned_variables[] take priority over derived ones.
+    owned = _owned_variables(process_model)
+    if owned:
+        owned_ids = {v["variable_id"] for v in owned}
+        variables = [v for v in variables if v["variable_id"] not in owned_ids]
+        variables.extend(owned)
+
+    return sorted(variables, key=lambda item: item["variable_id"])
+
+
+def _derive_state_ownership(
+    baseline_sha: str, process_model: dict[str, Any] | None, root: Path
+) -> dict[str, Any]:
     """Derive state-ownership-matrix entries from process-task-interface states[].
 
     Each planned state becomes a matrix row with category mapped from its
     dimension; ``owner`` is left absent so the gate fail-closes on missing owner
     until the human assigns a unique owner per state.
+
+    item 4 B: the state-variable view ``variables[]`` is derived from
+    data-model-registry fields (layer -> Server/UI/Preference) merged with
+    process-task-interface owned_variables[] (priority). variables[] is always
+    present (possibly empty) so the merge-preserving re-prepare keeps
+    human-filled variable owners.
     """
     states: list[dict[str, Any]] = []
     if isinstance(process_model, dict):
@@ -350,11 +492,13 @@ def _derive_state_ownership(baseline_sha: str, process_model: dict[str, Any] | N
             if isinstance(value, str) and value:
                 row["value"] = value
             states.append(row)
+    variables = _derive_state_variables(process_model, root)
     return {
         "schema_version": 1,
         "document_type": "state-ownership-matrix",
         "blueprint_sha256": baseline_sha,
         "states": sorted(states, key=lambda item: item["state_id"]),
+        "variables": variables,
     }
 
 
@@ -643,7 +787,7 @@ def _load_contracts() -> dict[str, Any]:
 _MERGE_LIST_FIELDS: dict[str, dict[str, str]] = {
     "component-selection-register": {"component_selections": "id", "component_gaps": "id"},
     "architecture-constraints": {"layers": "layer"},
-    "state-ownership-matrix": {"states": "state_id"},
+    "state-ownership-matrix": {"states": "state_id", "variables": "variable_id"},
     "migration-ledger": {"items": "id"},
     "api-error-mapping": {"mappings": "error_code"},
     "mock-contract": {"scenarios": "scenario_id"},
@@ -726,7 +870,7 @@ def compile_governance_factsources(root: Path) -> dict[str, dict[str, Any]]:
     documents: dict[str, dict[str, Any]] = {
         "outputs/frontend/10_planned/component-selection-register.yaml": _derive_component_selection(baseline_sha, plan, root),
         "outputs/frontend/10_planned/architecture-constraints.yaml": _derive_architecture(baseline_sha, root),
-        "outputs/frontend/10_planned/state-ownership-matrix.yaml": _derive_state_ownership(baseline_sha, process_model),
+        "outputs/frontend/10_planned/state-ownership-matrix.yaml": _derive_state_ownership(baseline_sha, process_model, root),
         "outputs/frontend/10_planned/vendor-adapter-registry.yaml": _derive_vendor_adapters(baseline_sha, root),
         "outputs/frontend/10_planned/dependency-registry.yaml": _derive_dependency_registry(baseline_sha, root),
         "outputs/frontend/10_planned/migration-ledger.yaml": _scaffold_migration_ledger(baseline_sha),

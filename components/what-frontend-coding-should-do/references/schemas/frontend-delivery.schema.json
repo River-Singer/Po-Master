@@ -505,8 +505,23 @@
       "properties": {
         "document_type": {
           "const": "process-task-interface-model"
+        },
+        "owned_variables": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/owned-variable"},
+          "description": "Human/source-declared state variables (item 4 B). Each takes priority over the data-model-derived variables[] in state-ownership-matrix. Optional."
         }
       }
+    },
+    "owned-variable": {
+      "type": "object",
+      "required": ["variable_id", "classification"],
+      "properties": {
+        "variable_id": {"type": "string", "minLength": 1, "description": "Stable variable identifier, e.g. partList / selectedVehicleId / featureFlag."},
+        "classification": {"enum": ["Server", "UI", "Preference", "Async"], "description": "Variable ownership class. Server=backend-persisted; UI=component/page-local; Preference=user preference; Async=async task/queue state."},
+        "owner": {"type": "string", "description": "The single owner of this variable, e.g. Pinia:bucStore. Optional."}
+      },
+      "additionalProperties": true
     },
     "technical-assessment": {
       "allOf": [

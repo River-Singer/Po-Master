@@ -14,11 +14,32 @@
       "type": "array",
       "items": {"$ref": "#/$defs/state"},
       "description": "One row per declared state. Every state MUST declare owner; owners MUST be unique across the matrix."
+    },
+    "variables": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/variable"},
+      "description": "State VARIABLE view (orthogonal to states[] machine states). One row per declared state variable (partList/selectedVehicleId/...) classified Server/UI/Preference/Async so ownership is decided per-variable, not per-machine-state. Optional (older projects may omit it). Derived by compile_frontend_governance_factsources from data-model-registry fields (layer->classification) merged with process-task-interface owned_variables[]."
     }
   },
   "additionalProperties": true,
   "$defs": {
     "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "variable-classification": {
+      "enum": ["Server", "UI", "Preference", "Async"],
+      "description": "State variable ownership classification (orthogonal to state-category). Server=backend-persisted/server-cache; UI=component/page-local (selection/tab/form-field); Preference=user preference persisted locally (theme/locale/flag); Async=async task/queue state."
+    },
+    "variable": {
+      "type": "object",
+      "required": ["variable_id", "classification"],
+      "properties": {
+        "variable_id": {"type": "string", "minLength": 1, "description": "Stable variable identifier. When derived from data-model-registry this is the field_id (e.g. API_REQ.X.GET.partList); when human-declared via process-task-interface owned_variables[] it is the source variable name."},
+        "classification": {"$ref": "#/$defs/variable-classification"},
+        "owner": {"type": "string", "description": "The single owner of this variable, e.g. Pinia:bucStore / page-ref / localStorage. Optional on derived rows (filled by human); the gate does not fail-closed on a missing variable owner in PR2."},
+        "storage": {"type": "string", "description": "Where the variable lives, e.g. server-cache, pinia-store, page-ref, url-query, localStorage."},
+        "source_field_id": {"type": "string", "description": "The data-model-registry field_id this variable was derived from (when derived). Optional."}
+      },
+      "additionalProperties": true
+    },
     "state-category": {
       "enum": ["server", "editing", "ui", "form", "permission", "workflow", "async", "authentication", "route", "configuration"],
       "description": "10-class state ownership model. server=backend-persisted; editing=unsaved user edits; ui=tab/dialog/expand/selected-row; form=field values/validation/touched; permission=can-view/can-edit/can-execute; workflow=draft/submit/approve/archive; async=queued/running/complete/failed task; authentication=login/session/token identity; route=URL/path params; configuration=feature flags/env/deployment settings."

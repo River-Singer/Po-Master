@@ -51,7 +51,8 @@ class _PageSpecFixture:
 
     def write_screen_blueprint(self, page_id: str, template_id: str = "PAGE.DETAIL",
                                actions: list[str] | None = None, regions: list | None = None,
-                               api_requirements: list | None = None) -> None:
+                               api_requirements: list | None = None,
+                               states: list[str] | None = None) -> None:
         safe = page_id.replace("/", "-").replace(":", "-")
         _write(self.planned / "screen-blueprints" / f"{safe}.yaml", {
             "schema_version": 1, "document_type": "screen-blueprint",
@@ -59,7 +60,7 @@ class _PageSpecFixture:
             "page": {
                 "id": page_id, "status": "APPROVED", "template": {"id": template_id},
                 "regions": regions if regions is not None else [{"id": "REGION.CONTENT", "slots": {}}],
-                "states": ["ready"],
+                "states": states if states is not None else ["ready"],
                 "actions": [{"action": a} for a in (actions or [])],
                 "api_requirements": api_requirements if api_requirements is not None else [],
             },
@@ -84,6 +85,12 @@ class _PageSpecFixture:
         _write(self.planned / "state-ownership-matrix.yaml", {
             "schema_version": 1, "document_type": "state-ownership-matrix",
             "blueprint_sha256": BASELINE_SHA, "states": rows,
+        })
+
+    def write_page_template_registry(self, templates: list[dict]) -> None:
+        _write(self.planned / "page-template-registry.yaml", {
+            "schema_version": 1, "document_type": "page-template-registry",
+            "blueprint_sha256": BASELINE_SHA, "templates": templates,
         })
 
     def write_data_model(self, models: list[dict], fields: list[dict]) -> None:
@@ -338,15 +345,19 @@ class PageSpecDerivationTests(unittest.TestCase):
 
     def test_readiness_booleans_derive_from_registries(self) -> None:
         # A page with complete component/api/state/data -> 4 booleans True.
+        # PR2: state_complete now also requires lifecycle non-empty + page.states
+        # covering expected (the query API infers loading/success/error/empty).
         self.fixture.write_component_registry(["DATA.TABLE"])
         self.fixture.write_screen_blueprint(
             "PAGE.X",
             regions=[{"id": "REGION.CONTENT", "component": "DATA.TABLE"}],
             api_requirements=[{"id": "API_REQ.X.GET", "type": "query", "method": "GET",
                                "path": "/x", "status": "ACCEPTED"}],
+            states=["loading", "success", "error", "empty"],
         )
         self.fixture.write_state_ownership([
-            {"state_id": "STATE.X", "page_id": "PAGE.X", "category": "server", "owner": "store"},
+            {"state_id": "STATE.X", "page_id": "PAGE.X", "category": "server",
+             "owner": "store", "lifecycle": "invalidated on save"},
         ])
         self.fixture.write_data_model(
             models=[{"id": "MODEL.X", "page_id": "PAGE.X", "layer": "api_dto",
@@ -374,6 +385,121 @@ class PageSpecDerivationTests(unittest.TestCase):
         self.assertFalse(readiness["api_complete"])
         self.assertFalse(readiness["state_complete"])
         self.assertFalse(readiness["data_complete"])
+
+    # --- PR2: state_complete tightening + state pruning (items 6, 7) --------
+
+    def test_state_complete_requires_lifecycle_non_empty(self) -> None:
+        # PR2 item 6: a state row with owner but no lifecycle -> state_complete=False.
+        self.fixture.write_screen_blueprint(
+            "PAGE.X", states=["ready"],
+            api_requirements=[{"id": "API_REQ.X.GET", "type": "query", "status": "ACCEPTED"}],
+        )
+        self.fixture.write_state_ownership([
+            {"state_id": "STATE.X", "page_id": "PAGE.X", "category": "server", "owner": "store"},
+        ])
+        result = self.module.scaffold_page_spec(self.fixture.root)
+        readiness = next(e for e in result["registry"][
+            "outputs/frontend/10_planned/page-readiness-registry.yaml"]["pages"]
+            if e["page_id"] == "PAGE.X")["readiness"]
+        self.assertFalse(readiness["state_complete"])
+
+    def test_state_complete_requires_page_states_cover_expected(self) -> None:
+        # PR2 item 7: a query API infers {loading,success,error,empty}; a page
+        # whose page.states is missing them -> state_complete=False even with
+        # owner+lifecycle filled.
+        self.fixture.write_screen_blueprint(
+            "PAGE.X", states=["ready"],  # missing loading/success/error/empty
+            api_requirements=[{"id": "API_REQ.X.GET", "type": "query", "status": "ACCEPTED"}],
+        )
+        self.fixture.write_state_ownership([
+            {"state_id": "STATE.X", "page_id": "PAGE.X", "category": "server",
+             "owner": "store", "lifecycle": "invalidated on save"},
+        ])
+        result = self.module.scaffold_page_spec(self.fixture.root)
+        readiness = next(e for e in result["registry"][
+            "outputs/frontend/10_planned/page-readiness-registry.yaml"]["pages"]
+            if e["page_id"] == "PAGE.X")["readiness"]
+        self.assertFalse(readiness["state_complete"])
+
+    def test_state_complete_passes_when_page_states_cover_expected(self) -> None:
+        # Same page but page.states covers the inferred expected set -> True.
+        self.fixture.write_screen_blueprint(
+            "PAGE.X", states=["loading", "success", "error", "empty"],
+            api_requirements=[{"id": "API_REQ.X.GET", "type": "query", "status": "ACCEPTED"}],
+        )
+        self.fixture.write_state_ownership([
+            {"state_id": "STATE.X", "page_id": "PAGE.X", "category": "server",
+             "owner": "store", "lifecycle": "invalidated on save"},
+        ])
+        result = self.module.scaffold_page_spec(self.fixture.root)
+        readiness = next(e for e in result["registry"][
+            "outputs/frontend/10_planned/page-readiness-registry.yaml"]["pages"]
+            if e["page_id"] == "PAGE.X")["readiness"]
+        self.assertTrue(readiness["state_complete"])
+
+    def test_action_prefix_infers_required_states(self) -> None:
+        # PR2 rule library: ACTION.EDIT infers {dirty,saving,save_failed,conflict};
+        # ACTION.DELETE infers {confirm,saving,save_failed}. The fixture page
+        # starts with ACTION.EDIT (from __init__); verify the inference directly.
+        self.assertEqual(
+            self.module._action_required_states("ACTION.EDIT"),
+            {"dirty", "saving", "save_failed", "conflict"},
+        )
+        self.assertEqual(
+            self.module._action_required_states("ACTION.QUERY_DETAIL"),
+            {"loading", "success", "error", "empty"},
+        )
+        self.assertEqual(
+            self.module._action_required_states("ACTION.DELETE"),
+            {"confirm", "saving", "save_failed"},
+        )
+        self.assertEqual(
+            self.module._action_required_states("ACTION.EXPORT_ALL"),
+            {"saving", "save_failed"},
+        )
+        # Unmatched action infers nothing.
+        self.assertEqual(self.module._action_required_states("ACTION.WEIRD"), set())
+
+    def test_template_expected_states_form_baseline(self) -> None:
+        # PR2 item 7: page-template expected_states is the baseline; union with
+        # action/API inference. Here the template declares expected_states and
+        # the page covers them (no query API) -> state_complete True.
+        self.fixture.write_page_template_registry([
+            {"id": "PAGE.DETAIL", "name_zh": "详情页",
+             "regions": ["REGION.CONTENT"], "expected_states": ["loading", "success", "error"]},
+        ])
+        self.fixture.write_screen_blueprint(
+            "PAGE.X", template_id="PAGE.DETAIL", states=["loading", "success", "error", "ready"],
+        )
+        self.fixture.write_state_ownership([
+            {"state_id": "STATE.X", "page_id": "PAGE.X", "category": "server",
+             "owner": "store", "lifecycle": "invalidated on save"},
+        ])
+        result = self.module.scaffold_page_spec(self.fixture.root)
+        readiness = next(e for e in result["registry"][
+            "outputs/frontend/10_planned/page-readiness-registry.yaml"]["pages"]
+            if e["page_id"] == "PAGE.X")["readiness"]
+        self.assertTrue(readiness["state_complete"])
+
+    def test_state_coverage_warnings_for_missing_and_extra(self) -> None:
+        # PR2: check_page_spec surfaces missing (blocking) + extra (non-blocking)
+        # state coverage as warnings. The fixture page has ACTION.EDIT (infers
+        # dirty/saving/save_failed/conflict) but page.states=["ready"].
+        self.fixture.write_registry([self.fixture.entry("PAGE.X", status="DRAFT")])
+        report = self.module.check_page_spec(self.fixture.root)
+        missing_warning = any("缺少 expected" in w and "PAGE.X" in w for w in report["warnings"])
+        extra_warning = any("多出 expected" in w and "PAGE.X" in w for w in report["warnings"])
+        self.assertTrue(missing_warning, f"expected missing-state warning, got: {report['warnings']}")
+        self.assertTrue(extra_warning, f"expected extra-state warning, got: {report['warnings']}")
+
+    def test_state_coverage_silent_when_no_expected_derivable(self) -> None:
+        # No actions/APIs that match the rule library + no template expected_states
+        # -> no expected set -> no coverage warnings (state_complete degrades to
+        # owner+lifecycle only).
+        self.fixture.write_screen_blueprint("PAGE.X", actions=[], states=["ready"])
+        self.fixture.write_registry([self.fixture.entry("PAGE.X", status="DRAFT")])
+        report = self.module.check_page_spec(self.fixture.root)
+        self.assertFalse(any("expected" in w for w in report["warnings"]))
 
     def test_data_model_producer_wired_into_governance_orchestrator(self) -> None:
         # B-layer: compile_governance_factsources now produces §6 registries.

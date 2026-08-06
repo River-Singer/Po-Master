@@ -77,7 +77,7 @@ class _Fixture:
             "blueprint": {"id": "BP-1", "version": "1.0.0", "sha256": sha, "approval_state": "approved", "effective_state": "effective"},
         }), encoding="utf-8")
 
-    def write_process_interface(self, states=None) -> None:
+    def write_process_interface(self, states=None, owned_variables=None) -> None:
         doc = {
             "schema_version": 3, "document_type": "process-task-interface-model",
             "blueprint_sha256": BASELINE_SHA, "processes": [], "tasks": [],
@@ -89,7 +89,17 @@ class _Fixture:
             ],
             "transitions": [],
         }
+        if owned_variables is not None:
+            doc["owned_variables"] = owned_variables
         (self.root / "outputs/frontend/10_planned/02_process-task-interface.yaml").write_text(json.dumps(doc), encoding="utf-8")
+
+    def write_data_model(self, models) -> None:
+        """Write a data-model-registry.yaml to disk (simulates a prior prepare pass
+        so _derive_state_ownership can derive the variables[] view from it)."""
+        (self.root / "outputs/frontend/10_planned/data-model-registry.yaml").write_text(json.dumps({
+            "schema_version": 1, "document_type": "data-model-registry",
+            "blueprint_sha256": BASELINE_SHA, "models": models,
+        }), encoding="utf-8")
 
     def write_package_json(self, deps=None) -> None:
         (self.root / "package.json").write_text(json.dumps({"dependencies": deps if deps is not None else {"ag-grid-vue3": "31.0.0", "element-plus": "2.7.0", "vite": "5.0.0"}}), encoding="utf-8")
@@ -122,6 +132,120 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         # owner is left absent (gate fail-closed on missing owner until human fills it)
         self.assertFalse(any("owner" in s for s in states))
         self.assertEqual(docs["outputs/frontend/10_planned/state-ownership-matrix.yaml"]["blueprint_sha256"], BASELINE_SHA)
+
+    # --- PR2: _STATE_CATEGORY 3 unreachable categories now reachable (item 8) ---
+
+    def test_state_category_form_permission_async_reachable(self) -> None:
+        # PR2 item 8: dimension="form"/"permission"/"authz"/"async"/"task" used to
+        # fall through to the "ui" default; now they map to form/permission/async.
+        self.fixture.write_process_interface(states=[
+            {"id": "UISTATE-form", "page_id": "PAGE.BUC_DETAIL", "dimension": "form", "value": "touched"},
+            {"id": "UISTATE-perm", "page_id": "PAGE.BUC_DETAIL", "dimension": "permission", "value": "can-edit"},
+            {"id": "UISTATE-authz", "page_id": "PAGE.BUC_DETAIL", "dimension": "authz", "value": "denied"},
+            {"id": "UISTATE-async", "page_id": "PAGE.BUC_DETAIL", "dimension": "async", "value": "running"},
+            {"id": "UISTATE-task", "page_id": "PAGE.BUC_DETAIL", "dimension": "task", "value": "queued"},
+        ])
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        by_id = {s["state_id"]: s for s in docs[
+            "outputs/frontend/10_planned/state-ownership-matrix.yaml"]["states"]}
+        self.assertEqual(by_id["UISTATE-form"]["category"], "form")
+        self.assertEqual(by_id["UISTATE-perm"]["category"], "permission")
+        self.assertEqual(by_id["UISTATE-authz"]["category"], "permission")
+        self.assertEqual(by_id["UISTATE-async"]["category"], "async")
+        self.assertEqual(by_id["UISTATE-task"]["category"], "async")
+
+    # --- PR2: state-variable view variables[] (item 4 B) -------------------
+
+    def test_variables_derived_from_data_model_by_layer(self) -> None:
+        # PR2 item 4 B: variables[] derived from data-model-registry fields,
+        # classified by layer (view/form->UI; api_dto/domain/command->Server).
+        # One variable per unique field_id (dedup across models), UI layers win.
+        self.fixture.write_process_interface(states=[])
+        self.fixture.write_data_model([
+            {"id": "MODEL.X.DTO", "page_id": "PAGE.BUC_DETAIL", "layer": "api_dto",
+             "fields": [{"field_id": "F.X.NAME", "source_field_id": "name"},
+                        {"field_id": "F.X.FLAG", "source_field_id": "featureFlag"}]},
+            {"id": "MODEL.X.VIEW", "page_id": "PAGE.BUC_DETAIL", "layer": "view",
+             "fields": [{"field_id": "F.X.NAME"}]},
+            {"id": "MODEL.X.FORM", "page_id": "PAGE.BUC_DETAIL", "layer": "form",
+             "fields": [{"field_id": "F.X.NAME"}]},
+        ])
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        variables = docs["outputs/frontend/10_planned/state-ownership-matrix.yaml"]["variables"]
+        by_var = {v["variable_id"]: v for v in variables}
+        # F.X.NAME appears in api_dto (Server) + view/form (UI) -> UI wins.
+        self.assertEqual(by_var["F.X.NAME"]["classification"], "UI")
+        self.assertEqual(by_var["F.X.NAME"]["source_field_id"], "name")
+        # F.X.FLAG (featureFlag) -> Preference via the config-keyword heuristic.
+        self.assertEqual(by_var["F.X.FLAG"]["classification"], "Preference")
+        # variables[] is always present (possibly empty) for merge-preserving.
+        self.assertIn("variables", docs["outputs/frontend/10_planned/state-ownership-matrix.yaml"])
+
+    def test_variables_empty_when_data_model_absent(self) -> None:
+        # First prepare pass: data-model-registry not on disk yet -> variables=[].
+        self.fixture.write_process_interface(states=[])
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        self.assertEqual(docs["outputs/frontend/10_planned/state-ownership-matrix.yaml"]["variables"], [])
+
+    def test_owned_variables_take_priority_over_derived(self) -> None:
+        # PR2 item 8: process-task-interface owned_variables[] take priority over
+        # data-model-derived ones (same variable_id -> owned wins).
+        self.fixture.write_process_interface(
+            states=[],
+            owned_variables=[
+                {"variable_id": "F.X.NAME", "classification": "Server", "owner": "Pinia:store"},
+                {"variable_id": "MANUAL.VAR", "classification": "Async"},
+            ],
+        )
+        self.fixture.write_data_model([
+            {"id": "MODEL.X.VIEW", "page_id": "PAGE.BUC_DETAIL", "layer": "view",
+             "fields": [{"field_id": "F.X.NAME", "source_field_id": "name"}]},
+        ])
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        by_var = {v["variable_id"]: v for v in docs[
+            "outputs/frontend/10_planned/state-ownership-matrix.yaml"]["variables"]}
+        # F.X.NAME: derived would be UI, but owned declares Server -> Server wins.
+        self.assertEqual(by_var["F.X.NAME"]["classification"], "Server")
+        self.assertEqual(by_var["F.X.NAME"]["owner"], "Pinia:store")
+        # Manual variable carried through.
+        self.assertEqual(by_var["MANUAL.VAR"]["classification"], "Async")
+
+    def test_variables_merge_preserves_human_owners(self) -> None:
+        # Re-prepare must not clobber a human-filled variable owner (defect A).
+        self.fixture.write_process_interface(states=[])
+        self.fixture.write_data_model([
+            {"id": "MODEL.X.DTO", "page_id": "PAGE.BUC_DETAIL", "layer": "api_dto",
+             "fields": [{"field_id": "F.X.NAME", "source_field_id": "name"}]},
+        ])
+        first = self.module.compile_governance_factsources(self.fixture.root)
+        first_reg = first["outputs/frontend/10_planned/state-ownership-matrix.yaml"]
+        # Human fills an owner for the derived variable.
+        for var in first_reg["variables"]:
+            if var["variable_id"] == "F.X.NAME":
+                var["owner"] = "src/stores/name"
+        self.fixture.governance_path("state-ownership-matrix.yaml").write_text(
+            json.dumps(first_reg, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        # Re-prepare: human owner survives.
+        second = self.module.compile_governance_factsources(self.fixture.root)
+        by_var = {v["variable_id"]: v for v in second[
+            "outputs/frontend/10_planned/state-ownership-matrix.yaml"]["variables"]}
+        self.assertEqual(by_var["F.X.NAME"]["owner"], "src/stores/name")
+
+    def test_variables_validate_against_classification_enum(self) -> None:
+        # document-contracts enum_paths now includes variables[].classification.
+        self.fixture.write_process_interface(states=[])
+        self.fixture.write_data_model([
+            {"id": "MODEL.X.DTO", "page_id": "PAGE.BUC_DETAIL", "layer": "api_dto",
+             "fields": [{"field_id": "F.X.NAME", "source_field_id": "name"}]},
+        ])
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        contracts = json.loads((SCHEMA_ROOT / "document-contracts.json").read_text(encoding="utf-8"))
+        vspec = importlib.util.spec_from_file_location("validate_frontend_delivery", VALIDATOR)
+        vmod = importlib.util.module_from_spec(vspec)
+        vspec.loader.exec_module(vmod)
+        doc = docs["outputs/frontend/10_planned/state-ownership-matrix.yaml"]
+        errors = vmod.validate_document("state-ownership-matrix", doc, contracts)
+        self.assertEqual(errors, [], f"validation failed: {errors}")
 
     def test_vendor_adapters_derived_from_package_json(self) -> None:
         self.fixture.write_package_json()

@@ -942,6 +942,12 @@
           "authentication",
           "route",
           "configuration"
+        ],
+        "variables[].classification": [
+          "Server",
+          "UI",
+          "Preference",
+          "Async"
         ]
       }
     },
