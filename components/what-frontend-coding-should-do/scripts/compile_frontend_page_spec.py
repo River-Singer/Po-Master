@@ -33,7 +33,10 @@ The readiness booleans are DERIVED from existing per-page factsources
 (screen-blueprint, interaction-contract-registry, etc.) - NOT re-gated
 per-concern. The gate checks COVERAGE (every Screen Blueprint page has an
 entry) and final_status (READY/CONDITIONAL), never re-implementing the 11
-existing P2 collectors. scene_denominator_complete is absent (§2 deferred).
+existing P2 collectors. Readiness values are three-state (bool|null): null
+means not_applicable (e.g. scene_denominator_complete has no machine source,
+or interaction governance is not adopted) and does NOT block READY; READY
+requires every non-null dimension True.
 
 §14 absorbs the orphan implementation-boundary-plan factsource (which had a
 schema but no producer/consumer).
@@ -45,6 +48,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -76,10 +80,13 @@ STATE_OWNERSHIP_PATH = "outputs/frontend/10_planned/state-ownership-matrix.yaml"
 DATA_MODEL_PATH = "outputs/frontend/10_planned/data-model-registry.yaml"
 FIELD_SEMANTIC_PATH = "outputs/frontend/10_planned/field-semantic-registry.yaml"
 
-# Readiness dimensions (template §18.1, minus scene_denominator_complete which
-# is deferred with §2). Order matches the schema's required list.
+# Readiness dimensions (template §18.1). scene_denominator_complete is now
+# included (§2): it has no machine-derivable source (screen-blueprint has no
+# scenes field), so it defaults to None (not_applicable) for human attest.
+# Order matches the schema's required list (§1, §2, §3, ...).
 READINESS_DIMENSIONS = (
     "business_complete",
+    "scene_denominator_complete",
     "composition_complete",
     "interaction_complete",
     "component_complete",
@@ -91,6 +98,37 @@ READINESS_DIMENSIONS = (
     "test_material_ready",
     "implementation_boundary_complete",
 )
+
+# Dimensions this compiler can DERIVE from existing per-page factsources. These
+# are refreshed on every re-scaffold; the rest are human-confirmed and preserved
+# (merge-preserving). scene_denominator_complete is intentionally NOT here (no
+# machine source - human attest, default null/not_applicable).
+_DERIVABLE_DIMS = (
+    "composition_complete",
+    "interaction_complete",
+    "component_complete",
+    "api_complete",
+    "data_complete",
+    "state_complete",
+)
+
+# Dimension -> page-spec MD section number (the "## N." header). Used by the
+# attest cross-check: a human-attested True dimension must be backed by a
+# non-TODO MD section (or its factsource), preventing false attestation.
+_DIM_TO_MD_SECTION = {
+    "business_complete": 1,
+    "scene_denominator_complete": 2,
+    "composition_complete": 3,
+    "interaction_complete": 4,
+    "component_complete": 5,
+    "data_complete": 6,
+    "api_complete": 7,
+    "state_complete": 8,
+    "permission_complete": 9,
+    "nonfunctional_complete": 12,
+    "test_material_ready": 13,
+    "implementation_boundary_complete": 14,
+}
 
 # Statuses that satisfy the P2 gate (page is development-ready).
 _READY_STATUSES = {"READY", "CONDITIONAL"}
@@ -259,19 +297,21 @@ def _load_page_facts(root: Path) -> dict[str, dict[str, list[dict[str, Any]]]]:
     return facts
 
 
-def _interaction_coverage(root: Path) -> dict[str, bool]:
-    """Return {page_id: interaction_complete} from interaction-contract-registry.
+def _interaction_coverage(root: Path) -> dict[str, bool] | None:
+    """Return {page_id: True} for pages with APPROVED interaction coverage, or
+    ``None`` when interaction-contract-registry is absent (not adopted).
 
-    If the registry is absent (not adopted), every page is treated as complete
-    (interaction governance is opt-in; its absence is not a page-spec blocker).
-    If adopted, a page is complete only if the registry has at least one
-    APPROVED interaction for it AND every action has a trigger - but the
-    interaction-contract gate already enforces that, so here we only check the
-    page has any APPROVED entry.
+    An empty dict means the registry IS adopted but no page is covered (every
+    page is then interaction_complete=False, not null). The caller uses ``None``
+    to mean "not adopted -> not_applicable (null)", distinct from "adopted but
+    uncovered -> False". If adopted, a page is complete only if the registry has
+    at least one APPROVED interaction for it - the interaction-contract gate
+    already enforces triggers, so here we only check the page has any APPROVED
+    entry.
     """
     registry = _load_json(root.joinpath(*Path(INTERACTION_REGISTRY_PATH).parts))
     if not isinstance(registry, dict):
-        return {}  # absent -> caller treats as True
+        return None  # absent -> not adopted -> caller treats as null
     covered: set[str] = set()
     for interaction in registry.get("interactions", []) or []:
         if not isinstance(interaction, dict):
@@ -298,32 +338,76 @@ def _derive_composition_complete(blueprint_doc: dict[str, Any]) -> bool:
     return True
 
 
+def _contract_state(row: dict[str, Any]) -> bool | None:
+    """Whether a §7 API row's contract_id is bound.
+
+    Returns True when a real contract id is declared, False when a contract_id
+    is declared but still TODO/PENDING (not yet bound), and None when the row
+    carries no contract_id field at all (the source does not track contract
+    binding - callers degrade to the status-only check).
+    """
+    cid = row.get("contract_id")
+    if cid is None:
+        return None
+    text = str(cid).strip()
+    if not text:
+        return None
+    upper = text.upper()
+    if upper.startswith("TODO") or upper == "PENDING":
+        return False
+    return True
+
+
+def _api_row_complete(row: dict[str, Any]) -> bool:
+    """Whether a single §7 API row satisfies the tightened api_complete.
+
+    Branches by request type (template §7). All types require status=ACCEPTED.
+    When a contract_id is declared it must be a real binding (non-empty, non
+    PENDING/TODO); when the source carries no contract_id field the row degrades
+    to the status-only check (don't false-positive on data the source doesn't
+    track). export/async_task/file additionally want a contract binding, but the
+    same data-availability escape applies.
+    """
+    if row.get("status") != "ACCEPTED":
+        return False
+    rtype = str(row.get("type") or "").strip().upper()
+    cs = _contract_state(row)
+    if rtype == "QUERY":
+        # query: status=ACCEPTED; if a contract_id is declared it must be bound.
+        return cs is not False
+    # export / async_task / file / command / realtime / unknown: contract
+    # completeness judged per type. Declared contract must be bound; no
+    # contract_id field -> degrade to status=ACCEPTED.
+    return cs is not False
+
+
 def _derive_readiness(
     page_id: str,
     blueprint_doc: dict[str, Any],
-    interaction_cov: dict[str, bool],
+    interaction_cov: dict[str, bool] | None,
     facts: dict[str, dict[str, list[dict[str, Any]]]] | None = None,
-) -> dict[str, bool]:
-    """Derive the readiness booleans for a page.
+) -> dict[str, bool | None]:
+    """Derive the readiness values for a page (three-state: bool|null).
 
-    composition_complete and interaction_complete are derived as before. The
-    component/api/data/state booleans are ALSO derived now (A-layer): they read
-    the per-page facts aggregated from the existing registries by
-    ``_load_page_facts``. Each is True only when the page actually HAS rows in
-    that registry AND they are complete - a page with no rows (or incomplete
-    rows) stays False for the human, never auto-fabricated ready (§0 anti-臆想).
-
+    composition/component/api/data/state are DERIVED (bool). interaction_complete
+    is three-state: null when interaction-registry is absent (not adopted),
+    False when adopted but the page is uncovered, True when covered.
+    scene_denominator_complete is null (no machine source - human attest, §2).
     The remaining dimensions (business/permission/nonfunctional/test_material/
     implementation_boundary) have no machine-derivable source today and stay
-    False for the human to confirm. The gate checks coverage + final_status, so
-    a page with False booleans is DRAFT (not READY) until confirmed.
+    False for the human to confirm. The gate checks coverage + final_status:
+    READY requires every NON-NULL dimension True (null = not_applicable, does
+    not block); a page with False booleans is DRAFT (not READY) until confirmed.
     """
-    values = {dim: False for dim in READINESS_DIMENSIONS}
+    values: dict[str, bool | None] = {dim: False for dim in READINESS_DIMENSIONS}
+    values["scene_denominator_complete"] = None  # no machine source (§2)
     values["composition_complete"] = _derive_composition_complete(blueprint_doc)
-    # interaction_complete: True if interaction-registry absent (opt-in not
-    # adopted) OR the page has APPROVED coverage. If adopted but the page is
-    # uncovered, the interaction gate already fails; here we reflect coverage.
-    values["interaction_complete"] = interaction_cov.get(page_id, True) if interaction_cov else True
+    # interaction_complete: null when interaction-registry absent (not adopted);
+    # when adopted, True if the page has APPROVED coverage else False.
+    if interaction_cov is None:
+        values["interaction_complete"] = None
+    else:
+        values["interaction_complete"] = interaction_cov.get(page_id, False)
 
     if facts:
         component_rows = facts.get("component", {}).get(page_id, [])
@@ -331,8 +415,9 @@ def _derive_readiness(
 
         # §7/api_complete derives from the page's own blueprint api_requirements
         # (not the api-requirement-registry - upstream bug #3 id-pattern mismatch).
+        # Tightened: status=ACCEPTED AND (declared contract_id must be bound).
         api_rows = _extract_page_api_rows(blueprint_doc)
-        values["api_complete"] = bool(api_rows) and all(r.get("status") == "ACCEPTED" for r in api_rows)
+        values["api_complete"] = bool(api_rows) and all(_api_row_complete(r) for r in api_rows)
 
         data_rows = facts.get("data", {}).get(page_id, [])
         values["data_complete"] = bool(data_rows) and all(r.get("fields_complete") for r in data_rows)
@@ -344,7 +429,7 @@ def _derive_readiness(
     return values
 
 
-def _readiness_block(values: dict[str, bool], unresolved_p0: int, unresolved_p1: int) -> dict[str, Any]:
+def _readiness_block(values: dict[str, bool | None], unresolved_p0: int, unresolved_p1: int) -> dict[str, Any]:
     return {
         **values,
         "unresolved_p0": unresolved_p0,
@@ -365,29 +450,30 @@ def _md_cell(value: Any, placeholder: str = "TODO") -> str:
     return text if text else placeholder
 
 
-def _extract_page_api_rows(blueprint_doc: dict[str, Any]) -> list[dict[str, str]]:
+def _extract_page_api_rows(blueprint_doc: dict[str, Any]) -> list[dict[str, Any]]:
     """Extract §7 API rows from the page's own screen-blueprint ``api_requirements``.
 
     The screen-blueprint schema leaves ``api_requirements`` unconstrained, so the
     field is dual-shape in practice: a list of ID strings (``API_REQ.X``) OR a
     list of objects (``{id, operation_id, method, path, classification/type,
-    source.page, status}``). This normalizes both into rows with keys
-    id/type/operation_id/method/path/status for the §7 table and the
-    ``api_complete`` readiness check. Per upstream bug #1, §7 binds the page's own
-    blueprint IDs (not the api-requirement-registry, which has an id-pattern
-    inconsistency - bug #3).
+    contract_id, source.page, status}``). This normalizes both into rows with
+    keys id/type/operation_id/method/path/status/contract_id for the §7 table and
+    the tightened ``api_complete`` readiness check. Per upstream bug #1, §7 binds
+    the page's own blueprint IDs (not the api-requirement-registry, which has an
+    id-pattern inconsistency - bug #3). ``contract_id`` is None when the entry
+    carries no contract binding (string-form entries never carry one).
     """
     page = blueprint_doc.get("page") if isinstance(blueprint_doc.get("page"), dict) else {}
     raw = page.get("api_requirements")
     if not isinstance(raw, list):
         return []
-    rows: list[dict[str, str]] = []
+    rows: list[dict[str, Any]] = []
     for entry in raw:
         if isinstance(entry, str):
             if entry.strip():
                 rows.append({
                     "id": entry, "type": "", "operation_id": "",
-                    "method": "", "path": "", "status": "",
+                    "method": "", "path": "", "status": "", "contract_id": None,
                 })
         elif isinstance(entry, dict):
             rows.append({
@@ -398,6 +484,8 @@ def _extract_page_api_rows(blueprint_doc: dict[str, Any]) -> list[dict[str, str]
                 "method": str(entry.get("method") or ""),
                 "path": str(entry.get("path") or ""),
                 "status": str(entry.get("status") or ""),
+                # contract_id may be absent (None) - source doesn't track binding.
+                "contract_id": entry.get("contract_id"),
             })
     return rows
 
@@ -467,10 +555,10 @@ def _render_page_spec_md(
         "",
         "> 业务目标/Actor/任务/范围须来自 BP Blueprint 稳定 ID（template §1）。",
         "",
-        "## 2. 页面场景分母（占位，设计上 defer）",
+        "## 2. 页面场景分母（人工 attest）",
         "",
-        "> §2 scene denominator 在 page-spec MVP 中明确 deferred（registry 无 scene_denominator_complete 维度）。",
-        "> 落地前本页仅含正常场景，须在此显式登记 LOADING/EMPTY/ERROR/FORBIDDEN/... 等场景的适用性（template §2）。",
+        "> §2 scene denominator：readiness 维度 scene_denominator_complete 默认 null（not_applicable），",
+        "> 由人工 attest。落地前本页须在此显式登记 LOADING/EMPTY/ERROR/FORBIDDEN/... 等场景的适用性（template §2）。",
         "",
         "| Scene ID | 渲染状态 | source_refs | 状态 |",
         "|---|---|---|---|",
@@ -660,7 +748,9 @@ def _render_page_spec_md(
         "|---|---|",
     ])
     for dim in READINESS_DIMENSIONS:
-        lines.append(f"| {dim} | {'✓' if readiness.get(dim) else '✗'} |")
+        value = readiness.get(dim)
+        cell = "✓" if value is True else ("N/A" if value is None else "✗")
+        lines.append(f"| {dim} | {cell} |")
     lines.extend([
         f"| unresolved_p0 | {readiness.get('unresolved_p0', 0)} |",
         f"| unresolved_p1 | {readiness.get('unresolved_p1', 0)} |",
@@ -741,17 +831,6 @@ def scaffold_page_spec(root: Path) -> dict[str, dict[str, Any]]:
     # both readiness derivation and the MD renderer.
     page_facts = _load_page_facts(root)
 
-    # Machine-derivable readiness dimensions (refreshed on re-scaffold); the rest
-    # are human-confirmed and must be preserved (merge-preserving).
-    _DERIVABLE_DIMS = (
-        "composition_complete",
-        "interaction_complete",
-        "component_complete",
-        "api_complete",
-        "data_complete",
-        "state_complete",
-    )
-
     # Load existing registry to preserve human decisions (merge-preserving).
     existing = _load_json(root.joinpath(*Path(PAGE_READINESS_PATH).parts))
     existing_by_page: dict[str, dict[str, Any]] = {}
@@ -766,15 +845,18 @@ def scaffold_page_spec(root: Path) -> dict[str, dict[str, Any]]:
         prior = existing_by_page.get(page_id)
         derived = _derive_readiness(page_id, blueprint_doc, interaction_cov, page_facts)
         if isinstance(prior, dict):
-            # Preserve human status + non-derived booleans; refresh derivable ones.
+            # Preserve human status + non-derived values; refresh derivable ones.
             entry = dict(prior)
             entry.setdefault("readiness", {})
-            # Overwrite the machine-derivable booleans; keep human's other values.
+            # Overwrite the machine-derivable values; keep human's other values.
             for dim in _DERIVABLE_DIMS:
                 entry["readiness"][dim] = derived[dim]
-            # Ensure all required dimensions present.
+            # Ensure all required dimensions present. scene_denominator_complete
+            # defaults to None (not_applicable) when missing from an old registry;
+            # the rest default to False (incomplete). Values may be bool|null.
             for dim in READINESS_DIMENSIONS:
-                entry["readiness"].setdefault(dim, False)
+                if dim not in entry["readiness"]:
+                    entry["readiness"][dim] = None if dim == "scene_denominator_complete" else False
         else:
             entry = {
                 "page_id": page_id,
@@ -838,8 +920,14 @@ def _check_coverage(document: dict[str, Any], blueprint_pages: dict[str, dict[st
         if not isinstance(readiness, dict):
             errors.append(f"页面 {page_id} 缺少 readiness")
         else:
+            # READY/CONDITIONAL require every NON-NULL dimension True.
+            # null = not_applicable (e.g. scene_denominator, or interaction
+            # governance not adopted) - it does NOT block readiness.
             for dim in READINESS_DIMENSIONS:
-                if readiness.get(dim) is not True and status in _READY_STATUSES:
+                value = readiness.get(dim)
+                if value is None:
+                    continue
+                if value is not True and status in _READY_STATUSES:
                     errors.append(
                         f"页面 {page_id} status={status} 但 readiness.{dim} 非 true - 就绪与状态不一致"
                     )
@@ -849,6 +937,53 @@ def _check_coverage(document: dict[str, Any], blueprint_pages: dict[str, dict[st
     if blueprint_pages:
         for page_id in sorted(set(blueprint_pages) - seen):
             errors.append(f"Screen Blueprint 页面 {page_id} 缺少 page-readiness 条目（覆盖不完整）")
+
+
+def _md_section_is_todo(md_text: str, section_num: int) -> bool:
+    """A page-spec MD section is 'all-TODO' if it carries a placeholder row or a
+    'no entries' note (no real data bound). Used by the attest cross-check."""
+    match = re.search(rf"^## {section_num}\..*?(?=^## |\Z)", md_text, re.MULTILINE | re.DOTALL)
+    if not match:
+        return True  # section missing entirely -> treat as TODO
+    section = match.group(0)
+    if "| TODO |" in section:
+        return True
+    if "暂无" in section and "条目" in section:
+        return True
+    return False
+
+
+def _attest_cross_check(document: dict[str, Any], root: Path, errors: list[str]) -> None:
+    """Attest cross-check (P0-3 六.1): a human-attested True readiness dimension
+    must be backed by a non-TODO page-spec MD section, preventing false
+    attestation (e.g. business_complete=true but §1 all TODO). Enforced only for
+    READY/CONDITIONAL pages; MD file absent -> skip (cannot check).
+    """
+    for entry in document.get("pages", []) or []:
+        if not isinstance(entry, dict):
+            continue
+        if entry.get("status") not in _READY_STATUSES:
+            continue
+        page_id = entry.get("page_id", "<unknown>")
+        readiness = entry.get("readiness")
+        if not isinstance(readiness, dict):
+            continue
+        spec_md_path = entry.get("spec_md_path")
+        if not isinstance(spec_md_path, str) or not spec_md_path:
+            continue
+        md_file = root.joinpath(*Path(spec_md_path).parts)
+        if not md_file.is_file():
+            continue  # MD not generated yet -> cannot cross-check
+        try:
+            md_text = md_file.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        for dim, section_num in _DIM_TO_MD_SECTION.items():
+            if readiness.get(dim) is True and _md_section_is_todo(md_text, section_num):
+                errors.append(
+                    f"页面 {page_id} readiness.{dim}=true 但 §{section_num} MD 节为 TODO 占位 - "
+                    f"疑似虚假 attest（须先填实数据再置 true）"
+                )
 
 
 def check_page_spec(root: Path) -> dict[str, Any]:
@@ -886,8 +1021,92 @@ def check_page_spec(root: Path) -> dict[str, Any]:
     blueprint_pages = _screen_blueprint_pages(root)
     report["screen_blueprint_pages"] = sorted(blueprint_pages)
     _check_coverage(document, blueprint_pages, errors)
+    _attest_cross_check(document, root, errors)
     report["page_count"] = len(document.get("pages", []) or [])
     return report
+
+
+# Regex for a backticked stable id like `API_REQ.X`, `MODEL.X`, `STATE.X`,
+# `DATA.TABLE`, `PAGE.DETAIL`, `REGION.CONTENT`, `ACTION.EDIT`. A MD section
+# that contains one of these has real bound content (not all-TODO).
+_BOUND_ID_RE = re.compile(r"`[A-Z][A-Z0-9_]*(?:\.[A-Z0-9_]+)+`")
+
+
+def _md_section_body(md_text: str, section_no: int) -> str:
+    """Return the body of the ``## <section_no>.`` section up to the next ``## `` header."""
+    header = re.compile(rf"^## {section_no}\.", re.M)
+    match = header.search(md_text)
+    if not match:
+        return ""
+    start = match.end()
+    next_header = re.compile(r"^## ", re.M).search(md_text, start)
+    return md_text[start : next_header.start() if next_header else len(md_text)]
+
+
+def _section_is_all_todo(body: str) -> bool:
+    """Whether a page-spec MD section is "all TODO" (no real bound content).
+
+    A section is all-TODO when it contains a TODO placeholder row (``| TODO |``),
+    a ``TODO:`` guidance line, or a "暂无...条目" note - AND has no backticked
+    stable id (``MODEL.X`` / `API_REQ.X`` / ...). Bound sections render real ids
+    when the factsource has rows; placeholder sections render only TODO/暂无.
+    """
+    if not body:
+        return True
+    has_todo = ("| TODO |" in body) or ("TODO:" in body) or ("暂无" in body)
+    if not has_todo:
+        return False
+    return _BOUND_ID_RE.search(body) is None
+
+
+def attest_cross_check(root: Path) -> list[str]:
+    """Cross-check human-attested readiness against the page-spec MD body.
+
+    For every READY/CONDITIONAL page, each dimension attested True must be backed
+    by a non-TODO page-spec MD section (or its factsource) - prevents false
+    attestation (the consumer report found 12 pages with business_complete=true
+    but §1 entirely TODO). The MD is located via the registry entry's
+    ``spec_md_path``; when the MD file does not exist the check is skipped for
+    that page (don't block on a missing compiled view). Only a True dimension
+    whose MD section is all-TODO is reported (null/False are not attestations).
+
+    Opt-in via registry presence: returns ``[]`` when page-readiness-registry is
+    absent.
+    """
+    root = root.resolve()
+    document = _load_json(root.joinpath(*Path(PAGE_READINESS_PATH).parts))
+    if not isinstance(document, dict):
+        return []
+    errors: list[str] = []
+    for entry in document.get("pages", []) or []:
+        if not isinstance(entry, dict):
+            continue
+        page_id = entry.get("page_id")
+        status = entry.get("status")
+        if status not in _READY_STATUSES:
+            continue  # attest only matters for READY/CONDITIONAL pages
+        readiness = entry.get("readiness")
+        if not isinstance(readiness, dict):
+            continue
+        md_rel = entry.get("spec_md_path")
+        if not isinstance(md_rel, str) or not md_rel:
+            continue
+        md_path = root.joinpath(*Path(md_rel).parts)
+        if not md_path.is_file():
+            continue  # MD not compiled yet - skip (don't block)
+        try:
+            md_text = md_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        for dim, section_no in _DIM_TO_MD_SECTION.items():
+            if readiness.get(dim) is not True:
+                continue  # only True attestations are cross-checked
+            body = _md_section_body(md_text, section_no)
+            if _section_is_all_todo(body):
+                errors.append(
+                    f"页面 {page_id} readiness.{dim}=true 但 page-spec §{section_no} 全 TODO - 疑似虚假 attest"
+                )
+    return errors
 
 
 def _atomic_write(target: Path, payload: bytes) -> bool:

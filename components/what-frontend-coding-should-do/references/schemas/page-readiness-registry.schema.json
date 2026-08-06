@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://pomaster.local/schemas/page-readiness-registry.schema.json",
   "title": "PoMaster Frontend Page Readiness Registry",
-  "description": "Machine-readable factsource for per-page development readiness (the PAGE_SPEC_READY gate). Lives at outputs/frontend/10_planned/page-readiness-registry.yaml (JSON-formatted YAML, single file with one entry per page, like interaction-contract-registry). This is the §18 readiness block of the page tech spec (doc/tech-spec-page-template-enriched.md), persisted as a gate-checkable factsource so the per-page readiness gate can run without parsing Markdown. The compiled human-readable page-spec MD view lives separately at outputs/frontend/30_generated/page-specs/<page-id>.md (never a compiler input). Adoption is opt-in via file presence: the gate is silent when this registry is absent (existing projects are not retroactively blocked) and fail-closed once a project creates it. The readiness booleans are DERIVED from existing per-page factsources (screen-blueprint, interaction-contract-registry, etc.) by compile_frontend_page_spec.py, not re-gated per-concern - the gate checks coverage (every Screen Blueprint page has an entry) and final_status, never re-implementing the 11 existing P2 collectors. scene_denominator_complete is intentionally absent from this MVP (§2 scene denominator deferred - see research synthesis-v2-audit-refined.md).",
+  "description": "Machine-readable factsource for per-page development readiness (the PAGE_SPEC_READY gate). Lives at outputs/frontend/10_planned/page-readiness-registry.yaml (JSON-formatted YAML, single file with one entry per page, like interaction-contract-registry). This is the §18 readiness block of the page tech spec (doc/tech-spec-page-template-enriched.md), persisted as a gate-checkable factsource so the per-page readiness gate can run without parsing Markdown. The compiled human-readable page-spec MD view lives separately at outputs/frontend/30_generated/page-specs/<page-id>.md (never a compiler input). Adoption is opt-in via file presence: the gate is silent when this registry is absent (existing projects are not retroactively blocked) and fail-closed once a project creates it. The readiness values are DERIVED from existing per-page factsources (screen-blueprint, interaction-contract-registry, etc.) by compile_frontend_page_spec.py, not re-gated per-concern - the gate checks coverage (every Screen Blueprint page has an entry) and final_status, never re-implementing the 11 existing P2 collectors. Readiness values are three-state (boolean|null): null means not_applicable (e.g. scene_denominator_complete has no machine source and defaults to null; interaction_complete is null when interaction-contract-registry is not adopted) and does NOT block READY; READY requires every non-null dimension true.",
   "type": "object",
   "required": ["document_type", "schema_version", "pages"],
   "properties": {
@@ -54,9 +54,10 @@
     },
     "readiness-dimensions": {
       "type": "object",
-      "description": "Per-page readiness booleans (template §18.1). Derived by compile_frontend_page_spec.py from existing per-page factsources - NOT re-gated per-concern. scene_denominator_complete is absent (§2 deferred). READY requires every boolean true (or explicitly N/A via additionalProperties).",
+      "description": "Per-page readiness values (template §18.1). Three-state (boolean|null): derived by compile_frontend_page_spec.py from existing per-page factsources where machine-derivable; null means not_applicable (e.g. scene_denominator_complete has no machine source; interaction_complete is null when interaction governance is not adopted) and does NOT block READY. READY requires every non-null dimension true.",
       "required": [
         "business_complete",
+        "scene_denominator_complete",
         "composition_complete",
         "interaction_complete",
         "component_complete",
@@ -69,17 +70,18 @@
         "implementation_boundary_complete"
       ],
       "properties": {
-        "business_complete": {"type": "boolean", "description": "Business goal, actors, tasks, scope traceable to BP (template §1). Derived from 08_uiux-functional-spec.page_contracts[]."},
-        "composition_complete": {"type": "boolean", "description": "Screen Blueprint template.id non-TODO + regions non-empty + page-template bound (template §3). Derived from screen-blueprints/<page-id>.yaml - mirrors SCREEN_BLUEPRINT_NOT_READY."},
-        "interaction_complete": {"type": "boolean", "description": "Every action has a declared interaction trigger (template §4). Derived from interaction-contract-registry (if adopted) - true when adopted+covered, else true when interaction-registry absent (not adopted = not blocking)."},
-        "component_complete": {"type": "boolean", "description": "No blocking COMPONENT-GAP for this page (template §5). Derived from component-selection-register."},
-        "state_complete": {"type": "boolean", "description": "States have owners + complex flows have state machines (template §8). Derived from state-ownership-matrix."},
-        "data_complete": {"type": "boolean", "description": "Field semantics + data model layering declared (template §6). Derived from data-model-registry + field-semantic-registry."},
-        "api_complete": {"type": "boolean", "description": "API requirements ACCEPTED or contract-first-parallel (template §7). Derived from api-requirement-registry."},
-        "permission_complete": {"type": "boolean", "description": "Permissions declared (template §9). Derived from permission-registry."},
-        "nonfunctional_complete": {"type": "boolean", "description": "NFRs quantified (template §12). Derived from nonfunctional-requirement-registry."},
-        "test_material_ready": {"type": "boolean", "description": "Test fixtures + accounts prepared (template §13). Derived from test-fixture-plan."},
-        "implementation_boundary_complete": {"type": "boolean", "description": "Implementation boundary + code plan declared (template §14). Absorbs the orphan implementation-boundary-plan factsource."}
+        "business_complete": {"type": ["boolean", "null"], "description": "Business goal, actors, tasks, scope traceable to BP (template §1). Human-attest (no machine source in this layer); derived from 08_uiux-functional-spec.page_contracts[] when available."},
+        "scene_denominator_complete": {"type": ["boolean", "null"], "description": "Scene denominator coverage (template §2). No machine-derivable source (screen-blueprint has no scenes field); defaults to null (not_applicable) for human attest. null does NOT block READY."},
+        "composition_complete": {"type": ["boolean", "null"], "description": "Screen Blueprint template.id non-TODO + regions non-empty + page-template bound (template §3). Derived from screen-blueprints/<page-id>.yaml - mirrors SCREEN_BLUEPRINT_NOT_READY."},
+        "interaction_complete": {"type": ["boolean", "null"], "description": "Every action has a declared interaction trigger (template §4). Three-state: null when interaction-contract-registry is absent (not adopted = not_applicable); False when adopted but the page is uncovered; True when adopted and covered."},
+        "component_complete": {"type": ["boolean", "null"], "description": "No blocking COMPONENT-GAP for this page (template §5). Derived from component-selection-register."},
+        "state_complete": {"type": ["boolean", "null"], "description": "States have owners + complex flows have state machines (template §8). Derived from state-ownership-matrix."},
+        "data_complete": {"type": ["boolean", "null"], "description": "Field semantics + data model layering declared (template §6). Derived from data-model-registry + field-semantic-registry (model exists + fields non-TODO)."},
+        "api_complete": {"type": ["boolean", "null"], "description": "API requirements ACCEPTED with contract binding (template §7). Derived from the page's screen-blueprint api_requirements: status=ACCEPTED and a declared contract_id must be a real binding (non PENDING/TODO)."},
+        "permission_complete": {"type": ["boolean", "null"], "description": "Permissions declared (template §9). Human-attest; derived from permission-registry when available."},
+        "nonfunctional_complete": {"type": ["boolean", "null"], "description": "NFRs quantified (template §12). Human-attest; derived from nonfunctional-requirement-registry when available."},
+        "test_material_ready": {"type": ["boolean", "null"], "description": "Test fixtures + accounts prepared (template §13). Human-attest; derived from test-fixture-plan when available."},
+        "implementation_boundary_complete": {"type": ["boolean", "null"], "description": "Implementation boundary + code plan declared (template §14). Human-attest; absorbs the orphan implementation-boundary-plan factsource."}
       },
       "additionalProperties": true
     }

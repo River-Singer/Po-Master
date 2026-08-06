@@ -1557,6 +1557,7 @@
         "pages[].status",
         "pages[].readiness",
         "pages[].readiness.business_complete",
+        "pages[].readiness.scene_denominator_complete",
         "pages[].readiness.composition_complete",
         "pages[].readiness.interaction_complete",
         "pages[].readiness.component_complete",

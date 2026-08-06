@@ -88,6 +88,27 @@ PROJECT_PREIMPLEMENTATION_REQUIRED_PATHS = REQUIRED_V3_PATHS - {
 NULLABLE_REQUIRED_PATHS = {
     ("frontend-backend-feature-source", "backend_authority_ref"),
 }
+# page-readiness-registry readiness dimensions are three-state (boolean|null):
+# null = not_applicable (e.g. scene_denominator_complete, or interaction
+# governance not adopted). They are REQUIRED to be present but MAY be null, so
+# the required-path check must not flag a null value as missing.
+NULLABLE_REQUIRED_PATHS |= {
+    ("page-readiness-registry", f"pages[].readiness.{dim}")
+    for dim in (
+        "business_complete",
+        "scene_denominator_complete",
+        "composition_complete",
+        "interaction_complete",
+        "component_complete",
+        "state_complete",
+        "data_complete",
+        "api_complete",
+        "permission_complete",
+        "nonfunctional_complete",
+        "test_material_ready",
+        "implementation_boundary_complete",
+    )
+}
 
 
 def _load(path: Path) -> dict[str, Any]:

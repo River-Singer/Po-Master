@@ -100,16 +100,18 @@ class _PageSpecFixture:
     def entry(page_id: str, status: str = "READY", booleans: dict | None = None,
               p0: int = 0, p1: int = 0) -> dict:
         defaults = {dim: True for dim in (
-            "business_complete", "composition_complete", "interaction_complete",
+            "business_complete", "scene_denominator_complete", "composition_complete", "interaction_complete",
             "component_complete", "state_complete", "data_complete", "api_complete",
             "permission_complete", "nonfunctional_complete", "test_material_ready",
             "implementation_boundary_complete",
         )}
         if booleans:
             defaults.update(booleans)
+        safe = page_id.replace("/", "-").replace(":", "-")
         return {
             "page_id": page_id, "status": status, "readiness": defaults,
             "unresolved_p0": p0, "unresolved_p1": p1,
+            "spec_md_path": f"outputs/frontend/30_generated/page-specs/{safe}.md",
         }
 
 
@@ -404,6 +406,24 @@ class PageSpecDerivationTests(unittest.TestCase):
         self.assertEqual(demand[0]["page_id"], "PAGE.X")
         self.assertEqual(demand[0]["component_ref"], "DATA.TABLE")
         self.assertTrue(demand[0]["registered"])
+
+    def test_attest_cross_check_flags_true_dim_with_todo_md(self) -> None:
+        # P0-3 六.1: READY page with business_complete=true but §1 MD all-TODO
+        # -> attest cross-check must flag the false attestation.
+        self.fixture.write_registry([self.fixture.entry("PAGE.X", status="READY")])
+        # Regenerate MD views (§1 is a TODO placeholder - no BP-business-contract).
+        self.module.main(["--project-root", str(self.fixture.root), "--scaffold", "--confirm"])
+        report = self.module.check_page_spec(self.fixture.root)
+        self.assertTrue(
+            any("虚假 attest" in e and "business_complete" in e for e in report["errors"]),
+            f"expected attest error for business_complete, got: {report['errors']}",
+        )
+
+    def test_attest_cross_check_silent_when_md_absent(self) -> None:
+        # No MD generated -> cannot cross-check -> no attest error (skip, not block).
+        self.fixture.write_registry([self.fixture.entry("PAGE.X", status="READY")])
+        report = self.module.check_page_spec(self.fixture.root)
+        self.assertFalse(any("虚假 attest" in e for e in report["errors"]))
 
     def test_normalize_api_requirement_ids_migrates_hyphen_to_dot(self) -> None:
         # Bug #3 B: --normalize-ids migrates API-REQ-X-Y -> API_REQ.X.Y across
