@@ -203,17 +203,29 @@ class PageSpecGateTests(unittest.TestCase):
         (self.fixture.root / "outputs/frontend/00_input/blueprint-baseline.yaml").unlink()
         self.assertEqual({}, self.module.scaffold_page_spec(self.fixture.root))
 
-    def test_scaffold_never_overwrites_human_registry(self) -> None:
-        completed = self.fixture.write_registry([self.fixture.entry("PAGE.X", status="READY")])
-        target = self.fixture.planned / "page-readiness-registry.yaml"
-        before = target.read_bytes()
+    def test_scaffold_preserves_human_registry_and_adds_new_pages(self) -> None:
+        # Human sets PAGE.X to READY; re-scaffold must preserve READY + add new
+        # pages (the bug was: main() skipped writing when registry existed,
+        # so new pages never got added). Fix: write the merge-preserving result.
+        self.fixture.write_registry([self.fixture.entry("PAGE.X", status="READY")])
+        # Add a second page AFTER the registry was created.
+        self.fixture.write_screen_blueprint("PAGE.Y", actions=["ACTION.VIEW"])
         exit_code = self.module.main([
             "--project-root", str(self.fixture.root), "--scaffold", "--confirm",
         ])
         self.assertEqual(0, exit_code)
-        self.assertEqual(before, target.read_bytes())  # registry not clobbered
-        # MD view still written.
+        # Re-read the registry: PAGE.X READY preserved, PAGE.Y added as DRAFT.
+        import json
+        registry = json.loads(
+            (self.fixture.planned / "page-readiness-registry.yaml").read_text(encoding="utf-8")
+        )
+        by_page = {e["page_id"]: e for e in registry["pages"]}
+        self.assertEqual("READY", by_page["PAGE.X"]["status"])  # human preserved
+        self.assertIn("PAGE.Y", by_page)  # new page added
+        self.assertEqual("DRAFT", by_page["PAGE.Y"]["status"])  # new page is DRAFT
+        # MD views for both pages.
         self.assertTrue((self.fixture.root / "outputs/frontend/30_generated/page-specs/PAGE.X.md").is_file())
+        self.assertTrue((self.fixture.root / "outputs/frontend/30_generated/page-specs/PAGE.Y.md").is_file())
 
 
 class PageSpecValidatorWiringTests(unittest.TestCase):

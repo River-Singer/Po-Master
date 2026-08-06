@@ -539,11 +539,15 @@ def main(argv: list[str] | None = None) -> int:
                 changes.append({"path": relative, "status": status, "kind": "md-view",
                                 "sha256": hashlib.sha256(md_bytes).hexdigest()})
             if args.confirm:
+                # Registry: write the merge-preserving result. scaffold_page_spec
+                # already read the existing registry, preserved human status/
+                # booleans, and added new pages -- so writing the merged result
+                # is safe (won't clobber human data, WILL add new pages). The
+                # _atomic_write idempotency check skips if bytes are identical.
                 for relative, document in sorted(registry_docs.items()):
                     target = _resolve_target(root, relative)
-                    if target.is_file():
-                        continue  # merge-preserving: don't clobber human edits
                     _atomic_write(target, _canonical(document))
+                # MD views: always regenerated (compiled view, never hand-edited).
                 for relative, md_bytes in sorted(md_payloads.items()):
                     target = _resolve_target(root, relative)
                     _atomic_write(target, md_bytes)
