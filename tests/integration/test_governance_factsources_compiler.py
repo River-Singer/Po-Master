@@ -322,7 +322,9 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
     def test_missing_upstream_still_produces_valid_scaffolds(self) -> None:
         # baseline only - no process-interface, no package.json, no src/
         docs = self.module.compile_governance_factsources(self.fixture.root)
-        self.assertEqual(len(docs), 14)
+        # 14 governance factsources + 2 Phase-4 registries (data-model + field-semantic,
+        # wired in so §6 is no longer a factsource-no-producer 缺陷).
+        self.assertEqual(len(docs), 16)
         for path, doc in docs.items():
             self.assertEqual(doc["blueprint_sha256"], BASELINE_SHA)
         # state-ownership empty (no process model), vendor empty (no package.json),
@@ -330,6 +332,9 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         self.assertEqual(docs["outputs/frontend/10_planned/state-ownership-matrix.yaml"]["states"], [])
         self.assertEqual(docs["outputs/frontend/10_planned/vendor-adapter-registry.yaml"]["libraries"], [])
         self.assertEqual(docs["outputs/frontend/10_planned/dependency-registry.yaml"]["dependencies"], [])
+        # §6 data-model empty (no api-requirement-registry / screen-blueprints yet)
+        self.assertEqual(docs["outputs/frontend/10_planned/data-model-registry.yaml"]["models"], [])
+        self.assertEqual(docs["outputs/frontend/10_planned/field-semantic-registry.yaml"]["fields"], [])
 
     # --- validation -----------------------------------------------------
 
@@ -356,17 +361,18 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         payload = json.loads(result.stdout)
         self.assertTrue(payload["ok"])
         self.assertTrue(payload["dry_run"])
-        self.assertEqual(len(payload["changes"]), 14)
+        self.assertEqual(len(payload["changes"]), 16)
         self.assertTrue(all(c["status"] == "added" for c in payload["changes"]))
 
-    def test_confirm_writes_fourteen_files(self) -> None:
+    def test_confirm_writes_sixteen_files(self) -> None:
         result = _run_cli("--confirm", env_root=self.fixture.root)
         self.assertEqual(result.returncode, 0, result.stderr)
         for name in ("component-selection-register.yaml", "architecture-constraints.yaml",
                      "state-ownership-matrix.yaml", "vendor-adapter-registry.yaml", "migration-ledger.yaml",
                      "api-error-mapping.yaml", "mock-contract.yaml", "formatter-registry.yaml",
                      "component-registry.yaml", "pattern-registry.yaml", "style-ownership-registry.yaml",
-                     "request-classification.yaml", "http-client-policy.yaml", "dependency-registry.yaml"):
+                     "request-classification.yaml", "http-client-policy.yaml", "dependency-registry.yaml",
+                     "data-model-registry.yaml", "field-semantic-registry.yaml"):
             self.assertTrue(self.fixture.governance_path(name).is_file(), name)
 
     def test_confirm_is_byte_identical_and_preserves_mtime(self) -> None:

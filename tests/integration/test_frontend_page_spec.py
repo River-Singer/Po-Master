@@ -50,7 +50,8 @@ class _PageSpecFixture:
         self.write_screen_blueprint("PAGE.X", template_id="PAGE.DETAIL", actions=["ACTION.EDIT"])
 
     def write_screen_blueprint(self, page_id: str, template_id: str = "PAGE.DETAIL",
-                               actions: list[str] | None = None, regions: list | None = None) -> None:
+                               actions: list[str] | None = None, regions: list | None = None,
+                               api_requirements: list | None = None) -> None:
         safe = page_id.replace("/", "-").replace(":", "-")
         _write(self.planned / "screen-blueprints" / f"{safe}.yaml", {
             "schema_version": 1, "document_type": "screen-blueprint",
@@ -60,7 +61,7 @@ class _PageSpecFixture:
                 "regions": regions if regions is not None else [{"id": "REGION.CONTENT", "slots": {}}],
                 "states": ["ready"],
                 "actions": [{"action": a} for a in (actions or [])],
-                "api_requirements": [],
+                "api_requirements": api_requirements if api_requirements is not None else [],
             },
         })
 
@@ -71,6 +72,29 @@ class _PageSpecFixture:
         }
         _write(self.planned / "page-readiness-registry.yaml", document)
         return document
+
+    def write_component_registry(self, capability_ids: list[str]) -> None:
+        _write(self.planned / "component-registry.yaml", {
+            "schema_version": 1, "document_type": "component-registry",
+            "blueprint_sha256": BASELINE_SHA,
+            "components": [{"capability_id": cid} for cid in capability_ids],
+        })
+
+    def write_state_ownership(self, rows: list[dict]) -> None:
+        _write(self.planned / "state-ownership-matrix.yaml", {
+            "schema_version": 1, "document_type": "state-ownership-matrix",
+            "blueprint_sha256": BASELINE_SHA, "states": rows,
+        })
+
+    def write_data_model(self, models: list[dict], fields: list[dict]) -> None:
+        _write(self.planned / "data-model-registry.yaml", {
+            "schema_version": 1, "document_type": "data-model-registry",
+            "blueprint_sha256": BASELINE_SHA, "models": models,
+        })
+        _write(self.planned / "field-semantic-registry.yaml", {
+            "schema_version": 1, "document_type": "field-semantic-registry",
+            "blueprint_sha256": BASELINE_SHA, "fields": fields,
+        })
 
     @staticmethod
     def entry(page_id: str, status: str = "READY", booleans: dict | None = None,
@@ -239,6 +263,127 @@ class PageSpecGateTests(unittest.TestCase):
         # MD views for both pages.
         self.assertTrue((self.fixture.root / "outputs/frontend/30_generated/page-specs/PAGE.X.md").is_file())
         self.assertTrue((self.fixture.root / "outputs/frontend/30_generated/page-specs/PAGE.Y.md").is_file())
+
+
+class PageSpecDerivationTests(unittest.TestCase):
+    """A-layer: §5/§6/§7/§8 bind REAL ids from registries + blueprint, not TODO.
+
+    §7 reads the page's own screen-blueprint api_requirements (upstream bug #1);
+    §5 reads component demand (blueprint regions) checked against component-registry;
+    §6 reads data-model-registry by page_id; §8 reads state-ownership-matrix by
+    page_id. The four readiness booleans derive from the same rows. Pages with no
+    rows keep an honest TODO placeholder + a 'no entries' note (§0 anti-臆想).
+    """
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.module = _load_module("compile_frontend_page_spec_derive", PAGE_SPEC_SCRIPT)
+        self.fixture = _PageSpecFixture(Path(self.tmp.name))
+
+    def _scaffold_md(self) -> str:
+        result = self.module.scaffold_page_spec(self.fixture.root)
+        md_path = next(iter(result["md"]))
+        return result["md"][md_path].decode("utf-8")
+
+    def test_section_7_renders_real_api_rows_from_blueprint(self) -> None:
+        # Bug #1: §7 must read page.api_requirements (object form), not TODO.
+        self.fixture.write_screen_blueprint("PAGE.X", api_requirements=[
+            {"id": "API_REQ.X.GET", "type": "query", "operation_id": "OP_X_LIST",
+             "method": "GET", "path": "/api/v1/x", "status": "ACCEPTED"},
+        ])
+        md = self._scaffold_md()
+        self.assertIn("`API_REQ.X.GET`", md)
+        self.assertIn("OP_X_LIST", md)
+        self.assertIn("GET", md)
+        self.assertIn("/api/v1/x", md)
+        # The §7 TODO placeholder row must NOT appear (real rows present).
+        self.assertNotIn("| TODO | TODO | TODO | TODO | TODO | PROPOSED |", md)
+
+    def test_section_7_string_form_api_requirements(self) -> None:
+        # api_requirements may be a list of ID strings (schema is dual-shape).
+        self.fixture.write_screen_blueprint("PAGE.X", api_requirements=["API_REQ.X.GET"])
+        md = self._scaffold_md()
+        self.assertIn("`API_REQ.X.GET`", md)
+        self.assertNotIn("| TODO | TODO | TODO | TODO | TODO | PROPOSED |", md)
+
+    def test_section_5_renders_registered_component(self) -> None:
+        self.fixture.write_component_registry(["DATA.TABLE"])
+        self.fixture.write_screen_blueprint(
+            "PAGE.X", regions=[{"id": "REGION.CONTENT", "component": "DATA.TABLE"}]
+        )
+        md = self._scaffold_md()
+        self.assertIn("`DATA.TABLE`", md)
+        self.assertIn("✓", md)  # registered marker
+
+    def test_section_8_renders_state_with_owner(self) -> None:
+        self.fixture.write_state_ownership([
+            {"state_id": "STATE.X.READY", "page_id": "PAGE.X", "category": "server", "owner": "store"},
+        ])
+        md = self._scaffold_md()
+        self.assertIn("`STATE.X.READY`", md)
+        self.assertIn("store", md)
+
+    def test_section_6_renders_data_model(self) -> None:
+        self.fixture.write_data_model(
+            models=[{"id": "MODEL.X.DTO", "page_id": "PAGE.X", "layer": "api_dto",
+                     "fields": [{"field_id": "F.X.NAME"}]}],
+            fields=[{"id": "F.X.NAME", "business_meaning": "名称", "type": "string"}],
+        )
+        md = self._scaffold_md()
+        self.assertIn("`MODEL.X.DTO`", md)
+        self.assertIn("api_dto", md)
+
+    def test_readiness_booleans_derive_from_registries(self) -> None:
+        # A page with complete component/api/state/data -> 4 booleans True.
+        self.fixture.write_component_registry(["DATA.TABLE"])
+        self.fixture.write_screen_blueprint(
+            "PAGE.X",
+            regions=[{"id": "REGION.CONTENT", "component": "DATA.TABLE"}],
+            api_requirements=[{"id": "API_REQ.X.GET", "type": "query", "method": "GET",
+                               "path": "/x", "status": "ACCEPTED"}],
+        )
+        self.fixture.write_state_ownership([
+            {"state_id": "STATE.X", "page_id": "PAGE.X", "category": "server", "owner": "store"},
+        ])
+        self.fixture.write_data_model(
+            models=[{"id": "MODEL.X", "page_id": "PAGE.X", "layer": "api_dto",
+                     "fields": [{"field_id": "F.X"}]}],
+            fields=[{"id": "F.X", "business_meaning": "名", "type": "string"}],
+        )
+        result = self.module.scaffold_page_spec(self.fixture.root)
+        registry = result["registry"]["outputs/frontend/10_planned/page-readiness-registry.yaml"]
+        readiness = next(e for e in registry["pages"] if e["page_id"] == "PAGE.X")["readiness"]
+        self.assertTrue(readiness["component_complete"])
+        self.assertTrue(readiness["api_complete"])
+        self.assertTrue(readiness["state_complete"])
+        self.assertTrue(readiness["data_complete"])
+
+    def test_page_without_rows_keeps_todo_and_false_booleans(self) -> None:
+        # §0 anti-臆想: no rows -> honest TODO + False booleans (not fabricated ready).
+        md = self._scaffold_md()
+        # All four bound sections show their TODO placeholder.
+        for needle in ("| TODO | TODO | TODO |", "| TODO | TODO | TODO | TODO |"):
+            self.assertIn(needle, md)
+        result = self.module.scaffold_page_spec(self.fixture.root)
+        registry = result["registry"]["outputs/frontend/10_planned/page-readiness-registry.yaml"]
+        readiness = next(e for e in registry["pages"] if e["page_id"] == "PAGE.X")["readiness"]
+        self.assertFalse(readiness["component_complete"])
+        self.assertFalse(readiness["api_complete"])
+        self.assertFalse(readiness["state_complete"])
+        self.assertFalse(readiness["data_complete"])
+
+    def test_data_model_producer_wired_into_governance_orchestrator(self) -> None:
+        # B-layer: compile_governance_factsources now produces §6 registries.
+        governance = _load_module(
+            "compile_frontend_governance_factsources",
+            SCRIPTS / "compile_frontend_governance_factsources.py",
+        )
+        docs = governance.compile_governance_factsources(self.fixture.root)
+        self.assertIn("outputs/frontend/10_planned/data-model-registry.yaml", docs)
+        self.assertIn("outputs/frontend/10_planned/field-semantic-registry.yaml", docs)
+        self.assertEqual(docs["outputs/frontend/10_planned/data-model-registry.yaml"]["document_type"],
+                         "data-model-registry")
 
 
 class PageSpecValidatorWiringTests(unittest.TestCase):

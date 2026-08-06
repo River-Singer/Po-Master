@@ -54,6 +54,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from output_path_policy import OutputPathError, resolve_output_path  # noqa: E402
 from validate_frontend_delivery import blueprint_action_id, validate_document  # noqa: E402
 
+# Reuse the existing per-page component demand collector + registered-id lookup so
+# §5 derivation and component_complete use the SAME definition of "registered" as
+# the 禁止自造组件 P2 gate (no parallel rule). Defensive import for partial rollout.
+try:
+    from compile_frontend_component_gaps import _registered_ids, collect_component_demand  # noqa: E402
+except ImportError:  # pragma: no cover
+    _registered_ids = None  # type: ignore[assignment]
+    collect_component_demand = None  # type: ignore[assignment]
+
 COMPONENT_ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_ROOT = COMPONENT_ROOT / "references" / "schemas"
 BLUEPRINT_BASELINE_PATH = "outputs/frontend/00_input/blueprint-baseline.yaml"
@@ -61,6 +70,11 @@ SCREEN_BLUEPRINTS_DIR = "outputs/frontend/10_planned/screen-blueprints"
 INTERACTION_REGISTRY_PATH = "outputs/frontend/10_planned/interaction-contract-registry.yaml"
 PAGE_READINESS_PATH = "outputs/frontend/10_planned/page-readiness-registry.yaml"
 PAGE_SPECS_MD_DIR = "outputs/frontend/30_generated/page-specs"
+# §5/§6/§8 derivation inputs (A-layer: bind real IDs, not empty TODOs).
+# §7 derives from the page's own screen-blueprint api_requirements (no registry).
+STATE_OWNERSHIP_PATH = "outputs/frontend/10_planned/state-ownership-matrix.yaml"
+DATA_MODEL_PATH = "outputs/frontend/10_planned/data-model-registry.yaml"
+FIELD_SEMANTIC_PATH = "outputs/frontend/10_planned/field-semantic-registry.yaml"
 
 # Readiness dimensions (template §18.1, minus scene_denominator_complete which
 # is deferred with §2). Order matches the schema's required list.
@@ -151,6 +165,100 @@ def _screen_blueprint_pages(root: Path) -> dict[str, dict[str, Any]]:
     return pages
 
 
+def _load_page_facts(root: Path) -> dict[str, dict[str, list[dict[str, Any]]]]:
+    """Aggregate per-page facts from the existing registries for §5-§8 derivation.
+
+    Returns {"component": {page_id: [...]}, "api": {...}, "state": {...},
+    "data": {...}}. A registry that is absent simply yields no rows for its
+    sections (they fall back to the TODO placeholder + a "no entries" note) -
+    absence is NOT an error (opt-in factsources). §0 anti-臆想: a section is
+    filled only when the registry actually holds rows for that page; otherwise
+    it stays TODO. We bind stable IDs, never copy the factsource body (附录B).
+    """
+    facts: dict[str, dict[str, list[dict[str, Any]]]] = {
+        "component": {},
+        "state": {},
+        "data": {},
+    }
+
+    # §5 component: reuse the gate's collector + registered-id definition.
+    if collect_component_demand is not None and _registered_ids is not None:
+        try:
+            capabilities, patterns = _registered_ids(root)
+            demand = collect_component_demand(root)
+        except Exception:  # noqa: BLE001 - defensive: a malformed registry must not crash the view
+            capabilities, patterns, demand = set(), set(), []
+        for row in demand:
+            page_id = row.get("page_id")
+            ref = row.get("component_ref", "")
+            if not isinstance(page_id, str) or not page_id:
+                continue
+            registered = ref in patterns if ref.startswith("PATTERN.") else ref in capabilities
+            facts["component"].setdefault(page_id, []).append(
+                {"region_id": row.get("region_id", ""), "component_ref": ref, "registered": registered}
+            )
+
+    # §7 api is NOT read here: it comes from the page's own screen-blueprint
+    # ``page.api_requirements`` (see _extract_page_api_rows), which is per-page and
+    # avoids the api-requirement-registry id-pattern inconsistency (upstream bug #3).
+
+    # §8 state: filter state-ownership-matrix by page_id (schema is loose; the
+    # governance producer already stamps page_id per state row).
+    state_registry = _load_json(root.joinpath(*Path(STATE_OWNERSHIP_PATH).parts))
+    if isinstance(state_registry, dict):
+        for state in state_registry.get("states", []) or []:
+            if not isinstance(state, dict):
+                continue
+            page_id = state.get("page_id")
+            if not isinstance(page_id, str) or not page_id:
+                continue
+            facts["state"].setdefault(page_id, []).append(
+                {
+                    "state_id": state.get("state_id", "TODO"),
+                    "category": state.get("category", "TODO"),
+                    "owner": state.get("owner", ""),
+                    "lifecycle": state.get("lifecycle", ""),
+                }
+            )
+
+    # §6 data: filter data-model-registry by page_id; resolve field TODO-ness
+    # against the field-semantic-registry (a field still on a TODO placeholder
+    # means the page's data semantics are NOT complete).
+    data_registry = _load_json(root.joinpath(*Path(DATA_MODEL_PATH).parts))
+    field_registry = _load_json(root.joinpath(*Path(FIELD_SEMANTIC_PATH).parts))
+    field_sem_by_id: dict[str, dict[str, Any]] = {}
+    if isinstance(field_registry, dict):
+        for field in field_registry.get("fields", []) or []:
+            if isinstance(field, dict) and isinstance(field.get("id"), str):
+                field_sem_by_id[field["id"]] = field
+    if isinstance(data_registry, dict):
+        for model in data_registry.get("models", []) or []:
+            if not isinstance(model, dict):
+                continue
+            page_id = model.get("page_id")
+            if not isinstance(page_id, str) or not page_id or page_id.startswith("TODO"):
+                continue
+            model_fields = model.get("fields", []) or []
+            field_count = len(model_fields)
+            fields_complete = bool(model_fields)
+            for ref in model_fields:
+                if not isinstance(ref, dict):
+                    continue
+                sem = field_sem_by_id.get(ref.get("field_id", ""))
+                if sem is None or _is_todo(sem.get("business_meaning")) or _is_todo(sem.get("type")):
+                    fields_complete = False
+            facts["data"].setdefault(page_id, []).append(
+                {
+                    "id": model.get("id", "TODO"),
+                    "layer": model.get("layer", "TODO"),
+                    "source_requirement_id": model.get("source_requirement_id", ""),
+                    "field_count": field_count,
+                    "fields_complete": fields_complete,
+                }
+            )
+    return facts
+
+
 def _interaction_coverage(root: Path) -> dict[str, bool]:
     """Return {page_id: interaction_complete} from interaction-contract-registry.
 
@@ -190,14 +298,25 @@ def _derive_composition_complete(blueprint_doc: dict[str, Any]) -> bool:
     return True
 
 
-def _derive_readiness(page_id: str, blueprint_doc: dict[str, Any], interaction_cov: dict[str, bool]) -> dict[str, bool]:
-    """Derive the 11 readiness booleans for a page.
+def _derive_readiness(
+    page_id: str,
+    blueprint_doc: dict[str, Any],
+    interaction_cov: dict[str, bool],
+    facts: dict[str, dict[str, list[dict[str, Any]]]] | None = None,
+) -> dict[str, bool]:
+    """Derive the readiness booleans for a page.
 
-    Only composition_complete and interaction_complete are machine-derivable
-    per-page today; the rest default False (TODO) for the human to fill. This
-    is intentional: the gate checks coverage + final_status, not individual
-    booleans, so a page with False booleans is DRAFT (not READY) until the
-    human confirms and sets status.
+    composition_complete and interaction_complete are derived as before. The
+    component/api/data/state booleans are ALSO derived now (A-layer): they read
+    the per-page facts aggregated from the existing registries by
+    ``_load_page_facts``. Each is True only when the page actually HAS rows in
+    that registry AND they are complete - a page with no rows (or incomplete
+    rows) stays False for the human, never auto-fabricated ready (§0 anti-臆想).
+
+    The remaining dimensions (business/permission/nonfunctional/test_material/
+    implementation_boundary) have no machine-derivable source today and stay
+    False for the human to confirm. The gate checks coverage + final_status, so
+    a page with False booleans is DRAFT (not READY) until confirmed.
     """
     values = {dim: False for dim in READINESS_DIMENSIONS}
     values["composition_complete"] = _derive_composition_complete(blueprint_doc)
@@ -205,6 +324,23 @@ def _derive_readiness(page_id: str, blueprint_doc: dict[str, Any], interaction_c
     # adopted) OR the page has APPROVED coverage. If adopted but the page is
     # uncovered, the interaction gate already fails; here we reflect coverage.
     values["interaction_complete"] = interaction_cov.get(page_id, True) if interaction_cov else True
+
+    if facts:
+        component_rows = facts.get("component", {}).get(page_id, [])
+        values["component_complete"] = bool(component_rows) and all(r.get("registered") for r in component_rows)
+
+        # §7/api_complete derives from the page's own blueprint api_requirements
+        # (not the api-requirement-registry - upstream bug #3 id-pattern mismatch).
+        api_rows = _extract_page_api_rows(blueprint_doc)
+        values["api_complete"] = bool(api_rows) and all(r.get("status") == "ACCEPTED" for r in api_rows)
+
+        data_rows = facts.get("data", {}).get(page_id, [])
+        values["data_complete"] = bool(data_rows) and all(r.get("fields_complete") for r in data_rows)
+
+        state_rows = facts.get("state", {}).get(page_id, [])
+        values["state_complete"] = bool(state_rows) and all(
+            isinstance(r.get("owner"), str) and bool(r.get("owner", "").strip()) for r in state_rows
+        )
     return values
 
 
@@ -216,7 +352,62 @@ def _readiness_block(values: dict[str, bool], unresolved_p0: int, unresolved_p1:
     }
 
 
-def _render_page_spec_md(page_id: str, blueprint_doc: dict[str, Any], readiness: dict[str, Any]) -> str:
+def _md_cell(value: Any, placeholder: str = "TODO") -> str:
+    """Render a markdown table cell with empty-value fallback.
+
+    A None / empty / whitespace-only value falls back to ``placeholder`` so a row
+    never silently collapses an empty cell. Used by the §7 API table (and any
+    other bound table) so partial data still renders a well-formed row.
+    """
+    if value is None:
+        return placeholder
+    text = str(value).strip()
+    return text if text else placeholder
+
+
+def _extract_page_api_rows(blueprint_doc: dict[str, Any]) -> list[dict[str, str]]:
+    """Extract §7 API rows from the page's own screen-blueprint ``api_requirements``.
+
+    The screen-blueprint schema leaves ``api_requirements`` unconstrained, so the
+    field is dual-shape in practice: a list of ID strings (``API_REQ.X``) OR a
+    list of objects (``{id, operation_id, method, path, classification/type,
+    source.page, status}``). This normalizes both into rows with keys
+    id/type/operation_id/method/path/status for the §7 table and the
+    ``api_complete`` readiness check. Per upstream bug #1, §7 binds the page's own
+    blueprint IDs (not the api-requirement-registry, which has an id-pattern
+    inconsistency - bug #3).
+    """
+    page = blueprint_doc.get("page") if isinstance(blueprint_doc.get("page"), dict) else {}
+    raw = page.get("api_requirements")
+    if not isinstance(raw, list):
+        return []
+    rows: list[dict[str, str]] = []
+    for entry in raw:
+        if isinstance(entry, str):
+            if entry.strip():
+                rows.append({
+                    "id": entry, "type": "", "operation_id": "",
+                    "method": "", "path": "", "status": "",
+                })
+        elif isinstance(entry, dict):
+            rows.append({
+                "id": str(entry.get("id") or ""),
+                # Prefer `type`, fall back to `classification` (MASTer uses both).
+                "type": str(entry.get("type") or entry.get("classification") or ""),
+                "operation_id": str(entry.get("operation_id") or ""),
+                "method": str(entry.get("method") or ""),
+                "path": str(entry.get("path") or ""),
+                "status": str(entry.get("status") or ""),
+            })
+    return rows
+
+
+def _render_page_spec_md(
+    page_id: str,
+    blueprint_doc: dict[str, Any],
+    readiness: dict[str, Any],
+    facts: dict[str, dict[str, list[dict[str, Any]]]] | None = None,
+) -> str:
     """Render the per-page spec MD view as the FULL template skeleton.
 
     Every section §0-§20 + 附录A/B/C is rendered so a developer/AI never sees a
@@ -224,9 +415,11 @@ def _render_page_spec_md(page_id: str, blueprint_doc: dict[str, Any], readiness:
 
       derived     - backed by a per-page factsource this compiler reads
                     (screen-blueprint, page-readiness-registry): §3/§18.
-      reference   - backed by an existing factsource the human owns: §5/§6/§7/
-                    §8/§9/§10/§11/§12/§13/§15/§16 render a pointer to that
-                    factsource (bind the stable ID), NOT its body.
+      bound       - §5/§6/§7/§8 now BIND the real stable IDs aggregated from the
+                    component/api/state/data registries by ``_load_page_facts``
+                    (rendered as ID tables, never the factsource body). When the
+                    registry has no rows for this page, the section falls back to
+                    a TODO placeholder + a "no entries" note - it is NOT omitted.
       placeholder - a section with no derivable data yet renders an explicit
                     TODO row / guidance note instead of being omitted.
 
@@ -240,6 +433,11 @@ def _render_page_spec_md(page_id: str, blueprint_doc: dict[str, Any], readiness:
     actions = [blueprint_action_id(a) for a in (page.get("actions") or []) if isinstance(a, dict)]
     actions = [a for a in actions if a]
     regions = [r.get("id") for r in (page.get("regions") or []) if isinstance(r, dict) and r.get("id")]
+    facts = facts or {"component": {}, "state": {}, "data": {}}
+    component_rows = facts.get("component", {}).get(page_id, [])
+    api_rows = _extract_page_api_rows(blueprint_doc)
+    state_rows = facts.get("state", {}).get(page_id, [])
+    data_rows = facts.get("data", {}).get(page_id, [])
 
     def _fmt(items: list[str]) -> str:
         return ", ".join(f"`{i}`" for i in items) or "TODO"
@@ -290,37 +488,98 @@ def _render_page_spec_md(page_id: str, blueprint_doc: dict[str, Any], readiness:
         "- 每个 Action 的触发方式绑定 `INTERACTION.*` ID（见 interaction-contract-registry.yaml），不在此重述 trigger。",
         "- interaction-contract-registry 未启用时，本节标注 `interaction governance not adopted`。",
         "",
-        "## 5. 组件、Pattern 与专业能力绑定（引用 component/pattern-registry）",
+        "## 5. 组件、Pattern 与专业能力绑定",
         "",
-        "> 只绑定 component-registry / pattern-registry 的稳定 ID，不重写组件正文。阻断级 Component Gap 时本页 `PAGE_DEVELOPMENT_BLOCKED`。",
-        "",
-        "| 页面能力 | Semantic Component/Pattern ID | 项目正式实现 | 唯一导入路径 | 状态 | source_refs |",
-        "|---|---|---|---|---|---|",
-        "| TODO | TODO | TODO | TODO | PROPOSED | TODO |",
+    ]
+    if component_rows:
+        lines.extend([
+            "> 本页组件需求已绑定 component-registry / pattern-registry 的稳定 ID（registered=是否已注册）；未注册项须先登记或走 Component Gap，禁止自造组件。",
+            "",
+            "| Region | Component/Pattern ID | 已注册 |",
+            "|---|---|---|",
+        ])
+        for r in component_rows:
+            lines.append(f"| `{r['region_id']}` | `{r['component_ref']}` | {'✓' if r['registered'] else '✗ GAP'} |")
+    else:
+        lines.extend([
+            "> 本页在 component-selection / screen-blueprint 中暂无组件需求条目（或 registry 未启用）。",
+            "",
+            "| Region | Component/Pattern ID | 已注册 |",
+            "|---|---|---|",
+            "| TODO | TODO | TODO |",
+        ])
+    lines.extend([
         "",
         "## 6. 数据模型与字段语义（引用 data-model + field-semantic-registry）",
         "",
-        "> 字段语义、类型、空值、单位、精度、枚举绑定 data-model-registry + field-semantic-registry 的稳定 ID。",
+    ])
+    if data_rows:
+        lines.extend([
+            "> 本页数据模型已按分层绑定 data-model-registry 的稳定 ID；字段语义绑定 field-semantic-registry（经 models[].fields[].field_id）。",
+            "",
+            "| Model ID | 分层 | 来源 Requirement | 字段数 |",
+            "|---|---|---|---|",
+        ])
+        for r in data_rows:
+            lines.append(f"| `{r['id']}` | {r['layer']} | `{r['source_requirement_id'] or 'TODO'}` | {r['field_count']} |")
+    else:
+        lines.extend([
+            "> 本页暂无 data-model-registry 条目（或该 registry 未产出 - 运行 compile_frontend_governance_factsources）。",
+            "",
+            "| Model ID | 分层 | 来源 Requirement | 字段数 |",
+            "|---|---|---|---|",
+            "| TODO | TODO | TODO | TODO |",
+        ])
+    lines.extend([
         "",
-        "| 字段 ID/路径 | 业务含义 | 来源模型 | 类型 | 可空 | 可编辑 | source_refs |",
-        "|---|---|---|---|---|---|---|",
-        "| TODO | TODO | TODO | TODO | TODO | TODO | TODO |",
+        "## 7. API Requirement 与正式契约（引用本页 Screen Blueprint api_requirements）",
         "",
-        "## 7. API Requirement 与正式契约（引用 api-requirement-registry）",
-        "",
-        "> `PROPOSED` 仅允许原型/受控 Mock；正式联调必须绑定 Backend-owned Contract（api-requirement-registry）。",
-        "",
-        "| Requirement ID | 类型 | 业务能力 | 状态 | Contract ID |",
-        "|---|---|---|---|---|",
-        "| TODO | query/command | TODO | PROPOSED | PENDING |",
+    ])
+    if api_rows:
+        lines.extend([
+            "> 本页 API 需求绑定自 screen-blueprint 的 page.api_requirements（id/operation_id/method/path/状态）。",
+            "> `PROPOSED` 仅允许原型/受控 Mock；正式联调必须绑定 Backend-owned Contract。",
+            "",
+            "| Requirement ID | 类型 | operation_id | method | path | 状态 |",
+            "|---|---|---|---|---|---|",
+        ])
+        for r in api_rows:
+            lines.append(
+                f"| `{_md_cell(r['id'])}` | {_md_cell(r['type'])} | "
+                f"`{_md_cell(r['operation_id'])}` | {_md_cell(r['method'])} | "
+                f"{_md_cell(r['path'])} | {_md_cell(r['status'])} |"
+            )
+    else:
+        lines.extend([
+            "> 本页 screen-blueprint 未声明 api_requirements（或为空）-§7 暂无 API 需求条目。",
+            "",
+            "| Requirement ID | 类型 | operation_id | method | path | 状态 |",
+            "|---|---|---|---|---|---|",
+            "| TODO | TODO | TODO | TODO | TODO | PROPOSED |",
+        ])
+    lines.extend([
         "",
         "## 8. 状态所有权与状态机（引用 state-ownership-matrix）",
         "",
-        "> 状态归属/Owner/生命周期/清理绑定 state-ownership-matrix 的稳定 ID；禁止默认全部进 Pinia/Redux。",
-        "",
-        "| State ID | 分类 | Owner | 生命周期 | 清理时机 | source_refs |",
-        "|---|---|---|---|---|---|",
-        "| TODO | server/ui/form/... | TODO | TODO | TODO | TODO |",
+    ])
+    if state_rows:
+        lines.extend([
+            "> 本页状态已绑定 state-ownership-matrix 的稳定 ID；owner 为空表示尚未指派（fail-closed）。禁止默认全部进 Pinia/Redux。",
+            "",
+            "| State ID | 分类 | Owner | 生命周期 |",
+            "|---|---|---|---|",
+        ])
+        for r in state_rows:
+            lines.append(f"| `{r['state_id']}` | {r['category']} | {r['owner'] or 'TODO'} | {r['lifecycle'] or 'TODO'} |")
+    else:
+        lines.extend([
+            "> 本页暂无 state-ownership-matrix 条目（或该 registry 未产出）。",
+            "",
+            "| State ID | 分类 | Owner | 生命周期 |",
+            "|---|---|---|---|",
+            "| TODO | TODO | TODO | TODO |",
+        ])
+    lines.extend([
         "",
         "## 9. 权限与数据可见性（引用 capability/permission registry）",
         "",
@@ -399,7 +658,7 @@ def _render_page_spec_md(page_id: str, blueprint_doc: dict[str, Any], readiness:
         "",
         "| 维度 | 就绪 |",
         "|---|---|",
-    ]
+    ])
     for dim in READINESS_DIMENSIONS:
         lines.append(f"| {dim} | {'✓' if readiness.get(dim) else '✗'} |")
     lines.extend([
@@ -478,6 +737,20 @@ def scaffold_page_spec(root: Path) -> dict[str, dict[str, Any]]:
         # is non-empty, but empty pages[] also fails the required-path check).
         return {}
     interaction_cov = _interaction_coverage(root)
+    # A-layer: aggregate per-page facts (component/api/state/data) once, reused by
+    # both readiness derivation and the MD renderer.
+    page_facts = _load_page_facts(root)
+
+    # Machine-derivable readiness dimensions (refreshed on re-scaffold); the rest
+    # are human-confirmed and must be preserved (merge-preserving).
+    _DERIVABLE_DIMS = (
+        "composition_complete",
+        "interaction_complete",
+        "component_complete",
+        "api_complete",
+        "data_complete",
+        "state_complete",
+    )
 
     # Load existing registry to preserve human decisions (merge-preserving).
     existing = _load_json(root.joinpath(*Path(PAGE_READINESS_PATH).parts))
@@ -491,14 +764,14 @@ def scaffold_page_spec(root: Path) -> dict[str, dict[str, Any]]:
     md_payloads: dict[str, bytes] = {}
     for page_id, blueprint_doc in sorted(blueprint_pages.items()):
         prior = existing_by_page.get(page_id)
-        derived = _derive_readiness(page_id, blueprint_doc, interaction_cov)
+        derived = _derive_readiness(page_id, blueprint_doc, interaction_cov, page_facts)
         if isinstance(prior, dict):
             # Preserve human status + non-derived booleans; refresh derivable ones.
             entry = dict(prior)
             entry.setdefault("readiness", {})
-            # Only overwrite the two derivable booleans; keep human's other values.
-            entry["readiness"]["composition_complete"] = derived["composition_complete"]
-            entry["readiness"]["interaction_complete"] = derived["interaction_complete"]
+            # Overwrite the machine-derivable booleans; keep human's other values.
+            for dim in _DERIVABLE_DIMS:
+                entry["readiness"][dim] = derived[dim]
             # Ensure all required dimensions present.
             for dim in READINESS_DIMENSIONS:
                 entry["readiness"].setdefault(dim, False)
@@ -516,7 +789,9 @@ def scaffold_page_spec(root: Path) -> dict[str, dict[str, Any]]:
         # Render MD view per page.
         safe = page_id.replace("/", "-").replace(":", "-")
         md_rel = f"{PAGE_SPECS_MD_DIR}/{safe}.md"
-        md_payloads[md_rel] = _render_page_spec_md(page_id, blueprint_doc, entry.get("readiness", {})).encode("utf-8")
+        md_payloads[md_rel] = _render_page_spec_md(
+            page_id, blueprint_doc, entry.get("readiness", {}), page_facts
+        ).encode("utf-8")
 
     registry = {
         "schema_version": 1,

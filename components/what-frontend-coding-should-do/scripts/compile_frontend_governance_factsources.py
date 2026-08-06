@@ -26,6 +26,8 @@ Outputs (JSON-formatted YAML, parsed by the gate via ``json.loads``):
   outputs/frontend/10_planned/component-registry.yaml
   outputs/frontend/10_planned/pattern-registry.yaml
   outputs/frontend/10_planned/style-ownership-registry.yaml
+  outputs/frontend/10_planned/data-model-registry.yaml        # Phase 4 (derived by compile_frontend_data_model)
+  outputs/frontend/10_planned/field-semantic-registry.yaml    # Phase 4 (derived by compile_frontend_data_model)
 
 Derive + scaffold policy:
 - blueprint_sha256 is stamped from the baseline (the documents are blueprint-bound
@@ -71,6 +73,16 @@ try:
 except ImportError:  # pragma: no cover - defensive during partial rollout
     request_classification_module = None  # type: ignore[assignment]
     http_client_policy_module = None  # type: ignore[assignment]
+
+# Phase 4 data-model + field-semantic registries are produced by a dedicated
+# compiler. Before wiring it here, NOTHING produced these two factsources even
+# though the readiness/validator gates read them - a structural "gate fail-closed
+# on a factsource no one produces" defect (upstream bug: §6 producer 悬空). Import
+# it here so prepare derives §6 alongside the other governance factsources.
+try:
+    import compile_frontend_data_model as data_model_module  # noqa: E402
+except ImportError:  # pragma: no cover - defensive during partial rollout
+    data_model_module = None  # type: ignore[assignment]
 
 COMPONENT_ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_ROOT = COMPONENT_ROOT / "references" / "schemas"
@@ -613,6 +625,12 @@ _MERGE_LIST_FIELDS: dict[str, dict[str, str]] = {
     "formatter-registry": {"formatters": "category"},
     "component-registry": {"components": "capability_id"},
     "pattern-registry": {"patterns": "id"},
+    # data-model + field-semantic (Phase 4): merge by id so human-filled
+    # business_meaning / type / mapping_to survive re-prepare. The producer
+    # re-derives from api-requirement-registry + screen-blueprints; new models/
+    # fields are added, removed ones stay (same philosophy as the other merges).
+    "data-model-registry": {"models": "id"},
+    "field-semantic-registry": {"fields": "id"},
     # style-ownership-registry: no list to merge by key, but design_baseline +
     # layer owners must be preserved -> whole-document preserve (see below).
 }
@@ -699,6 +717,10 @@ def compile_governance_factsources(root: Path) -> dict[str, dict[str, Any]]:
         documents.update(request_classification_module.compile_request_classification(root))
     if http_client_policy_module is not None:
         documents.update(http_client_policy_module.compile_http_client_policy(root))
+    # Phase 4: derive data-model + field-semantic registries (previously 悬空 -
+    # no producer wired them, so the gates read a factsource nothing produced).
+    if data_model_module is not None:
+        documents.update(data_model_module.compile_data_model(root))
     # Merge-preserving: for each document, if the output file already exists,
     # preserve human-filled fields and only add new derived entries. This
     # prevents --confirm from clobbering human data on re-prepare (defect A).
