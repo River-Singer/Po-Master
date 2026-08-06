@@ -84,6 +84,14 @@ try:
 except ImportError:  # pragma: no cover - defensive during partial rollout
     data_model_module = None  # type: ignore[assignment]
 
+# Per-page component demand (bug #4 C dual-track) is derived by the same module
+# that owns collect_component_demand + the registered-id definition, so the
+# component_demand track reuses the gate's exact notion of "registered".
+try:
+    from compile_frontend_component_gaps import derive_component_demand  # noqa: E402
+except ImportError:  # pragma: no cover - defensive during partial rollout
+    derive_component_demand = None  # type: ignore[assignment]
+
 COMPONENT_ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_ROOT = COMPONENT_ROOT / "references" / "schemas"
 BLUEPRINT_BASELINE_PATH = "outputs/frontend/00_input/blueprint-baseline.yaml"
@@ -240,14 +248,20 @@ def _baseline_sha(baseline: dict[str, Any]) -> str:
     )
 
 
-def _derive_component_selection(baseline_sha: str, plan: dict[str, Any] | None) -> dict[str, Any]:
+def _derive_component_selection(baseline_sha: str, plan: dict[str, Any] | None, root: Path) -> dict[str, Any]:
     """Scaffold component-selection-register.
 
     Reliable derivation of capability ids is not possible from upstream planned
     facts (hard_spec_semantic_ids are ``universal:*`` protocol ids, not component
-    capability ids), so the register starts empty. The human adds high-risk
-    component entries and walks them to APPROVED; the gate fail-closes on a
-    high-risk entry that is not APPROVED.
+    capability ids), so the ``component_selections`` catalog starts empty. The
+    human adds high-risk component entries and walks them to APPROVED; the gate
+    fail-closes on a high-risk entry that is not APPROVED.
+
+    The ``component_demand`` track (bug #4 C dual-track) IS derived: one row per
+    Screen Blueprint region component reference, with ``registered`` resolved
+    against component-registry/pattern-registry. It is refreshed every prepare
+    (fully derived, NOT merge-preserved) - see the refresh in
+    ``compile_governance_factsources``.
     """
     document = {
         "schema_version": 1,
@@ -255,12 +269,23 @@ def _derive_component_selection(baseline_sha: str, plan: dict[str, Any] | None) 
         "blueprint_sha256": baseline_sha,
         "component_selections": [],
         "component_gaps": [],
+        "component_demand": _derive_demand_safe(root),
     }
     if isinstance(plan, dict):
         pages = plan.get("pages")
         if isinstance(pages, list) and pages:
             document["page_count"] = len(pages)
     return document
+
+
+def _derive_demand_safe(root: Path) -> list[dict[str, Any]]:
+    """Derive component_demand defensively (a malformed registry must not crash prepare)."""
+    if derive_component_demand is None:
+        return []
+    try:
+        return derive_component_demand(root)
+    except Exception:  # noqa: BLE001 - defensive: blueprint/registry parse issues
+        return []
 
 
 def _derive_architecture(baseline_sha: str, root: Path) -> dict[str, Any]:
@@ -699,7 +724,7 @@ def compile_governance_factsources(root: Path) -> dict[str, dict[str, Any]]:
     process_model = _load_json(root.joinpath(*Path(PROCESS_INTERFACE_PATH).parts))
     plan = _load_json(root.joinpath(*Path(IMPLEMENTATION_PLAN_PATH).parts))
     documents: dict[str, dict[str, Any]] = {
-        "outputs/frontend/10_planned/component-selection-register.yaml": _derive_component_selection(baseline_sha, plan),
+        "outputs/frontend/10_planned/component-selection-register.yaml": _derive_component_selection(baseline_sha, plan, root),
         "outputs/frontend/10_planned/architecture-constraints.yaml": _derive_architecture(baseline_sha, root),
         "outputs/frontend/10_planned/state-ownership-matrix.yaml": _derive_state_ownership(baseline_sha, process_model),
         "outputs/frontend/10_planned/vendor-adapter-registry.yaml": _derive_vendor_adapters(baseline_sha, root),
@@ -734,6 +759,10 @@ def compile_governance_factsources(root: Path) -> dict[str, dict[str, Any]]:
         if existing is not None:
             list_fields = _MERGE_LIST_FIELDS.get(doc_type, {})
             documents[relative] = _merge_preserving(existing, document, list_fields)
+        if doc_type == "component-selection-register":
+            # component_demand is fully derived (bug #4 C) -> always refresh from
+            # the freshly derived doc, never keep stale rows from a prior run.
+            documents[relative]["component_demand"] = document.get("component_demand", [])
     contracts = _load_contracts()
     errors: list[str] = []
     for relative, document in documents.items():

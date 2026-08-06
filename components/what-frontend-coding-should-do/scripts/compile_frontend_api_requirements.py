@@ -82,6 +82,15 @@ SCHEMA_ROOT = COMPONENT_ROOT / "references" / "schemas"
 BLUEPRINT_BASELINE_PATH = "outputs/frontend/00_input/blueprint-baseline.yaml"
 SCREEN_BLUEPRINTS_DIR = "outputs/frontend/10_planned/screen-blueprints"
 OUTPUT_PATH = "outputs/frontend/10_planned/api-requirement-registry.yaml"
+# Cross-registry id references synced by normalize_api_requirement_ids (bug #3 B).
+DATA_MODEL_PATH = "outputs/frontend/10_planned/data-model-registry.yaml"
+INTERACTION_REGISTRY_PATH = "outputs/frontend/10_planned/interaction-contract-registry.yaml"
+
+# Hyphen-form id prefix (bug #3): MASTer_master data uses `API-REQ-<PAGE>-<INDEX>`
+# but the schema pattern requires dot-form `API_REQ.<DOMAIN>.<ACTION>`. The
+# normalization migrates `API-REQ-X-Y` -> `API_REQ.X.Y` (first hyphen -> underscore
+# to form the API_REQ token, remaining hyphens -> dots) so ids become pattern-valid.
+_HYPHEN_ID_PREFIX = "API-REQ-"
 
 # Action semantic id -> API requirement type / 8-class classification. The action id
 # is the stable semantic identifier from action-placement-registry
@@ -326,6 +335,115 @@ def _resolve_target(root: Path, relative: str) -> Path:
     return resolved
 
 
+def _normalize_requirement_id(req_id: Any) -> str | None:
+    """Return the dot-form id for a hyphen-form ``API-REQ-X-Y`` id, else None.
+
+    ``API-REQ-AUTHENTICATE-1`` -> ``API_REQ.AUTHENTICATE.1``. Returns None for ids
+    that are already dot-form or don't use the hyphen prefix (left unchanged).
+    """
+    if not isinstance(req_id, str) or not req_id.startswith(_HYPHEN_ID_PREFIX):
+        return None
+    return "API_REQ." + req_id[len(_HYPHEN_ID_PREFIX):].replace("-", ".")
+
+
+def normalize_api_requirement_ids(root: Path) -> dict[str, dict[str, Any]]:
+    """Migrate hyphen-form API requirement ids to dot-form across all referencing
+    factsources (bug #3 B). One-time, merge-preserving: only renames ids, never
+    drops/adds entries or touches human-filled fields.
+
+    Syncs id references in:
+    - api-requirement-registry: ``requirements[].id``
+    - screen-blueprints: ``page.api_requirements[].id`` (object form) / string refs
+    - data-model-registry: ``models[].source_requirement_id``
+    - interaction-contract-registry: ``interactions[].api_requirement_ids[]``
+
+    Returns ``{repo-relative path: document}`` for every file that changed. Absent
+    files are skipped (interaction-contract-registry is opt-in). Idempotent: a
+    second run finds no hyphen ids and returns ``{}``.
+    """
+    root = root.resolve()
+    registry = _load_json(root.joinpath(*Path(OUTPUT_PATH).parts))
+    if not isinstance(registry, dict):
+        return {}  # nothing to normalize
+
+    # Build old->new id map from the registry's requirements.
+    id_map: dict[str, str] = {}
+    for req in registry.get("requirements", []) or []:
+        if not isinstance(req, dict):
+            continue
+        old = req.get("id")
+        new = _normalize_requirement_id(old)
+        if new and new != old:
+            id_map[old] = new
+    if not id_map:
+        return {}  # already dot-form
+
+    changed: dict[str, dict[str, Any]] = {}
+
+    # 1. Rewrite the registry itself.
+    for req in registry.get("requirements", []) or []:
+        if isinstance(req, dict) and req.get("id") in id_map:
+            req["id"] = id_map[req["id"]]
+    changed[OUTPUT_PATH] = registry
+
+    # 2. Sync screen-blueprints (page.api_requirements[].id - object or string form).
+    sb_dir = root.joinpath(*Path(SCREEN_BLUEPRINTS_DIR).parts)
+    if sb_dir.is_dir():
+        for path in sorted(sb_dir.glob("*.yaml")):
+            doc = _load_json(path)
+            if not isinstance(doc, dict):
+                continue
+            page = doc.get("page")
+            if not isinstance(page, dict):
+                continue
+            apis = page.get("api_requirements")
+            if not isinstance(apis, list):
+                continue
+            doc_changed = False
+            new_apis: list[Any] = []
+            for entry in apis:
+                if isinstance(entry, dict) and entry.get("id") in id_map:
+                    entry["id"] = id_map[entry["id"]]
+                    doc_changed = True
+                elif isinstance(entry, str) and entry in id_map:
+                    new_apis.append(id_map[entry])
+                    doc_changed = True
+                    continue
+                new_apis.append(entry)
+            if doc_changed:
+                page["api_requirements"] = new_apis
+                changed[f"{SCREEN_BLUEPRINTS_DIR}/{path.name}"] = doc
+
+    # 3. Sync data-model-registry (models[].source_requirement_id).
+    dm = _load_json(root.joinpath(*Path(DATA_MODEL_PATH).parts))
+    if isinstance(dm, dict):
+        dm_changed = False
+        for model in dm.get("models", []) or []:
+            if isinstance(model, dict) and model.get("source_requirement_id") in id_map:
+                model["source_requirement_id"] = id_map[model["source_requirement_id"]]
+                dm_changed = True
+        if dm_changed:
+            changed[DATA_MODEL_PATH] = dm
+
+    # 4. Sync interaction-contract-registry (interactions[].api_requirement_ids[]).
+    ic = _load_json(root.joinpath(*Path(INTERACTION_REGISTRY_PATH).parts))
+    if isinstance(ic, dict):
+        ic_changed = False
+        for inter in ic.get("interactions", []) or []:
+            if not isinstance(inter, dict):
+                continue
+            ids = inter.get("api_requirement_ids")
+            if isinstance(ids, list):
+                new_ids = [id_map.get(i, i) if isinstance(i, str) else i for i in ids]
+                if new_ids != ids:
+                    inter["api_requirement_ids"] = new_ids
+                    ic_changed = True
+        if ic_changed:
+            changed[INTERACTION_REGISTRY_PATH] = ic
+
+    return changed
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project-root", type=Path, default=Path.cwd())
@@ -335,6 +453,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Override the baseline path (defaults to outputs/frontend/00_input/blueprint-baseline.yaml).",
     )
     parser.add_argument("--confirm", action="store_true", help="Write the artifacts (default: dry-run).")
+    parser.add_argument(
+        "--normalize-ids",
+        action="store_true",
+        help="Migrate hyphen-form API requirement ids (API-REQ-X-Y) to dot-form (API_REQ.X.Y) across api-requirement-registry + screen-blueprints + data-model + interaction-contract-registry. One-time, merge-preserving (only renames ids).",
+    )
     args = parser.parse_args(argv)
 
     try:
@@ -348,16 +471,25 @@ def main(argv: list[str] | None = None) -> int:
                     baseline_rel.write_bytes(baseline_override.read_bytes())
             except OSError as exc:
                 raise ApiRequirementError(f"无法应用 --blueprint-baseline: {exc}") from exc
-        documents = compile_api_requirements(root)
-        if not documents:
-            payload = {
-                "ok": True,
-                "dry_run": not args.confirm,
-                "changes": [],
-                "note": "no blueprint baseline present - api-requirement-registry is blueprint-bound; nothing to produce",
-            }
-            print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
-            return 0
+        if args.normalize_ids:
+            documents = normalize_api_requirement_ids(root)
+            if not documents:
+                print(json.dumps({
+                    "ok": True, "dry_run": not args.confirm, "changes": [],
+                    "note": "no hyphen-form API-REQ ids found; nothing to normalize",
+                }, ensure_ascii=False, indent=2, sort_keys=True))
+                return 0
+        else:
+            documents = compile_api_requirements(root)
+            if not documents:
+                payload = {
+                    "ok": True,
+                    "dry_run": not args.confirm,
+                    "changes": [],
+                    "note": "no blueprint baseline present - api-requirement-registry is blueprint-bound; nothing to produce",
+                }
+                print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
+                return 0
         changes: list[dict[str, Any]] = []
         for relative, document in sorted(documents.items()):
             target = _resolve_target(root, relative)

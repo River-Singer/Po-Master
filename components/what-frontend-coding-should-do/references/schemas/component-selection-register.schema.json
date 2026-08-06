@@ -18,6 +18,11 @@
       "type": "array",
       "items": {"$ref": "#/$defs/component-gap"},
       "description": "Standalone COMPONENT-GAP records: requested capabilities with no APPROVED implementation yet. A blocking gap (status=blocked) on a high-risk capability must be resolved before page development."
+    },
+    "component_demand": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/component-demand"},
+      "description": "Per-page component demand (dual-track bug #4 C): one row per (page_id, region_id, component_ref) referenced by a Screen Blueprint, with `registered` = whether the ref resolves in component-registry/pattern-registry. Fully derived by compile_frontend_component_gaps.derive_component_demand (refreshed every prepare, NOT merge-preserved). This is the per-page track; component_selections above is the global capability catalog track."
     }
   },
   "additionalProperties": true,
@@ -153,6 +158,18 @@
         "status": {"enum": ["awaiting-design-system-review", "in-design", "ready", "rejected", "blocked"]},
         "owner": {"type": "string"},
         "due_date": {"type": "string"}
+      },
+      "additionalProperties": true
+    },
+    "component-demand": {
+      "type": "object",
+      "required": ["page_id", "region_id", "component_ref", "registered"],
+      "description": "Per-page component demand row (dual-track bug #4 C). Derived from Screen Blueprint region.component / slots.*.component references by compile_frontend_component_gaps.derive_component_demand.",
+      "properties": {
+        "page_id": {"type": "string", "minLength": 1},
+        "region_id": {"type": "string", "minLength": 1},
+        "component_ref": {"type": "string", "minLength": 1, "description": "Semantic component/pattern id referenced by the blueprint region (e.g. DATA.TABLE, PATTERN.ACTION_BAR)."},
+        "registered": {"type": "boolean", "description": "True when component_ref resolves in component-registry (capabilities) or pattern-registry (patterns); false = a gap (禁止自造组件)."}
       },
       "additionalProperties": true
     }

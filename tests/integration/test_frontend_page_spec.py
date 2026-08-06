@@ -385,6 +385,72 @@ class PageSpecDerivationTests(unittest.TestCase):
         self.assertEqual(docs["outputs/frontend/10_planned/data-model-registry.yaml"]["document_type"],
                          "data-model-registry")
 
+    def test_component_demand_dual_track_in_governance(self) -> None:
+        # Bug #4 C: component-selection-register now carries a derived per-page
+        # component_demand track (alongside the global component_selections catalog).
+        self.fixture.write_component_registry(["DATA.TABLE"])
+        self.fixture.write_screen_blueprint(
+            "PAGE.X", regions=[{"id": "REGION.CONTENT", "component": "DATA.TABLE"}]
+        )
+        governance = _load_module(
+            "compile_frontend_governance_factsources_dual",
+            SCRIPTS / "compile_frontend_governance_factsources.py",
+        )
+        docs = governance.compile_governance_factsources(self.fixture.root)
+        reg = docs["outputs/frontend/10_planned/component-selection-register.yaml"]
+        self.assertIn("component_demand", reg)
+        demand = reg["component_demand"]
+        self.assertEqual(len(demand), 1)
+        self.assertEqual(demand[0]["page_id"], "PAGE.X")
+        self.assertEqual(demand[0]["component_ref"], "DATA.TABLE")
+        self.assertTrue(demand[0]["registered"])
+
+    def test_normalize_api_requirement_ids_migrates_hyphen_to_dot(self) -> None:
+        # Bug #3 B: --normalize-ids migrates API-REQ-X-Y -> API_REQ.X.Y across
+        # api-requirement-registry + screen-blueprints + data-model + interaction.
+        api_req = _load_module(
+            "compile_frontend_api_requirements",
+            SCRIPTS / "compile_frontend_api_requirements.py",
+        )
+        # Existing registry with a hyphen-form id + human-filled field (preserved).
+        _write(self.fixture.planned / "api-requirement-registry.yaml", {
+            "schema_version": 1, "document_type": "api-requirement-registry",
+            "blueprint_sha256": BASELINE_SHA,
+            "requirements": [{"id": "API-REQ-AUTHENTICATE-1", "type": "query",
+                              "name_zh": "登录", "status": "ACCEPTED"}],
+        })
+        # Screen blueprint references the same id (object form).
+        self.fixture.write_screen_blueprint("PAGE.X", api_requirements=[
+            {"id": "API-REQ-AUTHENTICATE-1", "type": "query", "method": "POST",
+             "path": "/auth/login", "status": "ACCEPTED"}])
+        # data-model references it via source_requirement_id.
+        self.fixture.write_data_model(
+            models=[{"id": "MODEL.X.DTO", "page_id": "PAGE.X", "layer": "api_dto",
+                     "source_requirement_id": "API-REQ-AUTHENTICATE-1", "fields": []}],
+            fields=[],
+        )
+        changed = api_req.normalize_api_requirement_ids(self.fixture.root)
+        # All three files changed; ids now dot-form.
+        self.assertIn("outputs/frontend/10_planned/api-requirement-registry.yaml", changed)
+        reg = changed["outputs/frontend/10_planned/api-requirement-registry.yaml"]
+        self.assertEqual(reg["requirements"][0]["id"], "API_REQ.AUTHENTICATE.1")
+        self.assertEqual(reg["requirements"][0]["name_zh"], "登录")  # human field preserved
+        sb = changed["outputs/frontend/10_planned/screen-blueprints/PAGE.X.yaml"]
+        self.assertEqual(sb["page"]["api_requirements"][0]["id"], "API_REQ.AUTHENTICATE.1")
+        dm = changed["outputs/frontend/10_planned/data-model-registry.yaml"]
+        self.assertEqual(dm["models"][0]["source_requirement_id"], "API_REQ.AUTHENTICATE.1")
+
+    def test_normalize_api_requirement_ids_idempotent(self) -> None:
+        api_req = _load_module("compile_frontend_api_requirements_idem",
+                               SCRIPTS / "compile_frontend_api_requirements.py")
+        _write(self.fixture.planned / "api-requirement-registry.yaml", {
+            "schema_version": 1, "document_type": "api-requirement-registry",
+            "blueprint_sha256": BASELINE_SHA,
+            "requirements": [{"id": "API_REQ.X.Y", "type": "query", "status": "ACCEPTED"}],
+        })
+        # Already dot-form -> nothing to normalize.
+        self.assertEqual({}, api_req.normalize_api_requirement_ids(self.fixture.root))
+
 
 class PageSpecValidatorWiringTests(unittest.TestCase):
     def setUp(self) -> None:

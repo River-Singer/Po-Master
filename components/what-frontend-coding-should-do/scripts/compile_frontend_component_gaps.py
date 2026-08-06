@@ -160,6 +160,31 @@ def collect_component_demand(root: Path) -> list[dict[str, str]]:
     return demand
 
 
+def derive_component_demand(root: Path) -> list[dict[str, Any]]:
+    """Return per-page component demand rows with `registered` resolved (bug #4 C).
+
+    The dual-track component-selection-register: `component_selections` is the
+    global capability catalog (human-filled); `component_demand` is this derived
+    per-page track - one row per (page_id, region_id, component_ref) referenced
+    by a Screen Blueprint, with ``registered`` = whether the ref resolves in
+    component-registry (capabilities) or pattern-registry (patterns). Reuses the
+    SAME demand collector + registered-id definition as the 禁止自造组件 P2 gate
+    (no parallel rule). Fully derived -> refreshed every prepare (NOT merge-preserved).
+    """
+    capabilities, patterns = _registered_ids(root)
+    demand: list[dict[str, Any]] = []
+    for row in collect_component_demand(root):
+        ref = row.get("component_ref", "")
+        registered = ref in patterns if ref.startswith("PATTERN.") else ref in capabilities
+        demand.append({
+            "page_id": row.get("page_id", ""),
+            "region_id": row.get("region_id", ""),
+            "component_ref": ref,
+            "registered": registered,
+        })
+    return demand
+
+
 def derive_component_gaps(root: Path) -> list[dict[str, Any]]:
     """Derive COMPONENT-GAP records for referenced-but-unregistered components.
 
