@@ -15,11 +15,14 @@ Two artifacts (research 08-05-per-page-tech-spec-governance, Approach A v2):
       entry per page. Booleans + IDs only (no real repo paths -> respects the
       planned-only constraint).
   outputs/frontend/30_generated/page-specs/<page-id>.md
-      compiled human-readable MD view (§0 anti-臆想 + §14 boundary + §17
-      unresolved + §18 readiness + §19 AI protocol + 附录A traceability; §3-§13
-      /§16/§20 are references to existing factsources, per template 附录B). MD
-      is never a compiler input (output-path-policy); it carries the real repo
-      paths that §14 needs (which 10_planned forbids).
+      compiled human-readable MD view that renders the FULL template skeleton
+      (§0-§20 + 附录A/B/C) so a developer/AI never sees a section gap. Sections
+      backed by an existing factsource render a reference pointer (§5 components,
+      §6 data, §7 API, §8 state, ...) - they bind the stable ID, never rewrite
+      the factsource body, per template 附录B. Sections with no derivable data
+      render an explicit placeholder (TODO row / guidance note) instead of being
+      omitted. MD is never a compiler input (output-path-policy); it carries the
+      real repo paths that §14 needs (which 10_planned forbids).
 
 Adoption is opt-in via file presence (same pattern as prototype-extraction and
 interaction-contract-registry): the gate is silent when the registry is absent
@@ -214,12 +217,22 @@ def _readiness_block(values: dict[str, bool], unresolved_p0: int, unresolved_p1:
 
 
 def _render_page_spec_md(page_id: str, blueprint_doc: dict[str, Any], readiness: dict[str, Any]) -> str:
-    """Render the per-page spec MD view (§0/§14/§17/§18/§19/附录A + references).
+    """Render the per-page spec MD view as the FULL template skeleton.
+
+    Every section §0-§20 + 附录A/B/C is rendered so a developer/AI never sees a
+    section gap. Three tiers, per template 附录B ("只引用/绑定 ID，不重写正文"):
+
+      derived     - backed by a per-page factsource this compiler reads
+                    (screen-blueprint, page-readiness-registry): §3/§18.
+      reference   - backed by an existing factsource the human owns: §5/§6/§7/
+                    §8/§9/§10/§11/§12/§13/§15/§16 render a pointer to that
+                    factsource (bind the stable ID), NOT its body.
+      placeholder - a section with no derivable data yet renders an explicit
+                    TODO row / guidance note instead of being omitted.
 
     The MD is a compiled view (never a compiler input). It carries the real
     repo paths §14 needs (which 10_planned forbids) because it lives at
-    30_generated, not 10_planned. §3-§13/§16/§20 are references to existing
-    factsources (per template 附录B: 只引用/绑定 ID).
+    30_generated, not 10_planned.
     """
     page = blueprint_doc.get("page", {}) if isinstance(blueprint_doc.get("page"), dict) else {}
     template_id = (page.get("template") or {}).get("id", "TODO") if isinstance(page.get("template"), dict) else "TODO"
@@ -227,12 +240,17 @@ def _render_page_spec_md(page_id: str, blueprint_doc: dict[str, Any], readiness:
     actions = [blueprint_action_id(a) for a in (page.get("actions") or []) if isinstance(a, dict)]
     actions = [a for a in actions if a]
     regions = [r.get("id") for r in (page.get("regions") or []) if isinstance(r, dict) and r.get("id")]
+
+    def _fmt(items: list[str]) -> str:
+        return ", ".join(f"`{i}`" for i in items) or "TODO"
+
     lines = [
         f"# Page Tech Spec：{page_id}",
         "",
         "> 本文档是编译视图（由 compile_frontend_page_spec.py 从 page-readiness-registry.yaml + 既有 factsource 生成）。",
         "> 机器可读的就绪度事实源是 page-readiness-registry.yaml；本 MD 仅供人/AI 阅读，不作为其他 compiler 的输入。",
-        "> §3-§13/§16/§20 按模板附录B 只引用既有 factsource 的稳定 ID，不重写其正文。",
+        "> 全章节骨架 §0-§20 完整渲染；`（引用）`章节绑定既有 factsource 的稳定 ID、不重写其正文（模板附录B），",
+        "> `（占位）`章节暂无派生数据、以 TODO/引导注记占位——章节必须保留，不得删除。",
         "",
         "## 0. 权威来源与反臆想约束",
         "",
@@ -240,17 +258,101 @@ def _render_page_spec_md(page_id: str, blueprint_doc: dict[str, Any], readiness:
         "- 禁止 AI 臆想；未支持内容必须登记为 UNRESOLVED/PROPOSED/BLOCKED，不得伪装成已确认事实。",
         "- 关键结论须绑定 source_refs（BP/Hard Spec/Registry 的稳定 ID）。",
         "",
+        "## 1. 页面业务合同（占位）",
+        "",
+        "| 项 | 内容 | source_refs | 状态 |",
+        "|---|---|---|---|",
+        "| 页面业务目标 | TODO | TODO | UNRESOLVED |",
+        "| 用户与权限角色 | TODO | TODO | UNRESOLVED |",
+        "| 主要/次要任务 | TODO | TODO | UNRESOLVED |",
+        "| 范围与排除项 | TODO | TODO | UNRESOLVED |",
+        "",
+        "> 业务目标/Actor/任务/范围须来自 BP Blueprint 稳定 ID（template §1）。",
+        "",
+        "## 2. 页面场景分母（占位，设计上 defer）",
+        "",
+        "> §2 scene denominator 在 page-spec MVP 中明确 deferred（registry 无 scene_denominator_complete 维度）。",
+        "> 落地前本页仅含正常场景，须在此显式登记 LOADING/EMPTY/ERROR/FORBIDDEN/... 等场景的适用性（template §2）。",
+        "",
+        "| Scene ID | 渲染状态 | source_refs | 状态 |",
+        "|---|---|---|---|",
+        "| `SCENE.<PAGE>.READY` | ready | TODO | UNRESOLVED |",
+        "",
         "## 3. 页面构图（引用 Screen Blueprint）",
         "",
         f"- Page Template：`{template_id}`（见 screen-blueprints/{page_id}.yaml）",
-        f"- Regions：{', '.join(f'`{r}`' for r in regions) or 'TODO'}",
-        f"- States：{', '.join(f'`{s}`' for s in states) or 'TODO'}",
-        f"- Actions：{', '.join(f'`{a}`' for a in actions) or 'TODO'}",
+        f"- Regions：{_fmt(regions)}",
+        f"- States：{_fmt(states)}",
+        f"- Actions：{_fmt(actions)}",
         "",
         "## 4. 动作与交互（引用 interaction-contract-registry）",
         "",
         "- 每个 Action 的触发方式绑定 `INTERACTION.*` ID（见 interaction-contract-registry.yaml），不在此重述 trigger。",
         "- interaction-contract-registry 未启用时，本节标注 `interaction governance not adopted`。",
+        "",
+        "## 5. 组件、Pattern 与专业能力绑定（引用 component/pattern-registry）",
+        "",
+        "> 只绑定 component-registry / pattern-registry 的稳定 ID，不重写组件正文。阻断级 Component Gap 时本页 `PAGE_DEVELOPMENT_BLOCKED`。",
+        "",
+        "| 页面能力 | Semantic Component/Pattern ID | 项目正式实现 | 唯一导入路径 | 状态 | source_refs |",
+        "|---|---|---|---|---|---|",
+        "| TODO | TODO | TODO | TODO | PROPOSED | TODO |",
+        "",
+        "## 6. 数据模型与字段语义（引用 data-model + field-semantic-registry）",
+        "",
+        "> 字段语义、类型、空值、单位、精度、枚举绑定 data-model-registry + field-semantic-registry 的稳定 ID。",
+        "",
+        "| 字段 ID/路径 | 业务含义 | 来源模型 | 类型 | 可空 | 可编辑 | source_refs |",
+        "|---|---|---|---|---|---|---|",
+        "| TODO | TODO | TODO | TODO | TODO | TODO | TODO |",
+        "",
+        "## 7. API Requirement 与正式契约（引用 api-requirement-registry）",
+        "",
+        "> `PROPOSED` 仅允许原型/受控 Mock；正式联调必须绑定 Backend-owned Contract（api-requirement-registry）。",
+        "",
+        "| Requirement ID | 类型 | 业务能力 | 状态 | Contract ID |",
+        "|---|---|---|---|---|",
+        "| TODO | query/command | TODO | PROPOSED | PENDING |",
+        "",
+        "## 8. 状态所有权与状态机（引用 state-ownership-matrix）",
+        "",
+        "> 状态归属/Owner/生命周期/清理绑定 state-ownership-matrix 的稳定 ID；禁止默认全部进 Pinia/Redux。",
+        "",
+        "| State ID | 分类 | Owner | 生命周期 | 清理时机 | source_refs |",
+        "|---|---|---|---|---|---|",
+        "| TODO | server/ui/form/... | TODO | TODO | TODO | TODO |",
+        "",
+        "## 9. 权限与数据可见性（引用 capability/permission registry）",
+        "",
+        "> 前端权限只影响体验，后端必须最终授权；hidden/disabled/readonly 须有统一规则。",
+        "",
+        "| Capability ID | 作用对象 | 控制层级 | 前端表现 | source_refs |",
+        "|---|---|---|---|---|",
+        "| TODO | 页面/动作/字段/数据 | route/action/field/data | hidden/disabled/readonly | TODO |",
+        "",
+        "## 10. 业务规则与边界条件（引用 business-rule registry）",
+        "",
+        "| Rule ID | 业务规则/边界 | 适用场景 | 前端责任 | 后端责任 | source_refs |",
+        "|---|---|---|---|---|---|",
+        "| TODO | TODO | TODO | TODO | TODO | TODO |",
+        "",
+        "## 11. 文案与内容合同（引用 copy registry）",
+        "",
+        "| Copy ID | 使用位置 | 中文文案 | 风险级别 | 可由 AI 改写 | source_refs |",
+        "|---|---|---|---|---|---|",
+        "| TODO | TODO | TODO | normal | NO | TODO |",
+        "",
+        "## 12. 非功能需求与运行边界（引用 non-functional registry）",
+        "",
+        "| 维度 | 要求 | 量化指标 | 验证方式 | source_refs |",
+        "|---|---|---|---|---|",
+        "| TODO | TODO | TODO | TODO | TODO |",
+        "",
+        "## 13. Mock、测试数据与受控并行开发（引用 fixture-plan）",
+        "",
+        "| Scenario ID | API Requirement/Contract | Schema Version | Fixture | 状态 | source_refs |",
+        "|---|---|---|---|---|---|",
+        "| TODO | TODO | TODO | TODO | PROVISIONAL | TODO |",
         "",
         "## 14. 实现边界与代码计划",
         "",
@@ -265,10 +367,27 @@ def _render_page_spec_md(page_id: str, blueprint_doc: dict[str, Any], readiness:
         "```text",
         "TODO: 未经独立决策不得修改的公共组件、HTTP Client、Router、Design Token、基础配置",
         "```",
+        "### 14.3 必须复用",
+        "| 类型 | ID/路径 | 复用要求 |",
+        "|---|---|---|",
+        "| TODO | TODO | TODO |",
         "### 14.4 计划新增、修改、删除",
         "| 变更类型 | 路径/符号 | 原因 | 关联稳定ID | 风险 |",
         "|---|---|---|---|---|",
         "| TODO | TODO | TODO | TODO | TODO |",
+        "",
+        "## 15. 页面级负面约束（引用 Hard Spec 协议）",
+        "",
+        "> 项目级通用禁止事项通过 Hard Spec 稳定 ID 引用（universal:ai-generated-code-protocol / component-protocol /",
+        "> page-structure-protocol / state-management-protocol / request-api-protocol / error-handling-protocol 等）。",
+        "",
+        "- TODO: 当前页面专属禁止事项",
+        "",
+        "## 16. 验收与测试合同（引用 acceptance/test registry）",
+        "",
+        "| Acceptance ID | BP/业务来源 | Scene | Action | 测试类型 | 断言 |",
+        "|---|---|---|---|---|---|",
+        "| TODO | TODO | TODO | TODO | unit/e2e/... | TODO |",
         "",
         "## 17. 未决问题、冲突与阻断登记",
         "",
@@ -296,6 +415,14 @@ def _render_page_spec_md(page_id: str, blueprint_doc: dict[str, Any], readiness:
         "9. 是否有未决问题/Component Gap/Backend 依赖；10. 本次明确不做什么。",
         "若答案与本 Spec 不一致，停止并报告，不得自行修正 Spec。",
         "",
+        "## 20. 开发后核对与漂移（引用 anatomy/verified-map）",
+        "",
+        "> 开发完成后本 Spec 进入 VERIFYING，核对计划事实与真实代码证据；偏差进入 Drift Register，不得改文档掩盖。",
+        "",
+        "| 计划事实 | 实际证据 | 状态 | Drift ID |",
+        "|---|---|---|---|",
+        "| Page/Route | TODO | VERIFIED/MISSING/CONFLICTING/MOVED | TODO |",
+        "",
         "## 附录A：最小事实追踪链",
         "",
         "```text",
@@ -304,6 +431,25 @@ def _render_page_spec_md(page_id: str, blueprint_doc: dict[str, Any], readiness:
         "-> Backend Contract -> Acceptance/Test -> Implementation Evidence",
         "```",
         "任意断链都必须进入 Readiness Blocker。",
+        "",
+        "## 附录B：页面Spec与其他事实源的职责边界",
+        "",
+        "| 文档/注册表 | 负责什么 | 本页如何使用 |",
+        "|---|---|---|",
+        "| BP Blueprint | 业务事实 | 只引用，不改写 |",
+        "| Frontend Hard Spec | 通用规则 | 引用 semantic ID |",
+        "| Page Template / Anatomy / Action Placement Registry | 标准页面构图 | 绑定 Template/Slot/Action→Slot ID |",
+        "| Component / Pattern Registry | 合法组件与组合模式 | 绑定 Component/Pattern ID |",
+        "| State Ownership Matrix | 状态治理 | 绑定 State Owner |",
+        "| API Requirement Registry | 前端后端能力需求 | 绑定 API_REQ ID |",
+        "| Backend Contract/OpenAPI | 正式接口事实 | 绑定 Contract ID/version |",
+        "| Test Fixture Plan | 可复现测试材料 | 绑定 Fixture ID |",
+        "| Anatomy/Verified Map | 开发后真实代码事实 | 用于核对和漂移 |",
+        "",
+        "## 附录C：模板完成标准",
+        "",
+        "> 任何开发者或 Coding Agent 读取后，不需要再自行决定页面为什么存在、有哪些场景、用什么构图、操作放哪、",
+        "> 组件如何选、状态归谁、需要什么 API、失败如何恢复、怎样验收、允许改哪些代码。仍需 AI 自行决定任一关键问题时，本页面 Spec 尚未完成。",
         "",
     ])
     return "\n".join(lines)

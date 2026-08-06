@@ -189,6 +189,19 @@ class PageSpecGateTests(unittest.TestCase):
         self.assertIn("## 18. 页面开发就绪门禁", md_content)
         self.assertIn("## 19. AI Coding 执行协议", md_content)
 
+    def test_scaffold_renders_full_section_skeleton(self) -> None:
+        # The MD view must render the FULL template skeleton (§0-§20 + 附录A/B/C)
+        # with no section gap - placeholder/reference sections are kept, not omitted.
+        result = self.module.scaffold_page_spec(self.fixture.root)
+        md_content = result["md"][next(iter(result["md"]))].decode("utf-8")
+        import re
+        heads = re.findall(r"^## (.+)$", md_content, re.M)
+        numbered = [int(h.split(".")[0]) for h in heads if h[0].isdigit()]
+        for section in range(0, 21):
+            self.assertIn(section, numbered, f"section §{section} missing from rendered MD")
+        for appendix in ("附录A", "附录B", "附录C"):
+            self.assertTrue(any(h.startswith(appendix) for h in heads), f"{appendix} missing")
+
     def test_scaffold_is_merge_preserving(self) -> None:
         # Human sets status=READY + fills booleans; re-scaffold must not clobber.
         self.fixture.write_registry([self.fixture.entry("PAGE.X", status="READY")])
