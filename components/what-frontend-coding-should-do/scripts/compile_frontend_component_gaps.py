@@ -98,15 +98,21 @@ def _iter_screen_blueprints(root: Path) -> list[tuple[str, dict[str, Any]]]:
     return results
 
 
-def _extract_component_refs(blueprint: dict[str, Any]) -> list[tuple[str, str]]:
-    """Return (region_id, component_ref) for every component reference on the page.
+def _extract_component_refs(blueprint: dict[str, Any]) -> list[tuple[str, str, str]]:
+    """Return (region_id, component_ref, instance_id) for every component reference.
 
     A reference is either ``regions[].component`` or a ``regions[].slots`` binding
     whose value object carries a ``component`` field. TODO placeholders and empty
     strings are ignored (the scaffold leaves them empty; only filled references
     count as demand).
+
+    PR3 item 12: the ``instance_id`` is passed through from the Screen Blueprint
+    region's optional ``instance_id`` field (a discriminator for the same
+    component appearing multiple times in the same region). Empty string when
+    the region declares none - callers omit it from the demand row so the schema
+    (optional field) stays clean.
     """
-    refs: list[tuple[str, str]] = []
+    refs: list[tuple[str, str, str]] = []
     page = blueprint.get("page") if isinstance(blueprint.get("page"), dict) else {}
     regions = page.get("regions")
     if not isinstance(regions, list):
@@ -115,9 +121,13 @@ def _extract_component_refs(blueprint: dict[str, Any]) -> list[tuple[str, str]]:
         if not isinstance(region, dict):
             continue
         region_id = str(region.get("id") or "REGION.UNKNOWN")
+        instance_id = ""
+        raw_instance = region.get("instance_id")
+        if isinstance(raw_instance, str) and raw_instance.strip():
+            instance_id = raw_instance.strip()
         component = region.get("component")
         if isinstance(component, str) and component.strip() and not component.startswith("TODO"):
-            refs.append((region_id, component.strip()))
+            refs.append((region_id, component.strip(), instance_id))
         slots = region.get("slots")
         if isinstance(slots, dict):
             for slot_value in slots.values():
@@ -125,7 +135,7 @@ def _extract_component_refs(blueprint: dict[str, Any]) -> list[tuple[str, str]]:
                     continue
                 slot_component = slot_value.get("component")
                 if isinstance(slot_component, str) and slot_component.strip() and not slot_component.startswith("TODO"):
-                    refs.append((region_id, slot_component.strip()))
+                    refs.append((region_id, slot_component.strip(), instance_id))
     return refs
 
 
@@ -152,11 +162,21 @@ def _registered_ids(root: Path) -> tuple[set[str], set[str]]:
 
 
 def collect_component_demand(root: Path) -> list[dict[str, str]]:
-    """Return one demand row per (page_id, region_id, component_ref) across all blueprints."""
+    """Return one demand row per (page_id, region_id, component_ref) across all blueprints.
+
+    PR3 item 12: each row also carries ``instance_id`` (empty string when the
+    Screen Blueprint region declares none). ``derive_component_demand`` omits the
+    key from the registered demand row when empty so the optional schema field
+    stays clean; ``collect_component_demand`` keeps the empty string so the
+    page-spec §5 view and other in-process consumers see a stable shape.
+    """
     demand: list[dict[str, str]] = []
     for page_id, blueprint in _iter_screen_blueprints(root):
-        for region_id, ref in _extract_component_refs(blueprint):
-            demand.append({"page_id": page_id, "region_id": region_id, "component_ref": ref})
+        for region_id, ref, instance_id in _extract_component_refs(blueprint):
+            demand.append({
+                "page_id": page_id, "region_id": region_id,
+                "component_ref": ref, "instance_id": instance_id,
+            })
     return demand
 
 
@@ -170,18 +190,26 @@ def derive_component_demand(root: Path) -> list[dict[str, Any]]:
     component-registry (capabilities) or pattern-registry (patterns). Reuses the
     SAME demand collector + registered-id definition as the 禁止自造组件 P2 gate
     (no parallel rule). Fully derived -> refreshed every prepare (NOT merge-preserved).
+
+    PR3 item 12: an optional ``instance_id`` is attached when the Screen
+    Blueprint region declares one (distinguishes the same component appearing
+    multiple times in the same region). Omitted when empty (schema field optional).
     """
     capabilities, patterns = _registered_ids(root)
     demand: list[dict[str, Any]] = []
     for row in collect_component_demand(root):
         ref = row.get("component_ref", "")
         registered = ref in patterns if ref.startswith("PATTERN.") else ref in capabilities
-        demand.append({
+        entry: dict[str, Any] = {
             "page_id": row.get("page_id", ""),
             "region_id": row.get("region_id", ""),
             "component_ref": ref,
             "registered": registered,
-        })
+        }
+        instance_id = row.get("instance_id", "")
+        if isinstance(instance_id, str) and instance_id:
+            entry["instance_id"] = instance_id
+        demand.append(entry)
     return demand
 
 
@@ -196,7 +224,7 @@ def derive_component_gaps(root: Path) -> list[dict[str, Any]]:
     capabilities, patterns = _registered_ids(root)
     seen: dict[str, dict[str, Any]] = {}
     for page_id, blueprint in _iter_screen_blueprints(root):
-        for region_id, ref in _extract_component_refs(blueprint):
+        for region_id, ref, _instance_id in _extract_component_refs(blueprint):
             registered = ref in patterns if ref.startswith("PATTERN.") else ref in capabilities
             if registered:
                 continue
@@ -237,7 +265,7 @@ def find_unregistered_component_refs(root: Path) -> list[str]:
     capabilities, patterns = _registered_ids(root)
     messages: list[str] = []
     for page_id, blueprint in _iter_screen_blueprints(root):
-        for region_id, ref in _extract_component_refs(blueprint):
+        for region_id, ref, _instance_id in _extract_component_refs(blueprint):
             registered = ref in patterns if ref.startswith("PATTERN.") else ref in capabilities
             if registered:
                 continue

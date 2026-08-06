@@ -168,10 +168,15 @@ def _action_required_states(action_id: str) -> set[str]:
     empty}. The prefix is the first segment of the action suffix (before ``_`` or
     ``-``). Unmatched prefixes infer nothing (the caller falls back to the
     template baseline only).
+
+    PR3 item 11: ``action_id`` may carry an ``:instance_id`` suffix
+    (e.g. ``ACTION.EXPORT:all``); the suffix is stripped first so the prefix
+    inference operates on the base action id.
     """
     if not isinstance(action_id, str) or not action_id:
         return set()
-    suffix = action_id.split(".")[-1]
+    base = action_id.split(":", 1)[0]
+    suffix = base.split(".")[-1]
     if not suffix:
         return set()
     prefix = re.split(r"[_\-]", suffix)[0].upper()
@@ -297,12 +302,19 @@ def _screen_blueprint_pages(root: Path) -> dict[str, dict[str, Any]]:
 def _load_page_facts(root: Path) -> dict[str, dict[str, list[dict[str, Any]]]]:
     """Aggregate per-page facts from the existing registries for §5-§8 derivation.
 
-    Returns {"component": {page_id: [...]}, "api": {...}, "state": {...},
-    "data": {...}}. A registry that is absent simply yields no rows for its
-    sections (they fall back to the TODO placeholder + a "no entries" note) -
+    Returns {"component": {page_id: [...]}, "state": {...}, "data": {...},
+    "interaction": {...}}. The ``interaction`` slice is present ONLY when
+    interaction-contract-registry is adopted (opt-in); its absence means §4 shows
+    the "not adopted" note. A registry that is absent simply yields no rows for
+    its sections (they fall back to the TODO placeholder + a "no entries" note) -
     absence is NOT an error (opt-in factsources). §0 anti-臆想: a section is
     filled only when the registry actually holds rows for that page; otherwise
     it stays TODO. We bind stable IDs, never copy the factsource body (附录B).
+
+    PR3 item 10: each ``data`` row also carries ``field_details`` (field_id +
+    business_meaning + type + nullable + unit/precision from
+    field-semantic-registry) and a ``has_field_detail`` flag (§6 field明细
+    rendered and not all TODO) - §6 now renders field明细, not just a field count.
     """
     facts: dict[str, dict[str, list[dict[str, Any]]]] = {
         "component": {},
@@ -352,7 +364,11 @@ def _load_page_facts(root: Path) -> dict[str, dict[str, list[dict[str, Any]]]]:
 
     # §6 data: filter data-model-registry by page_id; resolve field TODO-ness
     # against the field-semantic-registry (a field still on a TODO placeholder
-    # means the page's data semantics are NOT complete).
+    # means the page's data semantics are NOT complete). PR3 item 10: each model
+    # also carries its field-level detail (field_id + business_meaning + type +
+    # nullable + unit/precision) so §6 renders field明细, not just a field count.
+    # PR3 item 14: has_field_detail marks that the §6 field detail is rendered
+    # with at least one non-TODO field (data_complete now requires it).
     data_registry = _load_json(root.joinpath(*Path(DATA_MODEL_PATH).parts))
     field_registry = _load_json(root.joinpath(*Path(FIELD_SEMANTIC_PATH).parts))
     field_sem_by_id: dict[str, dict[str, Any]] = {}
@@ -370,12 +386,29 @@ def _load_page_facts(root: Path) -> dict[str, dict[str, list[dict[str, Any]]]]:
             model_fields = model.get("fields", []) or []
             field_count = len(model_fields)
             fields_complete = bool(model_fields)
+            field_details: list[dict[str, Any]] = []
             for ref in model_fields:
                 if not isinstance(ref, dict):
                     continue
-                sem = field_sem_by_id.get(ref.get("field_id", ""))
+                fid = ref.get("field_id", "")
+                sem = field_sem_by_id.get(fid) or {}
+                detail = {
+                    "field_id": fid or "TODO",
+                    "business_meaning": sem.get("business_meaning", "TODO"),
+                    "type": sem.get("type", "TODO"),
+                    "nullable": sem.get("nullable"),
+                    "unit": sem.get("unit", ""),
+                    "precision": sem.get("precision", ""),
+                }
+                field_details.append(detail)
                 if sem is None or _is_todo(sem.get("business_meaning")) or _is_todo(sem.get("type")):
                     fields_complete = False
+            # has_field_detail: §6 field明细 rendered AND not all TODO (at least
+            # one field carries a real business_meaning/type from the registry).
+            has_field_detail = bool(field_details) and any(
+                not _is_todo(fd.get("business_meaning")) or not _is_todo(fd.get("type"))
+                for fd in field_details
+            )
             facts["data"].setdefault(page_id, []).append(
                 {
                     "id": model.get("id", "TODO"),
@@ -383,6 +416,42 @@ def _load_page_facts(root: Path) -> dict[str, dict[str, list[dict[str, Any]]]]:
                     "source_requirement_id": model.get("source_requirement_id", ""),
                     "field_count": field_count,
                     "fields_complete": fields_complete,
+                    "has_field_detail": has_field_detail,
+                    "field_details": field_details,
+                }
+            )
+
+    # §4 interaction (PR3 item 9): aggregate interaction-contract-registry by
+    # scope.page_id so §4 can render an action -> INTERACTION.* binding table.
+    # The slice key is present ONLY when the registry is adopted (opt-in via file
+    # presence); absent registry -> key absent -> §4 shows "not adopted".
+    interaction_registry = _load_json(root.joinpath(*Path(INTERACTION_REGISTRY_PATH).parts))
+    if isinstance(interaction_registry, dict):
+        facts["interaction"] = {}
+        for inter in interaction_registry.get("interactions", []) or []:
+            if not isinstance(inter, dict):
+                continue
+            scope = inter.get("scope")
+            if not isinstance(scope, dict):
+                continue
+            page_id = scope.get("page_id")
+            if not isinstance(page_id, str) or not page_id:
+                continue
+            trigger = inter.get("trigger")
+            trigger_desc = "TODO"
+            if isinstance(trigger, dict):
+                ttype = str(trigger.get("type") or "").strip()
+                target = str(trigger.get("target") or "").strip()
+                if ttype and target:
+                    trigger_desc = f"{ttype} ({target})"
+                elif ttype:
+                    trigger_desc = ttype
+            facts["interaction"].setdefault(page_id, []).append(
+                {
+                    "id": inter.get("id", "TODO"),
+                    "action_id": inter.get("action_id", "TODO"),
+                    "trigger": trigger_desc,
+                    "status": inter.get("status", "TODO"),
                 }
             )
     return facts
@@ -517,7 +586,14 @@ def _derive_readiness(
         values["api_complete"] = bool(api_rows) and all(_api_row_complete(r) for r in api_rows)
 
         data_rows = facts.get("data", {}).get(page_id, [])
-        values["data_complete"] = bool(data_rows) and all(r.get("fields_complete") for r in data_rows)
+        # PR3 item 14: data_complete now also requires the §6 field明细 to be
+        # rendered with non-TODO content (has_field_detail), not just that the
+        # model exists with non-TODO fields.
+        values["data_complete"] = (
+            bool(data_rows)
+            and all(r.get("fields_complete") for r in data_rows)
+            and all(r.get("has_field_detail") for r in data_rows)
+        )
 
         # §8/state_complete tightened (PR2): rows exist + every owner non-empty +
         # every lifecycle non-empty + page.states covers expected.
@@ -633,6 +709,11 @@ def _render_page_spec_md(
     api_rows = _extract_page_api_rows(blueprint_doc)
     state_rows = facts.get("state", {}).get(page_id, [])
     data_rows = facts.get("data", {}).get(page_id, [])
+    # PR3 item 9: §4 interaction slice. The key is present ONLY when the
+    # interaction-contract-registry is adopted (opt-in); None -> "not adopted".
+    interaction_slice = facts.get("interaction")
+    interaction_adopted = interaction_slice is not None
+    interaction_rows = interaction_slice.get(page_id, []) if interaction_adopted else []
 
     def _fmt(items: list[str]) -> str:
         return ", ".join(f"`{i}`" for i in items) or "TODO"
@@ -680,12 +761,42 @@ def _render_page_spec_md(
         "",
         "## 4. 动作与交互（引用 interaction-contract-registry）",
         "",
-        "- 每个 Action 的触发方式绑定 `INTERACTION.*` ID（见 interaction-contract-registry.yaml），不在此重述 trigger。",
-        "- interaction-contract-registry 未启用时，本节标注 `interaction governance not adopted`。",
+    ]
+    if not interaction_adopted:
+        # Registry absent -> opt-in not adopted. interaction_complete is null
+        # (not_applicable) so the attest cross-check skips this section.
+        lines.extend([
+            "> interaction-contract-registry 未启用 - interaction governance not adopted。",
+            "> 启用后本节按 page_id 渲染 Action -> `INTERACTION.*` 绑定表（trigger / status）。",
+            "",
+        ])
+    elif interaction_rows:
+        lines.extend([
+            "> 本页 Action -> INTERACTION 绑定（从 interaction-contract-registry 按 scope.page_id 取）；",
+            "> 每个 Action 的触发方式绑定 `INTERACTION.*` ID，trigger/status 见下表。",
+            "",
+            "| Action ID | INTERACTION ID | trigger | 状态 |",
+            "|---|---|---|---|",
+        ])
+        for r in interaction_rows:
+            lines.append(
+                f"| `{_md_cell(r['action_id'])}` | `{_md_cell(r['id'])}` | "
+                f"{_md_cell(r['trigger'])} | {_md_cell(r['status'])} |"
+            )
+    else:
+        # Adopted but no interactions for this page -> honest TODO placeholder.
+        lines.extend([
+            "> interaction-contract-registry 已启用，但本页暂无 INTERACTION 绑定条目。",
+            "",
+            "| Action ID | INTERACTION ID | trigger | 状态 |",
+            "|---|---|---|---|",
+            "| TODO | TODO | TODO | UNRESOLVED |",
+        ])
+    lines.extend([
         "",
         "## 5. 组件、Pattern 与专业能力绑定",
         "",
-    ]
+    ])
     if component_rows:
         lines.extend([
             "> 本页组件需求已绑定 component-registry / pattern-registry 的稳定 ID（registered=是否已注册）；未注册项须先登记或走 Component Gap，禁止自造组件。",
@@ -711,12 +822,41 @@ def _render_page_spec_md(
     if data_rows:
         lines.extend([
             "> 本页数据模型已按分层绑定 data-model-registry 的稳定 ID；字段语义绑定 field-semantic-registry（经 models[].fields[].field_id）。",
+            "> 每个 model 下渲染其字段明细（field_id / 业务含义 / 类型 / nullable / unit·precision）。",
             "",
             "| Model ID | 分层 | 来源 Requirement | 字段数 |",
             "|---|---|---|---|",
         ])
         for r in data_rows:
             lines.append(f"| `{r['id']}` | {r['layer']} | `{r['source_requirement_id'] or 'TODO'}` | {r['field_count']} |")
+            # PR3 item 10: per-model field明细 sub-table (field_id + business_meaning
+            # + type + nullable + unit/precision from field-semantic-registry).
+            field_details = r.get("field_details") or []
+            if field_details:
+                lines.extend([
+                    "",
+                    f"#### 字段明细：`{r['id']}`",
+                    "",
+                    "| Field ID | 业务含义 | 类型 | nullable | unit·precision |",
+                    "|---|---|---|---|---|",
+                ])
+                for fd in field_details:
+                    nullable_cell = (
+                        "TODO" if fd.get("nullable") is None
+                        else ("✓ 可空" if fd.get("nullable") else "✗ 必填")
+                    )
+                    unit = fd.get("unit", "")
+                    precision = fd.get("precision", "")
+                    up_parts: list[str] = []
+                    if isinstance(unit, str) and unit.strip():
+                        up_parts.append(unit.strip())
+                    if isinstance(precision, int) or (isinstance(precision, str) and precision.strip()):
+                        up_parts.append(f"p={precision}")
+                    unit_cell = " / ".join(up_parts) if up_parts else "TODO"
+                    lines.append(
+                        f"| `{_md_cell(fd['field_id'])}` | {_md_cell(fd['business_meaning'])} | "
+                        f"{_md_cell(fd['type'])} | {nullable_cell} | {unit_cell} |"
+                    )
     else:
         lines.extend([
             "> 本页暂无 data-model-registry 条目（或该 registry 未产出 - 运行 compile_frontend_governance_factsources）。",

@@ -495,6 +495,14 @@ def blueprint_action_id(entry: Any) -> str:
     -- the validator's ``action.get("action", "")`` returned "" which
     ``_is_todo`` treated as a placeholder and silently skipped, masking the
     non-compliance until the new interaction/page-spec compilers exposed it.
+
+    PR3 item 11: when the entry carries an ``instance_id`` (a discriminator for
+    pages that bind the same action id more than once, e.g. EXPORT:all vs
+    EXPORT:selected), the returned id is suffixed ``ACTION.X:instance_id``.
+    Consumers that look the id up in a registry (action-placement-registry) or
+    infer states from the semantic prefix MUST first strip the suffix via
+    :func:`blueprint_action_base_id`. Entries without ``instance_id`` return
+    the plain action id (backward compatible).
     """
     if not isinstance(entry, dict):
         return ""
@@ -503,7 +511,26 @@ def blueprint_action_id(entry: Any) -> str:
         value = entry.get("action_id")
     if not isinstance(value, str) or not value.strip():
         return ""
-    return value
+    action_id = value.strip()
+    instance_id = entry.get("instance_id")
+    if isinstance(instance_id, str) and instance_id.strip():
+        return f"{action_id}:{instance_id.strip()}"
+    return action_id
+
+
+def blueprint_action_base_id(action_id: Any) -> str:
+    """Strip the ``:instance_id`` suffix from an action id (PR3 item 11).
+
+    Semantic action ids use ``.`` as the segment separator and never contain
+    ``:``, so the first ``:`` (if any) marks the start of the instance suffix.
+    ``ACTION.EXPORT:all`` -> ``ACTION.EXPORT``; a plain ``ACTION.EDIT`` passes
+    through unchanged. Use this before looking the id up in
+    action-placement-registry, inferring states from the semantic prefix, or
+    mapping it to an API requirement type - those operate on the base action.
+    """
+    if not isinstance(action_id, str) or not action_id:
+        return ""
+    return action_id.split(":", 1)[0]
 
 
 def _cross_check_state_data_model_governance(root: Path, documents: dict[str, dict[str, Any]]) -> list[str]:
@@ -848,11 +875,16 @@ def _cross_check_page_composition(root: Path, documents: dict[str, dict[str, Any
                 action_id = blueprint_action_id(action)
                 if not action_id or _is_todo(action_id):
                     continue
-                if action_id not in valid_actions:
+                # PR3 item 11: strip the ':instance_id' suffix before looking
+                # the action up in action-placement-registry (which indexes the
+                # base action id). The instanced id is reported in the error for
+                # traceability, but the registry lookup uses the base id.
+                base_id = blueprint_action_base_id(action_id)
+                if base_id not in valid_actions:
                     errors.append(f"{relative}: 引用未登记 action {action_id!r}")
                     continue
                 slot_override = action.get("slot", "")
-                forbidden = valid_actions[action_id].get("forbidden_slots") or []
+                forbidden = valid_actions[base_id].get("forbidden_slots") or []
                 if not _is_todo(slot_override) and slot_override in forbidden:
                     errors.append(f"{relative}: action {action_id!r} 禁止使用 slot {slot_override!r}")
 

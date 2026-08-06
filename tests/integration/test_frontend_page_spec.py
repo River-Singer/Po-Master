@@ -103,6 +103,12 @@ class _PageSpecFixture:
             "blueprint_sha256": BASELINE_SHA, "fields": fields,
         })
 
+    def write_interaction_registry(self, interactions: list[dict]) -> None:
+        _write(self.planned / "interaction-contract-registry.yaml", {
+            "schema_version": 1, "document_type": "interaction-contract-registry",
+            "blueprint_sha256": BASELINE_SHA, "interactions": interactions,
+        })
+
     @staticmethod
     def entry(page_id: str, status: str = "READY", booleans: dict | None = None,
               p0: int = 0, p1: int = 0) -> dict:
@@ -343,6 +349,91 @@ class PageSpecDerivationTests(unittest.TestCase):
         self.assertIn("`MODEL.X.DTO`", md)
         self.assertIn("api_dto", md)
 
+    def test_section_4_renders_interaction_binding_table(self) -> None:
+        # PR3 item 9: §4 renders an Action -> INTERACTION.* binding table from
+        # interaction-contract-registry (grouped by scope.page_id), not just a
+        # "见 interaction-contract-registry" pointer.
+        self.fixture.write_interaction_registry([
+            {"id": "INTERACTION.PAGE.X.EDIT", "status": "APPROVED",
+             "scope": {"page_id": "PAGE.X", "region_id": "REGION.CONTENT"},
+             "trigger": {"type": "click", "target": "button"},
+             "action_id": "ACTION.EDIT", "api_requirement_ids": []},
+        ])
+        md = self._scaffold_md()
+        self.assertIn("`ACTION.EDIT`", md)
+        self.assertIn("`INTERACTION.PAGE.X.EDIT`", md)
+        self.assertIn("click (button)", md)
+        self.assertIn("APPROVED", md)
+        # The "not adopted" note must NOT appear (registry IS adopted).
+        self.assertNotIn("interaction governance not adopted", md)
+
+    def test_section_4_notes_not_adopted_when_registry_absent(self) -> None:
+        # PR3 item 9: absent interaction-contract-registry -> "not adopted" note.
+        md = self._scaffold_md()
+        self.assertIn("interaction governance not adopted", md)
+
+    def test_section_4_todo_placeholder_when_adopted_but_no_rows(self) -> None:
+        # Adopted registry but no interactions for this page -> honest TODO row.
+        self.fixture.write_interaction_registry([
+            {"id": "INTERACTION.PAGE.OTHER.X", "status": "APPROVED",
+             "scope": {"page_id": "PAGE.OTHER"}, "trigger": {"type": "click"},
+             "action_id": "ACTION.VIEW", "api_requirement_ids": []},
+        ])
+        md = self._scaffold_md()
+        self.assertIn("已启用，但本页暂无 INTERACTION 绑定条目", md)
+        self.assertNotIn("interaction governance not adopted", md)
+
+    def test_section_6_renders_field_detail_subtable(self) -> None:
+        # PR3 item 10: §6 renders each model's field明细 (field_id + business_meaning
+        # + type + nullable + unit/precision) from field-semantic-registry, not
+        # just a field count.
+        self.fixture.write_data_model(
+            models=[{"id": "MODEL.X.DTO", "page_id": "PAGE.X", "layer": "api_dto",
+                     "fields": [{"field_id": "F.X.AMOUNT"}, {"field_id": "F.X.NAME"}]}],
+            fields=[
+                {"id": "F.X.AMOUNT", "business_meaning": "金额", "type": "money",
+                 "nullable": False, "unit": "CNY", "precision": 2},
+                {"id": "F.X.NAME", "business_meaning": "名称", "type": "string",
+                 "nullable": True},
+            ],
+        )
+        md = self._scaffold_md()
+        self.assertIn("字段明细：`MODEL.X.DTO`", md)
+        self.assertIn("`F.X.AMOUNT`", md)
+        self.assertIn("金额", md)
+        self.assertIn("money", md)
+        # nullable rendering: 必填 for False, 可空 for True.
+        self.assertIn("✗ 必填", md)
+        self.assertIn("✓ 可空", md)
+        # unit·precision cell: "CNY / p=2".
+        self.assertIn("CNY / p=2", md)
+
+    def test_section_6_field_detail_nullable_todo_when_absent(self) -> None:
+        # When field-semantic-registry has no nullable for a field, §6 renders
+        # "TODO" (the value is genuinely undeclared, not fabricated).
+        self.fixture.write_data_model(
+            models=[{"id": "MODEL.X", "page_id": "PAGE.X", "layer": "view",
+                     "fields": [{"field_id": "F.X"}]}],
+            fields=[{"id": "F.X", "business_meaning": "名", "type": "string"}],
+        )
+        md = self._scaffold_md()
+        self.assertIn("字段明细：`MODEL.X`", md)
+
+    def test_data_complete_requires_field_detail_rendered(self) -> None:
+        # PR3 item 14: data_complete now requires has_field_detail (§6 field明细
+        # rendered with non-TODO content), not just fields_complete. A model
+        # whose fields all have TODO business_meaning -> data_complete=False.
+        self.fixture.write_data_model(
+            models=[{"id": "MODEL.X", "page_id": "PAGE.X", "layer": "api_dto",
+                     "fields": [{"field_id": "F.X"}]}],
+            fields=[{"id": "F.X", "business_meaning": "TODO: fill", "type": "string"}],
+        )
+        result = self.module.scaffold_page_spec(self.fixture.root)
+        readiness = next(e for e in result["registry"][
+            "outputs/frontend/10_planned/page-readiness-registry.yaml"]["pages"]
+            if e["page_id"] == "PAGE.X")["readiness"]
+        self.assertFalse(readiness["data_complete"])
+
     def test_readiness_booleans_derive_from_registries(self) -> None:
         # A page with complete component/api/state/data -> 4 booleans True.
         # PR2: state_complete now also requires lifecycle non-empty + page.states
@@ -459,6 +550,44 @@ class PageSpecDerivationTests(unittest.TestCase):
         )
         # Unmatched action infers nothing.
         self.assertEqual(self.module._action_required_states("ACTION.WEIRD"), set())
+
+    def test_action_required_states_strips_instance_suffix(self) -> None:
+        # PR3 item 11: blueprint_action_id may return 'ACTION.EXPORT:all' (instanced);
+        # state inference must strip the ':instance' suffix before matching the
+        # prefix rule library, so an instanced EXPORT still infers {saving,save_failed}.
+        self.assertEqual(
+            self.module._action_required_states("ACTION.EXPORT:all"),
+            {"saving", "save_failed"},
+        )
+        self.assertEqual(
+            self.module._action_required_states("ACTION.EDIT:selected"),
+            {"dirty", "saving", "save_failed", "conflict"},
+        )
+
+    def test_section_3_renders_instanced_action_id(self) -> None:
+        # PR3 item 11: a blueprint action with instance_id renders as
+        # 'ACTION.X:instance_id' in the §3 Actions list.
+        self.fixture.write_screen_blueprint(
+            "PAGE.X", actions=[],  # clear default ACTION.EDIT
+        )
+        # Rewrite the blueprint with an instanced action (write_screen_blueprint
+        # takes plain action strings, so write the file directly).
+        import json as _json
+        safe = "PAGE.X"
+        (self.fixture.planned / "screen-blueprints" / f"{safe}.yaml").write_text(
+            _json.dumps({
+                "schema_version": 1, "document_type": "screen-blueprint",
+                "blueprint_sha256": BASELINE_SHA,
+                "page": {
+                    "id": "PAGE.X", "status": "APPROVED", "template": {"id": "PAGE.DETAIL"},
+                    "regions": [{"id": "REGION.CONTENT", "slots": {}}],
+                    "states": ["ready"],
+                    "actions": [{"action": "ACTION.EXPORT", "instance_id": "all"}],
+                    "api_requirements": [],
+                },
+            }, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        md = self._scaffold_md()
+        self.assertIn("`ACTION.EXPORT:all`", md)
 
     def test_template_expected_states_form_baseline(self) -> None:
         # PR2 item 7: page-template expected_states is the baseline; union with

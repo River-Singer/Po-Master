@@ -142,6 +142,50 @@ def _collect_fields(requirement: dict[str, Any]) -> list[dict[str, Any]]:
     return fields
 
 
+# PR3 item 11 C: name-based heuristics for monetary/datetime fields. These are
+# guesses from the field name only (the api-requirement-registry fields[] are
+# plain strings with no type metadata) - they pre-fill what can be safely
+# inferred (precision=2 for money) and leave a TODO marker for what the human
+# must confirm (currency code, timezone). They do NOT block readiness: the
+# page-spec readiness check only inspects business_meaning + type.
+_MONEY_KEYWORDS = ("price", "amount", "cost", "fee")
+_DATETIME_KEYWORDS = ("date", "time")
+
+
+def _derive_nullable(field: dict[str, Any], req_type: str | None) -> bool:
+    """Heuristic nullable for a scaffolded field-semantic entry (PR3 item 11 C).
+
+    Layer-based heuristic: an identifier (kind="identifier") is the primary key
+    -> nullable=False; a write/command-layer field (command/async_task/file
+    requirement) is submit-required -> nullable=False; everything else (query/
+    realtime read fields, i.e. api_dto/view layer) is nullable=True (the backend
+    may legitimately return null). identifier takes priority over the layer rule.
+    """
+    if field.get("kind") == "identifier":
+        return False
+    if req_type in {"command", "async_task", "file"}:
+        return False
+    return True
+
+
+def _derive_field_heuristics(name: str) -> dict[str, Any]:
+    """Heuristically derive unit/precision/currency/timezone from a field name.
+
+    Returns a sparse dict (only the keys that could be guessed) so the scaffolded
+    field-semantic entry stays clean. Marked heuristic: the values are name-based
+    guesses that do NOT block readiness (readiness only checks business_meaning +
+    type). The human confirms the currency code / timezone.
+    """
+    lower = (name or "").lower()
+    extras: dict[str, Any] = {}
+    if any(k in lower for k in _MONEY_KEYWORDS):
+        extras["precision"] = 2
+        extras["currency"] = "TODO: confirm currency code (heuristic: monetary field)"
+    if any(k in lower for k in _DATETIME_KEYWORDS):
+        extras["timezone"] = "TODO: confirm timezone (heuristic: datetime field)"
+    return extras
+
+
 def _derive_data_model(
     baseline_sha: str,
     api_requirements: dict[str, Any] | None,
@@ -171,12 +215,20 @@ def _derive_data_model(
                 field_id = _stable_id(req_id, f["name"])
                 if field_id not in field_ids:
                     field_ids.add(field_id)
-                    fields.append({
+                    # PR3 item 11 C: nullable fixed (identifier -> False, write
+                    # layer -> False, read layer -> True) + unit/precision/
+                    # currency/timezone name heuristics. The 5 rich columns
+                    # (formatter/filter_type/default_width/default_visible/
+                    # export_name) are left unset (source has no info) - the
+                    # schema marks them optional.
+                    field_entry: dict[str, Any] = {
                         "id": field_id,
                         "business_meaning": f"TODO: declare business meaning of {f['name']}",
                         "type": "TODO: declare logical type",
-                        "nullable": True,
-                    })
+                        "nullable": _derive_nullable(f, req_type),
+                    }
+                    field_entry.update(_derive_field_heuristics(f["name"]))
+                    fields.append(field_entry)
                 field_refs.append({"field_id": field_id, "source_field_id": f["name"]})
 
             # DTO model (raw backend shape)

@@ -40,7 +40,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from output_path_policy import OutputPathError, resolve_output_path  # noqa: E402
-from validate_frontend_delivery import blueprint_action_id, validate_document  # noqa: E402
+from validate_frontend_delivery import blueprint_action_base_id, blueprint_action_id, validate_document  # noqa: E402
 
 
 class ApiRequirementError(ValueError):
@@ -117,8 +117,12 @@ def _action_to_types(action_id: str) -> tuple[str, str]:
 
     Legacy type preserves the existing 5-class enum for backward compatibility;
     classification uses the 8-class scheme from log-20260730-3.md.
+
+    PR3 item 11: ``action_id`` may carry an ``:instance_id`` suffix
+    (e.g. ``ACTION.EXPORT:all``); the suffix is stripped before the lookup so an
+    instanced EXPORT still maps to FILE_DOWNLOAD.
     """
-    upper = action_id.upper()
+    upper = blueprint_action_base_id(action_id).upper()
     if upper in _AUTH_ACTIONS:
         return "command", "AUTH"
     if upper in _SESSION_REFRESH_ACTIONS:
@@ -138,9 +142,14 @@ def _action_to_types(action_id: str) -> tuple[str, str]:
 
 
 def _requirement_id(page_id: str, action_id: str, index: int) -> str:
-    """Build a stable API_REQ.<DOMAIN>.<ACTION> id from page + action."""
+    """Build a stable API_REQ.<DOMAIN>.<ACTION> id from page + action.
+
+    PR3 item 11: an instanced action id (``ACTION.EXPORT:all``) is sanitized to
+    a pattern-valid verb (``EXPORT_all``) so the resulting API_REQ id matches the
+    schema's ``^[A-Z][A-Z0-9_]*(?:\\.[A-Z0-9_]+)+$`` pattern (colons are illegal).
+    """
     domain = page_id.replace("PAGE.", "").split(".")[0]
-    verb = action_id.replace("ACTION.", "").replace(".", "_")
+    verb = action_id.replace("ACTION.", "").replace(".", "_").replace(":", "_")
     base = f"API_REQ.{domain}.{verb}"
     return base if index == 0 else f"{base}_{index}"
 
@@ -154,7 +163,7 @@ def _derive_requirement(page_id: str, action_id: str, page_states: list[str], in
         "type": req_type,
         "classification": classification,
         "status": "PROPOSED",
-        "capability_id": f"CAPABILITY.{page_id.replace('PAGE.', '').split('.')[0]}.{action_id.replace('ACTION.', '').replace('.', '_')}",
+        "capability_id": f"CAPABILITY.{page_id.replace('PAGE.', '').split('.')[0]}.{action_id.replace('ACTION.', '').replace('.', '_').replace(':', '_')}",
         "aggregation_key": page_id.replace("PAGE.", "").split(".")[0],
         "demanded_by_screens": [page_id],
         "demanded_by_actions": [action_id],

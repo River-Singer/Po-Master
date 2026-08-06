@@ -169,7 +169,8 @@
         "page_id": {"type": "string", "minLength": 1},
         "region_id": {"type": "string", "minLength": 1},
         "component_ref": {"type": "string", "minLength": 1, "description": "Semantic component/pattern id referenced by the blueprint region (e.g. DATA.TABLE, PATTERN.ACTION_BAR)."},
-        "registered": {"type": "boolean", "description": "True when component_ref resolves in component-registry (capabilities) or pattern-registry (patterns); false = a gap (禁止自造组件)."}
+        "registered": {"type": "boolean", "description": "True when component_ref resolves in component-registry (capabilities) or pattern-registry (patterns); false = a gap (禁止自造组件)."},
+        "instance_id": {"type": "string", "minLength": 1, "description": "Optional instance discriminator (PR3 item 12) distinguishing the same component appearing multiple times in the same region. Passed through from the Screen Blueprint region's instance_id field when present; absent when the region declares none."}
       },
       "additionalProperties": true
     }

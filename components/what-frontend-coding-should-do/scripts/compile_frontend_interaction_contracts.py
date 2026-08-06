@@ -186,8 +186,12 @@ def _scaffold_interactions(baseline_sha: str, blueprint_pages: dict[str, set[str
     interactions: list[dict[str, Any]] = []
     for page_id, actions in sorted(blueprint_pages.items()):
         for action_id in sorted(actions):
+            # PR3 item 11: action_id may carry an ':instance_id' suffix. The
+            # interaction's action_id keeps the suffix (so coverage matches the
+            # instanced blueprint action), but the interaction id sanitizes ':'
+            # to '_' (semantic ids use '.', never ':').
             interactions.append({
-                "id": f"INTERACTION.{page_id}.{action_id}",
+                "id": f"INTERACTION.{page_id}.{action_id.replace(':', '_')}",
                 "status": "UNASSESSED",
                 "description": "TODO: describe this interaction",
                 "scope": {

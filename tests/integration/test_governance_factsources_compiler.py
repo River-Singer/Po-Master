@@ -407,12 +407,75 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
     def test_blueprint_action_id_fallback_reads_action_id_field(self) -> None:
         # Defect D: screen-blueprint actions[] may use `action_id` instead of
         # the schema-required `action`. The helper must read both.
-        from validate_frontend_delivery import blueprint_action_id
+        from validate_frontend_delivery import blueprint_action_base_id, blueprint_action_id
         self.assertEqual("ACTION.EDIT", blueprint_action_id({"action": "ACTION.EDIT"}))
         self.assertEqual("ACT-EDIT", blueprint_action_id({"action_id": "ACT-EDIT"}))
         self.assertEqual("ACTION.EDIT", blueprint_action_id({"action": "ACTION.EDIT", "action_id": "ACT-EDIT"}))
         self.assertEqual("", blueprint_action_id({"permission": "X"}))
         self.assertEqual("", blueprint_action_id(None))
+
+    def test_blueprint_action_id_suffixes_instance_id(self) -> None:
+        # PR3 item 11: when an action entry carries instance_id, blueprint_action_id
+        # returns 'ACTION.X:instance_id' (distinguishing the same action bound
+        # multiple times). blueprint_action_base_id strips the suffix for registry
+        # lookups / state inference (backward compatible when no instance_id).
+        from validate_frontend_delivery import blueprint_action_base_id, blueprint_action_id
+        self.assertEqual(
+            "ACTION.EXPORT:all",
+            blueprint_action_id({"action": "ACTION.EXPORT", "instance_id": "all"}),
+        )
+        self.assertEqual(
+            "ACTION.EXPORT:selected",
+            blueprint_action_id({"action": "ACTION.EXPORT", "instance_id": "selected"}),
+        )
+        # No instance_id -> plain action id (backward compatible).
+        self.assertEqual("ACTION.EXPORT", blueprint_action_id({"action": "ACTION.EXPORT"}))
+        # Empty/whitespace instance_id is ignored.
+        self.assertEqual("ACTION.EXPORT", blueprint_action_id({"action": "ACTION.EXPORT", "instance_id": "  "}))
+        # Base-id helper strips the suffix; plain ids pass through.
+        self.assertEqual("ACTION.EXPORT", blueprint_action_base_id("ACTION.EXPORT:all"))
+        self.assertEqual("ACTION.EDIT", blueprint_action_base_id("ACTION.EDIT"))
+        self.assertEqual("", blueprint_action_base_id(""))
+        self.assertEqual("", blueprint_action_base_id(None))
+
+    def test_component_demand_carries_instance_id(self) -> None:
+        # PR3 item 12: component_demand passes through the Screen Blueprint
+        # region's instance_id (distinguishing the same component appearing
+        # multiple times in the same region). Omitted when the region declares none.
+        comp_spec = importlib.util.spec_from_file_location(
+            "comp_gaps_instance",
+            PACKAGE_ROOT / "components/what-frontend-coding-should-do/scripts/compile_frontend_component_gaps.py",
+        )
+        assert comp_spec and comp_spec.loader
+        comp = importlib.util.module_from_spec(comp_spec)
+        comp_spec.loader.exec_module(comp)
+        sb_dir = self.fixture.governance_path("screen-blueprints")
+        sb_dir.mkdir(parents=True, exist_ok=True)
+        (sb_dir / "PAGE.X.yaml").write_text(json.dumps({
+            "schema_version": 1, "document_type": "screen-blueprint",
+            "blueprint_sha256": BASELINE_SHA,
+            "page": {
+                "id": "PAGE.X", "status": "APPROVED", "template": {"id": "PAGE.LIST"},
+                "regions": [
+                    {"id": "REGION.CONTENT", "component": "DATA.TABLE", "instance_id": "all"},
+                    {"id": "REGION.CONTENT", "component": "DATA.TABLE", "instance_id": "selected"},
+                    {"id": "REGION.SIDEBAR", "component": "CONTROL.BUTTON"},
+                ],
+                "states": ["ready"], "actions": [], "api_requirements": [],
+            },
+        }, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        self.fixture.governance_path("component-registry.yaml").write_text(json.dumps({
+            "schema_version": 1, "document_type": "component-registry",
+            "blueprint_sha256": BASELINE_SHA,
+            "components": [{"capability_id": "DATA.TABLE"}, {"capability_id": "CONTROL.BUTTON"}],
+        }, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        demand = comp.derive_component_demand(self.fixture.root)
+        by_instance = {(d["region_id"], d["component_ref"], d.get("instance_id")) for d in demand}
+        self.assertIn(("REGION.CONTENT", "DATA.TABLE", "all"), by_instance)
+        self.assertIn(("REGION.CONTENT", "DATA.TABLE", "selected"), by_instance)
+        # No instance_id declared -> key omitted (schema field optional).
+        sidebar = next(d for d in demand if d["region_id"] == "REGION.SIDEBAR")
+        self.assertNotIn("instance_id", sidebar)
 
     def test_architecture_layers_derived_from_src(self) -> None:
         self.fixture.write_src()

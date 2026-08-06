@@ -101,6 +101,7 @@
       "required": ["action"],
       "properties": {
         "action": {"type": "string", "minLength": 1, "description": "Action id from action-placement-registry, e.g. ACTION.EDIT, ACTION.EXPORT."},
+        "instance_id": {"type": "string", "minLength": 1, "description": "Optional instance discriminator (PR3 item 11) for pages that bind the same action id more than once (e.g. ACTION.EXPORT:all vs ACTION.EXPORT:selected). When present, blueprint_action_id returns 'ACTION.X:instance_id'; the ':instance_id' suffix is stripped before any lookup against action-placement-registry, so the base action id is still validated and state-inferred."},
         "permission": {"type": "string", "description": "Capability required, e.g. CAPABILITY.BUC_EDIT."},
         "slot": {"type": "string", "description": "Override slot (defaults to the action's default_slot)."}
       },

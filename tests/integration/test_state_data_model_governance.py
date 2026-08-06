@@ -238,6 +238,70 @@ class DataModelCompilerTests(unittest.TestCase):
         self.assertIn("API_REQ.A.UPDATE.FORM", model_ids)
         self.assertIn("API_REQ.A.UPDATE.COMMAND", model_ids)
 
+    # --- PR3 item 11 C: nullable fix + unit/precision heuristic ----------------
+
+    def _field_sem_by_id(self, docs) -> dict:
+        return {f["id"]: f for f in docs["outputs/frontend/10_planned/field-semantic-registry.yaml"]["fields"]}
+
+    def test_identifier_field_nullable_false(self) -> None:
+        # PR3 item 11 C: an identifier (kind="identifier") is the primary key ->
+        # nullable=False (previously every field was nullable=True, including PKs).
+        self.fixture._api_requirements([
+            {
+                "id": "API_REQ.A.GET", "type": "query", "status": "PROPOSED",
+                "source": {"page": "PAGE.A"},
+                "request_need": {"identifiers": ["id"]},
+                "response_need": {"fields": ["name"]},
+            }
+        ])
+        docs = self.module.compile_data_model(self.fixture.root)
+        by_id = self._field_sem_by_id(docs)
+        self.assertFalse(by_id["API_REQ.A.GET.ID"]["nullable"])  # identifier -> False
+        self.assertTrue(by_id["API_REQ.A.GET.NAME"]["nullable"])  # query read field -> True
+
+    def test_command_layer_field_nullable_false(self) -> None:
+        # PR3 item 11 C: a write/command-layer field (command requirement) is
+        # submit-required -> nullable=False; identifier still wins (False).
+        self.fixture._api_requirements([
+            {
+                "id": "API_REQ.A.UPDATE", "type": "command", "status": "PROPOSED",
+                "source": {"page": "PAGE.A", "action": "ACTION.SAVE"},
+                "request_need": {"identifiers": ["id"], "fields": ["name", "amount"]},
+                "response_need": {"fields": []},
+            }
+        ])
+        docs = self.module.compile_data_model(self.fixture.root)
+        by_id = self._field_sem_by_id(docs)
+        self.assertFalse(by_id["API_REQ.A.UPDATE.ID"]["nullable"])  # identifier
+        self.assertFalse(by_id["API_REQ.A.UPDATE.NAME"]["nullable"])  # command layer
+        self.assertFalse(by_id["API_REQ.A.UPDATE.AMOUNT"]["nullable"])  # command layer
+
+    def test_monetary_and_datetime_heuristics(self) -> None:
+        # PR3 item 11 C: name-based heuristics pre-fill precision/currency for
+        # monetary fields (price/amount/cost/fee) and timezone for datetime
+        # fields (order_date). Heuristic - does NOT block readiness (only
+        # business_meaning + type are checked). The 5 rich columns stay unset.
+        self.fixture._api_requirements([
+            {
+                "id": "API_REQ.A.GET", "type": "query", "status": "PROPOSED",
+                "source": {"page": "PAGE.A"},
+                "request_need": {"identifiers": []},
+                "response_need": {"fields": ["amount", "order_date", "name"]},
+            }
+        ])
+        docs = self.module.compile_data_model(self.fixture.root)
+        by_id = self._field_sem_by_id(docs)
+        money = by_id["API_REQ.A.GET.AMOUNT"]
+        self.assertEqual(money["precision"], 2)
+        self.assertIn("currency", money)  # heuristic currency marker
+        self.assertNotIn("formatter", money)  # rich column left unset (source has no info)
+        # order_date contains 'date' -> timezone heuristic.
+        self.assertIn("timezone", by_id["API_REQ.A.GET.ORDER_DATE"])
+        # name field: no heuristic keys.
+        self.assertNotIn("precision", by_id["API_REQ.A.GET.NAME"])
+        self.assertNotIn("currency", by_id["API_REQ.A.GET.NAME"])
+        self.assertNotIn("timezone", by_id["API_REQ.A.GET.NAME"])
+
 
 class StateDataModelValidationTests(unittest.TestCase):
     def setUp(self) -> None:
