@@ -114,6 +114,33 @@ outputs/skill-invocations/<timestamp>-quality-architecture-gate/
 
 **口径**:严格取自覆盖率工具输出的 statements 计数,声明类文件排除策略沿用 `references/coverage-policy.md §3`(不重造 AST)。事后报告在展示覆盖率(百分比)的同时,以 `effectiveCode.statements` 作为"执行类代码规模"绝对基数,让读者判断覆盖率数字是否覆盖了足够体量的代码。旧报告 schema 无此字段仍可解析(向后兼容)。
 
+#### `performanceReport`(性能报告,可选)
+
+性能工程测试(PERFORMANCE 类别)执行后,`report-data.json` 应写入 `performanceReport` 字段,并最终渲染为 `final-report.html` 的 §6 性能报告章节:
+
+```json
+"performanceReport": {
+  "status": "NOT_RUN",
+  "summary": "",
+  "sections": [
+    {"id": "bundle", "title": "Bundle 分析", "status": "NOT_RUN", "metrics": {}, "summary": "..."},
+    {"id": "page-load", "title": "页面加载", "status": "NOT_RUN", "metrics": {}, "summary": "..."},
+    {"id": "browser-runtime", "title": "浏览器运行", "status": "NOT_RUN", "metrics": {}, "summary": "..."},
+    {"id": "memory", "title": "内存", "status": "NOT_RUN", "metrics": {}, "summary": "..."},
+    {"id": "big-data", "title": "大数据性能", "status": "NOT_RUN", "metrics": {}, "summary": "..."},
+    {"id": "weak-network", "title": "网络性能", "status": "NOT_RUN", "metrics": {}, "summary": "..."}
+  ]
+}
+```
+
+字段语义:
+
+- `status`:整体性能结论(`PASS` / `WARNING` / `BLOCKED` / `NOT_RUN`),取各章节最坏值;
+- `summary`:一句话结论;
+- `sections[]`:6 个章节(Bundle 分析 / 页面加载 / 浏览器运行 / 内存 / 大数据性能 / 网络性能,对应 `doc/log-20260806.md` §六),每项含 `id` / `title` / `status` / `metrics` / `summary`。
+
+**口径**:Bundle 分析可由 `scan_frontend_performance.py` 采集 `dist/` 产物(bundle 大小 / chunk 数,对比 `performance-budget.yaml`);浏览器运行 / 内存 / 大数据 / 网络需接入 Playwright / Lighthouse / Chrome DevTools Protocol 等工具(重依赖,按需接入)。性能预算按页类型差异化(`performance-budget.yaml`);分层性能责任见 `31-performance-protocol`。`NOT_RUN` 不计入通过率,也不得在 HTML 中显示为绿色通过。旧报告 schema 无此字段仍可解析(向后兼容)。
+
 ## 4. 推荐证据目录
 
 有证据时使用以下结构；没有对应证据时可以不创建空文件，但建议保留目录：

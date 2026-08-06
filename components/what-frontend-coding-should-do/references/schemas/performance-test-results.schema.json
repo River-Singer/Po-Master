@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/performance-test-results.schema.json",
+  "title": "PoMaster Frontend Performance Test Results",
+  "description": "Machine-readable factsource for performance test execution (PR6 §24 性能工程全量). Lives at outputs/frontend/20_verified/performance-test-results.yaml (JSON-formatted YAML, like the other verified artifacts). Produced on demand by scan_frontend_performance.py (--confirm), NOT by the governance factsources compiler. Covers the 5 test classes from doc/log-20260806.md §四: bundle (build output size/chunk count, the only class measurable without a heavy browser dependency), browser-runtime (FCP/LCP/TTI/CLS/INP/Long Task), memory (detached DOM/listener/store residual/websocket), big-data (1k/10k/50k node open/edit/scroll FPS/memory), weak-network (Fast 3G/Slow 4G/latency/loss). Heavy browser tooling (Playwright/Lighthouse/Chrome DevTools Protocol) is a deliberate out-of-scope dependency: the 4 browser-driven classes are designed as hooks that return a NOT_RUN placeholder ('需接入浏览器测试工具') so the scanner is runnable today, while the bundle class reads dist/ when present and compares against performance-budget.yaml. The performance gate (_cross_check_performance) reads this file + performance-budget.yaml and fail-closes only on status=BLOCKED (over budget); NOT_RUN does not block (未跑不阻断).",
+  "type": "object",
+  "required": [
+    "document_type",
+    "schema_version",
+    "overall_status",
+    "categories"
+  ],
+  "properties": {
+    "document_type": {
+      "const": "performance-test-results"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "blueprint_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "generated_at": {
+      "type": "string",
+      "description": "ISO-8601 timestamp the scan ran."
+    },
+    "overall_status": {
+      "enum": [
+        "NOT_RUN",
+        "PASS",
+        "WARNING",
+        "BLOCKED"
+      ],
+      "description": "Worst-case status across all categories. BLOCKED = at least one category over budget; NOT_RUN = nothing measured yet; WARNING = measured with caveats (e.g. raw size vs gzip budget); PASS = measured and within budget."
+    },
+    "categories": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/performance-category"
+      },
+      "description": "One entry per performance test class. The 5 canonical ids are bundle / browser-runtime / memory / big-data / weak-network."
+    },
+    "budget_comparison": {
+      "type": "array",
+      "minItems": 0,
+      "items": {
+        "$ref": "#/$defs/budget-comparison"
+      },
+      "description": "Per-metric budget vs actual comparison rows (e.g. initial_load.js budget vs measured bundle total). Empty when no budget is bound or no metric was measured."
+    },
+    "tooling": {
+      "$ref": "#/$defs/tooling",
+      "description": "Which heavy tools are wired in vs still placeholder. Makes the opt-in path explicit so a reader knows which NOT_RUN rows are 'no tool yet' vs 'not run this pass'."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "performance-category": {
+      "type": "object",
+      "required": [
+        "id",
+        "status"
+      ],
+      "properties": {
+        "id": {
+          "enum": [
+            "bundle",
+            "browser-runtime",
+            "memory",
+            "big-data",
+            "weak-network"
+          ],
+          "description": "Performance test class id (doc/log-20260806.md §四). bundle = build output analysis; browser-runtime = FCP/LCP/TTI/CLS/INP/Long Task; memory = leak/detached DOM/listener/store residual/websocket; big-data = large dataset open/edit/scroll FPS/memory; weak-network = throttled network simulation."
+        },
+        "status": {
+          "enum": [
+            "NOT_RUN",
+            "PASS",
+            "WARNING",
+            "BLOCKED"
+          ],
+          "description": "PASS = measured and within budget; WARNING = measured with caveats; BLOCKED = over budget (gate fail-closes); NOT_RUN = not measured this pass (placeholder or no tool)."
+        },
+        "metrics": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Measured metrics for this class. bundle: {dist_present, total_js_bytes, total_js_display, chunk_count, duplicate_dependencies}. browser-runtime: {fcp_ms, lcp_ms, tti_ms, cls, inp_ms, long_task_count, long_task_max_ms} (when a browser tool is wired). Empty {} for placeholder NOT_RUN."
+        },
+        "note": {
+          "type": "string",
+          "description": "Why this status. For placeholder classes: which tool to wire in. For bundle: dist path + budget comparison caveat (raw vs gzip)."
+        }
+      },
+      "additionalProperties": true
+    },
+    "budget-comparison": {
+      "type": "object",
+      "required": [
+        "metric",
+        "status"
+      ],
+      "properties": {
+        "metric": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Budget metric path, e.g. initial_load.js, route.PAGE.LIST.max_js, runtime.first_contentful_paint."
+        },
+        "budget": {
+          "type": "string",
+          "description": "Budget threshold as declared in performance-budget.yaml, e.g. 500KB, < 1.5s."
+        },
+        "actual": {
+          "type": "string",
+          "description": "Measured actual value, e.g. 620KB, 1.8s."
+        },
+        "status": {
+          "enum": [
+            "NOT_RUN",
+            "PASS",
+            "WARNING",
+            "BLOCKED"
+          ]
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "tooling": {
+      "type": "object",
+      "properties": {
+        "bundle_analyzer": {
+          "type": "string",
+          "description": "Bundle analyzer wired in (e.g. vite-bundle-analyzer, webpack-bundle-analyzer) or 'none' (raw dist/ file scan placeholder)."
+        },
+        "browser_runtime": {
+          "type": "string",
+          "description": "Browser runtime tool wired in (e.g. Playwright, Lighthouse, Chrome DevTools Protocol) or 'none' (placeholder)."
+        },
+        "memory": {
+          "type": "string",
+          "description": "Memory profiling tool wired in (e.g. Chrome DevTools memory snapshot) or 'none' (placeholder)."
+        },
+        "big_data": {
+          "type": "string",
+          "description": "Big-data test harness wired in or 'none' (placeholder)."
+        },
+        "weak_network": {
+          "type": "string",
+          "description": "Network throttling tool wired in (e.g. Playwright network conditions, DevTools throttling) or 'none' (placeholder)."
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

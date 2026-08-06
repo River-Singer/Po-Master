@@ -1074,6 +1074,76 @@ def _cross_check_page_spec(root: Path) -> list[str]:
     return [f"page-spec: {msg}" for msg in report.get("errors", [])]
 
 
+def _cross_check_performance(root: Path, documents: dict[str, dict[str, Any]]) -> list[str]:
+    """性能门禁 cross-check (PR6 §25 性能工程全量).
+
+    Reads ``performance-budget`` (PR5 §21) + ``performance-test-results`` (PR6
+    scanner, if run with --confirm) and fail-closes only on ``status=BLOCKED``
+    (a measured metric over budget). ``NOT_RUN`` does not block (未跑不阻断):
+    a project that has not wired in the browser tooling / not run the scanner is
+    not retroactively blocked. Silent when neither artifact is present, so
+    early-phase fixtures without a performance baseline are not blocked.
+
+    Belt-and-suspenders: when both the budget and measured bundle metrics are
+    present, the bundle budget is re-evaluated against the measured bytes so a
+    stale results file (budget tightened after the scan ran) is still caught.
+    """
+    del root  # documents carries the loaded artifacts; re-eval uses the scanner module
+    budget = next(
+        (d for d in documents.values() if isinstance(d, dict) and d.get("document_type") == "performance-budget"),
+        None,
+    )
+    results = next(
+        (d for d in documents.values() if isinstance(d, dict) and d.get("document_type") == "performance-test-results"),
+        None,
+    )
+    if not isinstance(results, dict):
+        # No test results -> NOT_RUN. Do not block even when a budget exists
+        # (the budget is an architecture-time constraint; not having measured
+        # yet is not a delivery violation).
+        return []
+    if not isinstance(budget, dict) and not isinstance(results, dict):
+        return []
+
+    errors: list[str] = []
+    # Fail-closed on any BLOCKED category (over budget).
+    for category in results.get("categories", []) or []:
+        if not isinstance(category, dict):
+            continue
+        if category.get("status") == "BLOCKED":
+            errors.append(
+                f"performance-test-results: category {category.get('id')!r} 状态为 BLOCKED - "
+                f"{category.get('note', '')}"
+            )
+
+    # Re-verify the bundle budget against the measured bytes (catches stale
+    # results where the budget was tightened after the scan ran).
+    if isinstance(budget, dict):
+        try:
+            import scan_frontend_performance as perf_module  # noqa: E402
+        except ImportError as exc:
+            return errors + [f"性能扫描脚本不可用，无法复核 bundle 预算: {exc}"]
+        bundle_category = next(
+            (
+                c for c in results.get("categories", []) or []
+                if isinstance(c, dict) and c.get("id") == "bundle"
+            ),
+            None,
+        )
+        if isinstance(bundle_category, dict):
+            metrics = bundle_category.get("metrics")
+            if isinstance(metrics, dict) and isinstance(metrics.get("total_js_bytes"), int):
+                initial_load = budget.get("initial_load")
+                js_budget = initial_load.get("js") if isinstance(initial_load, dict) else None
+                if isinstance(js_budget, dict):
+                    status, note = perf_module.evaluate_bundle_budget(
+                        js_budget.get("max"), js_budget.get("unit"), metrics["total_js_bytes"]
+                    )
+                    if status == "BLOCKED":
+                        errors.append(f"performance-budget: initial_load.js 超预算 - {note}")
+    return errors
+
+
 def validate_project(root: Path, index: dict[str, Any], contracts: dict[str, Any]) -> list[str]:
     errors: list[str] = []
     documents: dict[str, dict[str, Any]] = {}
@@ -1119,6 +1189,7 @@ def validate_project(root: Path, index: dict[str, Any], contracts: dict[str, Any
     errors.extend(_cross_check_state_data_model_governance(root, documents))
     errors.extend(_cross_check_api_http_client_governance(root, documents))
     errors.extend(_cross_check_readiness_dimensions(documents))
+    errors.extend(_cross_check_performance(root, documents))
     errors.extend(_cross_check_ai_coding_violations(root))
     errors.extend(_cross_check_migration_completion(root))
     brief = root / ".trellis/spec/guides/frontend/FRONTEND-IMPLEMENTATION-BRIEF.md"

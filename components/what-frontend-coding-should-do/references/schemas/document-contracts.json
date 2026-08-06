@@ -1731,6 +1731,45 @@
         ]
       }
     },
+    "performance-test-results": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "overall_status",
+        "categories"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "performance-test-results"
+        ],
+        "overall_status": [
+          "NOT_RUN",
+          "PASS",
+          "WARNING",
+          "BLOCKED"
+        ],
+        "categories[].id": [
+          "bundle",
+          "browser-runtime",
+          "memory",
+          "big-data",
+          "weak-network"
+        ],
+        "categories[].status": [
+          "NOT_RUN",
+          "PASS",
+          "WARNING",
+          "BLOCKED"
+        ],
+        "budget_comparison[].status": [
+          "NOT_RUN",
+          "PASS",
+          "WARNING",
+          "BLOCKED"
+        ]
+      }
+    },
     "browser-device-matrix": {
       "schema_version": 1,
       "required_paths": [

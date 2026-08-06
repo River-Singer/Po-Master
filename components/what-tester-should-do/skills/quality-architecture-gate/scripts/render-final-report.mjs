@@ -61,6 +61,16 @@ function rows(items, renderer, emptyMessage = '暂无数据') {
   return items.map(renderer).join('\n')
 }
 
+function fmtMetrics(metrics) {
+  if (!metrics || typeof metrics !== 'object' || Array.isArray(metrics)) return '-'
+  const entries = Object.entries(metrics)
+  if (entries.length === 0) return '-'
+  return entries.map(([key, value]) => {
+    if (value && typeof value === 'object') return `${escapeHtml(key)}=${escapeHtml(JSON.stringify(value))}`
+    return `${escapeHtml(key)}=${escapeHtml(value)}`
+  }).join('；')
+}
+
 function renderHtml(data) {
   const project = data.project ?? {}
   const execution = data.execution ?? {}
@@ -75,6 +85,8 @@ function renderHtml(data) {
   const gates = Array.isArray(data.gates) ? data.gates : []
   const topIssues = Array.isArray(data.topIssues) ? data.topIssues : []
   const unverified = Array.isArray(data.unverified) ? data.unverified : []
+  const performanceReport = data.performanceReport ?? {}
+  const perfSections = Array.isArray(performanceReport.sections) ? performanceReport.sections : []
 
   const generatedAt = execution.completedAt || new Date().toISOString()
   const title = `${project.name || '前端项目'}质量与架构验收报告`
@@ -189,6 +201,21 @@ function renderHtml(data) {
     <div class="card"><h3>架构边界</h3><span class="status ${statusClass(data.architecture?.status)}">${escapeHtml(statusLabel(data.architecture?.status))}</span><p class="note">${escapeHtml(data.architecture?.summary || '暂无结论')}</p></div>
     <div class="card"><h3>API 与前后端职责</h3><span class="status ${statusClass(data.apiBoundary?.status)}">${escapeHtml(statusLabel(data.apiBoundary?.status))}</span><p class="note">${escapeHtml(data.apiBoundary?.summary || '暂无结论')}</p></div>
     <div class="card"><h3>性能与用户体验</h3><span class="status ${statusClass(data.performanceUx?.status)}">${escapeHtml(statusLabel(data.performanceUx?.status))}</span><p class="note">${escapeHtml(data.performanceUx?.summary || '暂无结论')}</p></div>
+  </section>
+
+  <section class="section card">
+    <h2>性能报告 (Performance Report)</h2>
+    <div style="margin-bottom:12px">
+      <span class="status ${statusClass(performanceReport.status)}">${escapeHtml(statusLabel(performanceReport.status || 'NOT_RUN'))}</span>
+      <span class="note" style="margin-left:8px">${escapeHtml(performanceReport.summary || '尚未执行性能测试。')}</span>
+    </div>
+    <table>
+      <thead><tr><th>章节</th><th>状态</th><th>指标</th><th>说明</th></tr></thead>
+      <tbody>
+        ${rows(perfSections, item => `<tr><td><strong>${escapeHtml(item.title || item.id || '-')}</strong></td><td><span class="status ${statusClass(item.status)}">${escapeHtml(statusLabel(item.status || 'NOT_RUN'))}</span></td><td>${fmtMetrics(item.metrics)}</td><td>${escapeHtml(item.summary || '')}</td></tr>`, '尚未建立性能测试章节')}
+      </tbody>
+    </table>
+    <p class="note">性能预算按页类型差异化（performance-budget.yaml）；分层性能责任见 31-performance-protocol（app/platform/api/domain/feature/shared）。Bundle 分析可由 scan_frontend_performance.py 采集 dist/ 产物；浏览器运行 / 内存 / 大数据 / 网络需接入 Playwright / Lighthouse / Chrome DevTools Protocol 等工具。NOT_RUN 不计入通过率。</p>
   </section>
 
   <section class="section card">

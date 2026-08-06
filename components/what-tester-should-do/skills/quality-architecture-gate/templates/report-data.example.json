@@ -190,6 +190,54 @@
     "status": "NOT_RUN",
     "summary": ""
   },
+  "performanceReport": {
+    "status": "NOT_RUN",
+    "summary": "",
+    "sections": [
+      {
+        "id": "bundle",
+        "title": "Bundle 分析",
+        "status": "NOT_RUN",
+        "metrics": {},
+        "summary": "bundle 大小 / chunk 数量 / 重复依赖 / 未使用依赖（vite-bundle-analyzer / webpack-bundle-analyzer）"
+      },
+      {
+        "id": "page-load",
+        "title": "页面加载",
+        "status": "NOT_RUN",
+        "metrics": {},
+        "summary": "FCP / LCP / TTI（首屏加载，按页类型差异化预算）"
+      },
+      {
+        "id": "browser-runtime",
+        "title": "浏览器运行",
+        "status": "NOT_RUN",
+        "metrics": {},
+        "summary": "CLS / INP / Long Task（>50ms 关注、>200ms 严重）"
+      },
+      {
+        "id": "memory",
+        "title": "内存",
+        "status": "NOT_RUN",
+        "metrics": {},
+        "summary": "detached DOM / listener 未释放 / store 残留 / websocket 未关闭"
+      },
+      {
+        "id": "big-data",
+        "title": "大数据性能",
+        "status": "NOT_RUN",
+        "metrics": {},
+        "summary": "1k / 10k / 50k 节点：打开时间 / 编辑响应 / 滚动 FPS / 内存"
+      },
+      {
+        "id": "weak-network",
+        "title": "网络性能",
+        "status": "NOT_RUN",
+        "metrics": {},
+        "summary": "Fast 3G / Slow 4G / 高延迟 / 丢包：loading / retry / timeout / 用户提示"
+      }
+    ]
+  },
   "topIssues": [],
   "unverified": [],
   "artifacts": {
