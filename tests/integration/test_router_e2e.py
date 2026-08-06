@@ -128,6 +128,9 @@ class RouterEndToEndTests(unittest.TestCase):
 
     def test_root_skill_exposes_physical_role_subskills_without_shadow_paths(self) -> None:
         root_text = (PACKAGE_ROOT / "SKILL.md").read_text(encoding="utf-8")
+        # The DIRECTORY_LOCK tree moved from SKILL.md to manifests/directory-lock.txt
+        # (slimming, structure_version 23). Sub-skill names live there now.
+        lock_text = (PACKAGE_ROOT / "manifests" / "directory-lock.txt").read_text(encoding="utf-8")
         self.assertNotIn("SKILL.zh.md", root_text)
         self.assertNotIn("fixed_component_ids` 五槽", root_text)
         self.assertIn("components/<role>/skills/<skill>/SKILL.md", root_text)
@@ -135,7 +138,7 @@ class RouterEndToEndTests(unittest.TestCase):
         for skill_md in sorted(PACKAGE_ROOT.glob("components/*/skills/*/SKILL.md")):
             skill_id = skill_md.parent.name
             role_text = (skill_md.parents[2] / "SKILL.md").read_text(encoding="utf-8")
-            self.assertIn(skill_id, root_text)
+            self.assertIn(skill_id, lock_text)
             self.assertIn(skill_id, role_text)
 
 

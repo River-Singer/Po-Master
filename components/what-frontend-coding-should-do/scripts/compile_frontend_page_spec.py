@@ -49,7 +49,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from output_path_policy import OutputPathError, resolve_output_path  # noqa: E402
-from validate_frontend_delivery import validate_document  # noqa: E402
+from validate_frontend_delivery import blueprint_action_id, validate_document  # noqa: E402
 
 COMPONENT_ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_ROOT = COMPONENT_ROOT / "references" / "schemas"
@@ -224,7 +224,8 @@ def _render_page_spec_md(page_id: str, blueprint_doc: dict[str, Any], readiness:
     page = blueprint_doc.get("page", {}) if isinstance(blueprint_doc.get("page"), dict) else {}
     template_id = (page.get("template") or {}).get("id", "TODO") if isinstance(page.get("template"), dict) else "TODO"
     states = page.get("states", []) or []
-    actions = [a.get("action") for a in (page.get("actions") or []) if isinstance(a, dict) and a.get("action")]
+    actions = [blueprint_action_id(a) for a in (page.get("actions") or []) if isinstance(a, dict)]
+    actions = [a for a in actions if a]
     regions = [r.get("id") for r in (page.get("regions") or []) if isinstance(r, dict) and r.get("id")]
     lines = [
         f"# Page Tech Spec：{page_id}",

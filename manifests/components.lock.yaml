@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "structure_version": 22,
+  "structure_version": 23,
   "package_name": "pomaster",
   "tree_hash_algorithm": "sha256(concat(sort(relative-posix-path + ':' + file-sha256 + LF)))",
   "authoritative_source": "pomaster",
@@ -17,7 +17,7 @@
     "what-documenter-should-do"
   ],
   "structure": {
-    "canonical_tree_sha256": "90132fc7e45433c9fc42a7b404fc75848a131cf60090ebe1e0ccdc4265b0eac1",
+    "canonical_tree_sha256": "35d3489e2cc7550504d311b9e9066c5099d40fe67decf21d5dc1cae80a95d725",
     "controlled_children": [
       {
         "path": ".",
@@ -61,10 +61,12 @@
       {
         "path": "manifests",
         "allowed": [
-          "components.lock.yaml"
+          "components.lock.yaml",
+          "directory-lock.txt"
         ],
         "required": [
-          "components.lock.yaml"
+          "components.lock.yaml",
+          "directory-lock.txt"
         ]
       },
       {

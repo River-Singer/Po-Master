@@ -40,7 +40,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from output_path_policy import OutputPathError, resolve_output_path  # noqa: E402
-from validate_frontend_delivery import validate_document  # noqa: E402
+from validate_frontend_delivery import blueprint_action_id, validate_document  # noqa: E402
 
 
 class ApiRequirementError(ValueError):
@@ -227,8 +227,8 @@ def _derive_api_requirements(
         for action in actions:
             if not isinstance(action, dict):
                 continue
-            action_id = action.get("action")
-            if not isinstance(action_id, str) or not action_id:
+            action_id = blueprint_action_id(action)
+            if not action_id:
                 continue
             count = seen_ids.get(action_id, 0)
             requirements.append(_derive_requirement(page_id, action_id, page_states, count))

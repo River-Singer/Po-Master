@@ -461,6 +461,30 @@ def _is_todo(value: Any) -> bool:
     return isinstance(value, str) and (not value.strip() or value.startswith("TODO:"))
 
 
+def blueprint_action_id(entry: Any) -> str:
+    """Return the action id from a screen-blueprint action entry.
+
+    The screen-blueprint schema requires ``action``, but some projects use
+    ``action_id`` instead. This helper reads ``action`` first, falling back to
+    ``action_id``, so both schema-compliant and legacy entries are recognized.
+    Returns ``""`` if neither is present or the entry is not a dict.
+
+    This fixes defect D (research 08-06): 4 compilers + the validator read
+    ``action`` only, so projects using ``action_id`` had zero visible actions
+    -- the validator's ``action.get("action", "")`` returned "" which
+    ``_is_todo`` treated as a placeholder and silently skipped, masking the
+    non-compliance until the new interaction/page-spec compilers exposed it.
+    """
+    if not isinstance(entry, dict):
+        return ""
+    value = entry.get("action")
+    if not isinstance(value, str) or not value.strip():
+        value = entry.get("action_id")
+    if not isinstance(value, str) or not value.strip():
+        return ""
+    return value
+
+
 def _cross_check_state_data_model_governance(root: Path, documents: dict[str, dict[str, Any]]) -> list[str]:
     """状态分类与数据模型治理 cross-check (Phase 4).
 
@@ -800,8 +824,8 @@ def _cross_check_page_composition(root: Path, documents: dict[str, dict[str, Any
             for action in actions:
                 if not isinstance(action, dict):
                     continue
-                action_id = action.get("action", "")
-                if _is_todo(action_id):
+                action_id = blueprint_action_id(action)
+                if not action_id or _is_todo(action_id):
                     continue
                 if action_id not in valid_actions:
                     errors.append(f"{relative}: 引用未登记 action {action_id!r}")

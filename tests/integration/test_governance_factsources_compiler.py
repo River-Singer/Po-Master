@@ -184,6 +184,112 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         second = self.module.compile_governance_factsources(self.fixture.root)["outputs/frontend/10_planned/dependency-registry.yaml"]
         self.assertEqual(first, second)
 
+    # --- merge-preserving: re-prepare must not clobber human data (defect A) ---
+
+    def test_merge_preserves_human_filled_component_registry(self) -> None:
+        # First run: seed writes 53 default components.
+        self.fixture.write_src()
+        first = self.module.compile_governance_factsources(self.fixture.root)
+        first_reg = first["outputs/frontend/10_planned/component-registry.yaml"]
+        # Human adds a project-specific component (MasterDropdown).
+        first_reg["components"].append({
+            "capability_id": "CONTROL.MASTER_DROPDOWN", "id": "MasterDropdown",
+            "name_zh": "下拉", "category": "control",
+        })
+        self.fixture.governance_path("component-registry.yaml").write_text(
+            json.dumps(first_reg, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        # Re-prepare: human component must survive.
+        second = self.module.compile_governance_factsources(self.fixture.root)
+        second_reg = second["outputs/frontend/10_planned/component-registry.yaml"]
+        caps = {c.get("capability_id") for c in second_reg["components"]}
+        self.assertIn("CONTROL.MASTER_DROPDOWN", caps)
+
+    def test_merge_preserves_confirmed_design_baseline(self) -> None:
+        # First run: style-ownership-registry seeds with design_baseline unconfirmed.
+        self.fixture.write_src()
+        first = self.module.compile_governance_factsources(self.fixture.root)
+        first_reg = first["outputs/frontend/10_planned/style-ownership-registry.yaml"]
+        # Human confirms the design baseline.
+        first_reg["design_baseline"] = {
+            "status": "confirmed", "baseline_source": "prototype-derived",
+            "source_ref": "doc/prototype.html", "confirmed_by": "test",
+            "confirmed_at": "2026-08-05T00:00:00+00:00", "notes": "",
+        }
+        self.fixture.governance_path("style-ownership-registry.yaml").write_text(
+            json.dumps(first_reg, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        # Re-prepare: confirmed design_baseline must survive.
+        second = self.module.compile_governance_factsources(self.fixture.root)
+        second_reg = second["outputs/frontend/10_planned/style-ownership-registry.yaml"]
+        self.assertEqual("confirmed", second_reg["design_baseline"]["status"])
+        self.assertEqual("prototype-derived", second_reg["design_baseline"]["baseline_source"])
+
+    def test_merge_preserves_formatter_policies(self) -> None:
+        # First run: formatter-registry seeds with TODO policy_id.
+        self.fixture.write_src()
+        first = self.module.compile_governance_factsources(self.fixture.root)
+        first_reg = first["outputs/frontend/10_planned/formatter-registry.yaml"]
+        # Human fills policy_id for date formatter.
+        for fmt in first_reg["formatters"]:
+            if fmt["category"] == "date":
+                fmt["policy_id"] = "dayjs-default"
+                fmt["default_value"] = "YYYY-MM-DD"
+        self.fixture.governance_path("formatter-registry.yaml").write_text(
+            json.dumps(first_reg, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        # Re-prepare: human policy must survive (not reverted to TODO).
+        second = self.module.compile_governance_factsources(self.fixture.root)
+        second_reg = second["outputs/frontend/10_planned/formatter-registry.yaml"]
+        date_fmt = next(f for f in second_reg["formatters"] if f["category"] == "date")
+        self.assertEqual("dayjs-default", date_fmt["policy_id"])
+        self.assertEqual("YYYY-MM-DD", date_fmt["default_value"])
+
+    def test_merge_preserves_state_owners(self) -> None:
+        # First run: state-ownership-matrix derives states without owners.
+        self.fixture.write_process_interface()
+        first = self.module.compile_governance_factsources(self.fixture.root)
+        first_reg = first["outputs/frontend/10_planned/state-ownership-matrix.yaml"]
+        # Human assigns owners.
+        for state in first_reg["states"]:
+            state["owner"] = "src/stores/" + state["state_id"]
+        self.fixture.governance_path("state-ownership-matrix.yaml").write_text(
+            json.dumps(first_reg, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        # Re-prepare: owners must survive.
+        second = self.module.compile_governance_factsources(self.fixture.root)
+        second_reg = second["outputs/frontend/10_planned/state-ownership-matrix.yaml"]
+        for state in second_reg["states"]:
+            self.assertIsNotNone(state.get("owner"), f"state {state.get('state_id')} lost its owner")
+
+    def test_merge_adds_new_seed_entries_without_clobbering(self) -> None:
+        # First run with package.json (vue only).
+        self.fixture.write_src()
+        self.fixture.write_package_json({"vue": "3.4.0"})
+        first = self.module.compile_governance_factsources(self.fixture.root)
+        # Human approves vue in dependency-registry.
+        dep_reg = first["outputs/frontend/10_planned/dependency-registry.yaml"]
+        for d in dep_reg["dependencies"]:
+            if d["package"] == "vue":
+                d["status"] = "approved"
+        self.fixture.governance_path("dependency-registry.yaml").write_text(
+            json.dumps(dep_reg, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        # Re-prepare with a new dep added.
+        self.fixture.write_package_json({"vue": "3.4.0", "axios": "1.6.0"})
+        second = self.module.compile_governance_factsources(self.fixture.root)
+        second_dep = second["outputs/frontend/10_planned/dependency-registry.yaml"]
+        by_pkg = {d["package"]: d for d in second_dep["dependencies"]}
+        # vue approval preserved (dependency-registry has its own merge).
+        self.assertEqual("approved", by_pkg["vue"]["status"])
+        # axios is new.
+        self.assertIn("axios", by_pkg)
+
+    def test_blueprint_action_id_fallback_reads_action_id_field(self) -> None:
+        # Defect D: screen-blueprint actions[] may use `action_id` instead of
+        # the schema-required `action`. The helper must read both.
+        from validate_frontend_delivery import blueprint_action_id
+        self.assertEqual("ACTION.EDIT", blueprint_action_id({"action": "ACTION.EDIT"}))
+        self.assertEqual("ACT-EDIT", blueprint_action_id({"action_id": "ACT-EDIT"}))
+        self.assertEqual("ACTION.EDIT", blueprint_action_id({"action": "ACTION.EDIT", "action_id": "ACT-EDIT"}))
+        self.assertEqual("", blueprint_action_id({"permission": "X"}))
+        self.assertEqual("", blueprint_action_id(None))
+
     def test_architecture_layers_derived_from_src(self) -> None:
         self.fixture.write_src()
         docs = self.module.compile_governance_factsources(self.fixture.root)

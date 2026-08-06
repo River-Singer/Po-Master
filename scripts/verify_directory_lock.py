@@ -177,17 +177,18 @@ def verify_package(root: Path | str, manifest_path: Path | str | None = None, ch
     except (OSError, ValueError) as exc:
         return [f"cannot load lock manifest: {exc}"]
 
-    if manifest.get("schema_version") != 1 or manifest.get("structure_version") != 22:
+    if manifest.get("schema_version") != 1 or manifest.get("structure_version") != 23:
         errors.append("unsupported manifest schema_version or structure_version")
     errors.extend(_verify_controlled_children(root, manifest.get("structure", {})))
 
     try:
-        tree = _extract_directory_tree((root / "SKILL.md").read_text(encoding="utf-8"))
+        lock_path = root / "manifests" / "directory-lock.txt"
+        tree = lock_path.read_text(encoding="utf-8").replace("\r\n", "\n")
         digest = hashlib.sha256(tree.encode("utf-8")).hexdigest()
         if digest != manifest.get("structure", {}).get("canonical_tree_sha256"):
-            errors.append("SKILL.md Directory Lock tree differs from components.lock.yaml")
-    except (OSError, UnicodeError, ValueError) as exc:
-        errors.append(str(exc))
+            errors.append("manifests/directory-lock.txt tree differs from components.lock.yaml")
+    except (OSError, UnicodeError) as exc:
+        errors.append(f"cannot read manifests/directory-lock.txt: {exc}")
 
     fixed_ids = manifest.get("fixed_component_ids", [])
     components = manifest.get("components", [])

@@ -294,6 +294,42 @@ def _canonical_hard_spec_catalog() -> dict[str, Path]:
     return catalog
 
 
+def _contains_canonical_core(installed_bytes: bytes, canonical_bytes: bytes) -> bool:
+    """Check that the installed spec file contains the canonical structure.
+
+    The writable-spec model (``references/spec-baseline-and-overlay.md``)
+    allows projects to enrich protocol files in place with project-specific
+    code regulations (``### 项目强制规则`` etc.). A strict byte-equality check
+    would reject that legitimate enrichment, contradicting ``inject.py`` which
+    reports enriched files as ``project_edited_files`` (not errors).
+
+    This check extracts all ``## `` level headings from the canonical file and
+    verifies they exist in the installed file. This:
+    - ACCEPTS project enrichment (canonical sections present + extra project sections)
+    - REJECTS forged files (no canonical ``##`` headings at all)
+    - REJECTS weakened files (a ``## MUST`` section was deleted)
+
+    It does NOT detect subtle content rewrites within a section (a weakened
+    MUST rule with the heading intact). That sub-threat is not covered by any
+    P2 gate today; ``audit_spec_intrusion`` covers junk-pattern injection only.
+    """
+    try:
+        canonical_text = canonical_bytes.decode("utf-8")
+        installed_text = installed_bytes.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    # Normalize line endings so CRLF (Windows) vs LF (canonical) doesn't
+    # cause heading mismatches (## Scope\r != ## Scope).
+    canonical_text = canonical_text.replace("\r\n", "\n").replace("\r", "\n")
+    installed_text = installed_text.replace("\r\n", "\n").replace("\r", "\n")
+    canonical_headings = set(re.findall(r"^## .+$", canonical_text, re.MULTILINE))
+    if not canonical_headings:
+        # No ## headings in canonical (unexpected for a protocol) -> fall back to byte-equality
+        return installed_bytes == canonical_bytes
+    installed_headings = set(re.findall(r"^## .+$", installed_text, re.MULTILINE))
+    return canonical_headings.issubset(installed_headings)
+
+
 def verify_trellis_hard_spec_context(
     project_root: Path,
     task_dir: Path | None,
@@ -374,7 +410,8 @@ def verify_trellis_hard_spec_context(
             expected_bytes = expected_source.read_bytes()
             expected_digest = hashlib.sha256(expected_bytes).hexdigest()
             expected_relative = f".trellis/spec/frontend/{expected_filename}"
-            matches: list[tuple[str, Path]] = []
+            matches: list[tuple[str, Path, bytes]] = []
+            structure_mismatch: tuple[str, str] | None = None  # (path, semantic_id) for error
             for entry in entries:
                 reason = entry.get("reason")
                 raw_file = entry.get("file") or entry.get("path")
@@ -398,23 +435,35 @@ def verify_trellis_hard_spec_context(
                     resolved_file.relative_to(resolved_frontend)
                 except (OSError, ValueError):
                     continue
-                if (
-                    not _is_link_or_junction(installed)
-                    and resolved_file.is_file()
-                    and resolved_file.read_bytes() == expected_bytes
-                ):
-                    matches.append((pure.as_posix(), resolved_file))
+                if _is_link_or_junction(installed) or not resolved_file.is_file():
+                    continue
+                installed_bytes = resolved_file.read_bytes()
+                if _contains_canonical_core(installed_bytes, expected_bytes):
+                    matches.append((pure.as_posix(), resolved_file, installed_bytes))
+                elif structure_mismatch is None:
+                    structure_mismatch = (pure.as_posix(), semantic_id)
             if not matches:
+                if structure_mismatch is not None:
+                    raise PreparationError(
+                        f"installed {structure_mismatch[1]} at {structure_mismatch[0]}"
+                        " is missing canonical structure (forged or over-edited);"
+                        " project enrichment is allowed but canonical ## sections must remain"
+                    )
                 raise PreparationError(
                     f"Trellis {mode}.jsonl is missing {semantic_id} or its .trellis/spec/frontend file"
                 )
-            relative, installed = sorted(matches, key=lambda item: item[0])[0]
-            digest = hashlib.sha256(installed.read_bytes()).hexdigest()
-            if digest != expected_digest:
-                raise PreparationError(f"installed {semantic_id} does not match the PoMaster canonical bytes")
-            evidence.append(f"trellis-context:{mode}:{semantic_id}:{relative}#sha256={digest}")
+            relative, installed, installed_bytes = sorted(matches, key=lambda item: item[0])[0]
+            installed_digest = hashlib.sha256(installed_bytes).hexdigest()
+            project_enriched = installed_bytes != expected_bytes
+            evidence.append(f"trellis-context:{mode}:{semantic_id}:{relative}#sha256={installed_digest}")
             modes[mode].append(
-                {"semantic_id": semantic_id, "path": relative, "file_sha256": digest}
+                {
+                    "semantic_id": semantic_id,
+                    "path": relative,
+                    "file_sha256": installed_digest,
+                    "canonical_sha256": expected_digest,
+                    "project_enriched": project_enriched,
+                }
             )
     receipt = {
         "schema_version": 1,

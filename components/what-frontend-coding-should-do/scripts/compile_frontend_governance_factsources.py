@@ -597,6 +597,72 @@ def _load_contracts() -> dict[str, Any]:
     return contracts
 
 
+# Merge-preserving: for each document_type, which list field + key field to
+# merge by. Existing entries are preserved (human decisions); new derived
+# entries (from seed/process-model/package.json) are added. This prevents
+# --confirm from clobbering human-filled data on re-prepare (defect A, research
+# 08-06). dependency-registry and vendor-adapter-registry are already
+# merge-preserving at the producer level and are excluded here.
+_MERGE_LIST_FIELDS: dict[str, dict[str, str]] = {
+    "component-selection-register": {"component_selections": "id", "component_gaps": "id"},
+    "architecture-constraints": {"layers": "layer"},
+    "state-ownership-matrix": {"states": "state_id"},
+    "migration-ledger": {"items": "id"},
+    "api-error-mapping": {"mappings": "error_code"},
+    "mock-contract": {"scenarios": "scenario_id"},
+    "formatter-registry": {"formatters": "category"},
+    "component-registry": {"components": "capability_id"},
+    "pattern-registry": {"patterns": "id"},
+    # style-ownership-registry: no list to merge by key, but design_baseline +
+    # layer owners must be preserved -> whole-document preserve (see below).
+}
+
+
+def _merge_preserving(
+    existing: dict[str, Any] | None,
+    derived: dict[str, Any],
+    list_fields: dict[str, str],
+) -> dict[str, Any]:
+    """Merge a derived document with an existing one, preserving human decisions.
+
+    On first run (existing is None) the derived document is returned as-is. On
+    re-prepare the existing document is the starting point (all human-filled
+    fields preserved), and only two things are refreshed from derived:
+
+    1. ``blueprint_sha256`` - always refreshed (re-binds to the current baseline).
+    2. List fields named in ``list_fields`` - new derived entries (by key) that
+       don't exist in the existing list are ADDED; existing entries are never
+       overwritten or dropped.
+
+    This means: a human's approved components, confirmed design_baseline, filled
+    formatter policies, assigned state owners, etc. all survive re-prepare. New
+    seed entries (e.g. a new default component added to the package) are added;
+    removed seed entries stay (the human can clean up). This is the same
+    philosophy as ``_derive_dependency_registry``'s merge, generalized.
+    """
+    if not isinstance(existing, dict):
+        return derived
+    result: dict[str, Any] = dict(existing)
+    # Always refresh the blueprint binding.
+    result["schema_version"] = derived.get("schema_version", result.get("schema_version"))
+    result["document_type"] = derived.get("document_type", result.get("document_type"))
+    result["blueprint_sha256"] = derived.get("blueprint_sha256", result.get("blueprint_sha256"))
+    # Merge list fields: add new derived entries, preserve existing.
+    for field, key in list_fields.items():
+        existing_list = list(existing.get(field, []) or [])
+        derived_list = derived.get(field, []) or []
+        existing_keys: set[Any] = set()
+        for entry in existing_list:
+            if isinstance(entry, dict):
+                existing_keys.add(entry.get(key))
+        for entry in derived_list:
+            if isinstance(entry, dict) and entry.get(key) not in existing_keys:
+                existing_list.append(entry)
+                existing_keys.add(entry.get(key))
+        result[field] = existing_list
+    return result
+
+
 def compile_governance_factsources(root: Path) -> dict[str, dict[str, Any]]:
     """Derive + scaffold the five governance factsources.
 
@@ -633,6 +699,19 @@ def compile_governance_factsources(root: Path) -> dict[str, dict[str, Any]]:
         documents.update(request_classification_module.compile_request_classification(root))
     if http_client_policy_module is not None:
         documents.update(http_client_policy_module.compile_http_client_policy(root))
+    # Merge-preserving: for each document, if the output file already exists,
+    # preserve human-filled fields and only add new derived entries. This
+    # prevents --confirm from clobbering human data on re-prepare (defect A).
+    # dependency-registry and vendor-adapter-registry are already
+    # merge-preserving at the producer level and are skipped here.
+    for relative, document in list(documents.items()):
+        doc_type = document.get("document_type", "")
+        if doc_type in ("dependency-registry", "vendor-adapter-registry"):
+            continue  # already merge-preserving
+        existing = _load_json(root.joinpath(*Path(relative).parts))
+        if existing is not None:
+            list_fields = _MERGE_LIST_FIELDS.get(doc_type, {})
+            documents[relative] = _merge_preserving(existing, document, list_fields)
     contracts = _load_contracts()
     errors: list[str] = []
     for relative, document in documents.items():
@@ -647,10 +726,14 @@ def _atomic_write(target: Path, payload: bytes) -> bool:
     """Stage to a temp file in the same parent, fsync, then os.replace.
 
     Returns False (and touches nothing) when the target already holds the exact
-    payload bytes, preserving mtime for byte-identical re-runs.
+    payload bytes, preserving mtime for byte-identical re-runs. CRLF on disk
+    (Windows) is normalized to LF for comparison only, so a CRLF file with
+    identical LF content is treated as unchanged (defect C fix).
     """
-    if target.is_file() and target.read_bytes() == payload:
-        return False
+    if target.is_file():
+        existing = target.read_bytes()
+        if existing == payload or existing.replace(b"\r\n", b"\n") == payload:
+            return False
     target.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".stage", dir=target.parent)
     try:
@@ -710,7 +793,7 @@ def main(argv: list[str] | None = None) -> int:
             payload = _canonical(document)
             if not target.is_file():
                 status = "added"
-            elif target.read_bytes() == payload:
+            elif target.read_bytes() == payload or target.read_bytes().replace(b"\r\n", b"\n") == payload:
                 status = "unchanged"
             else:
                 status = "changed"

@@ -65,8 +65,10 @@ outputs/skill-invocations/<YYYYMMDD-HHMMSS>-<skill-id>/
 4. 在 skill 的 `SKILL.md` 底部追加"输出契约"段，声明 `outputs/skill-invocations/<t>-<skill-id>/` 下的产出结构。若 skill 有脚本，脚本内的输出路径必须落到该目录。
 5. 在 `references/skill-index.md` 追加条目，`path` 用实际物理路径，`owner_component` 用对应 role ID 或 `null`。
 6. 更新 `manifests/components.lock.yaml` 的 `controlled_children`：新增 skill 目录的每一级 allowlist。
-7. 更新 `SKILL.md` 的 `<!-- DIRECTORY_LOCK -->` 树。
-8. 重算 `canonical_tree_sha256`（用 `verify_directory_lock._extract_directory_tree` 提取 `SKILL.md` 的 DIRECTORY_LOCK 树文本，再 `hashlib.sha256(...).hexdigest()` 后手写入；**不要**用 `hash_component_tree.py`——那是 source provenance 的文件内容哈希，会得到错误的树哈希）。
+7. 更新 manifests/directory-lock.txt（目录锁树文本；从 SKILL.md 外移以瘦身）。
+8. 重算 canonical_tree_sha256（hashlib.sha256(Path('manifests/directory-lock.txt').read_text(encoding='utf-8').replace('
+','
+').encode()).hexdigest() 后手写入 components.lock.yaml）。
 9. 走完 `verify_directory_lock.py` → `publish_skill.py --verify-only` → `--confirm`。
 
 ## 去重与共存

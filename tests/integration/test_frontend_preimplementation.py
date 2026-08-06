@@ -746,10 +746,25 @@ class FrontendPreimplementationTests(unittest.TestCase):
             task_dir = self.make_trellis_context(project, ["universal:security-protocol"])
             installed = project / ".trellis/spec/frontend/04-security-protocol.md"
             installed.write_text("# forged security protocol\n", encoding="utf-8")
-            with self.assertRaisesRegex(PreparationError, "missing universal:security-protocol"):
+            with self.assertRaisesRegex(PreparationError, "missing canonical structure"):
                 verify_trellis_hard_spec_context(
                     project, task_dir, semantic_ids, expected_task_id=TASK_ID
                 )
+
+            # Project-enriched spec (canonical content + project-specific rules)
+            # must PASS with project_enriched=True (defect B fix).
+            task_dir = self.make_trellis_context(project, ["universal:security-protocol"])
+            canonical_bytes = (HARD_SPEC_ASSETS / "04-security-protocol.md").read_bytes()
+            enriched = canonical_bytes.decode("utf-8") + "\n### 项目强制规则\n\n项目专属安全要求...\n"
+            installed.write_text(enriched, encoding="utf-8")
+            receipt = verify_trellis_hard_spec_context(
+                project, task_dir, semantic_ids, expected_task_id=TASK_ID
+            )
+            self.assertTrue(receipt["modes"]["implement"][0]["project_enriched"])
+            self.assertEqual(
+                receipt["modes"]["implement"][0]["canonical_sha256"],
+                hashlib.sha256(canonical_bytes).hexdigest(),
+            )
 
             task_dir = self.make_trellis_context(project, ["universal:security-protocol"])
             wrong = project / ".trellis/spec/frontend/not-security.md"

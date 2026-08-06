@@ -48,7 +48,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from output_path_policy import OutputPathError, resolve_output_path  # noqa: E402
-from validate_frontend_delivery import validate_document  # noqa: E402
+from validate_frontend_delivery import blueprint_action_id, validate_document  # noqa: E402
 
 COMPONENT_ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_ROOT = COMPONENT_ROOT / "references" / "schemas"
@@ -145,8 +145,10 @@ def _screen_blueprint_actions(root: Path) -> dict[str, set[str]]:
             continue
         actions = set()
         for action in page.get("actions", []) or []:
-            if isinstance(action, dict) and isinstance(action.get("action"), str):
-                actions.add(action["action"])
+            if isinstance(action, dict):
+                aid = blueprint_action_id(action)
+                if aid:
+                    actions.add(aid)
         pages[page_id] = actions
     return pages
 

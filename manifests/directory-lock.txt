@@ -1,0 +1,202 @@
+pomaster/
+├─ .gitattributes
+├─ .gitignore
+├─ README.md
+├─ requirements.txt
+├─ SKILL.md
+├─ agents/
+│  └─ openai.yaml
+├─ manifests/
+│  ├─ components.lock.yaml
+│  └─ directory-lock.txt
+├─ adapters/
+│  ├─ frontend-hard-spec.md
+│  ├─ backend-hard-spec.md
+│  ├─ what-bp-should-do.md
+│  ├─ what-frontend-coding-should-do.md
+│  ├─ what-backend-coding-should-do.md
+│  ├─ what-architect-should-do.md
+│  ├─ what-tester-should-do.md
+│  ├─ what-designer-should-do.md
+│  └─ what-documenter-should-do.md
+├─ references/
+│  ├─ component-contract.md
+│  ├─ maintenance-contract.md
+│  ├─ output-ownership.md
+│  ├─ spec-baseline-and-overlay.md
+│  ├─ publish-contract.md
+│  ├─ upgrade-and-rollback.md
+│  ├─ sop-node-map.md
+│  ├─ skill-catalog-contract.md
+│  ├─ skill-index.md
+│  └─ skills/
+│     └─ .gitkeep
+├─ scripts/
+│  ├─ verify_directory_lock.py
+│  ├─ hash_component_tree.py
+│  ├─ sync_component.py
+│  ├─ governance_sync.py
+│  ├─ publish_skill.py
+│  ├─ aggregate_maintenance_receipts.py
+│  ├─ validate_output_ownership.py
+│  ├─ audit_spec_intrusion.py
+│  ├─ compile_indexes.py
+│  ├─ code_check.py
+│  ├─ evaluate_semantic_completeness.py
+│  ├─ install_spec_enforcement.py
+│  ├─ pomaster.py
+│  ├─ pomaster_transaction.py
+│  └─ router.py
+├─ tests/
+│  ├─ contracts/
+│  ├─ integration/
+│  └─ fixtures/
+└─ components/
+   ├─ frontend-hard-spec/
+   │  ├─ SKILL.md
+   │  ├─ README.md
+   │  ├─ scripts/
+   │  ├─ scripts/
+   │  │  ├─ _guide_frontmatter.py
+   │  │  ├─ compile_backend_candidate_contract.py
+   │  │  ├─ compile_frontend_anatomy.py
+   │  │  ├─ compile_frontend_api_requirements.py
+   │  │  ├─ compile_frontend_backend_handoff.py
+   │  │  ├─ compile_frontend_component_gaps.py
+   │  │  ├─ compile_frontend_data_model.py
+   │  │  ├─ compile_frontend_error_to_ui_state.py
+   │  │  ├─ compile_frontend_governance_factsources.py
+   │  │  ├─ compile_frontend_http_client_policy.py
+   │  │  ├─ compile_frontend_interaction_contracts.py
+   │  │  ├─ compile_frontend_page_composition.py
+   │  │  ├─ compile_frontend_page_spec.py
+   │  │  ├─ compile_frontend_preimplementation.py
+   │  │  ├─ compile_frontend_product_engineering.py
+   │  │  ├─ compile_frontend_prototype_extraction.py
+   │  │  ├─ compile_frontend_readiness.py
+   │  │  ├─ compile_frontend_request_classification.py
+   │  │  ├─ compile_frontend_side_effect_graph.py
+   │  │  ├─ compile_frontend_state_machines.py
+   │  │  ├─ compile_frontend_style_entry.py
+   │  │  ├─ compile_frontend_technical_audit.py
+   │  │  ├─ compile_frontend_tokens.py
+   │  │  ├─ compile_frontend_user_message_catalog.py
+   │  │  ├─ compile_predevelopment_confirmation.py
+   │  │  ├─ compile_uiux_functional_spec.py
+   │  │  ├─ delivery_truth_contract.py
+   │  │  ├─ frontend_backend_contract.py
+   │  │  ├─ inject.py
+   │  │  ├─ manage_blueprint_feedback.py
+   │  │  ├─ manage_frontend_action_responsibility.py
+   │  │  ├─ manage_frontend_backend_source.py
+   │  │  ├─ manage_frontend_lifecycle.py
+   │  │  ├─ output_path_policy.py
+   │  │  ├─ react_content_adapter.py
+   │  │  ├─ reconcile_frontend_verification.py
+   │  │  ├─ render_frontend_anatomy.py
+   │  │  ├─ scan_ai_coding_violations.py
+   │  │  ├─ scan_css_violations.py
+   │  │  ├─ scan_frontend_facts.py
+   │  │  ├─ scan_frontend_implementation.py
+   │  │  ├─ scan_migration_completion.py
+   │  │  ├─ scan_repository_impact.py
+   │  │  ├─ scan_ui_content_truth.py
+   │  │  ├─ scan_unauthorized_vendor_usage.py
+   │  │  ├─ tests/test_bp_machine_contract.py
+   │  │  ├─ update_anatomy_sources.py
+   │  │  ├─ validate_frontend_anatomy.py
+   │  │  ├─ validate_frontend_delivery.py
+   │  │  └─ vue_content_adapter.py
+   │  └─ legacy/
+   │     ├─ scripts/
+   │     │  ├─ compile_frontend_anatomy_v2.py
+   │     │  ├─ migrate_frontend_anatomy_v1.py
+   │     │  ├─ migrate_frontend_delivery_v2_to_v3.py
+   │     │  ├─ migrate_living_manuals_to_guides.py
+   │     │  ├─ render_frontend_delivery_views.py
+   │     │  └─ validate_frontend_delivery_v2.py
+   │     ├─ references/
+   │     │  ├─ backend-candidate-contract-v2.md
+   │     │  ├─ code-impact-graph-v2.md
+   │     │  ├─ frontend-delivery-v2-contract.md
+   │     │  ├─ role-delivery-views-contract.md
+   │     │  └─ schemas-v2/
+   │     │     ├─ contract-index.json
+   │     │     ├─ document-contracts.json
+   │     │     └─ frontend-delivery-v2.schema.json
+   │     ├─ assets/
+   │     │  ├─ frontend-delivery-v2/
+   │     │  └─ v1-anatomy/
+   │     └─ README.md
+   ├─ what-backend-coding-should-do/
+   │  ├─ README.md
+   │  ├─ SKILL.md
+   │  ├─ references/
+   │  │  ├─ backend-guide-contract.md
+   │  │  ├─ backend-response-contract.md
+   │  │  ├─ evidence-model.md
+   │  │  ├─ output-path-policy.md
+   │  │  └─ workflow.md
+   │  ├─ scripts/
+   │  │  ├─ _guide_frontmatter.py
+   │  │  ├─ backend_guide_contract.py
+   │  │  ├─ compile_backend_anatomy.py
+   │  │  ├─ compile_backend_brief.py
+   │  │  ├─ compile_backend_verified_artifacts.py
+   │  │  ├─ evaluate_backend_gates.py
+   │  │  ├─ manage_backend_contract_response.py
+   │  │  ├─ manage_backend_lifecycle.py
+   │  │  ├─ manage_backend_outputs.py
+   │  │  └─ migrate_backend_guides.py
+   │  └─ templates/
+   │     └─ outputs/
+   │        ├─ backend/
+   │        │  ├─ README.md
+   │        │  ├─ 00_input/
+   │        │  ├─ 10_planned/
+   │        │  └─ 20_verified/
+   │        └─ handoffs/
+   │           ├─ backend-to-bp/
+   │           └─ backend-to-test/
+   ├─ what-architect-should-do/
+   │  ├─ SKILL.md
+   │  └─ skills/
+   │     ├─ check-project-structure/
+   │     │  └─ SKILL.md
+   │     ├─ foundation-governance/
+   │     │  └─ SKILL.md
+   │     ├─ frontend-planner/
+   │     │  └─ SKILL.md
+   │     ├─ architecture-advisor/
+   │     │  └─ SKILL.md
+   │     └─ entropy-audit/
+   │        └─ SKILL.md
+   ├─ what-tester-should-do/
+   │  ├─ SKILL.md
+   │  └─ skills/
+   │     ├─ quality-architecture-gate/
+   │     │  ├─ SKILL.md
+   │     │  ├─ README.md
+   │     │  ├─ config/
+   │     │  ├─ references/
+   │     │  ├─ scripts/
+   │     │  └─ templates/
+   │     ├─ replay-against-spec/
+   │     │  ├─ README.md
+   │     │  ├─ SKILL.md
+   │     │  ├─ references/
+   │     │  │  ├─ output-contract.md
+   │     │  │  └─ spec-violation-catalog.md
+   │     │  └─ scripts/
+   │     │     └─ replay.py
+   │     └─ debug-mode/
+   │        └─ SKILL.md
+   ├─ what-designer-should-do/
+   │  ├─ SKILL.md
+   │  └─ skills/
+   │     └─ visual-design-execution-pack/
+   │        └─ SKILL.md
+   └─ what-documenter-should-do/
+      ├─ SKILL.md
+      └─ skills/
+         └─ .gitkeep
