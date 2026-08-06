@@ -2232,6 +2232,113 @@
           "radar"
         ]
       }
+    },
+    "bp-business-contract": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "contracts"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "bp-business-contract"
+        ],
+        "contracts[].status": [
+          "UNASSESSED",
+          "DRAFT",
+          "PROPOSED",
+          "POC_REQUIRED",
+          "REVIEW_READY",
+          "APPROVED",
+          "CONDITIONAL",
+          "BLOCKED",
+          "DEPRECATED",
+          "SUPERSEDED"
+        ]
+      }
+    },
+    "negative-constraint": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "constraints"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "negative-constraint"
+        ],
+        "constraints[].status": [
+          "UNASSESSED",
+          "DRAFT",
+          "PROPOSED",
+          "POC_REQUIRED",
+          "REVIEW_READY",
+          "APPROVED",
+          "CONDITIONAL",
+          "BLOCKED",
+          "DEPRECATED",
+          "SUPERSEDED"
+        ],
+        "constraints[].severity": [
+          "blocker",
+          "warning"
+        ]
+      }
+    },
+    "issue-register": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "issues"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "issue-register"
+        ],
+        "issues[].status": [
+          "UNRESOLVED",
+          "RESOLVED",
+          "BLOCKED",
+          "WONT_FIX",
+          "DRAFT"
+        ],
+        "issues[].type": [
+          "P0",
+          "P1",
+          "CONFLICT",
+          "QUESTION",
+          "DEPENDENCY",
+          "BLOCKER"
+        ]
+      }
+    },
+    "business-rule-registry": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "rules"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "business-rule-registry"
+        ],
+        "rules[].status": [
+          "UNASSESSED",
+          "DRAFT",
+          "PROPOSED",
+          "POC_REQUIRED",
+          "REVIEW_READY",
+          "APPROVED",
+          "CONDITIONAL",
+          "BLOCKED",
+          "DEPRECATED",
+          "SUPERSEDED"
+        ]
+      }
     }
   }
 }

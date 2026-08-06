@@ -28,6 +28,12 @@ Outputs (JSON-formatted YAML, parsed by the gate via ``json.loads``):
   outputs/frontend/10_planned/style-ownership-registry.yaml
   outputs/frontend/10_planned/data-model-registry.yaml        # Phase 4 (derived by compile_frontend_data_model)
   outputs/frontend/10_planned/field-semantic-registry.yaml    # Phase 4 (derived by compile_frontend_data_model)
+  outputs/frontend/10_planned/bp-business-contract.yaml       # PR4 §1 (Screen Blueprint business fields)
+  outputs/frontend/10_planned/test-fixture-plan.yaml          # PR4 §13 (api-requirement-registry)
+  outputs/frontend/10_planned/implementation-boundary-plan.yaml  # PR4 §14 (Screen Blueprint regions; revives orphan)
+  outputs/frontend/10_planned/negative-constraint.yaml        # PR4 §15 (page actions -> 禁忌)
+  outputs/frontend/10_planned/issue-register.yaml             # PR4 §17 (blueprint unresolved + readiness counts)
+  outputs/frontend/10_planned/business-rule-registry.yaml     # PR4 §10 (scaffold; no structured source)
 
 Derive + scaffold policy:
 - blueprint_sha256 is stamped from the baseline (the documents are blueprint-bound
@@ -53,6 +59,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -62,7 +69,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from output_path_policy import OutputPathError, resolve_output_path  # noqa: E402
-from validate_frontend_delivery import validate_document  # noqa: E402
+from validate_frontend_delivery import blueprint_action_id, validate_document  # noqa: E402
 
 # Phase 5 API/HTTP client registries are produced by dedicated compilers.
 # Import them here so governance factsources can scaffold the static ones
@@ -103,6 +110,17 @@ DEPENDENCY_REGISTRY_PATH = "outputs/frontend/10_planned/dependency-registry.yaml
 # state-variable view (item 4 B); on the first prepare pass it may not be on disk
 # yet -> variables=[] (tolerance), derived on the next pass.
 DATA_MODEL_PATH = "outputs/frontend/10_planned/data-model-registry.yaml"
+# PR4 page-level registries derive from these sources:
+# - screen-blueprints/<page-id>.yaml: business contract (§1), implementation
+#   boundary (§14), negative constraints (§15), unresolved issues (§17).
+# - api-requirement-registry.yaml: test fixture plan (§13).
+# - page-readiness-registry.yaml: unresolved_p0/p1 counts for the issue register
+#   (§17). Produced by compile_frontend_page_spec, which runs AFTER this
+#   orchestrator in prepare -> absent on the first pass (tolerance, derived on
+#   the next pass).
+SCREEN_BLUEPRINTS_DIR = "outputs/frontend/10_planned/screen-blueprints"
+API_REQUIREMENT_REGISTRY_PATH = "outputs/frontend/10_planned/api-requirement-registry.yaml"
+PAGE_READINESS_PATH = "outputs/frontend/10_planned/page-readiness-registry.yaml"
 
 OUTPUTS: dict[str, str] = {
     "outputs/frontend/10_planned/component-selection-register.yaml": "component-selection-register",
@@ -767,6 +785,313 @@ def _scaffold_style_ownership_registry(baseline_sha: str) -> dict[str, Any]:
     return document
 
 
+# --- PR4: page-level registry producers (§1/§13/§14/§15/§17/§10) -------------
+#
+# Six page-level factsources that the page-spec MD renderer binds to §1/§13/§14/
+# §15/§17/§10. Each is derived from an existing upstream source (Screen Blueprint
+# business fields / api-requirement-registry / page-readiness-registry) and
+# scaffolds empty when the source is absent (§0 anti-臆想: never fabricate).
+# blueprint_sha256 is stamped; merge-preserving so a human's fills survive
+# re-prepare. These revive the orphan implementation-boundary-plan factsource
+# (schema existed, no producer) and add the 5 net-new registries.
+
+def _screen_blueprint_pages(root: Path) -> dict[str, dict[str, Any]]:
+    """Return {page_id: blueprint_document} for every Screen Blueprint.
+
+    Shared by the PR4 page-level producers so they all read the same per-page
+    composition facts. Absent screen-blueprints dir -> {} (the producers then
+    scaffold empty, matching the opt-in / first-pass tolerance pattern).
+    """
+    directory = root.joinpath(*Path(SCREEN_BLUEPRINTS_DIR).parts)
+    if not directory.is_dir():
+        return {}
+    pages: dict[str, dict[str, Any]] = {}
+    for path in sorted(directory.glob("*.yaml")):
+        document = _load_json(path)
+        if not isinstance(document, dict):
+            continue
+        page = document.get("page")
+        if not isinstance(page, dict):
+            continue
+        page_id = page.get("id")
+        if isinstance(page_id, str) and page_id:
+            pages[page_id] = document
+    return pages
+
+
+def _str_list(value: Any) -> list[str]:
+    """Normalize a blueprint field to a list of non-empty stripped strings."""
+    if isinstance(value, list):
+        return [str(item).strip() for item in value if isinstance(item, str) and item.strip()]
+    if isinstance(value, str) and value.strip():
+        return [value.strip()]
+    return []
+
+
+# Action semantic id prefix -> page-specific negative constraint (§15). Inferred
+# from the page's actions: a DELETE forbids unconfirmed deletion; a SAVE/SUBMIT
+# forbids duplicate submission while saving; an IMPORT/EXPORT forbids interrupt.
+# Project-level universal prohibitions are referenced in the MD note, not here.
+_NEGATIVE_CONSTRAINT_RULES: tuple[tuple[tuple[str, ...], str, str], ...] = (
+    (("DELETE", "REMOVE"), "禁止未经二次确认执行删除操作（须 confirm 后才提交）", "blocker"),
+    (("CREATE", "ADD", "EDIT", "SAVE", "SUBMIT", "UPDATE"),
+     "禁止在 saving 状态下重复触发提交（防重复提交/防并发写冲突）", "blocker"),
+    (("IMPORT", "EXPORT"), "禁止在导出/导入过程中离开页面或重复触发（防止中断/重复）", "warning"),
+)
+
+
+def _action_prefix(action_id: str) -> str:
+    """Return the uppercased semantic prefix of an action id (DELETE/SAVE/...).
+
+    Mirrors compile_frontend_page_spec._action_required_states: the prefix is
+    the first segment of the action suffix (before ``_``/``-``), with any
+    ``:instance_id`` suffix stripped first.
+    """
+    if not isinstance(action_id, str) or not action_id:
+        return ""
+    base = action_id.split(":", 1)[0]
+    suffix = base.split(".")[-1]
+    if not suffix:
+        return ""
+    return re.split(r"[_\-]", suffix)[0].upper()
+
+
+def _derive_bp_business_contract(baseline_sha: str, root: Path) -> dict[str, Any]:
+    """Derive bp-business-contract (§1) from Screen Blueprint business fields.
+
+    One entry per page that declares business_goal/actors/primary_task/
+    secondary_tasks. Pages without business data get no entry (§1 stays TODO +
+    "无本页条目"). status=PROPOSED (derived from blueprint, pending human
+    confirmation). scope_in/scope_out are left for the human (the blueprint
+    does not split in/out scope).
+    """
+    contracts: list[dict[str, Any]] = []
+    for page_id, blueprint_doc in _screen_blueprint_pages(root).items():
+        page = blueprint_doc.get("page", {}) if isinstance(blueprint_doc.get("page"), dict) else {}
+        business_goal = _str_list(page.get("business_goal"))
+        actors = _str_list(page.get("actors"))
+        primary_task = _str_list(page.get("primary_task"))
+        secondary_tasks = _str_list(page.get("secondary_tasks"))
+        if not (business_goal or actors or primary_task or secondary_tasks):
+            continue  # no business data -> §1 stays TODO (anti-臆想)
+        contracts.append({
+            "page_id": page_id,
+            "status": "PROPOSED",
+            "business_goal": business_goal,
+            "actors": actors,
+            "primary_task": primary_task,
+            "secondary_tasks": secondary_tasks,
+        })
+    return {
+        "schema_version": 1,
+        "document_type": "bp-business-contract",
+        "blueprint_sha256": baseline_sha,
+        "contracts": contracts,
+    }
+
+
+def _derive_fixture_plan(baseline_sha: str, root: Path) -> dict[str, Any]:
+    """Derive test-fixture-plan (§13) from api-requirement-registry.
+
+    One fixture entry per API requirement that traces to a page
+    (``source.page``). The fixture's actual data (data_state/test_accounts) is
+    left TODO for the human. Absent api-requirement-registry -> empty fixtures.
+    The page_id is stamped as an extra property (the schema is loose) so the
+    page-spec §13 can render the per-page slice.
+    """
+    fixtures: list[dict[str, Any]] = []
+    api_registry = _load_json(root.joinpath(*Path(API_REQUIREMENT_REGISTRY_PATH).parts))
+    if isinstance(api_registry, dict):
+        for req in api_registry.get("requirements", []) or []:
+            if not isinstance(req, dict):
+                continue
+            source = req.get("source")
+            page_id = source.get("page") if isinstance(source, dict) else None
+            if not isinstance(page_id, str) or not page_id:
+                continue
+            req_id = str(req.get("id") or "").strip()
+            fixture: dict[str, Any] = {
+                "id": f"FIXTURE.{req_id}" if req_id else f"FIXTURE.{page_id}",
+                "status": "DRAFT",
+                "name": str(req.get("name_zh") or req_id or page_id),
+                "scenario": req_id or page_id,
+                "page_id": page_id,
+                "description": "TODO: declare fixture data_state + test_accounts",
+            }
+            fixtures.append(fixture)
+    return {
+        "schema_version": 1,
+        "document_type": "test-fixture-plan",
+        "blueprint_sha256": baseline_sha,
+        "fixtures": fixtures,
+    }
+
+
+def _derive_implementation_boundary_plan(baseline_sha: str, root: Path) -> dict[str, Any]:
+    """Derive implementation-boundary-plan (§14) from Screen Blueprint regions.
+
+    One boundary entry per page. allowed_layers = the page's region + action ids
+    (the stable ids this page is allowed to touch). forbidden_layers is a TODO
+    placeholder (the human declares protected layers: HTTP Client / Router /
+    Design Token / 公共组件). Revives the orphan factsource (schema existed, no
+    producer). Real repo paths live only in the page-spec MD (30_generated),
+    never in this 10_planned factsource (planned-only constraint).
+    """
+    boundaries: list[dict[str, Any]] = []
+    for page_id, blueprint_doc in _screen_blueprint_pages(root).items():
+        page = blueprint_doc.get("page", {}) if isinstance(blueprint_doc.get("page"), dict) else {}
+        regions = [r.get("id") for r in (page.get("regions") or []) if isinstance(r, dict) and r.get("id")]
+        actions = [blueprint_action_id(a) for a in (page.get("actions") or []) if isinstance(a, dict)]
+        actions = [a for a in actions if a]
+        allowed = [f"region:{r}" for r in regions] + [f"action:{a}" for a in actions]
+        boundaries.append({
+            "id": f"BOUNDARY.{page_id}",
+            "page_id": page_id,
+            "status": "PROPOSED",
+            "scope": page_id,
+            "allowed_layers": allowed,
+            "forbidden_layers": ["TODO: 未经独立决策不得修改的公共组件/HTTP Client/Router/Design Token/基础配置"],
+        })
+    return {
+        "schema_version": 1,
+        "document_type": "implementation-boundary-plan",
+        "blueprint_sha256": baseline_sha,
+        "boundaries": boundaries,
+    }
+
+
+def _derive_negative_constraint(baseline_sha: str, root: Path) -> dict[str, Any]:
+    """Derive negative-constraint (§15) from page actions.
+
+    Page-specific forbidden behaviors inferred from the action semantic prefix
+    (DELETE -> confirm-before-delete; SAVE/SUBMIT -> no duplicate submit;
+    IMPORT/EXPORT -> no interrupt). Pages without matching actions get no entry
+    (§15 stays TODO). status=PROPOSED; the human adds page-specific 禁忌.
+    """
+    constraints: list[dict[str, Any]] = []
+    for page_id, blueprint_doc in _screen_blueprint_pages(root).items():
+        page = blueprint_doc.get("page", {}) if isinstance(blueprint_doc.get("page"), dict) else {}
+        seen_descs: set[str] = set()
+        for action_entry in page.get("actions", []) or []:
+            if not isinstance(action_entry, dict):
+                continue
+            action_id = blueprint_action_id(action_entry)
+            if not action_id:
+                continue
+            prefix = _action_prefix(action_id)
+            if not prefix:
+                continue
+            for prefixes, desc, severity in _NEGATIVE_CONSTRAINT_RULES:
+                if prefix in prefixes and desc not in seen_descs:
+                    constraints.append({
+                        "id": f"NEG.{page_id}.{prefix}",
+                        "page_id": page_id,
+                        "status": "PROPOSED",
+                        "description": desc,
+                        "severity": severity,
+                        "source_refs": [action_id],
+                    })
+                    seen_descs.add(desc)
+    return {
+        "schema_version": 1,
+        "document_type": "negative-constraint",
+        "blueprint_sha256": baseline_sha,
+        "constraints": constraints,
+    }
+
+
+def _derive_issue_register(baseline_sha: str, root: Path) -> dict[str, Any]:
+    """Derive issue-register (§17) from Screen Blueprint unresolved[] +
+    page-readiness-registry unresolved_p0/p1 counts.
+
+    Real issue descriptions come from screen-blueprint page.unresolved[]. When
+    page-readiness-registry reports unresolved_p0/p1 > 0 for a page that has no
+    unresolved[] strings, a placeholder issue is emitted (the human registers
+    the specific items). page-readiness-registry is produced by
+    compile_frontend_page_spec (runs after this orchestrator in prepare) ->
+    absent on the first pass (the count-based placeholders are derived on the
+    next pass; the blueprint.unresolved[] issues are available immediately).
+    """
+    issues: list[dict[str, Any]] = []
+    blueprint_pages = _screen_blueprint_pages(root)
+    pages_with_unresolved: set[str] = set()
+    for page_id, blueprint_doc in blueprint_pages.items():
+        page = blueprint_doc.get("page", {}) if isinstance(blueprint_doc.get("page"), dict) else {}
+        unresolved = page.get("unresolved") or []
+        if not isinstance(unresolved, list):
+            continue
+        count = 0
+        for item in unresolved:
+            text = item.strip() if isinstance(item, str) else ""
+            if not text:
+                continue
+            count += 1
+            issues.append({
+                "id": f"ISSUE.{page_id}.{count}",
+                "page_id": page_id,
+                "status": "UNRESOLVED",
+                "type": "QUESTION",
+                "description": text,
+            })
+        if count:
+            pages_with_unresolved.add(page_id)
+
+    # Placeholder issues from page-readiness-registry unresolved counts (a page
+    # with unresolved_p0/p1 > 0 but no blueprint.unresolved[] strings needs a
+    # registered issue so the count is visible).
+    readiness = _load_json(root.joinpath(*Path(PAGE_READINESS_PATH).parts))
+    if isinstance(readiness, dict):
+        for entry in readiness.get("pages", []) or []:
+            if not isinstance(entry, dict):
+                continue
+            page_id = entry.get("page_id")
+            if not isinstance(page_id, str) or not page_id or page_id in pages_with_unresolved:
+                continue
+            p0 = entry.get("unresolved_p0", 0) or 0
+            p1 = entry.get("unresolved_p1", 0) or 0
+            if isinstance(p0, int) and p0 > 0:
+                issues.append({
+                    "id": f"ISSUE.{page_id}.P0",
+                    "page_id": page_id,
+                    "status": "UNRESOLVED",
+                    "type": "P0",
+                    "description": f"TODO: 登记本页 {p0} 个未决 P0 问题（page-readiness 报告）",
+                })
+            if isinstance(p1, int) and p1 > 0:
+                issues.append({
+                    "id": f"ISSUE.{page_id}.P1",
+                    "page_id": page_id,
+                    "status": "UNRESOLVED",
+                    "type": "P1",
+                    "description": f"TODO: 登记本页 {p1} 个未决 P1 问题（page-readiness 报告）",
+                })
+    return {
+        "schema_version": 1,
+        "document_type": "issue-register",
+        "blueprint_sha256": baseline_sha,
+        "issues": issues,
+    }
+
+
+def _derive_business_rule_registry(baseline_sha: str, root: Path) -> dict[str, Any]:
+    """Scaffold business-rule-registry (§10).
+
+    No dedicated business-rule source exists in 10_planned: business rules are
+    not captured by blueprint-baseline / 02_process-task-interface / screen-
+    blueprint as structured rules (sources explored -> absent). Scaffolds empty;
+    the human adds page-scoped rules (with page_id) and §10 renders them per
+    page. Unlike the other 5 PR4 registries, this one has no derivable source
+    today (documented so a future source can be wired in without changing the
+    MD binding).
+    """
+    return {
+        "schema_version": 1,
+        "document_type": "business-rule-registry",
+        "blueprint_sha256": baseline_sha,
+        "rules": [],
+    }
+
+
 def _load_contracts() -> dict[str, Any]:
     path = SCHEMA_ROOT / "document-contracts.json"
     try:
@@ -802,6 +1127,15 @@ _MERGE_LIST_FIELDS: dict[str, dict[str, str]] = {
     "field-semantic-registry": {"fields": "id"},
     # style-ownership-registry: no list to merge by key, but design_baseline +
     # layer owners must be preserved -> whole-document preserve (see below).
+    # PR4 page-level registries: merge by the stable id / page_id so a human's
+    # fills (approved status, page-specific 禁忌, business rules, issue owners)
+    # survive re-prepare; new derived entries are added.
+    "bp-business-contract": {"contracts": "page_id"},
+    "test-fixture-plan": {"fixtures": "id"},
+    "implementation-boundary-plan": {"boundaries": "id"},
+    "negative-constraint": {"constraints": "id"},
+    "issue-register": {"issues": "id"},
+    "business-rule-registry": {"rules": "id"},
 }
 
 
@@ -890,6 +1224,19 @@ def compile_governance_factsources(root: Path) -> dict[str, dict[str, Any]]:
     # no producer wired them, so the gates read a factsource nothing produced).
     if data_model_module is not None:
         documents.update(data_model_module.compile_data_model(root))
+    # PR4: derive the 6 page-level registries bound to page-spec §1/§13/§14/§15/
+    # §17/§10. Each derives from an existing upstream source (Screen Blueprint /
+    # api-requirement-registry / page-readiness-registry) and scaffolds empty
+    # when the source is absent. implementation-boundary-plan revives an orphan
+    # factsource (schema existed, no producer); the other 5 are net-new.
+    documents.update({
+        "outputs/frontend/10_planned/bp-business-contract.yaml": _derive_bp_business_contract(baseline_sha, root),
+        "outputs/frontend/10_planned/test-fixture-plan.yaml": _derive_fixture_plan(baseline_sha, root),
+        "outputs/frontend/10_planned/implementation-boundary-plan.yaml": _derive_implementation_boundary_plan(baseline_sha, root),
+        "outputs/frontend/10_planned/negative-constraint.yaml": _derive_negative_constraint(baseline_sha, root),
+        "outputs/frontend/10_planned/issue-register.yaml": _derive_issue_register(baseline_sha, root),
+        "outputs/frontend/10_planned/business-rule-registry.yaml": _derive_business_rule_registry(baseline_sha, root),
+    })
     # Merge-preserving: for each document, if the output file already exists,
     # preserve human-filled fields and only add new derived entries. This
     # prevents --confirm from clobbering human data on re-prepare (defect A).

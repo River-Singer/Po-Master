@@ -109,6 +109,43 @@ class _PageSpecFixture:
             "blueprint_sha256": BASELINE_SHA, "interactions": interactions,
         })
 
+    # PR4 page-level registry writers (the page-spec MD renderer reads these by page_id).
+    def write_bp_business_contract(self, contracts: list[dict]) -> None:
+        _write(self.planned / "bp-business-contract.yaml", {
+            "schema_version": 1, "document_type": "bp-business-contract",
+            "blueprint_sha256": BASELINE_SHA, "contracts": contracts,
+        })
+
+    def write_fixture_plan(self, fixtures: list[dict]) -> None:
+        _write(self.planned / "test-fixture-plan.yaml", {
+            "schema_version": 1, "document_type": "test-fixture-plan",
+            "blueprint_sha256": BASELINE_SHA, "fixtures": fixtures,
+        })
+
+    def write_implementation_boundary_plan(self, boundaries: list[dict]) -> None:
+        _write(self.planned / "implementation-boundary-plan.yaml", {
+            "schema_version": 1, "document_type": "implementation-boundary-plan",
+            "blueprint_sha256": BASELINE_SHA, "boundaries": boundaries,
+        })
+
+    def write_negative_constraint(self, constraints: list[dict]) -> None:
+        _write(self.planned / "negative-constraint.yaml", {
+            "schema_version": 1, "document_type": "negative-constraint",
+            "blueprint_sha256": BASELINE_SHA, "constraints": constraints,
+        })
+
+    def write_issue_register(self, issues: list[dict]) -> None:
+        _write(self.planned / "issue-register.yaml", {
+            "schema_version": 1, "document_type": "issue-register",
+            "blueprint_sha256": BASELINE_SHA, "issues": issues,
+        })
+
+    def write_business_rule_registry(self, rules: list[dict]) -> None:
+        _write(self.planned / "business-rule-registry.yaml", {
+            "schema_version": 1, "document_type": "business-rule-registry",
+            "blueprint_sha256": BASELINE_SHA, "rules": rules,
+        })
+
     @staticmethod
     def entry(page_id: str, status: str = "READY", booleans: dict | None = None,
               p0: int = 0, p1: int = 0) -> dict:
@@ -725,6 +762,137 @@ class PageSpecDerivationTests(unittest.TestCase):
         })
         # Already dot-form -> nothing to normalize.
         self.assertEqual({}, api_req.normalize_api_requirement_ids(self.fixture.root))
+
+
+class PageSpecPR4SectionBindingTests(unittest.TestCase):
+    """PR4: §1/§13/§14/§15/§17/§10 render the per-page slice from their registry
+    (no longer hardcoded TODO). When the registry has rows for the page, the
+    section renders a real table bound to stable ids; when it has no rows, the
+    section renders an explicit TODO + '无本页条目' note (§0 anti-臆想).
+    """
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.module = _load_module("compile_frontend_page_spec_pr4", PAGE_SPEC_SCRIPT)
+        self.fixture = _PageSpecFixture(Path(self.tmp.name))
+
+    def _scaffold_md(self) -> str:
+        result = self.module.scaffold_page_spec(self.fixture.root)
+        md_path = next(iter(result["md"]))
+        return result["md"][md_path].decode("utf-8")
+
+    def test_section_1_renders_business_contract_from_registry(self) -> None:
+        self.fixture.write_bp_business_contract([{
+            "page_id": "PAGE.X", "status": "PROPOSED",
+            "business_goal": ["查看订单"], "actors": ["运营"],
+            "primary_task": ["筛选订单"], "secondary_tasks": ["导出"],
+        }])
+        md = self._scaffold_md()
+        self.assertIn("查看订单", md)
+        self.assertIn("运营", md)
+        self.assertIn("筛选订单", md)
+        self.assertIn("PROPOSED", md)
+        # The §1 "无本页条目" note must NOT appear (data is present).
+        self.assertNotIn("bp-business-contract 暂无本页条目", md)
+
+    def test_section_1_todo_placeholder_when_no_contract(self) -> None:
+        md = self._scaffold_md()
+        self.assertIn("bp-business-contract 暂无本页条目", md)
+        self.assertIn("| 页面业务目标 | TODO | UNRESOLVED |", md)
+
+    def test_section_13_renders_fixture_plan_from_registry(self) -> None:
+        self.fixture.write_fixture_plan([{
+            "id": "FIXTURE.API_REQ.X.GET", "status": "DRAFT",
+            "name": "查询X", "scenario": "API_REQ.X.GET", "page_id": "PAGE.X",
+        }])
+        md = self._scaffold_md()
+        self.assertIn("`FIXTURE.API_REQ.X.GET`", md)
+        self.assertIn("API_REQ.X.GET", md)
+        self.assertIn("查询X", md)
+        self.assertNotIn("test-fixture-plan 暂无本页条目", md)
+
+    def test_section_14_renders_boundary_allowed_and_protected(self) -> None:
+        self.fixture.write_implementation_boundary_plan([{
+            "id": "BOUNDARY.PAGE.X", "page_id": "PAGE.X", "status": "PROPOSED",
+            "scope": "PAGE.X",
+            "allowed_layers": ["region:REGION.CONTENT", "action:ACTION.EDIT"],
+            "forbidden_layers": ["HTTP Client", "Router"],
+        }])
+        md = self._scaffold_md()
+        self.assertIn("`BOUNDARY.PAGE.X`", md)
+        self.assertIn("region:REGION.CONTENT", md)
+        self.assertIn("action:ACTION.EDIT", md)
+        self.assertIn("HTTP Client", md)
+        self.assertNotIn("implementation-boundary-plan 暂无本页条目", md)
+
+    def test_section_15_renders_negative_constraints(self) -> None:
+        self.fixture.write_negative_constraint([{
+            "id": "NEG.PAGE.X.DELETE", "page_id": "PAGE.X", "status": "PROPOSED",
+            "description": "禁止未经二次确认执行删除", "severity": "blocker",
+            "source_refs": ["ACTION.DELETE"],
+        }])
+        md = self._scaffold_md()
+        self.assertIn("`NEG.PAGE.X.DELETE`", md)
+        self.assertIn("禁止未经二次确认执行删除", md)
+        self.assertIn("blocker", md)
+        self.assertIn("`ACTION.DELETE`", md)
+        self.assertNotIn("negative-constraint 暂无本页条目", md)
+
+    def test_section_17_renders_issue_register(self) -> None:
+        self.fixture.write_issue_register([{
+            "id": "ISSUE.PAGE.X.1", "page_id": "PAGE.X", "status": "UNRESOLVED",
+            "type": "QUESTION", "description": "权限模型未定",
+        }])
+        md = self._scaffold_md()
+        self.assertIn("`ISSUE.PAGE.X.1`", md)
+        self.assertIn("权限模型未定", md)
+        self.assertIn("UNRESOLVED", md)
+        self.assertNotIn("issue-register 暂无本页条目", md)
+
+    def test_section_10_renders_business_rules(self) -> None:
+        self.fixture.write_business_rule_registry([{
+            "id": "RULE.PAGE.X.1", "page_id": "PAGE.X", "status": "PROPOSED",
+            "description": "金额不可为负", "scenario": "保存订单",
+            "frontend_responsibility": "表单校验", "backend_responsibility": "最终校验",
+            "source_refs": ["FIELD.AMOUNT"],
+        }])
+        md = self._scaffold_md()
+        self.assertIn("`RULE.PAGE.X.1`", md)
+        self.assertIn("金额不可为负", md)
+        self.assertIn("表单校验", md)
+        self.assertNotIn("business-rule-registry 暂无本页条目", md)
+
+    def test_sections_show_no_entry_note_for_other_page(self) -> None:
+        # A registry with entries for a DIFFERENT page -> this page shows 无本页条目.
+        self.fixture.write_issue_register([{
+            "id": "ISSUE.OTHER.1", "page_id": "PAGE.OTHER", "status": "UNRESOLVED",
+            "type": "QUESTION", "description": "x",
+        }])
+        md = self._scaffold_md()
+        self.assertIn("issue-register 暂无本页条目", md)
+
+    def test_full_skeleton_still_rendered_with_pr4_sections(self) -> None:
+        # §0-§20 + appendices all present after the PR4 restructuring.
+        md = self._scaffold_md()
+        import re
+        heads = re.findall(r"^## (.+)$", md, re.M)
+        numbered = [int(h.split(".")[0]) for h in heads if h[0].isdigit()]
+        for section in range(0, 21):
+            self.assertIn(section, numbered, f"section §{section} missing")
+        for appendix in ("附录A", "附录B", "附录C"):
+            self.assertTrue(any(h.startswith(appendix) for h in heads), f"{appendix} missing")
+
+    def test_attest_cross_check_flags_business_true_with_todo_section_1(self) -> None:
+        # READY page, business_complete=true, but no bp-business-contract -> §1 is
+        # TODO -> attest cross-check flags the false attestation (unchanged behavior).
+        self.fixture.write_registry([self.fixture.entry("PAGE.X", status="READY")])
+        self.module.main(["--project-root", str(self.fixture.root), "--scaffold", "--confirm"])
+        report = self.module.check_page_spec(self.fixture.root)
+        self.assertTrue(
+            any("虚假 attest" in e and "business_complete" in e for e in report["errors"]),
+            f"expected attest error for business_complete, got: {report['errors']}",
+        )
 
 
 class PageSpecValidatorWiringTests(unittest.TestCase):

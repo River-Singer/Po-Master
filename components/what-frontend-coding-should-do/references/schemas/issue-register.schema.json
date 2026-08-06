@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/issue-register.schema.json",
+  "title": "PoMaster Frontend Issue Register",
+  "description": "Machine-readable per-page issue register (template §17). Lives at outputs/frontend/10_planned/issue-register.yaml. Aggregates unresolved questions, conflicts and blockers for a page: derived from Screen Blueprint page.unresolved[] + page-readiness-registry unresolved_p0/p1 counts. An issue is the machine-readable form of what §17 renders; unresolved_p0/p1 counts in page-readiness-registry are the aggregate signal, this register lists the actual items.",
+  "type": "object",
+  "required": [
+    "document_type",
+    "schema_version",
+    "issues"
+  ],
+  "properties": {
+    "document_type": {
+      "const": "issue-register"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "blueprint_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "updated_at": {
+      "type": "string"
+    },
+    "issues": {
+      "type": "array",
+      "minItems": 0,
+      "items": {
+        "$ref": "#/$defs/issue"
+      },
+      "description": "Per-page unresolved issues / conflicts / blockers."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "issue": {
+      "type": "object",
+      "required": [
+        "id",
+        "page_id",
+        "status",
+        "type",
+        "description"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "page_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Screen Blueprint page id this issue belongs to."
+        },
+        "status": {
+          "enum": [
+            "UNRESOLVED",
+            "RESOLVED",
+            "BLOCKED",
+            "WONT_FIX",
+            "DRAFT"
+          ]
+        },
+        "type": {
+          "enum": [
+            "P0",
+            "P1",
+            "CONFLICT",
+            "QUESTION",
+            "DEPENDENCY",
+            "BLOCKER"
+          ]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "impact": {
+          "type": "string",
+          "description": "Scope affected by this issue."
+        },
+        "owner": {
+          "type": "string",
+          "description": "Who needs to answer / resolve."
+        },
+        "source_refs": {
+          "type": "array",
+          "items": {"type": "string"}
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

@@ -108,6 +108,42 @@ class _Fixture:
         for name in dirs:
             (self.root / "src" / name).mkdir(parents=True, exist_ok=True)
 
+    def write_screen_blueprint(self, page_id: str, *, business_goal=None, actors=None,
+                               primary_task=None, secondary_tasks=None, actions=None,
+                               regions=None, unresolved=None) -> None:
+        """Write a Screen Blueprint for PR4 page-level producer tests."""
+        sb_dir = self.root / "outputs/frontend/10_planned/screen-blueprints"
+        sb_dir.mkdir(parents=True, exist_ok=True)
+        page: dict = {"id": page_id, "template": {"id": "PAGE.DETAIL"},
+                      "regions": regions if regions is not None else [{"id": "REGION.CONTENT"}],
+                      "states": ["ready"], "actions": actions or [], "api_requirements": []}
+        if business_goal is not None:
+            page["business_goal"] = business_goal
+        if actors is not None:
+            page["actors"] = actors
+        if primary_task is not None:
+            page["primary_task"] = primary_task
+        if secondary_tasks is not None:
+            page["secondary_tasks"] = secondary_tasks
+        if unresolved is not None:
+            page["unresolved"] = unresolved
+        (sb_dir / f"{page_id}.yaml").write_text(json.dumps({
+            "schema_version": 1, "document_type": "screen-blueprint",
+            "blueprint_sha256": BASELINE_SHA, "page": page,
+        }, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+    def write_api_requirement_registry(self, requirements) -> None:
+        (self.root / "outputs/frontend/10_planned/api-requirement-registry.yaml").write_text(json.dumps({
+            "schema_version": 1, "document_type": "api-requirement-registry",
+            "blueprint_sha256": BASELINE_SHA, "requirements": requirements,
+        }, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+    def write_page_readiness(self, pages) -> None:
+        (self.root / "outputs/frontend/10_planned/page-readiness-registry.yaml").write_text(json.dumps({
+            "schema_version": 1, "document_type": "page-readiness-registry",
+            "blueprint_sha256": BASELINE_SHA, "pages": pages,
+        }, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
     def governance_path(self, name: str) -> Path:
         return self.root / "outputs/frontend/10_planned" / name
 
@@ -499,6 +535,163 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         self.assertEqual(docs["outputs/frontend/10_planned/component-selection-register.yaml"]["component_gaps"], [])
         self.assertEqual(docs["outputs/frontend/10_planned/migration-ledger.yaml"]["items"], [])
 
+    # --- PR4: page-level registry producers (§1/§13/§14/§15/§17/§10) --------
+
+    def test_bp_business_contract_derived_from_screen_blueprint(self) -> None:
+        # §1: business_goal/actors/primary_task/secondary_tasks flow from the
+        # Screen Blueprint into a per-page contract entry (status=PROPOSED).
+        self.fixture.write_screen_blueprint(
+            "PAGE.X", business_goal=["查看订单"], actors=["运营", "管理员"],
+            primary_task=["筛选订单"], secondary_tasks=["导出订单"],
+        )
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        contracts = docs["outputs/frontend/10_planned/bp-business-contract.yaml"]["contracts"]
+        self.assertEqual(len(contracts), 1)
+        entry = contracts[0]
+        self.assertEqual(entry["page_id"], "PAGE.X")
+        self.assertEqual(entry["status"], "PROPOSED")
+        self.assertEqual(entry["business_goal"], ["查看订单"])
+        self.assertEqual(entry["actors"], ["运营", "管理员"])
+        self.assertEqual(entry["primary_task"], ["筛选订单"])
+        self.assertEqual(entry["secondary_tasks"], ["导出订单"])
+
+    def test_bp_business_contract_skips_page_without_business_data(self) -> None:
+        # §0 anti-臆想: a page with no business fields gets no entry (§1 stays TODO).
+        self.fixture.write_screen_blueprint("PAGE.X")  # no business_goal/actors/...
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        self.assertEqual(docs["outputs/frontend/10_planned/bp-business-contract.yaml"]["contracts"], [])
+
+    def test_fixture_plan_derived_from_api_requirement_registry(self) -> None:
+        # §13: one fixture entry per API requirement with a source.page.
+        self.fixture.write_api_requirement_registry([
+            {"id": "API_REQ.X.GET", "type": "query", "status": "ACCEPTED",
+             "name_zh": "查询X", "source": {"page": "PAGE.X"}},
+            {"id": "API_REQ.Y.SAVE", "type": "command", "status": "PROPOSED",
+             "source": {"page": "PAGE.Y"}},
+            {"id": "API_REQ.Z.NO_PAGE", "type": "query", "status": "DRAFT",
+             "source": {}},  # no page -> skipped
+        ])
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        fixtures = docs["outputs/frontend/10_planned/test-fixture-plan.yaml"]["fixtures"]
+        by_id = {f["id"]: f for f in fixtures}
+        self.assertIn("FIXTURE.API_REQ.X.GET", by_id)
+        self.assertEqual(by_id["FIXTURE.API_REQ.X.GET"]["page_id"], "PAGE.X")
+        self.assertEqual(by_id["FIXTURE.API_REQ.X.GET"]["scenario"], "API_REQ.X.GET")
+        self.assertEqual(by_id["FIXTURE.API_REQ.X.GET"]["status"], "DRAFT")
+        self.assertEqual(by_id["FIXTURE.API_REQ.X.GET"]["name"], "查询X")
+        # No-page requirement is skipped (§0 anti-臆想).
+        self.assertNotIn("FIXTURE.API_REQ.Z.NO_PAGE", by_id)
+
+    def test_implementation_boundary_plan_derived_from_regions_and_actions(self) -> None:
+        # §14: every page gets a boundary entry; allowed_layers = region + action ids.
+        self.fixture.write_screen_blueprint(
+            "PAGE.X",
+            regions=[{"id": "REGION.HEADER"}, {"id": "REGION.CONTENT"}],
+            actions=[{"action": "ACTION.EDIT"}, {"action": "ACTION.DELETE"}],
+        )
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        boundaries = docs["outputs/frontend/10_planned/implementation-boundary-plan.yaml"]["boundaries"]
+        self.assertEqual(len(boundaries), 1)
+        entry = boundaries[0]
+        self.assertEqual(entry["page_id"], "PAGE.X")
+        self.assertEqual(entry["id"], "BOUNDARY.PAGE.X")
+        self.assertEqual(entry["status"], "PROPOSED")
+        self.assertIn("region:REGION.HEADER", entry["allowed_layers"])
+        self.assertIn("action:ACTION.EDIT", entry["allowed_layers"])
+        # forbidden_layers is a TODO placeholder (human declares protected layers).
+        self.assertTrue(entry["forbidden_layers"])
+
+    def test_negative_constraint_inferred_from_actions(self) -> None:
+        # §15: DELETE -> confirm-before-delete; SAVE -> no duplicate submit.
+        self.fixture.write_screen_blueprint(
+            "PAGE.X", actions=[{"action": "ACTION.DELETE"}, {"action": "ACTION.SAVE"}],
+        )
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        constraints = docs["outputs/frontend/10_planned/negative-constraint.yaml"]["constraints"]
+        descs = {c["description"] for c in constraints}
+        self.assertTrue(any("二次确认" in d for d in descs))  # DELETE
+        self.assertTrue(any("重复触发提交" in d for d in descs))  # SAVE
+        for c in constraints:
+            self.assertEqual(c["page_id"], "PAGE.X")
+            self.assertIn(c["severity"], ("blocker", "warning"))
+
+    def test_negative_constraint_empty_when_no_matching_actions(self) -> None:
+        self.fixture.write_screen_blueprint("PAGE.X", actions=[{"action": "ACTION.VIEW"}])
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        self.assertEqual(docs["outputs/frontend/10_planned/negative-constraint.yaml"]["constraints"], [])
+
+    def test_issue_register_derived_from_blueprint_unresolved(self) -> None:
+        # §17: screen-blueprint page.unresolved[] -> real issues (type=QUESTION).
+        self.fixture.write_screen_blueprint("PAGE.X", unresolved=["权限模型未定", "导出字段待确认"])
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        issues = docs["outputs/frontend/10_planned/issue-register.yaml"]["issues"]
+        self.assertEqual(len(issues), 2)
+        self.assertEqual(issues[0]["page_id"], "PAGE.X")
+        self.assertEqual(issues[0]["status"], "UNRESOLVED")
+        self.assertEqual(issues[0]["type"], "QUESTION")
+        self.assertEqual(issues[0]["description"], "权限模型未定")
+
+    def test_issue_register_placeholder_from_readiness_counts(self) -> None:
+        # §17: page-readiness unresolved_p0/p1 > 0 with no blueprint.unresolved[]
+        # -> placeholder P0/P1 issues. page-readiness is read from disk (produced
+        # by the page-spec compiler, which runs after this orchestrator).
+        self.fixture.write_screen_blueprint("PAGE.X")  # no unresolved[]
+        self.fixture.write_page_readiness([
+            {"page_id": "PAGE.X", "status": "DRAFT", "readiness": {},
+             "unresolved_p0": 2, "unresolved_p1": 1},
+        ])
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        issues = docs["outputs/frontend/10_planned/issue-register.yaml"]["issues"]
+        types = {i["type"] for i in issues}
+        self.assertIn("P0", types)
+        self.assertIn("P1", types)
+        p0 = next(i for i in issues if i["type"] == "P0")
+        self.assertIn("2", p0["description"])
+
+    def test_business_rule_registry_scaffolds_empty(self) -> None:
+        # §10: no structured business-rule source -> scaffold empty.
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        reg = docs["outputs/frontend/10_planned/business-rule-registry.yaml"]
+        self.assertEqual(reg["document_type"], "business-rule-registry")
+        self.assertEqual(reg["rules"], [])
+
+    def test_pr4_registries_validate_against_document_contracts(self) -> None:
+        # All 6 PR4 registries must pass validate_document (required paths + enums).
+        self.fixture.write_screen_blueprint(
+            "PAGE.X", business_goal=["g"], actors=["a"], primary_task=["t"],
+            actions=[{"action": "ACTION.DELETE"}], unresolved=["q"],
+        )
+        self.fixture.write_api_requirement_registry([
+            {"id": "API_REQ.X.GET", "type": "query", "status": "ACCEPTED", "source": {"page": "PAGE.X"}},
+        ])
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        contracts = json.loads((SCHEMA_ROOT / "document-contracts.json").read_text(encoding="utf-8"))
+        vspec = importlib.util.spec_from_file_location("validate_frontend_delivery", VALIDATOR)
+        vmod = importlib.util.module_from_spec(vspec)
+        vspec.loader.exec_module(vmod)
+        for name in ("bp-business-contract.yaml", "test-fixture-plan.yaml",
+                     "implementation-boundary-plan.yaml", "negative-constraint.yaml",
+                     "issue-register.yaml", "business-rule-registry.yaml"):
+            doc = docs[f"outputs/frontend/10_planned/{name}"]
+            errors = vmod.validate_document(doc["document_type"], doc, contracts)
+            self.assertEqual(errors, [], f"{name} failed validation: {errors}")
+
+    def test_pr4_registries_merge_preserve_human_fills(self) -> None:
+        # Re-prepare must not clobber a human's approved business contract.
+        self.fixture.write_screen_blueprint("PAGE.X", business_goal=["g"], actors=["a"], primary_task=["t"])
+        first = self.module.compile_governance_factsources(self.fixture.root)
+        first_reg = first["outputs/frontend/10_planned/bp-business-contract.yaml"]
+        first_reg["contracts"][0]["status"] = "APPROVED"  # human confirms
+        first_reg["contracts"][0]["scope_out"] = ["导出"]
+        self.fixture.governance_path("bp-business-contract.yaml").parent.mkdir(parents=True, exist_ok=True)
+        self.fixture.governance_path("bp-business-contract.yaml").write_text(
+            json.dumps(first_reg, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        # Re-prepare: human APPROVED + scope_out survive.
+        second = self.module.compile_governance_factsources(self.fixture.root)
+        entry = second["outputs/frontend/10_planned/bp-business-contract.yaml"]["contracts"][0]
+        self.assertEqual(entry["status"], "APPROVED")
+        self.assertEqual(entry["scope_out"], ["导出"])
+
     # --- missing upstream ------------------------------------------------
 
     def test_no_baseline_returns_empty_no_raise(self) -> None:
@@ -510,8 +703,10 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         # baseline only - no process-interface, no package.json, no src/
         docs = self.module.compile_governance_factsources(self.fixture.root)
         # 14 governance factsources + 2 Phase-4 registries (data-model + field-semantic,
-        # wired in so §6 is no longer a factsource-no-producer 缺陷).
-        self.assertEqual(len(docs), 16)
+        # wired in so §6 is no longer a factsource-no-producer 缺陷) + 6 PR4 page-level
+        # registries (bp-business-contract / test-fixture-plan / implementation-boundary-plan
+        # / negative-constraint / issue-register / business-rule-registry).
+        self.assertEqual(len(docs), 22)
         for path, doc in docs.items():
             self.assertEqual(doc["blueprint_sha256"], BASELINE_SHA)
         # state-ownership empty (no process model), vendor empty (no package.json),
@@ -522,6 +717,14 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         # §6 data-model empty (no api-requirement-registry / screen-blueprints yet)
         self.assertEqual(docs["outputs/frontend/10_planned/data-model-registry.yaml"]["models"], [])
         self.assertEqual(docs["outputs/frontend/10_planned/field-semantic-registry.yaml"]["fields"], [])
+        # PR4: page-level registries scaffold empty when no screen-blueprints /
+        # api-requirement-registry / page-readiness-registry are present.
+        self.assertEqual(docs["outputs/frontend/10_planned/bp-business-contract.yaml"]["contracts"], [])
+        self.assertEqual(docs["outputs/frontend/10_planned/test-fixture-plan.yaml"]["fixtures"], [])
+        self.assertEqual(docs["outputs/frontend/10_planned/implementation-boundary-plan.yaml"]["boundaries"], [])
+        self.assertEqual(docs["outputs/frontend/10_planned/negative-constraint.yaml"]["constraints"], [])
+        self.assertEqual(docs["outputs/frontend/10_planned/issue-register.yaml"]["issues"], [])
+        self.assertEqual(docs["outputs/frontend/10_planned/business-rule-registry.yaml"]["rules"], [])
 
     # --- validation -----------------------------------------------------
 
@@ -548,10 +751,10 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         payload = json.loads(result.stdout)
         self.assertTrue(payload["ok"])
         self.assertTrue(payload["dry_run"])
-        self.assertEqual(len(payload["changes"]), 16)
+        self.assertEqual(len(payload["changes"]), 22)
         self.assertTrue(all(c["status"] == "added" for c in payload["changes"]))
 
-    def test_confirm_writes_sixteen_files(self) -> None:
+    def test_confirm_writes_twenty_two_files(self) -> None:
         result = _run_cli("--confirm", env_root=self.fixture.root)
         self.assertEqual(result.returncode, 0, result.stderr)
         for name in ("component-selection-register.yaml", "architecture-constraints.yaml",
@@ -559,7 +762,11 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
                      "api-error-mapping.yaml", "mock-contract.yaml", "formatter-registry.yaml",
                      "component-registry.yaml", "pattern-registry.yaml", "style-ownership-registry.yaml",
                      "request-classification.yaml", "http-client-policy.yaml", "dependency-registry.yaml",
-                     "data-model-registry.yaml", "field-semantic-registry.yaml"):
+                     "data-model-registry.yaml", "field-semantic-registry.yaml",
+                     # PR4 page-level registries.
+                     "bp-business-contract.yaml", "test-fixture-plan.yaml",
+                     "implementation-boundary-plan.yaml", "negative-constraint.yaml",
+                     "issue-register.yaml", "business-rule-registry.yaml"):
             self.assertTrue(self.fixture.governance_path(name).is_file(), name)
 
     def test_confirm_is_byte_identical_and_preserves_mtime(self) -> None:

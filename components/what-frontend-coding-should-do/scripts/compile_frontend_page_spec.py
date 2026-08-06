@@ -83,6 +83,16 @@ FIELD_SEMANTIC_PATH = "outputs/frontend/10_planned/field-semantic-registry.yaml"
 # expected_states (baseline) union action/API-inferred states. The template
 # registry is looked up by page.template.id.
 PAGE_TEMPLATE_REGISTRY_PATH = "outputs/frontend/10_planned/page-template-registry.yaml"
+# PR4: page-level registries bound to §1/§13/§14/§15/§17/§10. Produced by
+# compile_frontend_governance_factsources (runs before this compiler in prepare),
+# so they are on disk by the time _load_page_facts reads them (first pass: absent
+# -> sections fall back to TODO + "无本页条目", same as §5/§6/§8).
+BP_BUSINESS_CONTRACT_PATH = "outputs/frontend/10_planned/bp-business-contract.yaml"
+FIXTURE_PLAN_PATH = "outputs/frontend/10_planned/test-fixture-plan.yaml"
+IMPLEMENTATION_BOUNDARY_PATH = "outputs/frontend/10_planned/implementation-boundary-plan.yaml"
+NEGATIVE_CONSTRAINT_PATH = "outputs/frontend/10_planned/negative-constraint.yaml"
+ISSUE_REGISTER_PATH = "outputs/frontend/10_planned/issue-register.yaml"
+BUSINESS_RULE_REGISTRY_PATH = "outputs/frontend/10_planned/business-rule-registry.yaml"
 
 # Readiness dimensions (template §18.1). scene_denominator_complete is now
 # included (§2): it has no machine-derivable source (screen-blueprint has no
@@ -299,6 +309,28 @@ def _screen_blueprint_pages(root: Path) -> dict[str, dict[str, Any]]:
     return pages
 
 
+def _page_keyed_slice(root: Path, relative: str, list_field: str) -> dict[str, list[dict[str, Any]]]:
+    """Load a page-level registry and group its entries by ``page_id``.
+
+    Returns ``{page_id: [entry, ...]}``. Entries without a page_id are skipped
+    (they are not renderable as a per-page slice). Absent registry -> ``{}``
+    (the MD section then falls back to TODO + "无本页条目"). Used by the PR4
+    sections §1/§13/§14/§15/§17/§10, which all bind a page_id on each entry.
+    """
+    registry = _load_json(root.joinpath(*Path(relative).parts))
+    if not isinstance(registry, dict):
+        return {}
+    slice_map: dict[str, list[dict[str, Any]]] = {}
+    for entry in registry.get(list_field, []) or []:
+        if not isinstance(entry, dict):
+            continue
+        page_id = entry.get("page_id")
+        if not isinstance(page_id, str) or not page_id:
+            continue
+        slice_map.setdefault(page_id, []).append(entry)
+    return slice_map
+
+
 def _load_page_facts(root: Path) -> dict[str, dict[str, list[dict[str, Any]]]]:
     """Aggregate per-page facts from the existing registries for §5-§8 derivation.
 
@@ -321,6 +353,17 @@ def _load_page_facts(root: Path) -> dict[str, dict[str, list[dict[str, Any]]]]:
         "state": {},
         "data": {},
     }
+
+    # PR4: load the 6 page-level registries bound to §1/§13/§14/§15/§17/§10.
+    # Each is grouped by page_id so the MD renderer can take the per-page slice.
+    # Absent registry (first prepare pass, or not yet produced) -> empty dict ->
+    # the section falls back to TODO + "无本页条目" (same as §5/§6/§8 with no rows).
+    facts["business_contract"] = _page_keyed_slice(root, BP_BUSINESS_CONTRACT_PATH, "contracts")
+    facts["fixture"] = _page_keyed_slice(root, FIXTURE_PLAN_PATH, "fixtures")
+    facts["boundary"] = _page_keyed_slice(root, IMPLEMENTATION_BOUNDARY_PATH, "boundaries")
+    facts["negative_constraint"] = _page_keyed_slice(root, NEGATIVE_CONSTRAINT_PATH, "constraints")
+    facts["issue"] = _page_keyed_slice(root, ISSUE_REGISTER_PATH, "issues")
+    facts["business_rule"] = _page_keyed_slice(root, BUSINESS_RULE_REGISTRY_PATH, "rules")
 
     # §5 component: reuse the gate's collector + registered-id definition.
     if collect_component_demand is not None and _registered_ids is not None:
@@ -714,6 +757,14 @@ def _render_page_spec_md(
     interaction_slice = facts.get("interaction")
     interaction_adopted = interaction_slice is not None
     interaction_rows = interaction_slice.get(page_id, []) if interaction_adopted else []
+    # PR4: per-page slices for §1/§13/§14/§15/§17/§10. Each slice is {page_id:
+    # [entries]}; an empty list -> the section renders a TODO + "无本页条目" note.
+    business_contract_rows = facts.get("business_contract", {}).get(page_id, [])
+    fixture_rows = facts.get("fixture", {}).get(page_id, [])
+    boundary_rows = facts.get("boundary", {}).get(page_id, [])
+    negative_constraint_rows = facts.get("negative_constraint", {}).get(page_id, [])
+    issue_rows = facts.get("issue", {}).get(page_id, [])
+    business_rule_rows = facts.get("business_rule", {}).get(page_id, [])
 
     def _fmt(items: list[str]) -> str:
         return ", ".join(f"`{i}`" for i in items) or "TODO"
@@ -732,16 +783,46 @@ def _render_page_spec_md(
         "- 禁止 AI 臆想；未支持内容必须登记为 UNRESOLVED/PROPOSED/BLOCKED，不得伪装成已确认事实。",
         "- 关键结论须绑定 source_refs（BP/Hard Spec/Registry 的稳定 ID）。",
         "",
-        "## 1. 页面业务合同（占位）",
-        "",
-        "| 项 | 内容 | source_refs | 状态 |",
-        "|---|---|---|---|",
-        "| 页面业务目标 | TODO | TODO | UNRESOLVED |",
-        "| 用户与权限角色 | TODO | TODO | UNRESOLVED |",
-        "| 主要/次要任务 | TODO | TODO | UNRESOLVED |",
-        "| 范围与排除项 | TODO | TODO | UNRESOLVED |",
-        "",
-        "> 业务目标/Actor/任务/范围须来自 BP Blueprint 稳定 ID（template §1）。",
+    ]
+    # §1 BP-business-contract (PR4): render the per-page contract slice from
+    # bp-business-contract.yaml. No entry for the page -> TODO + "无本页条目".
+    if business_contract_rows:
+        contract = business_contract_rows[0]
+        goals = contract.get("business_goal") or []
+        actors = contract.get("actors") or []
+        primary = contract.get("primary_task") or []
+        secondary = contract.get("secondary_tasks") or []
+        scope_in = contract.get("scope_in") or []
+        scope_out = contract.get("scope_out") or []
+        tasks = primary + ([f"（次要）{t}" for t in secondary] if secondary else [])
+        scope = scope_in + ([f"（排除）{o}" for o in scope_out] if scope_out else [])
+        lines.extend([
+            "## 1. 页面业务合同（引用 bp-business-contract）",
+            "",
+            f"> 本页业务合同绑定 `{page_id}`"
+            f"（bp-business-contract.yaml 按 page_id 取；business_goal/actors/任务/范围）。",
+            "",
+            "| 项 | 内容 | 状态 |",
+            "|---|---|---|",
+            f"| 页面业务目标 | {', '.join(goals) or 'TODO'} | {contract.get('status', 'TODO')} |",
+            f"| 用户与权限角色 | {', '.join(actors) or 'TODO'} | {contract.get('status', 'TODO')} |",
+            f"| 主要/次要任务 | {', '.join(tasks) or 'TODO'} | {contract.get('status', 'TODO')} |",
+            f"| 范围与排除项 | {', '.join(scope) or 'TODO'} | {contract.get('status', 'TODO')} |",
+        ])
+    else:
+        lines.extend([
+            "## 1. 页面业务合同（引用 bp-business-contract）",
+            "",
+            "> bp-business-contract 暂无本页条目 - 业务目标/Actor/任务/范围须来自 BP Blueprint 稳定 ID（template §1）。",
+            "",
+            "| 项 | 内容 | 状态 |",
+            "|---|---|---|",
+            "| 页面业务目标 | TODO | UNRESOLVED |",
+            "| 用户与权限角色 | TODO | UNRESOLVED |",
+            "| 主要/次要任务 | TODO | UNRESOLVED |",
+            "| 范围与排除项 | TODO | UNRESOLVED |",
+        ])
+    lines.extend([
         "",
         "## 2. 页面场景分母（人工 attest）",
         "",
@@ -761,7 +842,7 @@ def _render_page_spec_md(
         "",
         "## 4. 动作与交互（引用 interaction-contract-registry）",
         "",
-    ]
+    ])
     if not interaction_adopted:
         # Registry absent -> opt-in not adopted. interaction_complete is null
         # (not_applicable) so the attest cross-check skips this section.
@@ -923,12 +1004,38 @@ def _render_page_spec_md(
         "| Capability ID | 作用对象 | 控制层级 | 前端表现 | source_refs |",
         "|---|---|---|---|---|",
         "| TODO | 页面/动作/字段/数据 | route/action/field/data | hidden/disabled/readonly | TODO |",
-        "",
-        "## 10. 业务规则与边界条件（引用 business-rule registry）",
-        "",
-        "| Rule ID | 业务规则/边界 | 适用场景 | 前端责任 | 后端责任 | source_refs |",
-        "|---|---|---|---|---|---|",
-        "| TODO | TODO | TODO | TODO | TODO | TODO |",
+    ])
+    # §10 business-rule-registry (PR4): render the per-page rule slice.
+    if business_rule_rows:
+        lines.extend([
+            "",
+            "## 10. 业务规则与边界条件（引用 business-rule-registry）",
+            "",
+            f"> 本页业务规则绑定 `{page_id}`（business-rule-registry.yaml 按 page_id 取）。",
+            "",
+            "| Rule ID | 业务规则/边界 | 适用场景 | 前端责任 | 后端责任 | source_refs |",
+            "|---|---|---|---|---|---|",
+        ])
+        for r in business_rule_rows:
+            refs = r.get("source_refs")
+            refs_cell = ", ".join(f"`{s}`" for s in refs) if isinstance(refs, list) and refs else _md_cell(refs)
+            lines.append(
+                f"| `{_md_cell(r.get('id'))}` | {_md_cell(r.get('description'))} | "
+                f"{_md_cell(r.get('scenario'))} | {_md_cell(r.get('frontend_responsibility'))} | "
+                f"{_md_cell(r.get('backend_responsibility'))} | {refs_cell} |"
+            )
+    else:
+        lines.extend([
+            "",
+            "## 10. 业务规则与边界条件（引用 business-rule-registry）",
+            "",
+            "> business-rule-registry 暂无本页条目 - 业务规则须人工按 page_id 登记（template §10）。",
+            "",
+            "| Rule ID | 业务规则/边界 | 适用场景 | 前端责任 | 后端责任 | source_refs |",
+            "|---|---|---|---|---|---|",
+            "| TODO | TODO | TODO | TODO | TODO | TODO |",
+        ])
+    lines.extend([
         "",
         "## 11. 文案与内容合同（引用 copy registry）",
         "",
@@ -941,53 +1048,158 @@ def _render_page_spec_md(
         "| 维度 | 要求 | 量化指标 | 验证方式 | source_refs |",
         "|---|---|---|---|---|",
         "| TODO | TODO | TODO | TODO | TODO |",
-        "",
-        "## 13. Mock、测试数据与受控并行开发（引用 fixture-plan）",
-        "",
-        "| Scenario ID | API Requirement/Contract | Schema Version | Fixture | 状态 | source_refs |",
-        "|---|---|---|---|---|---|",
-        "| TODO | TODO | TODO | TODO | PROVISIONAL | TODO |",
-        "",
-        "## 14. 实现边界与代码计划",
-        "",
-        "> 本节吸收 implementation-boundary-plan 孤儿 factsource 的职责。真实路径允许出现在本 MD（30_generated），",
-        "> 但不得出现在 10_planned 的 factsource 中（planned-only 约束）。",
-        "",
-        "### 14.1 允许修改范围",
-        "```text",
-        "TODO: 项目相对路径列表",
-        "```",
-        "### 14.2 受保护范围",
-        "```text",
-        "TODO: 未经独立决策不得修改的公共组件、HTTP Client、Router、Design Token、基础配置",
-        "```",
-        "### 14.3 必须复用",
-        "| 类型 | ID/路径 | 复用要求 |",
-        "|---|---|---|",
-        "| TODO | TODO | TODO |",
-        "### 14.4 计划新增、修改、删除",
-        "| 变更类型 | 路径/符号 | 原因 | 关联稳定ID | 风险 |",
-        "|---|---|---|---|---|",
-        "| TODO | TODO | TODO | TODO | TODO |",
+    ])
+    # §13 test-fixture-plan (PR4): render the per-page fixture slice.
+    if fixture_rows:
+        lines.extend([
+            "",
+            "## 13. Mock、测试数据与受控并行开发（引用 test-fixture-plan）",
+            "",
+            f"> 本页测试 fixture 绑定 `{page_id}`（test-fixture-plan.yaml 按 page_id 取；每条对应一个 API Requirement）。",
+            "",
+            "| Fixture ID | Scenario | 名称 | 状态 |",
+            "|---|---|---|---|",
+        ])
+        for r in fixture_rows:
+            lines.append(
+                f"| `{_md_cell(r.get('id'))}` | `{_md_cell(r.get('scenario'))}` | "
+                f"{_md_cell(r.get('name'))} | {_md_cell(r.get('status'))} |"
+            )
+    else:
+        lines.extend([
+            "",
+            "## 13. Mock、测试数据与受控并行开发（引用 test-fixture-plan）",
+            "",
+            "> test-fixture-plan 暂无本页条目 - 受控 Mock/测试数据须人工按 API Requirement 登记（template §13）。",
+            "",
+            "| Fixture ID | Scenario | 名称 | 状态 |",
+            "|---|---|---|---|",
+            "| TODO | TODO | TODO | DRAFT |",
+        ])
+    # §14 implementation-boundary-plan (PR4): render allowed + protected scope
+    # from the per-page boundary slice. 14.3/14.4 stay TODO (human fills).
+    if boundary_rows:
+        boundary = boundary_rows[0]
+        allowed = boundary.get("allowed_layers") or []
+        forbidden = boundary.get("forbidden_layers") or []
+        allowed_block = "\n".join(f"- {item}" for item in allowed) if allowed else "TODO: 项目相对路径列表"
+        forbidden_block = "\n".join(f"- {item}" for item in forbidden) if forbidden else "TODO: 未经独立决策不得修改的公共组件、HTTP Client、Router、Design Token、基础配置"
+        lines.extend([
+            "",
+            "## 14. 实现边界与代码计划",
+            "",
+            f"> 本节吸收 implementation-boundary-plan factsource（绑定 `{_md_cell(boundary.get('id'))}`，按 page_id 取）。",
+            "> 真实路径允许出现在本 MD（30_generated），但不得出现在 10_planned 的 factsource 中（planned-only 约束）。",
+            "",
+            "### 14.1 允许修改范围",
+            "```text",
+            allowed_block,
+            "```",
+            "### 14.2 受保护范围",
+            "```text",
+            forbidden_block,
+            "```",
+            "### 14.3 必须复用",
+            "| 类型 | ID/路径 | 复用要求 |",
+            "|---|---|---|",
+            "| TODO | TODO | TODO |",
+            "### 14.4 计划新增、修改、删除",
+            "| 变更类型 | 路径/符号 | 原因 | 关联稳定ID | 风险 |",
+            "|---|---|---|---|---|",
+            "| TODO | TODO | TODO | TODO | TODO |",
+        ])
+    else:
+        lines.extend([
+            "",
+            "## 14. 实现边界与代码计划",
+            "",
+            "> implementation-boundary-plan 暂无本页条目 - 真实路径允许出现在本 MD（30_generated），",
+            "> 但不得出现在 10_planned 的 factsource 中（planned-only 约束）。",
+            "",
+            "### 14.1 允许修改范围",
+            "```text",
+            "TODO: 项目相对路径列表",
+            "```",
+            "### 14.2 受保护范围",
+            "```text",
+            "TODO: 未经独立决策不得修改的公共组件、HTTP Client、Router、Design Token、基础配置",
+            "```",
+            "### 14.3 必须复用",
+            "| 类型 | ID/路径 | 复用要求 |",
+            "|---|---|---|",
+            "| TODO | TODO | TODO |",
+            "### 14.4 计划新增、修改、删除",
+            "| 变更类型 | 路径/符号 | 原因 | 关联稳定ID | 风险 |",
+            "|---|---|---|---|---|",
+            "| TODO | TODO | TODO | TODO | TODO |",
+        ])
+    # §15 negative-constraint (PR4): render the per-page forbidden-behavior slice.
+    lines.extend([
         "",
         "## 15. 页面级负面约束（引用 Hard Spec 协议）",
         "",
         "> 项目级通用禁止事项通过 Hard Spec 稳定 ID 引用（universal:ai-generated-code-protocol / component-protocol /",
         "> page-structure-protocol / state-management-protocol / request-api-protocol / error-handling-protocol 等）。",
         "",
-        "- TODO: 当前页面专属禁止事项",
+    ])
+    if negative_constraint_rows:
+        lines.extend([
+            f"> 本页专属禁止事项绑定 `{page_id}`（negative-constraint.yaml 按 page_id 取）。",
+            "",
+            "| Constraint ID | 禁止事项 | 级别 | source_refs |",
+            "|---|---|---|---|",
+        ])
+        for r in negative_constraint_rows:
+            refs = r.get("source_refs")
+            refs_cell = ", ".join(f"`{s}`" for s in refs) if isinstance(refs, list) and refs else _md_cell(refs)
+            lines.append(
+                f"| `{_md_cell(r.get('id'))}` | {_md_cell(r.get('description'))} | "
+                f"{_md_cell(r.get('severity'))} | {refs_cell} |"
+            )
+    else:
+        lines.extend([
+            "> negative-constraint 暂无本页条目 - 当前页面专属禁止事项须人工登记（template §15）。",
+            "",
+            "| Constraint ID | 禁止事项 | 级别 | source_refs |",
+            "|---|---|---|---|",
+            "| TODO | TODO | blocker | TODO |",
+        ])
+    lines.extend([
         "",
         "## 16. 验收与测试合同（引用 acceptance/test registry）",
         "",
         "| Acceptance ID | BP/业务来源 | Scene | Action | 测试类型 | 断言 |",
         "|---|---|---|---|---|---|",
         "| TODO | TODO | TODO | TODO | unit/e2e/... | TODO |",
-        "",
-        "## 17. 未决问题、冲突与阻断登记",
-        "",
-        "| Issue ID | 类型 | 问题 | 影响范围 | 需要谁回答 | 状态 |",
-        "|---|---|---|---|---|---|",
-        "| TODO | TODO | TODO | TODO | TODO | UNRESOLVED |",
+    ])
+    # §17 issue-register (PR4): render the per-page issue slice.
+    if issue_rows:
+        lines.extend([
+            "",
+            "## 17. 未决问题、冲突与阻断登记",
+            "",
+            f"> 本页未决问题绑定 `{page_id}`（issue-register.yaml 按 page_id 取；来源：blueprint.unresolved + readiness 计数）。",
+            "",
+            "| Issue ID | 类型 | 问题 | 状态 |",
+            "|---|---|---|---|",
+        ])
+        for r in issue_rows:
+            lines.append(
+                f"| `{_md_cell(r.get('id'))}` | {_md_cell(r.get('type'))} | "
+                f"{_md_cell(r.get('description'))} | {_md_cell(r.get('status'))} |"
+            )
+    else:
+        lines.extend([
+            "",
+            "## 17. 未决问题、冲突与阻断登记",
+            "",
+            "> issue-register 暂无本页条目 - 未决问题/冲突/阻断须人工登记（template §17）。",
+            "",
+            "| Issue ID | 类型 | 问题 | 状态 |",
+            "|---|---|---|---|",
+            "| TODO | TODO | TODO | UNRESOLVED |",
+        ])
+    lines.extend([
         "",
         "## 18. 页面开发就绪门禁（来自 page-readiness-registry.yaml）",
         "",

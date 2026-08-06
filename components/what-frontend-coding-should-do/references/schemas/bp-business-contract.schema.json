@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/bp-business-contract.schema.json",
+  "title": "PoMaster Frontend BP Business Contract",
+  "description": "Machine-readable per-page business contract factsource (template §1). Lives at outputs/frontend/10_planned/bp-business-contract.yaml. One entry per page_id, derived from the Screen Blueprint's business_goal/actors/primary_task/secondary_tasks. Distinct from the project-level blueprint-baseline: this is the page-scoped business contract the page-spec §1 renders. Source missing -> scaffold (no entry for that page; §1 stays TODO).",
+  "type": "object",
+  "required": [
+    "document_type",
+    "schema_version",
+    "contracts"
+  ],
+  "properties": {
+    "document_type": {
+      "const": "bp-business-contract"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "blueprint_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "updated_at": {
+      "type": "string"
+    },
+    "contracts": {
+      "type": "array",
+      "minItems": 0,
+      "items": {
+        "$ref": "#/$defs/contract"
+      },
+      "description": "Per-page business contracts; one entry per page_id with real business data."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "contract": {
+      "type": "object",
+      "required": [
+        "page_id",
+        "status"
+      ],
+      "properties": {
+        "page_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Screen Blueprint page id this contract binds."
+        },
+        "status": {
+          "enum": [
+            "UNASSESSED",
+            "DRAFT",
+            "PROPOSED",
+            "POC_REQUIRED",
+            "REVIEW_READY",
+            "APPROVED",
+            "CONDITIONAL",
+            "BLOCKED",
+            "DEPRECATED",
+            "SUPERSEDED"
+          ]
+        },
+        "business_goal": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Page business objectives (from Screen Blueprint page.business_goal)."
+        },
+        "actors": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "User roles / permission actors for this page."
+        },
+        "primary_task": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Primary user tasks on this page."
+        },
+        "secondary_tasks": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Secondary user tasks on this page."
+        },
+        "scope_in": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "In-scope items for this page (范围)."
+        },
+        "scope_out": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Out-of-scope / exclusion items (排除项)."
+        },
+        "source_refs": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Stable ids this contract binds (BP/Hard Spec/Registry)."
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

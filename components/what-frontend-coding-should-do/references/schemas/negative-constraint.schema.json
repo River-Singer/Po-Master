@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/negative-constraint.schema.json",
+  "title": "PoMaster Frontend Negative Constraint",
+  "description": "Machine-readable per-page negative-constraint factsource (template §15). Lives at outputs/frontend/10_planned/negative-constraint.yaml. Captures page-specific forbidden behaviors, distinct from the project-level ai-coding-forbidden-rules (which has no page_id). Derived heuristically from page actions/states (e.g. a DELETE action forbids unconfirmed deletion); source insufficient -> scaffold (human fills page-specific 禁忌). Project-level universal prohibitions are referenced by source_refs, not duplicated here.",
+  "type": "object",
+  "required": [
+    "document_type",
+    "schema_version",
+    "constraints"
+  ],
+  "properties": {
+    "document_type": {
+      "const": "negative-constraint"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "blueprint_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "updated_at": {
+      "type": "string"
+    },
+    "constraints": {
+      "type": "array",
+      "minItems": 0,
+      "items": {
+        "$ref": "#/$defs/constraint"
+      },
+      "description": "Per-page negative constraints; page_id binds the constraint to its page."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "constraint": {
+      "type": "object",
+      "required": [
+        "id",
+        "page_id",
+        "status",
+        "description"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "page_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Screen Blueprint page id this constraint applies to."
+        },
+        "status": {
+          "enum": [
+            "UNASSESSED",
+            "DRAFT",
+            "PROPOSED",
+            "POC_REQUIRED",
+            "REVIEW_READY",
+            "APPROVED",
+            "CONDITIONAL",
+            "BLOCKED",
+            "DEPRECATED",
+            "SUPERSEDED"
+          ]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The forbidden behavior / page-specific 禁忌."
+        },
+        "severity": {
+          "enum": [
+            "blocker",
+            "warning"
+          ]
+        },
+        "source_refs": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Hard Spec protocol ids / blueprint ids backing this constraint."
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}
