@@ -55,6 +55,10 @@ from compile_frontend_prototype_extraction import (  # noqa: E402
     PrototypeExtractionError,
     scaffold_prototype_extraction,
 )
+from compile_frontend_page_spec import (  # noqa: E402
+    PageSpecError,
+    scaffold_page_spec,
+)
 from frontend_backend_contract import validate_backend_response  # noqa: E402
 from manage_frontend_lifecycle import LifecycleError, closeout as lifecycle_closeout  # noqa: E402
 from pomaster_transaction import (  # noqa: E402
@@ -447,6 +451,17 @@ def _plan(args: argparse.Namespace) -> tuple[dict[str, bytes], dict[str, Any]]:
             target = root.joinpath(*Path(rel_path).parts)
             if not target.is_file():
                 payloads[rel_path] = canonical(document)
+        # Page-level spec scaffolds (PAGE_SPEC_READY). Opt-in: returns {} without
+        # a blueprint baseline. The registry is merge-preserving (never overwrites
+        # a human-edited file); MD views are always regenerated (compiled view).
+        page_spec_result = scaffold_page_spec(root)
+        if page_spec_result:
+            for rel_path, document in page_spec_result.get("registry", {}).items():
+                target = root.joinpath(*Path(rel_path).parts)
+                if not target.is_file():
+                    payloads[rel_path] = canonical(document)
+            for rel_path, md_bytes in page_spec_result.get("md", {}).items():
+                payloads[rel_path] = md_bytes
     elif args.command in {"maintain", "closeout"}:
         try:
             verify_current_p2_authorization(root, args.task_id)

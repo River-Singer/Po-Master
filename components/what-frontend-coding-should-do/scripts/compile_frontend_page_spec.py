@@ -325,6 +325,12 @@ def scaffold_page_spec(root: Path) -> dict[str, dict[str, Any]]:
     baseline_sha = _baseline_sha(baseline)
 
     blueprint_pages = _screen_blueprint_pages(root)
+    if not blueprint_pages:
+        # No screen-blueprints yet (page-composition compiler hasn't run) ->
+        # nothing to scaffold. Producing an empty pages[] registry would fail
+        # document-contract validation (pages[].page_id required when pages
+        # is non-empty, but empty pages[] also fails the required-path check).
+        return {}
     interaction_cov = _interaction_coverage(root)
 
     # Load existing registry to preserve human decisions (merge-preserving).

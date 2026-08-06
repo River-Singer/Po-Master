@@ -108,6 +108,8 @@ Choose one explicit mode:
 
 UI/UX providers are optional. BP owns business meaning; Frontend owns technical decisions and derived UI/UX; Backend/API owners approve contract baselines. `contract-first-parallel` permits frontend code completion against a current proposal while integration/release remains blocked.
 
+The frontend component carries four **opt-in per-page governance layers** (silent until adopted, fail-closed once enabled): prototype dual extraction (`prototype-ux-content-spec` + `prototype-visual-spec`, active when `design_baseline.baseline_source` is `prototype-derived`), interaction contracts (`interaction-contract-registry`, gesture→action→API), and page-level spec (`page-readiness-registry` + `30_generated/page-specs/<page-id>.md`, `PAGE_SPEC_READY`). Running `pomaster prepare` auto-scaffolds all four; the gate stays silent until the human fills and adopts them. See the component SKILL.md for each layer's scope and invocation.
+
 ### Backend slots
 
 For ordinary backend implementation or maintenance, load
