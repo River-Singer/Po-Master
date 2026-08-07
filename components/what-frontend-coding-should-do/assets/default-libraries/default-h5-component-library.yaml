@@ -1,0 +1,365 @@
+document_type: default-h5-component-library
+schema_version: 1
+description: PoMaster 默认 C 端 H5 组件库种子（基于 Vant 文档引用）
+components:
+- capability_id: H5.TYPOGRAPHY.PAGE_TITLE
+  name_zh: 页面标题
+  category: typography
+  canonical_implementation:
+    component: MasterH5PageTitle
+    import: '@shared/h5-ui'
+    file: src/shared/h5-ui/typography/MasterH5PageTitle.vue
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://vant-ui.github.io/vant/#/zh-CN/nav-bar
+  stability: stable
+  anti_patterns: []
+- capability_id: H5.CONTROL.BUTTON
+  name_zh: 按钮
+  category: control
+  canonical_implementation:
+    component: MasterH5Button
+    import: '@shared/h5-ui'
+    file: src/shared/h5-ui/control/MasterH5Button.vue
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://vant-ui.github.io/vant/#/zh-CN/button
+  stability: stable
+  anti_patterns: []
+- capability_id: H5.CONTROL.CHECKBOX
+  name_zh: 复选框
+  category: control
+  canonical_implementation:
+    component: MasterH5Checkbox
+    import: '@shared/h5-ui'
+    file: src/shared/h5-ui/control/MasterH5Checkbox.vue
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://vant-ui.github.io/vant/#/zh-CN/checkbox
+  stability: stable
+  anti_patterns: []
+- capability_id: H5.CONTROL.RADIO_GROUP
+  name_zh: 单选组
+  category: control
+  canonical_implementation:
+    component: MasterH5RadioGroup
+    import: '@shared/h5-ui'
+    file: src/shared/h5-ui/control/MasterH5RadioGroup.vue
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://vant-ui.github.io/vant/#/zh-CN/radio
+  stability: stable
+  anti_patterns: []
+- capability_id: H5.CONTROL.SWITCH
+  name_zh: 开关
+  category: control
+  canonical_implementation:
+    component: MasterH5Switch
+    import: '@shared/h5-ui'
+    file: src/shared/h5-ui/control/MasterH5Switch.vue
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://vant-ui.github.io/vant/#/zh-CN/switch
+  stability: stable
+  anti_patterns: []
+- capability_id: H5.CONTROL.INPUT
+  name_zh: 文本输入
+  category: control
+  canonical_implementation:
+    component: MasterH5Input
+    import: '@shared/h5-ui'
+    file: src/shared/h5-ui/control/MasterH5Input.vue
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://vant-ui.github.io/vant/#/zh-CN/field
+  stability: stable
+  anti_patterns: []
+- capability_id: H5.CONTROL.NUMBER_INPUT
+  name_zh: 数字输入
+  category: control
+  canonical_implementation:
+    component: MasterH5NumberInput
+    import: '@shared/h5-ui'
+    file: src/shared/h5-ui/control/MasterH5NumberInput.vue
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://vant-ui.github.io/vant/#/zh-CN/stepper
+  stability: stable
+  anti_patterns: []
+- capability_id: H5.CONTROL.TEXTAREA
+  name_zh: 多行文本
+  category: control
+  canonical_implementation:
+    component: MasterH5Textarea
+    import: '@shared/h5-ui'
+    file: src/shared/h5-ui/control/MasterH5Textarea.vue
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://vant-ui.github.io/vant/#/zh-CN/field
+  stability: stable
+  anti_patterns: []
+- capability_id: H5.CONTROL.SELECT
+  name_zh: 下拉选择
+  category: control
+  canonical_implementation:
+    component: MasterH5Select
+    import: '@shared/h5-ui'
+    file: src/shared/h5-ui/control/MasterH5Select.vue
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://vant-ui.github.io/vant/#/zh-CN/picker
+  stability: stable
+  anti_patterns: []
+- capability_id: H5.CONTROL.CASCADER
+  name_zh: 级联选择
+  category: control
+  canonical_implementation:
+    component: MasterH5Cascader
+    import: '@shared/h5-ui'
+    file: src/shared/h5-ui/control/MasterH5Cascader.vue
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://vant-ui.github.io/vant/#/zh-CN/cascader
+  stability: stable
+  anti_patterns: []
+- capability_id: H5.CONTROL.DATE_PICKER
+  name_zh: 日期选择
+  category: control
+  canonical_implementation:
+    component: MasterH5DatePicker
+    import: '@shared/h5-ui'
+    file: src/shared/h5-ui/control/MasterH5DatePicker.vue
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://vant-ui.github.io/vant/#/zh-CN/date-picker
+  stability: stable
+  anti_patterns: []
+- capability_id: H5.CONTROL.TIME_PICKER
+  name_zh: 时间选择
+  category: control
+  canonical_implementation:
+    component: MasterH5TimePicker
+    import: '@shared/h5-ui'
+    file: src/shared/h5-ui/control/MasterH5TimePicker.vue
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://vant-ui.github.io/vant/#/zh-CN/time-picker
+  stability: stable
+  anti_patterns: []
+- capability_id: H5.CONTROL.FILE_UPLOAD
+  name_zh: 文件上传
+  category: control
+  canonical_implementation:
+    component: MasterH5FileUpload
+    import: '@shared/h5-ui'
+    file: src/shared/h5-ui/control/MasterH5FileUpload.vue
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://vant-ui.github.io/vant/#/zh-CN/uploader
+  stability: stable
+  anti_patterns: []
+- capability_id: H5.DATA.STATUS_BADGE
+  name_zh: 状态徽标
+  category: data
+  canonical_implementation:
+    component: MasterH5StatusBadge
+    import: '@shared/h5-ui'
+    file: src/shared/h5-ui/data/MasterH5StatusBadge.vue
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://vant-ui.github.io/vant/#/zh-CN/badge
+  stability: stable
+  anti_patterns: []
+- capability_id: H5.DATA.TAG
+  name_zh: 标签
+  category: data
+  canonical_implementation:
+    component: MasterH5Tag
+    import: '@shared/h5-ui'
+    file: src/shared/h5-ui/data/MasterH5Tag.vue
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://vant-ui.github.io/vant/#/zh-CN/tag
+  stability: stable
+  anti_patterns: []
+- capability_id: H5.DATA.PAGINATION
+  name_zh: 分页
+  category: data
+  canonical_implementation:
+    component: MasterH5Pagination
+    import: '@shared/h5-ui'
+    file: src/shared/h5-ui/data/MasterH5Pagination.vue
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://vant-ui.github.io/vant/#/zh-CN/pagination
+  stability: stable
+  anti_patterns: []
+- capability_id: H5.DATA.EMPTY_STATE
+  name_zh: 空状态
+  category: data
+  canonical_implementation:
+    component: MasterH5EmptyState
+    import: '@shared/h5-ui'
+    file: src/shared/h5-ui/data/MasterH5EmptyState.vue
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://vant-ui.github.io/vant/#/zh-CN/empty
+  stability: stable
+  anti_patterns: []
+- capability_id: H5.DATA.READONLY_TABLE
+  name_zh: 只读表格
+  category: data
+  canonical_implementation:
+    component: MasterH5ReadonlyTable
+    import: '@shared/h5-ui'
+    file: src/shared/h5-ui/data/MasterH5ReadonlyTable.vue
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://vant-ui.github.io/vant/#/zh-CN/list
+  - https://vant-ui.github.io/vant/#/zh-CN/cell
+  stability: stable
+  anti_patterns: []
+- capability_id: H5.OVERLAY.DIALOG
+  name_zh: 对话框
+  category: overlay
+  canonical_implementation:
+    component: MasterH5Dialog
+    import: '@shared/h5-ui'
+    file: src/shared/h5-ui/overlay/MasterH5Dialog.vue
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://vant-ui.github.io/vant/#/zh-CN/dialog
+  stability: stable
+  anti_patterns: []
+- capability_id: H5.OVERLAY.POPOVER
+  name_zh: 气泡
+  category: overlay
+  canonical_implementation:
+    component: MasterH5Popover
+    import: '@shared/h5-ui'
+    file: src/shared/h5-ui/overlay/MasterH5Popover.vue
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://vant-ui.github.io/vant/#/zh-CN/popover
+  stability: stable
+  anti_patterns: []
+- capability_id: H5.OVERLAY.TOOLTIP
+  name_zh: 文字提示
+  category: overlay
+  canonical_implementation:
+    component: MasterH5Tooltip
+    import: '@shared/h5-ui'
+    file: src/shared/h5-ui/overlay/MasterH5Tooltip.vue
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://vant-ui.github.io/vant/#/zh-CN/popover
+  stability: stable
+  anti_patterns: []
+- capability_id: H5.FEEDBACK.TOAST
+  name_zh: 全局提示
+  category: feedback
+  canonical_implementation:
+    component: MasterH5Toast
+    import: '@shared/h5-ui'
+    file: src/shared/h5-ui/feedback/MasterH5Toast.vue
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://vant-ui.github.io/vant/#/zh-CN/toast
+  stability: stable
+  anti_patterns: []
+- capability_id: H5.FEEDBACK.MESSAGE
+  name_zh: 行内消息
+  category: feedback
+  canonical_implementation:
+    component: MasterH5Message
+    import: '@shared/h5-ui'
+    file: src/shared/h5-ui/feedback/MasterH5Message.vue
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://vant-ui.github.io/vant/#/zh-CN/notify
+  stability: stable
+  anti_patterns: []
+- capability_id: H5.FEEDBACK.LOADING
+  name_zh: 加载
+  category: feedback
+  canonical_implementation:
+    component: MasterH5Loading
+    import: '@shared/h5-ui'
+    file: src/shared/h5-ui/feedback/MasterH5Loading.vue
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://vant-ui.github.io/vant/#/zh-CN/loading
+  stability: stable
+  anti_patterns: []
+- capability_id: H5.FEEDBACK.PROGRESS
+  name_zh: 进度
+  category: feedback
+  canonical_implementation:
+    component: MasterH5Progress
+    import: '@shared/h5-ui'
+    file: src/shared/h5-ui/feedback/MasterH5Progress.vue
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://vant-ui.github.io/vant/#/zh-CN/progress
+  stability: stable
+  anti_patterns: []
+- capability_id: H5.LAYOUT.CARD
+  name_zh: 卡片
+  category: layout
+  canonical_implementation:
+    component: MasterH5Card
+    import: '@shared/h5-ui'
+    file: src/shared/h5-ui/layout/MasterH5Card.vue
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://vant-ui.github.io/vant/#/zh-CN/card
+  stability: stable
+  anti_patterns: []
+- capability_id: H5.LAYOUT.TABS
+  name_zh: 标签页
+  category: layout
+  canonical_implementation:
+    component: MasterH5Tabs
+    import: '@shared/h5-ui'
+    file: src/shared/h5-ui/layout/MasterH5Tabs.vue
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://vant-ui.github.io/vant/#/zh-CN/tabs
+  stability: stable
+  anti_patterns: []
+- capability_id: H5.NAV.STEPS
+  name_zh: 步骤条
+  category: nav
+  canonical_implementation:
+    component: MasterH5Steps
+    import: '@shared/h5-ui'
+    file: src/shared/h5-ui/nav/MasterH5Steps.vue
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://vant-ui.github.io/vant/#/zh-CN/steps
+  stability: stable
+  anti_patterns: []
+- capability_id: H5.FORM.FORM
+  name_zh: 表单容器
+  category: form
+  canonical_implementation:
+    component: MasterH5Form
+    import: '@shared/h5-ui'
+    file: src/shared/h5-ui/form/MasterH5Form.vue
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://vant-ui.github.io/vant/#/zh-CN/form
+  stability: stable
+  anti_patterns: []
+- capability_id: H5.FORM.FORM_ITEM
+  name_zh: 表单项
+  category: form
+  canonical_implementation:
+    component: MasterH5FormItem
+    import: '@shared/h5-ui'
+    file: src/shared/h5-ui/form/MasterH5FormItem.vue
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://vant-ui.github.io/vant/#/zh-CN/form
+  stability: stable
+  anti_patterns: []

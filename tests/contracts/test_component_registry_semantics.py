@@ -112,6 +112,63 @@ class DefaultComponentLibraryTests(unittest.TestCase):
             )
 
 
+class DefaultH5ComponentLibraryTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.seed = _load_seed("default-h5-component-library.yaml")
+        cls.components = cls.seed["components"]
+        cls.by_id = {c["capability_id"]: c for c in cls.components}
+
+    def test_seed_envelope(self) -> None:
+        self.assertEqual(self.seed["document_type"], "default-h5-component-library")
+        self.assertEqual(self.seed["schema_version"], 1)
+        self.assertIn("Vant", self.seed["description"])
+
+    def test_library_meets_minimum_coverage(self) -> None:
+        self.assertGreaterEqual(len(self.components), 25)
+        present = {c["category"] for c in self.components}
+        self.assertTrue(present <= ALLOWED_CATEGORIES)
+
+    def test_every_capability_id_matches_pattern_and_is_unique(self) -> None:
+        ids = [c["capability_id"] for c in self.components]
+        for cid in ids:
+            self.assertRegex(cid, CAPABILITY_RE, f"bad capability_id shape: {cid}")
+            self.assertTrue(cid.startswith("H5."), f"H5 capability_id must start with H5.: {cid}")
+        self.assertEqual(len(ids), len(set(ids)), "duplicate capability_id in H5 default library")
+
+    def test_every_entry_has_required_fields_and_valid_category(self) -> None:
+        for component in self.components:
+            for field in ("capability_id", "name_zh", "category", "canonical_implementation"):
+                self.assertIn(field, component, f"{component.get('capability_id')} missing {field}")
+            self.assertIn(component["category"], ALLOWED_CATEGORIES)
+            impl = component["canonical_implementation"]
+            self.assertIn("component", impl)
+            self.assertIn("file", impl)
+            self.assertIn("import", impl)
+
+    def test_seed_includes_pr5_dual_path_fields(self) -> None:
+        for component in self.components:
+            with self.subTest(cid=component["capability_id"]):
+                self.assertIn("spec_source", component)
+                self.assertEqual(component["spec_source"], "vendor_ref")
+                refs = component.get("vendor_api_ref")
+                self.assertIsInstance(refs, list)
+                self.assertTrue(refs, f"{component['capability_id']} vendor_ref requires vendor_api_ref")
+                for ref in refs:
+                    self.assertTrue(ref.startswith("https://vant-ui.github.io/vant/"), ref)
+                self.assertIn("stability", component)
+                self.assertIn(component["stability"], {"stable", "beta", "experimental", "deprecated"})
+                self.assertIsInstance(component.get("anti_patterns"), list)
+
+    def test_canonical_implementation_uses_h5_master_wrapper_naming(self) -> None:
+        for component in self.components:
+            self.assertTrue(
+                component["canonical_implementation"]["component"].startswith("MasterH5"),
+                f"{component['capability_id']} H5 canonical implementation not a MasterH5* wrapper",
+            )
+            self.assertIn("h5-ui", component["canonical_implementation"]["file"])
+
+
 class ComponentRegistrySchemaTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:

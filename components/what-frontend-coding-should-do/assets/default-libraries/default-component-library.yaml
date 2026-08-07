@@ -36,7 +36,7 @@ components:
   - inline_font_size
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/TYPOGRAPHY.PAGE_TITLE
+  - https://ant.design/components/typography
   stability: stable
   anti_patterns:
   - page_local_h1_override
@@ -56,7 +56,7 @@ components:
   - h3
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/TYPOGRAPHY.SECTION_TITLE
+  - https://ant.design/components/typography
   stability: stable
   anti_patterns: []
 - capability_id: TYPOGRAPHY.DESCRIPTION
@@ -75,7 +75,7 @@ components:
   - helper
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/TYPOGRAPHY.DESCRIPTION
+  - https://ant.design/components/typography
   stability: stable
   anti_patterns: []
 - capability_id: CONTROL.BUTTON
@@ -110,7 +110,7 @@ components:
   - inline_style_color
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/CONTROL.BUTTON
+  - https://ant.design/components/button
   stability: stable
   anti_patterns:
   - div_button
@@ -134,7 +134,7 @@ components:
   - page_local_checkbox_css
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/CONTROL.CHECKBOX
+  - https://ant.design/components/checkbox
   stability: stable
   anti_patterns:
   - raw_input_checkbox_in_business_page
@@ -154,7 +154,7 @@ components:
   - disabled
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/CONTROL.RADIO_GROUP
+  - https://ant.design/components/radio
   stability: stable
   anti_patterns: []
 - capability_id: CONTROL.SWITCH
@@ -172,7 +172,7 @@ components:
   - disabled
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/CONTROL.SWITCH
+  - https://ant.design/components/switch
   stability: stable
   anti_patterns: []
 - capability_id: CONTROL.INPUT
@@ -199,7 +199,7 @@ components:
   - inline_width_style
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/CONTROL.INPUT
+  - https://ant.design/components/input
   stability: stable
   anti_patterns:
   - raw_input_in_business_page
@@ -220,7 +220,7 @@ components:
   - disabled
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/CONTROL.NUMBER_INPUT
+  - https://ant.design/components/input-number
   stability: stable
   anti_patterns: []
 - capability_id: CONTROL.TEXTAREA
@@ -239,7 +239,7 @@ components:
   - disabled
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/CONTROL.TEXTAREA
+  - https://ant.design/components/input
   stability: stable
   anti_patterns: []
 - capability_id: CONTROL.SELECT
@@ -262,7 +262,7 @@ components:
   - disabled
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/CONTROL.SELECT
+  - https://ant.design/components/select
   stability: stable
   anti_patterns: []
 - capability_id: CONTROL.CASCADER
@@ -281,7 +281,7 @@ components:
   - disabled
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/CONTROL.CASCADER
+  - https://ant.design/components/cascader
   stability: stable
   anti_patterns: []
 - capability_id: CONTROL.DATE_PICKER
@@ -307,7 +307,7 @@ components:
   - page_local_date_format
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/CONTROL.DATE_PICKER
+  - https://ant.design/components/date-picker
   stability: stable
   anti_patterns:
   - native_date_input_in_business_page
@@ -326,7 +326,7 @@ components:
   - disabled
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/CONTROL.DATE_RANGE_PICKER
+  - https://ant.design/components/date-picker
   stability: stable
   anti_patterns: []
 - capability_id: CONTROL.TIME_PICKER
@@ -342,7 +342,7 @@ components:
   - disabled
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/CONTROL.TIME_PICKER
+  - https://ant.design/components/time-picker
   stability: stable
   anti_patterns: []
 - capability_id: CONTROL.FILE_UPLOAD
@@ -368,7 +368,7 @@ components:
   - unbounded_file_size
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/CONTROL.FILE_UPLOAD
+  - https://ant.design/components/upload
   stability: stable
   anti_patterns:
   - raw_input_file_in_business_page
@@ -432,7 +432,7 @@ components:
   - disabled
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/CONTROL.TAG_INPUT
+  - https://ant.design/components/select
   stability: stable
   anti_patterns: []
 - capability_id: CONTROL.SLIDER
@@ -448,7 +448,7 @@ components:
   - disabled
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/CONTROL.SLIDER
+  - https://ant.design/components/slider
   stability: stable
   anti_patterns: []
 - capability_id: CONTROL.TRANSFER
@@ -463,7 +463,7 @@ components:
   - disabled
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/CONTROL.TRANSFER
+  - https://ant.design/components/transfer
   stability: stable
   anti_patterns: []
 - capability_id: DATA.STATUS_BADGE
@@ -497,7 +497,7 @@ components:
     file: src/shared/ui/data/MasterStatusBadgeReadonly.vue
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/DATA.STATUS_BADGE
+  - https://ant.design/components/badge
   stability: stable
   anti_patterns: []
 - capability_id: DATA.AVATAR
@@ -517,7 +517,7 @@ components:
   - lg
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/DATA.AVATAR
+  - https://ant.design/components/avatar
   stability: stable
   anti_patterns: []
 - capability_id: DATA.TAG
@@ -539,7 +539,7 @@ components:
   - disabled
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/DATA.TAG
+  - https://ant.design/components/tag
   stability: stable
   anti_patterns: []
 - capability_id: DATA.DESCRIPTION_LIST
@@ -554,7 +554,7 @@ components:
   - vertical
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/DATA.DESCRIPTION_LIST
+  - https://ant.design/components/descriptions
   stability: stable
   anti_patterns: []
 - capability_id: DATA.PAGINATION
@@ -569,7 +569,7 @@ components:
   - disabled
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/DATA.PAGINATION
+  - https://ant.design/components/pagination
   stability: stable
   anti_patterns: []
 - capability_id: DATA.EMPTY_STATE
@@ -586,7 +586,7 @@ components:
   - forbidden
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/DATA.EMPTY_STATE
+  - https://ant.design/components/empty
   stability: stable
   anti_patterns: []
 - capability_id: DATA.READONLY_TABLE
@@ -611,7 +611,7 @@ components:
   - inline_column_width
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/DATA.READONLY_TABLE
+  - https://ant.design/components/table
   stability: stable
   anti_patterns:
   - page_local_table_css
@@ -662,7 +662,7 @@ components:
   - error
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/DATA.TREE
+  - https://ant.design/components/tree
   stability: stable
   anti_patterns: []
 - capability_id: DATA.PDF_VIEWER
@@ -757,7 +757,7 @@ components:
   - closing
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/OVERLAY.DIALOG
+  - https://ant.design/components/modal
   stability: stable
   anti_patterns: []
 - capability_id: OVERLAY.DRAWER
@@ -778,7 +778,7 @@ components:
   - closing
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/OVERLAY.DRAWER
+  - https://ant.design/components/drawer
   stability: stable
   anti_patterns: []
 - capability_id: OVERLAY.POPOVER
@@ -796,7 +796,7 @@ components:
   - open
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/OVERLAY.POPOVER
+  - https://ant.design/components/popover
   stability: stable
   anti_patterns: []
 - capability_id: OVERLAY.TOOLTIP
@@ -811,7 +811,7 @@ components:
   - open
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/OVERLAY.TOOLTIP
+  - https://ant.design/components/tooltip
   stability: stable
   anti_patterns: []
 - capability_id: OVERLAY.CONFIRM
@@ -830,7 +830,7 @@ components:
   - open
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/OVERLAY.CONFIRM
+  - https://ant.design/components/popconfirm
   stability: stable
   anti_patterns: []
 - capability_id: FEEDBACK.TOAST
@@ -851,7 +851,7 @@ components:
   - leaving
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/FEEDBACK.TOAST
+  - https://ant.design/components/message
   stability: stable
   anti_patterns: []
 - capability_id: FEEDBACK.MESSAGE
@@ -868,7 +868,7 @@ components:
   - danger
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/FEEDBACK.MESSAGE
+  - https://ant.design/components/message
   stability: stable
   anti_patterns: []
 - capability_id: FEEDBACK.LOADING
@@ -884,7 +884,7 @@ components:
   - skeleton
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/FEEDBACK.LOADING
+  - https://ant.design/components/spin
   stability: stable
   anti_patterns: []
 - capability_id: FEEDBACK.PROGRESS
@@ -903,7 +903,7 @@ components:
   - error
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/FEEDBACK.PROGRESS
+  - https://ant.design/components/progress
   stability: stable
   anti_patterns: []
 - capability_id: LAYOUT.PAGE_CONTAINER
@@ -919,7 +919,7 @@ components:
   - scrollable
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/LAYOUT.PAGE_CONTAINER
+  - https://ant.design/components/layout
   stability: stable
   anti_patterns: []
 - capability_id: LAYOUT.CARD
@@ -935,7 +935,7 @@ components:
   - shadowless
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/LAYOUT.CARD
+  - https://ant.design/components/card
   stability: stable
   anti_patterns: []
 - capability_id: LAYOUT.TABS
@@ -954,7 +954,7 @@ components:
   - disabled
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/LAYOUT.TABS
+  - https://ant.design/components/tabs
   stability: stable
   anti_patterns: []
 - capability_id: LAYOUT.SPLIT_PANE
@@ -969,7 +969,7 @@ components:
   - vertical
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/LAYOUT.SPLIT_PANE
+  - https://ant.design/components/splitter
   stability: stable
   anti_patterns: []
 - capability_id: NAV.BREADCRUMB
@@ -983,7 +983,7 @@ components:
   - hardcoded_route_path
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/NAV.BREADCRUMB
+  - https://ant.design/components/breadcrumb
   stability: stable
   anti_patterns:
   - hardcoded_route_path
@@ -1003,7 +1003,7 @@ components:
   - disabled
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/NAV.MENU
+  - https://ant.design/components/menu
   stability: stable
   anti_patterns: []
 - capability_id: NAV.STEPS
@@ -1020,7 +1020,7 @@ components:
   - error
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/NAV.STEPS
+  - https://ant.design/components/steps
   stability: stable
   anti_patterns: []
 - capability_id: FORM.FORM
@@ -1043,7 +1043,7 @@ components:
   - api_response_bound_to_form_model
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/FORM.FORM
+  - https://ant.design/components/form
   stability: stable
   anti_patterns:
   - api_response_bound_to_form_model
@@ -1061,7 +1061,7 @@ components:
   - disabled
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/FORM.FORM_ITEM
+  - https://ant.design/components/form
   stability: stable
   anti_patterns: []
 - capability_id: FORM.FORM_SECTION
@@ -1073,6 +1073,6 @@ components:
     file: src/shared/ui/form/MasterFormSection.vue
   spec_source: vendor_ref
   vendor_api_ref:
-  - https://pomaster.local/docs/ui/FORM.FORM_SECTION
+  - https://ant.design/components/form
   stability: stable
   anti_patterns: []

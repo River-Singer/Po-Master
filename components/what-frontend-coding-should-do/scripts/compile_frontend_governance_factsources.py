@@ -188,6 +188,12 @@ _VENDOR_PACKAGES: dict[str, str] = {
 # default standard library instead of a single TODO placeholder.
 DEFAULT_LIBRARIES_DIR = COMPONENT_ROOT / "assets" / "default-libraries"
 
+# PR6: project type inference from package.json dependency markers.
+# Web markers mean the B端 (Ant Design) seed should be injected; H5 markers mean
+# the C端 (Vant) seed should also be injected. No markers -> default to web.
+_WEB_MARKERS = {"antd", "ant-design-vue", "@ant-design/icons", "@ant-design/cssinjs"}
+_H5_MARKERS = {"vant", "@vant/touch-emulator"}
+
 
 class GovernanceError(ValueError):
     """Raised when governance factsource derivation or validation fails."""
@@ -205,8 +211,8 @@ def _load_seed(filename: str) -> dict[str, Any]:
     return data
 
 
-def _load_component_seed() -> dict[str, Any]:
-    """Load the default-component-library.yaml seed preserving YAML 1.1 bool literals.
+def _load_component_seed_with_preserved_bools(filename: str) -> dict[str, Any]:
+    """Load a component seed YAML while preserving YAML 1.1 bool literals.
 
     YAML 1.1 treats ``on`` / ``off`` as booleans, but component states like
     "off" / "on" must remain strings. We use a loader that only resolves the
@@ -214,7 +220,7 @@ def _load_component_seed() -> dict[str, Any]:
     the dumper-side quoting so the seed round-trips faithfully.
     """
     import copy  # local import to avoid adding at top for this narrow case
-    path = DEFAULT_LIBRARIES_DIR / "default-component-library.yaml"
+    path = DEFAULT_LIBRARIES_DIR / filename
     class ComponentSeedLoader(yaml.SafeLoader):
         pass
     ComponentSeedLoader.yaml_implicit_resolvers = copy.deepcopy(yaml.SafeLoader.yaml_implicit_resolvers)
@@ -236,6 +242,16 @@ def _load_component_seed() -> dict[str, Any]:
     return data
 
 
+def _load_component_seed() -> dict[str, Any]:
+    """Load the B端 default-component-library.yaml seed."""
+    return _load_component_seed_with_preserved_bools("default-component-library.yaml")
+
+
+def _load_h5_component_seed() -> dict[str, Any]:
+    """Load the C端 default-h5-component-library.yaml seed."""
+    return _load_component_seed_with_preserved_bools("default-h5-component-library.yaml")
+
+
 def load_default_components() -> list[dict[str, Any]]:
     """Return the default standard component library (seed for component-registry).
 
@@ -246,6 +262,19 @@ def load_default_components() -> list[dict[str, Any]]:
     components = seed.get("components")
     if not isinstance(components, list):
         raise GovernanceError("default-component-library.yaml 缺少 components 数组")
+    return components
+
+
+def load_default_h5_components() -> list[dict[str, Any]]:
+    """Return the default C端 H5 component library (seed for component-registry).
+
+    Public so the H5 seed can be injected alongside the B端 seed when the project
+    is inferred to target H5.
+    """
+    seed = _load_h5_component_seed()
+    components = seed.get("components")
+    if not isinstance(components, list):
+        raise GovernanceError("default-h5-component-library.yaml 缺少 components 数组")
     return components
 
 
@@ -584,6 +613,22 @@ def _read_package_json_deps(root: Path) -> dict[str, str]:
     return deps
 
 
+def _detect_frontend_targets(root: Path) -> set[str]:
+    """Infer frontend target platforms from package.json dependencies.
+
+    Web markers (antd / ant-design-vue / @ant-design/*) signal a B端 WEB target.
+    H5 markers (vant / @vant/*) signal a C端 H5 target. Projects without any
+    markers default to web so the B端 seed is always available.
+    """
+    deps = _read_package_json_deps(root)
+    targets: set[str] = set()
+    if any(dep in _WEB_MARKERS for dep in deps):
+        targets.add("web")
+    if any(dep in _H5_MARKERS for dep in deps):
+        targets.add("h5")
+    return targets or {"web"}
+
+
 def _derive_vendor_adapters(baseline_sha: str, root: Path) -> dict[str, Any]:
     """Derive vendor-adapter-registry entries from package.json deps.
 
@@ -752,23 +797,28 @@ def _scaffold_formatter_registry(baseline_sha: str) -> dict[str, Any]:
     }
 
 
-def _scaffold_component_registry(baseline_sha: str) -> dict[str, Any]:
-    """Seed component-registry (static dictionary) from the default component library.
+def _scaffold_component_registry(baseline_sha: str, root: Path) -> dict[str, Any]:
+    """Seed component-registry (static dictionary) from the default component libraries.
 
-    The default library (assets/default-libraries/default-component-library.yaml)
-    is the package-level seed of approved standard components
-    (doc/.archive/log-20260730.md section 2). The compiler stamps
-    ``blueprint_sha256``; the project may extend/override entries in its own
-    ``component-registry.yaml``. Seeding here means the planner gate (which is
-    fail-closed on a missing component-registry) now opens with a real dictionary
-    instead of a single TODO placeholder, and Screen Blueprint region.component
-    references can be validated against a non-empty registry from the start.
+    The B端 library (default-component-library.yaml) is always injected for web
+    targets. The C端 H5 library (default-h5-component-library.yaml) is merged in
+    when ``_detect_frontend_targets`` finds a vant / @vant dependency. The
+    ``H5.`` prefix on H5 capability_ids prevents collisions with the B端 set.
+    The compiler stamps ``blueprint_sha256``; the project may extend/override entries
+    in its own ``component-registry.yaml``. Seeding here means the planner gate
+    (which is fail-closed on a missing component-registry) now opens with a real
+    dictionary instead of a single TODO placeholder, and Screen Blueprint
+    region.component references can be validated against a non-empty registry from
+    the start.
     """
+    components = load_default_components()
+    if "h5" in _detect_frontend_targets(root):
+        components = components + load_default_h5_components()
     return {
         "schema_version": 1,
         "document_type": "component-registry",
         "blueprint_sha256": baseline_sha,
-        "components": load_default_components(),
+        "components": components,
     }
 
 
@@ -2083,7 +2133,7 @@ def compile_governance_factsources(root: Path) -> dict[str, dict[str, Any]]:
         "outputs/frontend/10_planned/api-error-mapping.yaml": _scaffold_api_error_mapping(baseline_sha),
         "outputs/frontend/10_planned/mock-contract.yaml": _scaffold_mock_contract(baseline_sha),
         "outputs/frontend/10_planned/formatter-registry.yaml": _scaffold_formatter_registry(baseline_sha),
-        "outputs/frontend/10_planned/component-registry.yaml": _scaffold_component_registry(baseline_sha),
+        "outputs/frontend/10_planned/component-registry.yaml": _scaffold_component_registry(baseline_sha, root),
         "outputs/frontend/10_planned/pattern-registry.yaml": _scaffold_pattern_registry(baseline_sha),
         "outputs/frontend/10_planned/style-ownership-registry.yaml": _scaffold_style_ownership_registry(baseline_sha),
     }

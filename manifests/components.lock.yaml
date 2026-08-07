@@ -570,22 +570,24 @@
       {
         "path": "components/what-frontend-coding-should-do/assets/default-libraries",
         "allowed": [
+          "default-action-placement.yaml",
           "default-component-library.yaml",
-          "high-risk-component-list.yaml",
+          "default-h5-component-library.yaml",
+          "default-page-anatomy.yaml",
+          "default-page-templates.yaml",
           "default-pattern-library.yaml",
           "default-style-ownership.yaml",
-          "default-page-templates.yaml",
-          "default-page-anatomy.yaml",
-          "default-action-placement.yaml"
+          "high-risk-component-list.yaml"
         ],
         "required": [
+          "default-action-placement.yaml",
           "default-component-library.yaml",
-          "high-risk-component-list.yaml",
+          "default-h5-component-library.yaml",
+          "default-page-anatomy.yaml",
+          "default-page-templates.yaml",
           "default-pattern-library.yaml",
           "default-style-ownership.yaml",
-          "default-page-templates.yaml",
-          "default-page-anatomy.yaml",
-          "default-action-placement.yaml"
+          "high-risk-component-list.yaml"
         ]
       },
       {

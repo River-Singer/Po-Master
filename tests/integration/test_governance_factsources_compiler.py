@@ -104,6 +104,15 @@ class _Fixture:
     def write_package_json(self, deps=None) -> None:
         (self.root / "package.json").write_text(json.dumps({"dependencies": deps if deps is not None else {"ag-grid-vue3": "31.0.0", "element-plus": "2.7.0", "vite": "5.0.0"}}), encoding="utf-8")
 
+    def write_frontend_targets(self, *, web: bool = True, h5: bool = False) -> None:
+        """Write a package.json that signals web and/or H5 targets via dependency markers."""
+        deps: dict[str, str] = {}
+        if web:
+            deps["antd"] = "6.5.3"
+        if h5:
+            deps["vant"] = "4.9.24"
+        self.write_package_json(deps)
+
     def write_src(self, dirs=("app", "pages", "features", "shared", "entities")) -> None:
         for name in dirs:
             (self.root / "src" / name).mkdir(parents=True, exist_ok=True)
@@ -951,6 +960,73 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         self.assertEqual(button["vendor_api_ref"], ["https://example.com/button"])
         self.assertEqual(button["stability"], "stable")
         self.assertEqual(button["anti_patterns"], ["inline_style"])
+
+    # --- PR6: H5 default seed library ------------------------------------
+
+    def test_h5_seed_included_when_vant_present(self) -> None:
+        # A project marked as web+H5 gets both B端 and C端 seed components.
+        self.fixture.write_frontend_targets(web=True, h5=True)
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        caps = {c.get("capability_id") for c in docs[
+            "outputs/frontend/10_planned/component-registry.yaml"]["components"]}
+        self.assertIn("CONTROL.BUTTON", caps)
+        self.assertIn("H5.CONTROL.BUTTON", caps)
+
+    def test_h5_seed_excluded_for_web_only(self) -> None:
+        # A pure web project should not get H5-prefixed seed entries.
+        self.fixture.write_frontend_targets(web=True, h5=False)
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        caps = {c.get("capability_id") for c in docs[
+            "outputs/frontend/10_planned/component-registry.yaml"]["components"]}
+        self.assertIn("CONTROL.BUTTON", caps)
+        self.assertFalse(any(str(c).startswith("H5.") for c in caps))
+
+    def test_h5_component_registry_validates(self) -> None:
+        # The merged component-registry (web+H5) must pass schema validation.
+        self.fixture.write_frontend_targets(web=True, h5=True)
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        reg = docs["outputs/frontend/10_planned/component-registry.yaml"]
+        contracts = json.loads((SCHEMA_ROOT / "document-contracts.json").read_text(encoding="utf-8"))
+        vspec = importlib.util.spec_from_file_location("validate_frontend_delivery", VALIDATOR)
+        vmod = importlib.util.module_from_spec(vspec)
+        vspec.loader.exec_module(vmod)
+        errors = vmod.validate_document("component-registry", reg, contracts)
+        self.assertEqual(errors, [], f"validation failed: {errors}")
+
+    def test_h5_vendor_api_ref_required(self) -> None:
+        # H5 seed entries follow the same PR5 dual-path contract: vendor_ref entries
+        # must carry a non-empty vendor_api_ref list.
+        self.fixture.write_frontend_targets(web=True, h5=True)
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        for c in docs["outputs/frontend/10_planned/component-registry.yaml"]["components"]:
+            if str(c.get("capability_id", "")).startswith("H5.") and c.get("spec_source") == "vendor_ref":
+                self.assertIsInstance(c.get("vendor_api_ref"), list)
+                self.assertTrue(c["vendor_api_ref"], c.get("capability_id"))
+
+    def test_merge_preserving_keeps_human_components_with_h5_seed(self) -> None:
+        # Human-added components survive re-prepare even when the H5 seed is injected.
+        self.fixture.write_frontend_targets(web=True, h5=True)
+        self.fixture.write_src()
+        first = self.module.compile_governance_factsources(self.fixture.root)
+        reg = first["outputs/frontend/10_planned/component-registry.yaml"]
+        reg["components"].append({
+            "capability_id": "CONTROL.MASTER_DROPDOWN",
+            "id": "MasterDropdown",
+            "name_zh": "下拉",
+            "category": "control",
+            "spec_source": "vendor_ref",
+            "vendor_api_ref": ["https://example.com/dropdown"],
+            "stability": "stable",
+            "anti_patterns": [],
+        })
+        self.fixture.governance_path("component-registry.yaml").write_text(
+            json.dumps(reg, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+        second = self.module.compile_governance_factsources(self.fixture.root)
+        caps = {c.get("capability_id") for c in second[
+            "outputs/frontend/10_planned/component-registry.yaml"]["components"]}
+        self.assertIn("CONTROL.MASTER_DROPDOWN", caps)
+        self.assertIn("H5.CONTROL.BUTTON", caps)
 
     # --- missing upstream ------------------------------------------------
 
