@@ -2536,6 +2536,82 @@
           "BLOCKED"
         ]
       }
+    },
+    "i18n-requirements": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "blueprint_sha256",
+        "requirements"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "i18n-requirements"
+        ],
+        "requirements[].status": [
+          "UNASSESSED",
+          "DRAFT",
+          "PROPOSED",
+          "POC_REQUIRED",
+          "REVIEW_READY",
+          "APPROVED",
+          "CONDITIONAL",
+          "BLOCKED",
+          "DEPRECATED",
+          "SUPERSEDED"
+        ],
+        "requirements[].category": [
+          "locale-identification",
+          "copy-key-management",
+          "icu-messageformat",
+          "datetime-timezone",
+          "number-currency-unit",
+          "list-collator-search",
+          "rtl-bidi",
+          "text-expansion-layout",
+          "cultural-adaptation",
+          "translation-workflow",
+          "ssr-hydration",
+          "third-party-sdk"
+        ],
+        "requirements[].scope": [
+          "page",
+          "action",
+          "component",
+          "api",
+          "field",
+          "shared",
+          "app"
+        ]
+      }
+    },
+    "i18n-scan-results": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "blueprint_sha256",
+        "overall_status",
+        "categories"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "i18n-scan-results"
+        ],
+        "overall_status": [
+          "NOT_RUN",
+          "PASS",
+          "WARNING",
+          "BLOCKED"
+        ],
+        "categories[].status": [
+          "NOT_RUN",
+          "PASS",
+          "WARNING",
+          "BLOCKED"
+        ]
+      }
     }
   }
 }

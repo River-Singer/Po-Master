@@ -227,7 +227,7 @@ P2 表示默认注入优先级较低，不表示协议中的 MUST 可以忽略�
 | 35 | P2 | `universal:mock-protocol` | `35-mock-protocol.md` | 契约 Mock、异常、大数据和启停 |
 | 36 | P2 | `universal:feature-flag-protocol` | `36-feature-flag-protocol.md` | 功能开关、灰度、关闭态和清理 |
 | 37 | P2 | `universal:browser-device-compatibility-protocol` | `37-browser-device-compatibility-protocol.md` | 浏览器、设备、分辨率和缩放矩阵 |
-| 38 | P2 | `universal:internationalization-protocol` | `38-internationalization-protocol.md` | i18n、日期、数字、币种、单位和枚举 |
+| 38 | P2 | `universal:internationalization-protocol` | `38-internationalization-protocol.md` | i18n、locale、RTL、格式化、文案外置、ICU、翻译工作流、SSR hydration、第三方 SDK 本地化 |
 | 39 | P2 | `universal:copywriting-protocol` | `39-copywriting-protocol.md` | 按钮、确认、错误、空态和风险文案 |
 | 40 | P2 | `universal:analytics-protocol` | `40-analytics-protocol.md` | 行为事件、字段、时机、去重和隐私 |
 | 41 | P2 | `universal:design-handoff-protocol` | `41-design-handoff-protocol.md` | 设计状态、组件来源、视口和验收交付 |

@@ -134,6 +134,7 @@ OUTPUTS: dict[str, str] = {
     "outputs/frontend/10_planned/formatter-registry.yaml": "formatter-registry",
     "outputs/frontend/10_planned/observability-requirements.yaml": "observability-requirements",
     "outputs/frontend/10_planned/security-requirements.yaml": "security-requirements",
+    "outputs/frontend/10_planned/i18n-requirements.yaml": "i18n-requirements",
 }
 
 # State dimension -> state-ownership category (10-class model: log-20260730
@@ -1535,6 +1536,227 @@ def _derive_security_requirements(baseline_sha: str, root: Path) -> dict[str, An
     }
 
 
+# --- PR3: i18n-requirements producer (§12 非功能需求与运行边界) ------------------
+#
+# Project-level i18n governance: per-page / per-action / per-api / per-component /
+# global requirement rows covering the 12 i18n dimensions from
+# `38-internationalization-protocol.md`. Owner / priority / status are left for
+# human fill; merge-preserving keeps them on re-prepare.
+
+_I18N_DIMENSIONS: tuple[str, ...] = (
+    "locale-identification",
+    "copy-key-management",
+    "icu-messageformat",
+    "datetime-timezone",
+    "number-currency-unit",
+    "list-collator-search",
+    "rtl-bidi",
+    "text-expansion-layout",
+    "cultural-adaptation",
+    "translation-workflow",
+    "ssr-hydration",
+    "third-party-sdk",
+)
+
+
+def _derive_i18n_requirements(baseline_sha: str, root: Path) -> dict[str, Any]:
+    """Derive i18n-requirements from Screen Blueprint pages/actions/APIs.
+
+    Seeds per-page requirements for the dimensions that are typically page
+    scoped, per-action and per-api items for dimensions tied to actions or API
+    calls, plus per-component and global requirements. The human fills owner,
+    priority and status; merge-preserving keeps them on re-prepare.
+    """
+    requirements: list[dict[str, Any]] = []
+    seen: set[str] = set()
+
+    def _add(req_id: str, scope: str, scope_id: str, category: str, description: str) -> None:
+        if req_id in seen:
+            return
+        seen.add(req_id)
+        requirements.append({
+            "id": req_id,
+            "scope": scope,
+            "scope_id": scope_id,
+            "category": category,
+            "description": description,
+            "status": "PROPOSED",
+            "priority": "TODO",
+            "owner": "TODO",
+        })
+
+    # Per-page / per-action / per-api / per-component from Screen Blueprints.
+    for page_id, blueprint_doc in _screen_blueprint_pages(root).items():
+        page = blueprint_doc.get("page", {}) if isinstance(blueprint_doc.get("page"), dict) else {}
+        page_label = page.get("id") or page_id
+        # I18N-01 page locale policy
+        _add(
+            f"I18N.PAGE.{page_label}.LOCALE",
+            "page",
+            page_label,
+            "locale-identification",
+            f"页面 {page_label} 必须声明支持的 locale 列表、默认 locale、回退链和 locale 切换策略。",
+        )
+        # I18N-02 page copy key namespace
+        _add(
+            f"I18N.PAGE.{page_label}.KEYS",
+            "page",
+            page_label,
+            "copy-key-management",
+            f"页面 {page_label} 必须使用命名空间隔离的翻译 key，禁止硬编码自然语言文本。",
+        )
+        # I18N-04 page datetime/timezone policy
+        _add(
+            f"I18N.PAGE.{page_label}.DATETIME",
+            "page",
+            page_label,
+            "datetime-timezone",
+            f"页面 {page_label} 必须使用 Formatter Registry 输出日期/时间/相对时间，并显式指定时区。",
+        )
+        # I18N-07 page RTL/BiDi policy
+        _add(
+            f"I18N.PAGE.{page_label}.RTL",
+            "page",
+            page_label,
+            "rtl-bidi",
+            f"页面 {page_label} 必须根据当前 locale 设置 HTML dir，使用 CSS logical properties 并处理 RTL 镜像。",
+        )
+        # I18N-08 page text expansion/layout
+        _add(
+            f"I18N.PAGE.{page_label}.LAYOUT",
+            "page",
+            page_label,
+            "text-expansion-layout",
+            f"页面 {page_label} 必须为长文本膨胀（1.3-1.5 倍）预留空间，定义换行/截断策略。",
+        )
+        # I18N-10 page translation workflow completeness
+        _add(
+            f"I18N.PAGE.{page_label}.WORKFLOW",
+            "page",
+            page_label,
+            "translation-workflow",
+            f"页面 {page_label} 新增 key 必须伴随 source 文案，缺失 key 必须回退到 source 语言并告警。",
+        )
+        # I18N-11 page SSR hydration consistency
+        _add(
+            f"I18N.PAGE.{page_label}.SSR",
+            "page",
+            page_label,
+            "ssr-hydration",
+            f"页面 {page_label} SSR 首屏 locale 必须由服务端确定并序列化；hydration 前后文案/格式必须一致。",
+        )
+        # I18N-12 page third-party SDK locale matrix
+        _add(
+            f"I18N.PAGE.{page_label}.VENDOR",
+            "page",
+            page_label,
+            "third-party-sdk",
+            f"页面 {page_label} 必须登记第三方组件/图表/编辑器的 locale 配置与 RTL 支持能力。",
+        )
+        for action_entry in page.get("actions", []) or []:
+            if not isinstance(action_entry, dict):
+                continue
+            action_id = blueprint_action_id(action_entry)
+            if not action_id:
+                continue
+            # I18N-02 action copy keys
+            _add(
+                f"I18N.ACTION.{action_id}.KEYS",
+                "action",
+                action_id,
+                "copy-key-management",
+                f"动作 {action_id} 的文案必须使用命名 key，禁止用中文/英文文案或位置占位符做逻辑判断。",
+            )
+            # I18N-03 action ICU plural/select
+            _add(
+                f"I18N.ACTION.{action_id}.ICU",
+                "action",
+                action_id,
+                "icu-messageformat",
+                f"动作 {action_id} 涉及的计数/状态选择必须使用 ICU MessageFormat 并包含 other 分支。",
+            )
+            # I18N-06 action list/collator usage
+            _add(
+                f"I18N.ACTION.{action_id}.LIST",
+                "action",
+                action_id,
+                "list-collator-search",
+                f"动作 {action_id} 的列表展示/排序/搜索必须使用 locale-aware 工具。",
+            )
+        for req in page.get("api_requirements", []) or []:
+            req_id = req.get("id") if isinstance(req, dict) else str(req)
+            if not req_id:
+                continue
+            # I18N-04 API datetime/timezone semantics
+            _add(
+                f"I18N.API.{req_id}.DATETIME",
+                "api",
+                req_id,
+                "datetime-timezone",
+                f"API {req_id} 的日期/时间字段必须携带明确时区语义，前端按 Formatter Registry 显示。",
+            )
+            # I18N-05 API number/currency/unit formatting
+            _add(
+                f"I18N.API.{req_id}.NUMBER",
+                "api",
+                req_id,
+                "number-currency-unit",
+                f"API {req_id} 的金额/数字/单位字段须使用 ISO 4217 / CLDR unit，前端按 Formatter Registry 显示。",
+            )
+            # I18N-06 API list/collator
+            _add(
+                f"I18N.API.{req_id}.LIST",
+                "api",
+                req_id,
+                "list-collator-search",
+                f"API {req_id} 返回的列表/排序字段须按用户 locale 处理，禁止默认字节序排序。",
+            )
+            # I18N-12 API backend error key mapping
+            _add(
+                f"I18N.API.{req_id}.VENDOR",
+                "api",
+                req_id,
+                "third-party-sdk",
+                f"API {req_id} 的后端错误 message 必须映射为翻译 key，禁止直接展示原始 message。",
+            )
+        # I18N-09 page cultural adaptation (illustrations/icons/holidays/units)
+        _add(
+            f"I18N.PAGE.{page_label}.CULTURE",
+            "page",
+            page_label,
+            "cultural-adaptation",
+            f"页面 {page_label} 的图片/图标/节日/单位/数字系统必须做 locale 适配审查。",
+        )
+
+    # Per-component global requirements: copy keys, RTL, ICU, expansion are
+    # component-level concerns by default.
+    for category in _I18N_DIMENSIONS:
+        _add(
+            f"I18N.COMPONENT.{category.upper().replace('-', '_')}",
+            "component",
+            "shared",
+            category,
+            f"公共组件 {category} 治理：内置文案外置、RTL 兼容、logical properties、图标翻转和可本地化空态。",
+        )
+
+    # Shared / project-level requirements.
+    for category in _I18N_DIMENSIONS:
+        _add(
+            f"I18N.SHARED.{category.upper().replace('-', '_')}",
+            "shared",
+            "project",
+            category,
+            f"项目级 {category} 治理：策略、检查点、工具接入和异常审批必须文档化，变更走受控流程。",
+        )
+
+    return {
+        "schema_version": 1,
+        "document_type": "i18n-requirements",
+        "blueprint_sha256": baseline_sha,
+        "requirements": requirements,
+    }
+
+
 def _load_contracts() -> dict[str, Any]:
     path = SCHEMA_ROOT / "document-contracts.json"
     try:
@@ -1591,6 +1813,8 @@ _MERGE_LIST_FIELDS: dict[str, dict[str, str]] = {
     "observability-requirements": {"requirements": "id"},
     # PR2 security: merge-preserving so a human's owner / priority survive.
     "security-requirements": {"requirements": "id"},
+    # PR3 i18n: merge-preserving so a human's owner / priority survive.
+    "i18n-requirements": {"requirements": "id"},
 }
 
 
@@ -1709,6 +1933,12 @@ def compile_governance_factsources(root: Path) -> dict[str, dict[str, Any]]:
     # owner/priority/status are human-filled and merge-preserving.
     documents.update({
         "outputs/frontend/10_planned/security-requirements.yaml": _derive_security_requirements(baseline_sha, root),
+    })
+    # PR3: derive the i18n-requirements factsource (§12 非功能需求与运行边界).
+    # Per-page/action/API/component/global i18n requirements seeded from Screen Blueprints;
+    # owner/priority/status are human-filled and merge-preserving.
+    documents.update({
+        "outputs/frontend/10_planned/i18n-requirements.yaml": _derive_i18n_requirements(baseline_sha, root),
     })
     # Merge-preserving: for each document, if the output file already exists,
     # preserve human-filled fields and only add new derived entries. This

@@ -158,6 +158,12 @@ class _PageSpecFixture:
             "blueprint_sha256": BASELINE_SHA, "requirements": requirements,
         })
 
+    def write_i18n_requirements(self, requirements: list[dict]) -> None:
+        _write(self.planned / "i18n-requirements.yaml", {
+            "schema_version": 1, "document_type": "i18n-requirements",
+            "blueprint_sha256": BASELINE_SHA, "requirements": requirements,
+        })
+
     @staticmethod
     def entry(page_id: str, status: str = "READY", booleans: dict | None = None,
               p0: int = 0, p1: int = 0) -> dict:
@@ -922,6 +928,24 @@ class PageSpecPR4SectionBindingTests(unittest.TestCase):
         md = self._scaffold_md()
         self.assertIn("### 12.2 安全治理", md)
         self.assertIn("security-requirements 暂无本页条目", md)
+
+    def test_section_12_renders_i18n_requirements_from_registry(self) -> None:
+        # PR3: §12.3 renders i18n requirements bound to the page.
+        self.fixture.write_i18n_requirements([
+            {"id": "I18N.PAGE.PAGE.X.LOCALE", "scope": "page", "scope_id": "PAGE.X",
+             "category": "locale-identification", "description": "Locale policy",
+             "status": "PROPOSED", "priority": "P0", "owner": "i18n-owner"},
+        ])
+        md = self._scaffold_md()
+        self.assertIn("### 12.3 国际化治理", md)
+        self.assertIn("`I18N.PAGE.PAGE.X.LOCALE`", md)
+        self.assertIn("locale-identification", md)
+        self.assertIn("i18n-owner", md)
+
+    def test_section_12_i18n_todo_when_registry_absent(self) -> None:
+        md = self._scaffold_md()
+        self.assertIn("### 12.3 国际化治理", md)
+        self.assertIn("i18n-requirements 暂无本页条目", md)
 
         # §0-§20 + appendices all present after the PR4 restructuring.
         md = self._scaffold_md()

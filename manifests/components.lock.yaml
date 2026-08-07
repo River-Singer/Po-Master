@@ -630,6 +630,7 @@
           "scan_ai_coding_violations.py",
           "scan_css_violations.py",
           "scan_frontend_facts.py",
+          "scan_frontend_i18n.py",
           "scan_frontend_implementation.py",
           "scan_frontend_observability.py",
           "scan_frontend_performance.py",
@@ -683,6 +684,7 @@
           "scan_ai_coding_violations.py",
           "scan_css_violations.py",
           "scan_frontend_facts.py",
+          "scan_frontend_i18n.py",
           "scan_frontend_implementation.py",
           "scan_frontend_observability.py",
           "scan_frontend_performance.py",
@@ -1273,10 +1275,10 @@
             "provenance_path": "D:\\Vscode Documents\\po-master\\pomaster\\components\\frontend-hard-spec",
             "runtime_dependency": false
           },
-          "source_revision": "sha256-tree:8de47a8b185a33a1f0ddac7c4be1924f4f9a3c0ea976d5d26b532114ce6ff21d",
+          "source_revision": "sha256-tree:a0f15bfd68e42a2b3b794b88adcb2266767898a8ebf483f634b364af016282f2",
           "file_count": 50,
-          "byte_count": 208291,
-          "tree_sha256": "8de47a8b185a33a1f0ddac7c4be1924f4f9a3c0ea976d5d26b532114ce6ff21d",
+          "byte_count": 220327,
+          "tree_sha256": "a0f15bfd68e42a2b3b794b88adcb2266767898a8ebf483f634b364af016282f2",
           "files": [
             {
               "path": "README.md",
@@ -1475,8 +1477,8 @@
             },
             {
               "path": "assets/universal/38-internationalization-protocol.md",
-              "sha256": "aa0286611970f7ca308a453be48ec978b03e242591276a1afb3343df008bcd73",
-              "size": 2568
+              "sha256": "68ed4e126042eee191f071786d58983b3b2df94a826a13b50fc52aaa6536c7fa",
+              "size": 14541
             },
             {
               "path": "assets/universal/39-copywriting-protocol.md",
@@ -1520,8 +1522,8 @@
             },
             {
               "path": "assets/universal/index.md",
-              "sha256": "0252b0a6332567834a1d02e6f1a04f0d7e3f0b71411893313c2c013e44b1069a",
-              "size": 22224
+              "sha256": "948e4c4a9229704bc27f75bc3b0c68d51ad87cb146e0f610a2b3213e52b6d678",
+              "size": 22287
             },
             {
               "path": "scripts/inject.py",
