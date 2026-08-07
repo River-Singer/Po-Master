@@ -44,6 +44,18 @@
       "enum": ["server", "editing", "ui", "form", "permission", "workflow", "async", "authentication", "route", "configuration"],
       "description": "10-class state ownership model. server=backend-persisted; editing=unsaved user edits; ui=tab/dialog/expand/selected-row; form=field values/validation/touched; permission=can-view/can-edit/can-execute; workflow=draft/submit/approve/archive; async=queued/running/complete/failed task; authentication=login/session/token identity; route=URL/path params; configuration=feature flags/env/deployment settings."
     },
+    "isolation-key": {
+      "enum": ["per_route", "per_user", "global", "per_entity"],
+      "description": "Isolation boundary for the state instance."
+    },
+    "persistence-boundary": {
+      "enum": ["ephemeral", "session", "local", "server"],
+      "description": "Persistence boundary for the state."
+    },
+    "memoization-scope": {
+      "enum": ["none", "component", "page", "global"],
+      "description": "Scope where the state may be memoized/cached."
+    },
     "state": {
       "type": "object",
       "required": ["state_id", "category", "owner"],
@@ -59,6 +71,16 @@
         "storage": {"type": "string", "description": "Where the state lives, e.g. server-cache, pinia-store, page-ref, url-query, localStorage."},
         "lifecycle": {"type": "string", "description": "Lifecycle: creation / mutation / invalidation rules. e.g. 'invalidated on save success'."},
         "persistence": {"type": "string", "description": "Persistence boundary: ephemeral, session, local, server."},
+        "persistence_boundary": {"$ref": "#/$defs/persistence-boundary", "description": "Normalized persistence boundary enum."},
+        "isolation_key": {"$ref": "#/$defs/isolation-key", "description": "Isolation boundary for the state instance."},
+        "derived_from": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "state_id or field_id values this state derives from."
+        },
+        "max_size_estimate": {"type": "string", "description": "Estimated maximum size of the state payload (e.g. 10KB, 1000 rows)."},
+        "memoization_scope": {"$ref": "#/$defs/memoization-scope", "description": "Scope where the state may be memoized/cached."},
+        "recovery_point": {"type": "boolean", "description": "Whether the state is a recovery point that should be persisted/restored on failure."},
         "url_sync": {"type": "boolean", "description": "Whether the state is reflected in the URL."},
         "cleanup_timing": {"type": "string", "description": "Cleanup trigger on unmount / route-leave / save, per protocol 18. e.g. 'cleared on dialog close'."},
         "relations": {

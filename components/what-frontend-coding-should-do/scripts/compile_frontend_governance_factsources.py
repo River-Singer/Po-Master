@@ -205,13 +205,44 @@ def _load_seed(filename: str) -> dict[str, Any]:
     return data
 
 
+def _load_component_seed() -> dict[str, Any]:
+    """Load the default-component-library.yaml seed preserving YAML 1.1 bool literals.
+
+    YAML 1.1 treats ``on`` / ``off`` as booleans, but component states like
+    "off" / "on" must remain strings. We use a loader that only resolves the
+    true/false family to Python booleans, leaving on/off as strings. This mirrors
+    the dumper-side quoting so the seed round-trips faithfully.
+    """
+    import copy  # local import to avoid adding at top for this narrow case
+    path = DEFAULT_LIBRARIES_DIR / "default-component-library.yaml"
+    class ComponentSeedLoader(yaml.SafeLoader):
+        pass
+    ComponentSeedLoader.yaml_implicit_resolvers = copy.deepcopy(yaml.SafeLoader.yaml_implicit_resolvers)
+    for ch, lst in list(ComponentSeedLoader.yaml_implicit_resolvers.items()):
+        ComponentSeedLoader.yaml_implicit_resolvers[ch] = [
+            (tag, regex) for tag, regex in lst if tag != "tag:yaml.org,2002:bool"
+        ]
+    ComponentSeedLoader.add_implicit_resolver(
+        "tag:yaml.org,2002:bool",
+        re.compile(r"^(?:true|True|TRUE|false|False|FALSE)$"),
+        list("tTfF"),
+    )
+    try:
+        data = yaml.load(path.read_text(encoding="utf-8"), Loader=ComponentSeedLoader)
+    except (OSError, yaml.YAMLError, UnicodeDecodeError) as exc:
+        raise GovernanceError(f"无法加载 seed 资产 {path}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise GovernanceError(f"seed 资产 {path} 根节点必须是对象")
+    return data
+
+
 def load_default_components() -> list[dict[str, Any]]:
     """Return the default standard component library (seed for component-registry).
 
     Public so other scripts (compile_frontend_component_gaps, the lifecycle P2
     gate) reuse the same canonical default set instead of re-deriving it.
     """
-    seed = _load_seed("default-component-library.yaml")
+    seed = _load_component_seed()
     components = seed.get("components")
     if not isinstance(components, list):
         raise GovernanceError("default-component-library.yaml 缺少 components 数组")
@@ -506,6 +537,11 @@ def _derive_state_ownership(
             row: dict[str, Any] = {
                 "state_id": state_id,
                 "category": category or "ui",
+                "isolation_key": "per_user",
+                "persistence_boundary": "ephemeral",
+                "derived_from": [],
+                "memoization_scope": "none",
+                "recovery_point": False,
             }
             page_id = state.get("page_id")
             if isinstance(page_id, str) and page_id:

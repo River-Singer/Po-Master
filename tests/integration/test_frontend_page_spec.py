@@ -1054,5 +1054,128 @@ class BriefPageSpecTocTests(unittest.TestCase):
         self.assertIn("page-specs/PAGE.X.md", toc[0])
 
 
+class PageSpecPR5StructuralYamlTests(unittest.TestCase):
+    """PR5: structural YAML governance enrichment renders in the per-page spec MD.
+
+    The page-spec renderer binds the new PR5 fields from component-registry,
+    data-model-registry, api-requirement-registry, state-ownership-matrix and
+    interaction-contract-registry without rewriting the factsource bodies.
+    """
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.module = _load_module("compile_frontend_page_spec_pr5", PAGE_SPEC_SCRIPT)
+        self.fixture = _PageSpecFixture(Path(self.tmp.name))
+
+    def _scaffold_md(self) -> str:
+        result = self.module.scaffold_page_spec(self.fixture.root)
+        md_path = next(iter(result["md"]))
+        return result["md"][md_path].decode("utf-8")
+
+    def test_section_5_renders_component_pr5_columns(self) -> None:
+        _write(self.fixture.planned / "component-registry.yaml", {
+            "schema_version": 1, "document_type": "component-registry",
+            "blueprint_sha256": BASELINE_SHA,
+            "components": [{
+                "capability_id": "DATA.TABLE",
+                "spec_source": "vendor_ref",
+                "vendor_api_ref": ["https://example.com/table"],
+                "stability": "stable",
+                "anti_patterns": ["raw_vendor_import"],
+            }],
+        })
+        self.fixture.write_screen_blueprint(
+            "PAGE.X", regions=[{"id": "REGION.CONTENT", "component": "DATA.TABLE"}]
+        )
+        md = self._scaffold_md()
+        self.assertIn("vendor_ref", md)
+        self.assertIn("stable", md)
+        self.assertIn("raw_vendor_import", md)
+        self.assertIn("[1]", md)
+
+    def test_section_6_renders_data_model_pr5_columns(self) -> None:
+        _write(self.fixture.planned / "data-model-registry.yaml", {
+            "schema_version": 1, "document_type": "data-model-registry",
+            "blueprint_sha256": BASELINE_SHA,
+            "models": [{
+                "id": "MODEL.X.DTO", "page_id": "PAGE.X", "layer": "api_dto",
+                "immutability": "immutable",
+                "transform_function": "mapDtoToDomain",
+                "mapping_rules": [{"source": "raw", "target": "domain", "field_id": "F.X"}],
+                "fields": [{"field_id": "F.X"}],
+            }],
+        })
+        _write(self.fixture.planned / "field-semantic-registry.yaml", {
+            "schema_version": 1, "document_type": "field-semantic-registry",
+            "blueprint_sha256": BASELINE_SHA,
+            "fields": [{"id": "F.X", "business_meaning": "名", "type": "string", "sensitivity": "internal"}],
+        })
+        md = self._scaffold_md()
+        self.assertIn("immutable", md)
+        self.assertIn("mapDtoToDomain", md)
+        self.assertIn("1 rules", md)
+        self.assertIn("internal", md)
+
+    def test_section_7_renders_api_lifecycle_columns(self) -> None:
+        _write(self.fixture.planned / "api-requirement-registry.yaml", {
+            "schema_version": 1, "document_type": "api-requirement-registry",
+            "blueprint_sha256": BASELINE_SHA,
+            "requirements": [{
+                "id": "API_REQ.X.GET", "type": "query", "status": "ACCEPTED",
+                "contract_drift_status": "aligned", "api_lifecycle": "deprecated",
+                "migration_path": "Migrate to API_REQ.X.GET_V2",
+            }],
+        })
+        self.fixture.write_screen_blueprint("PAGE.X", api_requirements=[
+            {"id": "API_REQ.X.GET", "type": "query", "operation_id": "OP_X_LIST",
+             "method": "GET", "path": "/api/v1/x", "status": "ACCEPTED"},
+        ])
+        md = self._scaffold_md()
+        self.assertIn("aligned", md)
+        self.assertIn("deprecated", md)
+        self.assertIn("Migrate to API_REQ.X.GET_V2", md)
+
+    def test_section_8_renders_state_pr5_columns(self) -> None:
+        _write(self.fixture.planned / "state-ownership-matrix.yaml", {
+            "schema_version": 1, "document_type": "state-ownership-matrix",
+            "blueprint_sha256": BASELINE_SHA,
+            "states": [{
+                "state_id": "STATE.X.READY", "page_id": "PAGE.X", "category": "server",
+                "owner": "store", "lifecycle": "load on mount",
+                "isolation_key": "per_user", "persistence_boundary": "session",
+                "derived_from": ["url.query"], "memoization_scope": "page",
+                "recovery_point": True,
+            }],
+        })
+        md = self._scaffold_md()
+        self.assertIn("isolation", md)
+        self.assertIn("per_user", md)
+        self.assertIn("session", md)
+        self.assertIn("url.query", md)
+        self.assertIn("page", md)
+        self.assertIn("✓", md)
+
+    def test_section_4_renders_interaction_pr5_columns(self) -> None:
+        self.fixture.write_interaction_registry([
+            {"id": "INTERACTION.PAGE.X.EDIT", "status": "APPROVED",
+             "scope": {"page_id": "PAGE.X", "region_id": "REGION.CONTENT"},
+             "trigger": {"type": "click", "target": "button"},
+             "action_id": "ACTION.EDIT", "api_requirement_ids": [],
+             "interaction_mode": "single",
+             "feedback": {"loading": True, "success": True},
+             "debounce_ms": 150,
+             "abort_on_retrigger": True,
+             "platform_inputs": ["mouse", "keyboard"],
+             "vendor_api_ref": ["https://example.com/click"]},
+        ])
+        md = self._scaffold_md()
+        self.assertIn("single", md)
+        self.assertIn("150ms", md)
+        self.assertIn("`mouse`, `keyboard`", md)
+        self.assertIn("loading, success", md)
+        self.assertIn("[1]", md)
+
+
 if __name__ == "__main__":
     unittest.main()

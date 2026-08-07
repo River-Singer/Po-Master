@@ -428,6 +428,74 @@ def _cross_check_component_usage(documents: dict[str, dict[str, Any]]) -> list[s
     return errors
 
 
+def _cross_check_component_vendor_path(documents: dict[str, dict[str, Any]]) -> list[str]:
+    """PR5: component spec-source dual-path check.
+
+    A component entry with ``spec_source=vendor_ref`` MUST provide
+    ``vendor_api_ref`` URIs pointing to the vendor library docs. A component
+    entry with ``spec_source=self_built_spec`` MUST provide a
+    ``self_built_spec_url`` (or equivalent project-owned spec). Entries that do
+    not declare ``spec_source`` are silently skipped (backward compatible with
+    pre-PR5 registries).
+    """
+    component_registry = next(
+        (d for d in documents.values() if isinstance(d, dict) and d.get("document_type") == "component-registry"),
+        None,
+    )
+    if not isinstance(component_registry, dict):
+        return []
+    errors: list[str] = []
+    for component in component_registry.get("components", []) or []:
+        if not isinstance(component, dict):
+            continue
+        cap = component.get("capability_id", "?")
+        spec_source = component.get("spec_source")
+        if spec_source == "vendor_ref":
+            refs = component.get("vendor_api_ref")
+            if not isinstance(refs, list) or not refs:
+                errors.append(
+                    f"component-registry: {cap} spec_source=vendor_ref 但缺少 vendor_api_ref "
+                    "(必须指向 vendor 官方 API 文档)"
+                )
+        elif spec_source == "self_built_spec":
+            url = component.get("self_built_spec_url")
+            if not isinstance(url, str) or not url.strip():
+                errors.append(
+                    f"component-registry: {cap} spec_source=self_built_spec 但缺少 self_built_spec_url "
+                    "(自造组件必须提供项目级 spec)"
+                )
+    return errors
+
+
+def _cross_check_api_migration_path(documents: dict[str, dict[str, Any]]) -> list[str]:
+    """PR5: API lifecycle deprecation without migration path blocks.
+
+    Any api-requirement-registry entry whose ``api_lifecycle`` is ``deprecated``
+    or ``sunset`` MUST declare a ``migration_path`` so the project knows how to
+    move off it.
+    """
+    api_registry = next(
+        (d for d in documents.values() if isinstance(d, dict) and d.get("document_type") == "api-requirement-registry"),
+        None,
+    )
+    if not isinstance(api_registry, dict):
+        return []
+    errors: list[str] = []
+    for req in api_registry.get("requirements", []) or []:
+        if not isinstance(req, dict):
+            continue
+        lifecycle = req.get("api_lifecycle")
+        if lifecycle not in ("deprecated", "sunset"):
+            continue
+        migration = req.get("migration_path")
+        if not isinstance(migration, str) or not migration.strip():
+            errors.append(
+                f"api-requirement-registry: {req.get('id', '?')} api_lifecycle={lifecycle} "
+                "但缺少 migration_path"
+            )
+    return errors
+
+
 def _cross_check_style_governance(root: Path, documents: dict[str, dict[str, Any]]) -> list[str]:
     """前端基础层治理 cross-check (Phase 2).
 
@@ -1291,6 +1359,8 @@ def validate_project(root: Path, index: dict[str, Any], contracts: dict[str, Any
         if "blueprint_sha256" in document and document.get("blueprint_sha256") != blueprint_sha:
             errors.append(f"{relative}: blueprint_sha256 与 baseline 不一致")
     errors.extend(_cross_check_component_usage(documents))
+    errors.extend(_cross_check_component_vendor_path(documents))
+    errors.extend(_cross_check_api_migration_path(documents))
     errors.extend(_cross_check_style_governance(root, documents))
     errors.extend(_cross_check_prototype_extraction(root))
     errors.extend(_cross_check_interaction_contracts(root))

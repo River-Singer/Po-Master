@@ -902,6 +902,56 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         route = {r["page_type"]: r["max_js"] for r in second_pb["route"]}
         self.assertEqual(route["PAGE.LIST"], "400KB")
 
+    # --- PR5: structural YAML governance extensions ------------------------
+
+    def test_state_ownership_derives_pr5_default_fields(self) -> None:
+        self.fixture.write_process_interface()
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        states = docs["outputs/frontend/10_planned/state-ownership-matrix.yaml"]["states"]
+        self.assertTrue(states)
+        for state in states:
+            with self.subTest(sid=state["state_id"]):
+                self.assertIn(state["isolation_key"], {"per_route", "per_user", "global", "per_entity"})
+                self.assertIn(state["persistence_boundary"], {"ephemeral", "session", "local", "server"})
+                self.assertIn(state["memoization_scope"], {"none", "component", "page", "global"})
+                self.assertIsInstance(state["derived_from"], list)
+                self.assertIsInstance(state["recovery_point"], bool)
+
+    def test_default_component_registry_carries_pr5_dual_path_fields(self) -> None:
+        self.fixture.write_src()
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        registry = docs["outputs/frontend/10_planned/component-registry.yaml"]
+        self.assertTrue(registry["components"])
+        for component in registry["components"]:
+            with self.subTest(cid=component.get("capability_id")):
+                self.assertIn("spec_source", component)
+                self.assertIn("stability", component)
+                self.assertIsInstance(component.get("anti_patterns"), list)
+                if component.get("spec_source") == "vendor_ref":
+                    self.assertIsInstance(component.get("vendor_api_ref"), list)
+                    self.assertTrue(component["vendor_api_ref"], component.get("capability_id"))
+
+    def test_component_registry_merge_preserves_pr5_vendor_fields(self) -> None:
+        self.fixture.write_src()
+        first = self.module.compile_governance_factsources(self.fixture.root)
+        reg = first["outputs/frontend/10_planned/component-registry.yaml"]
+        for component in reg["components"]:
+            if component.get("capability_id") == "CONTROL.BUTTON":
+                component["vendor_api_ref"] = ["https://example.com/button"]
+                component["stability"] = "stable"
+                component["anti_patterns"] = ["inline_style"]
+        self.fixture.governance_path("component-registry.yaml").write_text(
+            json.dumps(reg, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+        second = self.module.compile_governance_factsources(self.fixture.root)
+        button = next(
+            c for c in second["outputs/frontend/10_planned/component-registry.yaml"]["components"]
+            if c.get("capability_id") == "CONTROL.BUTTON"
+        )
+        self.assertEqual(button["vendor_api_ref"], ["https://example.com/button"])
+        self.assertEqual(button["stability"], "stable")
+        self.assertEqual(button["anti_patterns"], ["inline_style"])
+
     # --- missing upstream ------------------------------------------------
 
     def test_no_baseline_returns_empty_no_raise(self) -> None:

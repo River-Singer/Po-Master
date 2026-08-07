@@ -86,6 +86,22 @@ class DefaultComponentLibraryTests(unittest.TestCase):
             for field in ("context", "component", "file"):
                 self.assertIn(field, impl)
 
+    def test_seed_includes_pr5_dual_path_fields(self) -> None:
+        # PR5: every seed component must declare spec_source and vendor_api_ref.
+        for component in self.components:
+            with self.subTest(cid=component["capability_id"]):
+                self.assertIn("spec_source", component)
+                self.assertIn(component["spec_source"], {"vendor_ref", "self_built_spec"})
+                if component["spec_source"] == "vendor_ref":
+                    refs = component.get("vendor_api_ref")
+                    self.assertIsInstance(refs, list)
+                    self.assertTrue(refs, f"{component['capability_id']} vendor_ref requires vendor_api_ref")
+                    for ref in refs:
+                        self.assertTrue(ref.startswith("http"), ref)
+                self.assertIn("stability", component)
+                self.assertIn(component["stability"], {"stable", "beta", "experimental", "deprecated"})
+                self.assertIsInstance(component.get("anti_patterns"), list)
+
     def test_canonical_implementation_uses_master_wrapper_naming(self) -> None:
         # All standard components are project wrappers (Master*); business pages
         # import these, never the vendor directly.
@@ -121,6 +137,14 @@ class ComponentRegistrySchemaTests(unittest.TestCase):
         # required stays {capability_id, name_zh, category}; implementations is optional.
         required = self.schema["$defs"]["component-entry"]["required"]
         self.assertEqual(set(required), {"capability_id", "name_zh", "category"})
+
+    def test_schema_supports_pr5_dual_path_fields(self) -> None:
+        props = self.schema["$defs"]["component-entry"]["properties"]
+        for field in ("vendor_api_ref", "spec_source", "self_built_spec_url", "stability", "anti_patterns"):
+            self.assertIn(field, props, field)
+        impl_props = self.schema["$defs"]["implementation"]["properties"]
+        for field in ("vendor_api_ref", "spec_source", "self_built_spec_url"):
+            self.assertIn(field, impl_props, field)
 
 
 if __name__ == "__main__":

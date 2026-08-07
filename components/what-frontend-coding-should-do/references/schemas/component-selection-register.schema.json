@@ -110,6 +110,18 @@
       },
       "additionalProperties": true
     },
+    "spec-source": {
+      "enum": ["vendor_ref", "self_built_spec"],
+      "description": "Whether the component spec is a vendor-library reference or a project-built specification."
+    },
+    "stability": {
+      "enum": ["stable", "beta", "experimental", "deprecated"],
+      "description": "Maturity of the selected component."
+    },
+    "adoption-scope": {
+      "enum": ["page_type", "region", "action"],
+      "description": "Allowed scopes where this component may be adopted."
+    },
     "component-selection": {
       "type": "object",
       "required": ["capability_id", "name_zh", "category", "status"],
@@ -124,6 +136,27 @@
         "purpose": {"type": "string"},
         "canonical_implementation": {"$ref": "#/$defs/canonical-implementation"},
         "vendor_adapter": {"$ref": "#/$defs/vendor-adapter"},
+        "vendor_api_ref": {
+          "type": "array",
+          "items": {"type": "string", "format": "uri"},
+          "description": "URI list pointing to the vendor library's official API documentation."
+        },
+        "spec_source": {"$ref": "#/$defs/spec-source"},
+        "self_built_spec_url": {
+          "type": "string",
+          "description": "URL to the project-owned spec when spec_source=self_built_spec."
+        },
+        "adoption_scope": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/adoption-scope"},
+          "description": "Scopes where this component is allowed to be used."
+        },
+        "stability": {"$ref": "#/$defs/stability"},
+        "anti_patterns": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Forbidden usages specific to this component."
+        },
         "required_capabilities": {"type": "array", "items": {"type": "string"}},
         "variants": {"type": "array", "items": {"type": "string"}},
         "states": {"type": "array", "items": {"type": "string"}},

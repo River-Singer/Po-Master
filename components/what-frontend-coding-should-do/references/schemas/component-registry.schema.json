@@ -32,7 +32,20 @@
         "component": {"type": "string", "minLength": 1},
         "import": {"type": "string", "description": "Public API import path, e.g. @/shared/ui."},
         "file": {"type": "string", "minLength": 1},
-        "notes": {"type": "string"}
+        "notes": {"type": "string"},
+        "vendor_api_ref": {
+          "type": "array",
+          "items": {"type": "string", "format": "uri"},
+          "description": "URI list pointing to the vendor library's official API documentation for this context."
+        },
+        "spec_source": {
+          "enum": ["vendor_ref", "self_built_spec"],
+          "description": "Whether this context implementation is a vendor reference or a project-built specification."
+        },
+        "self_built_spec_url": {
+          "type": "string",
+          "description": "URL to the project-owned spec when spec_source=self_built_spec."
+        }
       },
       "additionalProperties": true
     },
@@ -67,7 +80,29 @@
         "owner": {"type": "string"},
         "version": {"type": "string"},
         "tests": {"type": "string"},
-        "storybook": {"type": "string"}
+        "storybook": {"type": "string"},
+        "vendor_api_ref": {
+          "type": "array",
+          "items": {"type": "string", "format": "uri"},
+          "description": "URI list pointing to the vendor library's official API documentation."
+        },
+        "spec_source": {
+          "enum": ["vendor_ref", "self_built_spec"],
+          "description": "Whether the component spec is a vendor-library reference or a project-built specification."
+        },
+        "self_built_spec_url": {
+          "type": "string",
+          "description": "URL to the project-owned spec when spec_source=self_built_spec."
+        },
+        "stability": {
+          "enum": ["stable", "beta", "experimental", "deprecated"],
+          "description": "Maturity of the component entry."
+        },
+        "anti_patterns": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Forbidden usages specific to this component."
+        }
       },
       "additionalProperties": true
     }

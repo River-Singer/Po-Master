@@ -79,6 +79,8 @@ PAGE_SPECS_MD_DIR = "outputs/frontend/30_generated/page-specs"
 STATE_OWNERSHIP_PATH = "outputs/frontend/10_planned/state-ownership-matrix.yaml"
 DATA_MODEL_PATH = "outputs/frontend/10_planned/data-model-registry.yaml"
 FIELD_SEMANTIC_PATH = "outputs/frontend/10_planned/field-semantic-registry.yaml"
+COMPONENT_REGISTRY_PATH = "outputs/frontend/10_planned/component-registry.yaml"
+API_REQUIREMENT_PATH = "outputs/frontend/10_planned/api-requirement-registry.yaml"
 # §8 state_complete tightening (PR2): expected states = page-template
 # expected_states (baseline) union action/API-inferred states. The template
 # registry is looked up by page.template.id.
@@ -384,6 +386,12 @@ def _load_page_facts(root: Path) -> dict[str, dict[str, list[dict[str, Any]]]]:
     facts["a11y"] = _a11y_by_page(root)
 
     # §5 component: reuse the gate's collector + registered-id definition.
+    component_registry = _load_json(root.joinpath(*Path(COMPONENT_REGISTRY_PATH).parts))
+    component_entries: dict[str, dict[str, Any]] = {}
+    if isinstance(component_registry, dict):
+        for entry in component_registry.get("components", []) or []:
+            if isinstance(entry, dict) and isinstance(entry.get("capability_id"), str):
+                component_entries[entry["capability_id"]] = entry
     if collect_component_demand is not None and _registered_ids is not None:
         try:
             capabilities, patterns = _registered_ids(root)
@@ -396,8 +404,18 @@ def _load_page_facts(root: Path) -> dict[str, dict[str, list[dict[str, Any]]]]:
             if not isinstance(page_id, str) or not page_id:
                 continue
             registered = ref in patterns if ref.startswith("PATTERN.") else ref in capabilities
+            entry = component_entries.get(ref, {})
             facts["component"].setdefault(page_id, []).append(
-                {"region_id": row.get("region_id", ""), "component_ref": ref, "registered": registered}
+                {
+                    "region_id": row.get("region_id", ""),
+                    "component_ref": ref,
+                    "registered": registered,
+                    "spec_source": entry.get("spec_source", ""),
+                    "self_built_spec_url": entry.get("self_built_spec_url", ""),
+                    "vendor_api_ref": entry.get("vendor_api_ref", []),
+                    "stability": entry.get("stability", ""),
+                    "anti_patterns": entry.get("anti_patterns", []),
+                }
             )
 
     # §7 api is NOT read here: it comes from the page's own screen-blueprint
@@ -420,6 +438,12 @@ def _load_page_facts(root: Path) -> dict[str, dict[str, list[dict[str, Any]]]]:
                     "category": state.get("category", "TODO"),
                     "owner": state.get("owner", ""),
                     "lifecycle": state.get("lifecycle", ""),
+                    "isolation_key": state.get("isolation_key", ""),
+                    "persistence_boundary": state.get("persistence_boundary", ""),
+                    "derived_from": state.get("derived_from", []),
+                    "max_size_estimate": state.get("max_size_estimate", ""),
+                    "memoization_scope": state.get("memoization_scope", ""),
+                    "recovery_point": state.get("recovery_point", False),
                 }
             )
 
@@ -458,6 +482,7 @@ def _load_page_facts(root: Path) -> dict[str, dict[str, list[dict[str, Any]]]]:
                     "business_meaning": sem.get("business_meaning", "TODO"),
                     "type": sem.get("type", "TODO"),
                     "nullable": sem.get("nullable"),
+                    "sensitivity": sem.get("sensitivity", ""),
                     "unit": sem.get("unit", ""),
                     "precision": sem.get("precision", ""),
                 }
@@ -479,6 +504,9 @@ def _load_page_facts(root: Path) -> dict[str, dict[str, list[dict[str, Any]]]]:
                     "fields_complete": fields_complete,
                     "has_field_detail": has_field_detail,
                     "field_details": field_details,
+                    "immutability": model.get("immutability", ""),
+                    "transform_function": model.get("transform_function", ""),
+                    "mapping_rules": model.get("mapping_rules", []),
                 }
             )
 
@@ -513,6 +541,12 @@ def _load_page_facts(root: Path) -> dict[str, dict[str, list[dict[str, Any]]]]:
                     "action_id": inter.get("action_id", "TODO"),
                     "trigger": trigger_desc,
                     "status": inter.get("status", "TODO"),
+                    "interaction_mode": inter.get("interaction_mode", ""),
+                    "feedback": inter.get("feedback", {}),
+                    "debounce_ms": inter.get("debounce_ms", 0),
+                    "abort_on_retrigger": inter.get("abort_on_retrigger", False),
+                    "platform_inputs": inter.get("platform_inputs", []),
+                    "vendor_api_ref": inter.get("vendor_api_ref", []),
                 }
             )
     return facts
@@ -828,6 +862,7 @@ def _render_page_spec_md(
     blueprint_doc: dict[str, Any],
     readiness: dict[str, Any],
     facts: dict[str, dict[str, list[dict[str, Any]]]] | None = None,
+    root: Path | None = None,
 ) -> str:
     """Render the per-page spec MD view as the FULL template skeleton.
 
@@ -857,6 +892,19 @@ def _render_page_spec_md(
     facts = facts or {"component": {}, "state": {}, "data": {}}
     component_rows = facts.get("component", {}).get(page_id, [])
     api_rows = _extract_page_api_rows(blueprint_doc)
+    # PR5: enrich §7 rows with api-requirement-registry lifecycle governance fields.
+    if root is not None:
+        api_registry = _load_json(root.joinpath(*Path(API_REQUIREMENT_PATH).parts))
+        api_meta: dict[str, dict[str, Any]] = {}
+        if isinstance(api_registry, dict):
+            for req in api_registry.get("requirements", []) or []:
+                if isinstance(req, dict) and isinstance(req.get("id"), str):
+                    api_meta[req["id"]] = req
+        for row in api_rows:
+            meta = api_meta.get(row.get("id", ""), {})
+            row.setdefault("contract_drift_status", meta.get("contract_drift_status", ""))
+            row.setdefault("api_lifecycle", meta.get("api_lifecycle", ""))
+            row.setdefault("migration_path", meta.get("migration_path", ""))
     state_rows = facts.get("state", {}).get(page_id, [])
     data_rows = facts.get("data", {}).get(page_id, [])
     # PR3 item 9: §4 interaction slice. The key is present ONLY when the
@@ -961,15 +1009,23 @@ def _render_page_spec_md(
     elif interaction_rows:
         lines.extend([
             "> 本页 Action -> INTERACTION 绑定（从 interaction-contract-registry 按 scope.page_id 取）；",
-            "> 每个 Action 的触发方式绑定 `INTERACTION.*` ID，trigger/status 见下表。",
+            "> 每个 Action 的触发方式绑定 `INTERACTION.*` ID，trigger/status/mode/platform/debounce 见下表。",
             "",
-            "| Action ID | INTERACTION ID | trigger | 状态 |",
-            "|---|---|---|---|",
+            "| Action ID | INTERACTION ID | trigger | mode | inputs | debounce | abort | vendor API refs | feedback | 状态 |",
+            "|---|---|---|---|---|---|---|---|---|---|",
         ])
         for r in interaction_rows:
+            def _fb_cell(feedback):
+                if not isinstance(feedback, dict):
+                    return "-"
+                active = [k for k, v in feedback.items() if v]
+                return ", ".join(active) or "-"
+            vendor_refs = ", ".join(f"[{i+1}]" for i in range(len(r.get("vendor_api_ref", [])))) or "-"
             lines.append(
                 f"| `{_md_cell(r['action_id'])}` | `{_md_cell(r['id'])}` | "
-                f"{_md_cell(r['trigger'])} | {_md_cell(r['status'])} |"
+                f"{_md_cell(r['trigger'])} | {_md_cell(r['interaction_mode'])} | "
+                f"{_fmt(r.get('platform_inputs', []))} | {r.get('debounce_ms', 0)}ms | "
+                f"{'✓' if r.get('abort_on_retrigger') else '✗'} | {vendor_refs} | {_fb_cell(r.get('feedback'))} | {_md_cell(r['status'])} |"
             )
     else:
         # Adopted but no interactions for this page -> honest TODO placeholder.
@@ -988,19 +1044,26 @@ def _render_page_spec_md(
     if component_rows:
         lines.extend([
             "> 本页组件需求已绑定 component-registry / pattern-registry 的稳定 ID（registered=是否已注册）；未注册项须先登记或走 Component Gap，禁止自造组件。",
+            "> spec_source/vendor_api_ref/stability/anti_patterns 来自 component-registry 的双路径治理。",
             "",
-            "| Region | Component/Pattern ID | 已注册 |",
-            "|---|---|---|",
+            "| Region | Component/Pattern ID | 已注册 | spec_source | stability | vendor API refs | anti_patterns |",
+            "|---|---|---|---|---|---|---|",
         ])
         for r in component_rows:
-            lines.append(f"| `{r['region_id']}` | `{r['component_ref']}` | {'✓' if r['registered'] else '✗ GAP'} |")
+            vendor_refs = ", ".join(f"[{i+1}]" for i in range(len(r.get("vendor_api_ref", [])))) or "-"
+            anti = ", ".join(r.get("anti_patterns", [])) or "-"
+            lines.append(
+                f"| `{r['region_id']}` | `{r['component_ref']}` | "
+                f"{'✓' if r['registered'] else '✗ GAP'} | {_md_cell(r['spec_source'])} | "
+                f"{_md_cell(r['stability'])} | {vendor_refs} | {anti} |"
+            )
     else:
         lines.extend([
             "> 本页在 component-selection / screen-blueprint 中暂无组件需求条目（或 registry 未启用）。",
             "",
-            "| Region | Component/Pattern ID | 已注册 |",
-            "|---|---|---|",
-            "| TODO | TODO | TODO |",
+            "| Region | Component/Pattern ID | 已注册 | spec_source | stability | vendor API refs | anti_patterns |",
+            "|---|---|---|---|---|---|---|",
+            "| TODO | TODO | TODO | TODO | TODO | TODO | TODO |",
         ])
     lines.extend([
         "",
@@ -1010,13 +1073,18 @@ def _render_page_spec_md(
     if data_rows:
         lines.extend([
             "> 本页数据模型已按分层绑定 data-model-registry 的稳定 ID；字段语义绑定 field-semantic-registry（经 models[].fields[].field_id）。",
-            "> 每个 model 下渲染其字段明细（field_id / 业务含义 / 类型 / nullable / unit·precision）。",
+            "> 每个 model 下渲染其字段明细（field_id / 业务含义 / 类型 / nullable / sensitivity / unit·precision）以及层属性（immutability / transform / mapping_rules）。",
             "",
-            "| Model ID | 分层 | 来源 Requirement | 字段数 |",
-            "|---|---|---|---|",
+            "| Model ID | 分层 | immutability | transform | mapping_rules | 来源 Requirement | 字段数 |",
+            "|---|---|---|---|---|---|---|---|",
         ])
         for r in data_rows:
-            lines.append(f"| `{r['id']}` | {r['layer']} | `{r['source_requirement_id'] or 'TODO'}` | {r['field_count']} |")
+            mapping_count = len(r.get("mapping_rules", []))
+            lines.append(
+                f"| `{r['id']}` | {r['layer']} | {_md_cell(r['immutability'])} | "
+                f"{_md_cell(r['transform_function'])} | {mapping_count} rules | "
+                f"`{r['source_requirement_id'] or 'TODO'}` | {r['field_count']} |"
+            )
             # PR3 item 10: per-model field明细 sub-table (field_id + business_meaning
             # + type + nullable + unit/precision from field-semantic-registry).
             field_details = r.get("field_details") or []
@@ -1025,8 +1093,8 @@ def _render_page_spec_md(
                     "",
                     f"#### 字段明细：`{r['id']}`",
                     "",
-                    "| Field ID | 业务含义 | 类型 | nullable | unit·precision |",
-                    "|---|---|---|---|---|",
+                    "| Field ID | 业务含义 | 类型 | nullable | sensitivity | unit·precision |",
+                    "|---|---|---|---|---|---|",
                 ])
                 for fd in field_details:
                     nullable_cell = (
@@ -1041,17 +1109,18 @@ def _render_page_spec_md(
                     if isinstance(precision, int) or (isinstance(precision, str) and precision.strip()):
                         up_parts.append(f"p={precision}")
                     unit_cell = " / ".join(up_parts) if up_parts else "TODO"
+                    sensitivity = fd.get("sensitivity", "")
                     lines.append(
                         f"| `{_md_cell(fd['field_id'])}` | {_md_cell(fd['business_meaning'])} | "
-                        f"{_md_cell(fd['type'])} | {nullable_cell} | {unit_cell} |"
+                        f"{_md_cell(fd['type'])} | {nullable_cell} | {_md_cell(sensitivity)} | {unit_cell} |"
                     )
     else:
         lines.extend([
             "> 本页暂无 data-model-registry 条目（或该 registry 未产出 - 运行 compile_frontend_governance_factsources）。",
             "",
-            "| Model ID | 分层 | 来源 Requirement | 字段数 |",
-            "|---|---|---|---|",
-            "| TODO | TODO | TODO | TODO |",
+            "| Model ID | 分层 | immutability | transform | mapping_rules | 来源 Requirement | 字段数 |",
+            "|---|---|---|---|---|---|---|---|",
+            "| TODO | TODO | TODO | TODO | TODO | TODO | TODO |",
         ])
     lines.extend([
         "",
@@ -1060,25 +1129,27 @@ def _render_page_spec_md(
     ])
     if api_rows:
         lines.extend([
-            "> 本页 API 需求绑定自 screen-blueprint 的 page.api_requirements（id/operation_id/method/path/状态）。",
-            "> `PROPOSED` 仅允许原型/受控 Mock；正式联调必须绑定 Backend-owned Contract。",
+            "> 本页 API 需求绑定自 screen-blueprint 的 page.api_requirements（id/operation_id/method/path/状态）；",
+            "> contract_drift_status / api_lifecycle / migration_path 来自 api-requirement-registry。`PROPOSED` 仅允许原型/受控 Mock；正式联调必须绑定 Backend-owned Contract。",
             "",
-            "| Requirement ID | 类型 | operation_id | method | path | 状态 |",
-            "|---|---|---|---|---|---|",
+            "| Requirement ID | 类型 | operation_id | method | path | drift | lifecycle | migration | 状态 |",
+            "|---|---|---|---|---|---|---|---|---|",
         ])
         for r in api_rows:
             lines.append(
                 f"| `{_md_cell(r['id'])}` | {_md_cell(r['type'])} | "
                 f"`{_md_cell(r['operation_id'])}` | {_md_cell(r['method'])} | "
-                f"{_md_cell(r['path'])} | {_md_cell(r['status'])} |"
+                f"{_md_cell(r['path'])} | {_md_cell(r.get('contract_drift_status'))} | "
+                f"{_md_cell(r.get('api_lifecycle'))} | {_md_cell(r.get('migration_path'))} | "
+                f"{_md_cell(r['status'])} |"
             )
     else:
         lines.extend([
             "> 本页 screen-blueprint 未声明 api_requirements（或为空）-§7 暂无 API 需求条目。",
             "",
-            "| Requirement ID | 类型 | operation_id | method | path | 状态 |",
-            "|---|---|---|---|---|---|",
-            "| TODO | TODO | TODO | TODO | TODO | PROPOSED |",
+            "| Requirement ID | 类型 | operation_id | method | path | drift | lifecycle | migration | 状态 |",
+            "|---|---|---|---|---|---|---|---|---|",
+            "| TODO | TODO | TODO | TODO | TODO | TODO | TODO | TODO | PROPOSED |",
         ])
     lines.extend([
         "",
@@ -1088,19 +1159,25 @@ def _render_page_spec_md(
     if state_rows:
         lines.extend([
             "> 本页状态已绑定 state-ownership-matrix 的稳定 ID；owner 为空表示尚未指派（fail-closed）。禁止默认全部进 Pinia/Redux。",
+            "> isolation / persistence / derived_from / memoization / recovery 为 PR5 新增治理字段。",
             "",
-            "| State ID | 分类 | Owner | 生命周期 |",
-            "|---|---|---|---|",
+            "| State ID | 分类 | Owner | isolation | persistence | derived_from | memoization | recovery | 生命周期 |",
+            "|---|---|---|---|---|---|---|---|---|",
         ])
         for r in state_rows:
-            lines.append(f"| `{r['state_id']}` | {r['category']} | {r['owner'] or 'TODO'} | {r['lifecycle'] or 'TODO'} |")
+            derived = _fmt(r.get("derived_from", [])) or "-"
+            lines.append(
+                f"| `{r['state_id']}` | {r['category']} | {r['owner'] or 'TODO'} | "
+                f"{_md_cell(r['isolation_key'])} | {_md_cell(r['persistence_boundary'])} | {derived} | "
+                f"{_md_cell(r['memoization_scope'])} | {'✓' if r.get('recovery_point') else '✗'} | {r['lifecycle'] or 'TODO'} |"
+            )
     else:
         lines.extend([
             "> 本页暂无 state-ownership-matrix 条目（或该 registry 未产出）。",
             "",
-            "| State ID | 分类 | Owner | 生命周期 |",
-            "|---|---|---|---|",
-            "| TODO | TODO | TODO | TODO |",
+            "| State ID | 分类 | Owner | isolation | persistence | derived_from | memoization | recovery | 生命周期 |",
+            "|---|---|---|---|---|---|---|---|---|",
+            "| TODO | TODO | TODO | TODO | TODO | TODO | TODO | TODO | TODO |",
         ])
     lines.extend([
         "",
@@ -1546,7 +1623,7 @@ def scaffold_page_spec(root: Path) -> dict[str, dict[str, Any]]:
         safe = page_id.replace("/", "-").replace(":", "-")
         md_rel = f"{PAGE_SPECS_MD_DIR}/{safe}.md"
         md_payloads[md_rel] = _render_page_spec_md(
-            page_id, blueprint_doc, entry.get("readiness", {}), page_facts
+            page_id, blueprint_doc, entry.get("readiness", {}), page_facts, root
         ).encode("utf-8")
 
     registry = {

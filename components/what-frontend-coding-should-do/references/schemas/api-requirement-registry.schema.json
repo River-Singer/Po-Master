@@ -31,6 +31,14 @@
       "enum": ["QUERY", "COMMAND", "AUTH", "SESSION_REFRESH", "FILE_UPLOAD", "FILE_DOWNLOAD", "ASYNC_JOB", "STREAM"],
       "description": "One of the 8 canonical request classes (log-20260730-3.md section 14)."
     },
+    "contract-drift-status": {
+      "enum": ["aligned", "drift_detected", "backend_review_pending"],
+      "description": "Whether the frontend API requirement is aligned with the backend contract, drift has been detected, or backend review is still pending."
+    },
+    "api-lifecycle": {
+      "enum": ["proposed", "accepted", "deprecated", "sunset"],
+      "description": "Lifecycle stage of the API requirement."
+    },
     "api-requirement": {
       "type": "object",
       "required": ["id", "type", "status", "source"],
@@ -40,6 +48,9 @@
         "type": {"$ref": "#/$defs/requirement-type"},
         "classification": {"$ref": "#/$defs/request-class", "description": "8-class request classification. Derived from action semantics and request-classification.yaml."},
         "status": {"$ref": "#/$defs/requirement-status"},
+        "contract_drift_status": {"$ref": "#/$defs/contract-drift-status"},
+        "api_lifecycle": {"$ref": "#/$defs/api-lifecycle"},
+        "migration_path": {"type": "string", "description": "Migration path when api_lifecycle is deprecated or sunset."},
         "capability_id": {"type": "string", "minLength": 1, "description": "Stable capability id, e.g. CAPABILITY.BUC.VIEW."},
         "aggregation_key": {"type": "string", "minLength": 1, "description": "Consistency boundary / business object used to group demands, e.g. BUC."},
         "demanded_by_screens": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "Screen Blueprint page ids that demand this capability."},

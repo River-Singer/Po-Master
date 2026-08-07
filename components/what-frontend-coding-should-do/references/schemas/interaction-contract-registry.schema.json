@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://pomaster.local/schemas/interaction-contract-registry.schema.json",
   "title": "PoMaster Frontend Interaction Contract Registry",
-  "description": "Machine-readable factsource binding a user gesture (click / double-click / hover / focus / drag / select / ...) to the action it triggers and the API it calls. Lives at outputs/frontend/10_planned/interaction-contract-registry.yaml (JSON-formatted YAML). This is the gesture->action->API layer that was previously missing (research 08-05-interaction-state-governance-research, gap B): PoMaster governed actions, slots, navigation, and visual states, but never WHICH interaction triggers WHICH action and WHICH API. Not every component must support every interaction - but the set of supported interactions per page/component, and what each triggers, MUST be declared once this registry is adopted. Adoption is opt-in via file presence: the gate is silent when the registry is absent (existing projects are not retroactively blocked), and fail-closed once a project creates it. The scaffold compiler (compile_frontend_interaction_contracts.py --scaffold) derives one entry per Screen Blueprint action with the trigger left as a TODO, so adoption is a deliberate human act of filling triggers, not a default. trigger.type is a closed enum so the interaction vocabulary is shared across the project; action_id resolves into screen-blueprint actions; api_requirement_ids resolve into the api-requirement-registry.",
+  "description": "Machine-readable factsource binding a user gesture (click / double-click / hover / focus / drag / select / ...) to the action it triggers and the API it calls. Lives at outputs/frontend/10_planned/interaction-contract-registry.yaml (JSON-formatted YAML, like the other 10_planned artifacts). This is the gesture->action->API layer that was previously missing (research 08-05-interaction-state-governance-research, gap B): PoMaster governed actions, slots, navigation, and visual states, but never WHICH interaction triggers WHICH action and WHICH API. Not every component must support every interaction - but the set of supported interactions per page/component, and what each triggers, MUST be declared once this registry is adopted. Adoption is opt-in via file presence: the gate is silent when the registry is absent (existing projects are not retroactively blocked), and fail-closed once a project creates it. The scaffold compiler (compile_frontend_interaction_contracts.py --scaffold) derives one entry per Screen Blueprint action with the trigger left as a TODO, so adoption is a deliberate human act of filling triggers, not a default. trigger.type is a closed enum so the interaction vocabulary is shared across the project; action_id resolves into screen-blueprint actions; api_requirement_ids resolve into the api-requirement-registry.",
   "type": "object",
   "required": ["document_type", "schema_version", "interactions"],
   "properties": {
@@ -19,6 +19,26 @@
   "additionalProperties": true,
   "$defs": {
     "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "interaction-mode": {
+      "enum": ["single", "continuous", "drag", "select", "multi_step", "wizard"],
+      "description": "Interaction mode classification."
+    },
+    "platform-input": {
+      "enum": ["mouse", "touch", "keyboard", "voice"],
+      "description": "Supported physical input channels."
+    },
+    "feedback": {
+      "type": "object",
+      "description": "User feedback channels for the interaction.",
+      "properties": {
+        "loading": {"type": "boolean"},
+        "success": {"type": "boolean"},
+        "failure": {"type": "boolean"},
+        "toast": {"type": "boolean"},
+        "haptic": {"type": "boolean"}
+      },
+      "additionalProperties": true
+    },
     "interaction": {
       "type": "object",
       "required": ["id", "status", "scope", "trigger", "action_id"],
@@ -69,6 +89,20 @@
           "type": "array",
           "items": {"type": "string"},
           "description": "Open questions. A non-empty list blocks when status is APPROVED/REVIEW_READY."
+        },
+        "vendor_api_ref": {
+          "type": "array",
+          "items": {"type": "string", "format": "uri"},
+          "description": "URI list pointing to the vendor component API documentation for this interaction (component-level interactions only)."
+        },
+        "interaction_mode": {"$ref": "#/$defs/interaction-mode"},
+        "feedback": {"$ref": "#/$defs/feedback"},
+        "debounce_ms": {"type": "integer", "minimum": 0, "description": "Debounce delay in milliseconds."},
+        "abort_on_retrigger": {"type": "boolean", "description": "Whether a new trigger should abort an in-flight interaction."},
+        "platform_inputs": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/platform-input"},
+          "description": "Supported physical input channels for this interaction."
         }
       },
       "additionalProperties": true
@@ -101,6 +135,7 @@
       "properties": {
         "type": {
           "enum": [
+            "TODO",
             "click",
             "double-click",
             "hover",
@@ -114,7 +149,7 @@
             "keydown",
             "keyup"
           ],
-          "description": "DOM interaction type. select = item/row selection (grid/list/checkbox); drag-select = drag-to-select-range; context-menu = right-click / long-press. Form field changes use keydown/keyup or a declared variant, not a loose 'change'."
+          "description": "DOM interaction type. select = item/row selection (grid/list/checkbox); drag-select = drag-to-select-range; context-menu = right-click / long-press. TODO is a scaffold placeholder and must be resolved before APPROVED."
         },
         "target": {
           "type": "string",

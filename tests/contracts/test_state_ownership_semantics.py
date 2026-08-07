@@ -39,6 +39,42 @@ class StateOwnershipSchemaTests(unittest.TestCase):
         categories = set(self.contracts["document_types"]["state-ownership-matrix"]["enum_paths"]["states[].category"])
         self.assertTrue({"authentication", "route", "configuration"}.issubset(categories))
 
+    # --- PR5 structural YAML governance extensions --------------------------
+
+    def test_pr5_extended_state_fields_present(self) -> None:
+        props = self.schema["$defs"]["state"]["properties"]
+        for field in ("isolation_key", "persistence_boundary", "derived_from", "max_size_estimate", "memoization_scope", "recovery_point"):
+            self.assertIn(field, props, field)
+
+    def test_pr5_state_enum_definitions_present(self) -> None:
+        self.assertEqual(
+            set(self.schema["$defs"]["isolation-key"]["enum"]),
+            {"per_route", "per_user", "global", "per_entity"},
+        )
+        self.assertEqual(
+            set(self.schema["$defs"]["persistence-boundary"]["enum"]),
+            {"ephemeral", "session", "local", "server"},
+        )
+        self.assertEqual(
+            set(self.schema["$defs"]["memoization-scope"]["enum"]),
+            {"none", "component", "page", "global"},
+        )
+
+    def test_pr5_document_contracts_enum_paths_cover_state_fields(self) -> None:
+        contract_enums = self.contracts["document_types"]["state-ownership-matrix"]["enum_paths"]
+        self.assertEqual(
+            set(contract_enums["states[].isolation_key"]),
+            set(self.schema["$defs"]["isolation-key"]["enum"]),
+        )
+        self.assertEqual(
+            set(contract_enums["states[].persistence_boundary"]),
+            set(self.schema["$defs"]["persistence-boundary"]["enum"]),
+        )
+        self.assertEqual(
+            set(contract_enums["states[].memoization_scope"]),
+            set(self.schema["$defs"]["memoization-scope"]["enum"]),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -20,6 +20,10 @@
   "additionalProperties": true,
   "$defs": {
     "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "sensitivity": {
+      "enum": ["public", "internal", "confidential", "pii"],
+      "description": "Data sensitivity classification for the field."
+    },
     "field": {
       "type": "object",
       "required": ["id", "business_meaning", "type"],
@@ -42,6 +46,7 @@
         "default_value": {},
         "null_semantics": {"type": "string", "description": "What null means for this field."},
         "sensitive": {"type": "boolean"},
+        "sensitivity": {"$ref": "#/$defs/sensitivity", "description": "Data sensitivity classification for the field (replaces/supplements the boolean sensitive flag)."},
         "computed": {"type": "boolean"},
         "permission": {"type": "string", "description": "Capability/permission required to view or edit."},
         "computation_rule": {"type": "string", "description": "Rule for computed fields."},

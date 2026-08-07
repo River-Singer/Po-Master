@@ -16,338 +16,1063 @@
 document_type: default-component-library
 schema_version: 1
 description: PoMaster 默认标准组件库种子（约 40 个核心组件，覆盖 typography/control/data/chart/overlay/feedback/layout/nav/form 九大类）
-
 components:
-  # ---------- Typography ----------
-  - capability_id: TYPOGRAPHY.PAGE_TITLE
-    name_zh: 页面标题
-    category: typography
-    canonical_implementation: {component: MasterPageTitle, import: "@/shared/ui", file: src/shared/ui/typography/MasterPageTitle.vue}
-    tokens: {color: var(--color-text-primary), fontSize: var(--font-size-page-title), fontWeight: var(--font-weight-bold)}
-    variants: [h1, h2]
-    forbidden: [page_local_h1_override, inline_font_size]
-  - capability_id: TYPOGRAPHY.SECTION_TITLE
-    name_zh: 区块标题
-    category: typography
-    canonical_implementation: {component: MasterSectionTitle, import: "@/shared/ui", file: src/shared/ui/typography/MasterSectionTitle.vue}
-    tokens: {color: var(--color-text-primary), fontSize: var(--font-size-section-title)}
-    variants: [h2, h3]
-  - capability_id: TYPOGRAPHY.DESCRIPTION
-    name_zh: 描述文本
-    category: typography
-    canonical_implementation: {component: MasterDescriptionText, import: "@/shared/ui", file: src/shared/ui/typography/MasterDescriptionText.vue}
-    tokens: {color: var(--color-text-secondary), fontSize: var(--font-size-body)}
-    variants: [body, caption, helper]
-
-  # ---------- Control ----------
-  - capability_id: CONTROL.BUTTON
-    name_zh: 按钮
-    category: control
-    canonical_implementation: {component: MasterButton, import: "@/shared/ui", file: src/shared/ui/control/MasterButton.vue}
-    tokens: {color: var(--color-action-primary), background: var(--color-action-primary-bg), borderRadius: var(--radius-button)}
-    variants: [primary, secondary, text, danger, link]
-    sizes: [sm, md, lg]
-    states: [default, hover, active, disabled, loading]
-    forbidden: [div_button, inline_style_color]
-  - capability_id: CONTROL.CHECKBOX
-    name_zh: 复选框
-    category: control
-    canonical_implementation: {component: MasterCheckbox, import: "@/shared/ui", file: src/shared/ui/control/MasterCheckbox.vue}
-    tokens: {color: var(--color-action-primary)}
-    states: [unchecked, checked, indeterminate, disabled]
-    forbidden: [raw_input_checkbox_in_business_page, page_local_checkbox_css]
-  - capability_id: CONTROL.RADIO_GROUP
-    name_zh: 单选组
-    category: control
-    canonical_implementation: {component: MasterRadioGroup, import: "@/shared/ui", file: src/shared/ui/control/MasterRadioGroup.vue}
-    tokens: {color: var(--color-action-primary)}
-    states: [default, selected, disabled]
-  - capability_id: CONTROL.SWITCH
-    name_zh: 开关
-    category: control
-    canonical_implementation: {component: MasterSwitch, import: "@/shared/ui", file: src/shared/ui/control/MasterSwitch.vue}
-    tokens: {color: var(--color-action-primary)}
-    states: [off, on, disabled]
-  - capability_id: CONTROL.INPUT
-    name_zh: 文本输入
-    category: control
-    canonical_implementation: {component: MasterInput, import: "@/shared/ui", file: src/shared/ui/control/MasterInput.vue}
-    tokens: {color: var(--color-text-primary), borderColor: var(--color-border-input)}
-    variants: [text, password, search]
-    states: [default, focus, error, disabled]
-    forbidden: [raw_input_in_business_page, inline_width_style]
-  - capability_id: CONTROL.NUMBER_INPUT
-    name_zh: 数字输入
-    category: control
-    canonical_implementation: {component: MasterNumberInput, import: "@/shared/ui", file: src/shared/ui/control/MasterNumberInput.vue}
-    tokens: {color: var(--color-text-primary)}
-    states: [default, focus, error, disabled]
-  - capability_id: CONTROL.TEXTAREA
-    name_zh: 多行文本
-    category: control
-    canonical_implementation: {component: MasterTextarea, import: "@/shared/ui", file: src/shared/ui/control/MasterTextarea.vue}
-    tokens: {color: var(--color-text-primary)}
-    states: [default, focus, error, disabled]
-  - capability_id: CONTROL.SELECT
-    name_zh: 下拉选择
-    category: control
-    canonical_implementation: {component: MasterSelect, import: "@/shared/ui", file: src/shared/ui/control/MasterSelect.vue}
-    tokens: {color: var(--color-text-primary)}
-    variants: [single, multiple, searchable]
-    states: [default, focus, error, disabled]
-  - capability_id: CONTROL.CASCADER
-    name_zh: 级联选择
-    category: control
-    canonical_implementation: {component: MasterCascader, import: "@/shared/ui", file: src/shared/ui/control/MasterCascader.vue}
-    variants: [single, multiple]
-    states: [default, focus, disabled]
-  - capability_id: CONTROL.DATE_PICKER
-    name_zh: 日期选择
-    category: control
-    canonical_implementation: {component: MasterDatePicker, import: "@/shared/ui", file: src/shared/ui/control/MasterDatePicker.vue}
-    variants: [date, datetime, week, month, year]
-    states: [default, focus, error, disabled]
-    forbidden: [native_date_input_in_business_page, page_local_date_format]
-  - capability_id: CONTROL.DATE_RANGE_PICKER
-    name_zh: 日期范围
-    category: control
-    canonical_implementation: {component: MasterDateRangePicker, import: "@/shared/ui", file: src/shared/ui/control/MasterDateRangePicker.vue}
-    states: [default, focus, error, disabled]
-  - capability_id: CONTROL.TIME_PICKER
-    name_zh: 时间选择
-    category: control
-    canonical_implementation: {component: MasterTimePicker, import: "@/shared/ui", file: src/shared/ui/control/MasterTimePicker.vue}
-    states: [default, focus, disabled]
-  - capability_id: CONTROL.FILE_UPLOAD
-    name_zh: 文件上传
-    category: control
-    canonical_implementation: {component: MasterFileUpload, import: "@/shared/ui", file: src/shared/ui/control/MasterFileUpload.vue}
-    variants: [button, dragger, avatar, card]
-    states: [idle, uploading, success, error, disabled]
-    forbidden: [raw_input_file_in_business_page, unbounded_file_size]
-  - capability_id: CONTROL.RICH_TEXT_EDITOR
-    name_zh: 富文本编辑器
-    category: control
-    canonical_implementation: {component: MasterRichTextEditor, import: "@/shared/ui", file: src/shared/ui/control/MasterRichTextEditor.vue}
-    states: [default, focus, readonly, error]
-    forbidden: [direct_vendor_rich_text_import, xss_unsanitized_html]
-  - capability_id: CONTROL.CODE_EDITOR
-    name_zh: 代码编辑器
-    category: control
-    canonical_implementation: {component: MasterCodeEditor, import: "@/shared/ui", file: src/shared/ui/control/MasterCodeEditor.vue}
-    variants: [json, sql, javascript, plaintext]
-    states: [default, focus, readonly]
-    forbidden: [direct_monaco_import_in_business_page]
-  - capability_id: CONTROL.TAG_INPUT
-    name_zh: 标签输入
-    category: control
-    canonical_implementation: {component: MasterTagInput, import: "@/shared/ui", file: src/shared/ui/control/MasterTagInput.vue}
-    states: [default, focus, disabled]
-  - capability_id: CONTROL.SLIDER
-    name_zh: 滑块
-    category: control
-    canonical_implementation: {component: MasterSlider, import: "@/shared/ui", file: src/shared/ui/control/MasterSlider.vue}
-    states: [default, dragging, disabled]
-  - capability_id: CONTROL.TRANSFER
-    name_zh: 穿梭框
-    category: control
-    canonical_implementation: {component: MasterTransfer, import: "@/shared/ui", file: src/shared/ui/control/MasterTransfer.vue}
-    states: [default, disabled]
-
-  # ---------- Data ----------
-  - capability_id: DATA.STATUS_BADGE
-    name_zh: 状态徽标
-    category: data
-    canonical_implementation: {component: MasterStatusBadge, import: "@/shared/ui", file: src/shared/ui/data/MasterStatusBadge.vue}
-    tokens: {color: var(--color-status-info), background: var(--color-status-info-bg)}
-    variants: [info, success, warning, danger, neutral]
-    implementations:
-      - {context: default, component: MasterStatusBadge, import: "@/shared/ui", file: src/shared/ui/data/MasterStatusBadge.vue}
-      - {context: grid_cell, component: MasterStatusBadgeCell, import: "@/shared/ui", file: src/shared/ui/data/MasterStatusBadgeCell.vue}
-      - {context: readonly, component: MasterStatusBadgeReadonly, import: "@/shared/ui", file: src/shared/ui/data/MasterStatusBadgeReadonly.vue}
-  - capability_id: DATA.AVATAR
-    name_zh: 头像
-    category: data
-    canonical_implementation: {component: MasterAvatar, import: "@/shared/ui", file: src/shared/ui/data/MasterAvatar.vue}
-    variants: [image, text, icon]
-    sizes: [sm, md, lg]
-  - capability_id: DATA.TAG
-    name_zh: 标签
-    category: data
-    canonical_implementation: {component: MasterTag, import: "@/shared/ui", file: src/shared/ui/data/MasterTag.vue}
-    variants: [info, success, warning, danger, neutral]
-    states: [default, closable, disabled]
-  - capability_id: DATA.DESCRIPTION_LIST
-    name_zh: 描述列表
-    category: data
-    canonical_implementation: {component: MasterDescriptionList, import: "@/shared/ui", file: src/shared/ui/data/MasterDescriptionList.vue}
-    variants: [horizontal, vertical]
-  - capability_id: DATA.PAGINATION
-    name_zh: 分页
-    category: data
-    canonical_implementation: {component: MasterPagination, import: "@/shared/ui", file: src/shared/ui/data/MasterPagination.vue}
-    states: [default, disabled]
-  - capability_id: DATA.EMPTY_STATE
-    name_zh: 空状态
-    category: data
-    canonical_implementation: {component: MasterEmptyState, import: "@/shared/ui", file: src/shared/ui/data/MasterEmptyState.vue}
-    variants: [no_data, no_result, error, forbidden]
-  - capability_id: DATA.READONLY_TABLE
-    name_zh: 只读表格
-    category: data
-    canonical_implementation: {component: MasterReadonlyTable, import: "@/shared/ui", file: src/shared/ui/data/MasterReadonlyTable.vue}
-    variants: [simple, sortable, filterable, selectable]
-    states: [loading, loaded, empty, error]
-    forbidden: [page_local_table_css, inline_column_width]
-  - capability_id: DATA.EDITABLE_GRID
-    name_zh: 可编辑表格
-    category: data
-    canonical_implementation: {component: MasterEditableGrid, import: "@/shared/ui", file: src/shared/ui/data/MasterEditableGrid.vue}
-    variants: [cell_edit, row_edit, batch_edit]
-    states: [idle, editing, validating, saving, error]
-    forbidden: [direct_ag_grid_import_in_business_page, page_local_grid_css, inline_cell_renderer]
-  - capability_id: DATA.TREE
-    name_zh: 树控件
-    category: data
-    canonical_implementation: {component: MasterTree, import: "@/shared/ui", file: src/shared/ui/data/MasterTree.vue}
-    variants: [select, check, drag]
-    states: [loading, loaded, error]
-  - capability_id: DATA.PDF_VIEWER
-    name_zh: PDF 查看器
-    category: data
-    canonical_implementation: {component: MasterPdfViewer, import: "@/shared/ui", file: src/shared/ui/data/MasterPdfViewer.vue}
-    states: [loading, loaded, error]
-    forbidden: [direct_pdfjs_import_in_business_page]
-
-  # ---------- Chart ----------
-  - capability_id: CHART.LINE
-    name_zh: 折线图
-    category: chart
-    canonical_implementation: {component: MasterLineChart, import: "@/shared/ui", file: src/shared/ui/chart/MasterLineChart.vue}
-    states: [loading, loaded, error]
-    forbidden: [direct_echarts_import_in_business_page, page_local_chart_option]
-  - capability_id: CHART.BAR
-    name_zh: 柱状图
-    category: chart
-    canonical_implementation: {component: MasterBarChart, import: "@/shared/ui", file: src/shared/ui/chart/MasterBarChart.vue}
-    states: [loading, loaded, error]
-  - capability_id: CHART.PIE
-    name_zh: 饼图
-    category: chart
-    canonical_implementation: {component: MasterPieChart, import: "@/shared/ui", file: src/shared/ui/chart/MasterPieChart.vue}
-    variants: [pie, doughnut]
-    states: [loading, loaded, error]
-
-  # ---------- Overlay ----------
-  - capability_id: OVERLAY.DIALOG
-    name_zh: 对话框
-    category: overlay
-    canonical_implementation: {component: MasterDialog, import: "@/shared/ui", file: src/shared/ui/overlay/MasterDialog.vue}
-    variants: [default, scrollable, centered]
-    states: [closed, open, closing]
-  - capability_id: OVERLAY.DRAWER
-    name_zh: 抽屉
-    category: overlay
-    canonical_implementation: {component: MasterDrawer, import: "@/shared/ui", file: src/shared/ui/overlay/MasterDrawer.vue}
-    variants: [right, left, top, bottom]
-    states: [closed, open, closing]
-  - capability_id: OVERLAY.POPOVER
-    name_zh: 气泡
-    category: overlay
-    canonical_implementation: {component: MasterPopover, import: "@/shared/ui", file: src/shared/ui/overlay/MasterPopover.vue}
-    variants: [hover, click]
-    states: [closed, open]
-  - capability_id: OVERLAY.TOOLTIP
-    name_zh: 文字提示
-    category: overlay
-    canonical_implementation: {component: MasterTooltip, import: "@/shared/ui", file: src/shared/ui/overlay/MasterTooltip.vue}
-    states: [closed, open]
-  - capability_id: OVERLAY.CONFIRM
-    name_zh: 确认弹窗
-    category: overlay
-    canonical_implementation: {component: MasterConfirm, import: "@/shared/ui", file: src/shared/ui/overlay/MasterConfirm.vue}
-    variants: [info, warning, danger]
-    states: [closed, open]
-
-  # ---------- Feedback ----------
-  - capability_id: FEEDBACK.TOAST
-    name_zh: 全局提示
-    category: feedback
-    canonical_implementation: {component: MasterToast, import: "@/shared/ui", file: src/shared/ui/feedback/MasterToast.vue}
-    variants: [info, success, warning, danger]
-    states: [entering, visible, leaving]
-  - capability_id: FEEDBACK.MESSAGE
-    name_zh: 行内消息
-    category: feedback
-    canonical_implementation: {component: MasterMessage, import: "@/shared/ui", file: src/shared/ui/feedback/MasterMessage.vue}
-    variants: [info, success, warning, danger]
-  - capability_id: FEEDBACK.LOADING
-    name_zh: 加载
-    category: feedback
-    canonical_implementation: {component: MasterLoading, import: "@/shared/ui", file: src/shared/ui/feedback/MasterLoading.vue}
-    variants: [spinner, dots, skeleton]
-  - capability_id: FEEDBACK.PROGRESS
-    name_zh: 进度
-    category: feedback
-    canonical_implementation: {component: MasterProgress, import: "@/shared/ui", file: src/shared/ui/feedback/MasterProgress.vue}
-    variants: [line, circle]
-    states: [active, success, error]
-
-  # ---------- Layout ----------
-  - capability_id: LAYOUT.PAGE_CONTAINER
-    name_zh: 页面容器
-    category: layout
-    canonical_implementation: {component: MasterPageContainer, import: "@/shared/ui", file: src/shared/ui/layout/MasterPageContainer.vue}
-    variants: [full, constrained, scrollable]
-  - capability_id: LAYOUT.CARD
-    name_zh: 卡片
-    category: layout
-    canonical_implementation: {component: MasterCard, import: "@/shared/ui", file: src/shared/ui/layout/MasterCard.vue}
-    variants: [default, bordered, shadowless]
-  - capability_id: LAYOUT.TABS
-    name_zh: 标签页
-    category: layout
-    canonical_implementation: {component: MasterTabs, import: "@/shared/ui", file: src/shared/ui/layout/MasterTabs.vue}
-    variants: [line, card, segment]
-    states: [default, disabled]
-  - capability_id: LAYOUT.SPLIT_PANE
-    name_zh: 分栏
-    category: layout
-    canonical_implementation: {component: MasterSplitPane, import: "@/shared/ui", file: src/shared/ui/layout/MasterSplitPane.vue}
-    variants: [horizontal, vertical]
-
-  # ---------- Nav ----------
-  - capability_id: NAV.BREADCRUMB
-    name_zh: 面包屑
-    category: nav
-    canonical_implementation: {component: MasterBreadcrumb, import: "@/shared/ui", file: src/shared/ui/nav/MasterBreadcrumb.vue}
-    forbidden: [hardcoded_route_path]
-  - capability_id: NAV.MENU
-    name_zh: 菜单
-    category: nav
-    canonical_implementation: {component: MasterMenu, import: "@/shared/ui", file: src/shared/ui/nav/MasterMenu.vue}
-    variants: [horizontal, vertical, collapse]
-    states: [default, disabled]
-  - capability_id: NAV.STEPS
-    name_zh: 步骤条
-    category: nav
-    canonical_implementation: {component: MasterSteps, import: "@/shared/ui", file: src/shared/ui/nav/MasterSteps.vue}
-    states: [wait, process, finish, error]
-
-  # ---------- Form ----------
-  - capability_id: FORM.FORM
-    name_zh: 表单容器
-    category: form
-    canonical_implementation: {component: MasterForm, import: "@/shared/ui", file: src/shared/ui/form/MasterForm.vue}
-    variants: [horizontal, vertical, inline]
-    states: [idle, submitting, submitted, error]
-    forbidden: [api_response_bound_to_form_model]
-  - capability_id: FORM.FORM_ITEM
-    name_zh: 表单项
-    category: form
-    canonical_implementation: {component: MasterFormItem, import: "@/shared/ui", file: src/shared/ui/form/MasterFormItem.vue}
-    states: [default, focus, error, disabled]
-  - capability_id: FORM.FORM_SECTION
-    name_zh: 表单分区
-    category: form
-    canonical_implementation: {component: MasterFormSection, import: "@/shared/ui", file: src/shared/ui/form/MasterFormSection.vue}
+- capability_id: TYPOGRAPHY.PAGE_TITLE
+  name_zh: 页面标题
+  category: typography
+  canonical_implementation:
+    component: MasterPageTitle
+    import: '@/shared/ui'
+    file: src/shared/ui/typography/MasterPageTitle.vue
+  tokens:
+    color: var(--color-text-primary)
+    fontSize: var(--font-size-page-title)
+    fontWeight: var(--font-weight-bold)
+  variants:
+  - h1
+  - h2
+  forbidden:
+  - page_local_h1_override
+  - inline_font_size
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/TYPOGRAPHY.PAGE_TITLE
+  stability: stable
+  anti_patterns:
+  - page_local_h1_override
+  - inline_font_size
+- capability_id: TYPOGRAPHY.SECTION_TITLE
+  name_zh: 区块标题
+  category: typography
+  canonical_implementation:
+    component: MasterSectionTitle
+    import: '@/shared/ui'
+    file: src/shared/ui/typography/MasterSectionTitle.vue
+  tokens:
+    color: var(--color-text-primary)
+    fontSize: var(--font-size-section-title)
+  variants:
+  - h2
+  - h3
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/TYPOGRAPHY.SECTION_TITLE
+  stability: stable
+  anti_patterns: []
+- capability_id: TYPOGRAPHY.DESCRIPTION
+  name_zh: 描述文本
+  category: typography
+  canonical_implementation:
+    component: MasterDescriptionText
+    import: '@/shared/ui'
+    file: src/shared/ui/typography/MasterDescriptionText.vue
+  tokens:
+    color: var(--color-text-secondary)
+    fontSize: var(--font-size-body)
+  variants:
+  - body
+  - caption
+  - helper
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/TYPOGRAPHY.DESCRIPTION
+  stability: stable
+  anti_patterns: []
+- capability_id: CONTROL.BUTTON
+  name_zh: 按钮
+  category: control
+  canonical_implementation:
+    component: MasterButton
+    import: '@/shared/ui'
+    file: src/shared/ui/control/MasterButton.vue
+  tokens:
+    color: var(--color-action-primary)
+    background: var(--color-action-primary-bg)
+    borderRadius: var(--radius-button)
+  variants:
+  - primary
+  - secondary
+  - text
+  - danger
+  - link
+  sizes:
+  - sm
+  - md
+  - lg
+  states:
+  - default
+  - hover
+  - active
+  - disabled
+  - loading
+  forbidden:
+  - div_button
+  - inline_style_color
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/CONTROL.BUTTON
+  stability: stable
+  anti_patterns:
+  - div_button
+  - inline_style_color
+- capability_id: CONTROL.CHECKBOX
+  name_zh: 复选框
+  category: control
+  canonical_implementation:
+    component: MasterCheckbox
+    import: '@/shared/ui'
+    file: src/shared/ui/control/MasterCheckbox.vue
+  tokens:
+    color: var(--color-action-primary)
+  states:
+  - unchecked
+  - checked
+  - indeterminate
+  - disabled
+  forbidden:
+  - raw_input_checkbox_in_business_page
+  - page_local_checkbox_css
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/CONTROL.CHECKBOX
+  stability: stable
+  anti_patterns:
+  - raw_input_checkbox_in_business_page
+  - page_local_checkbox_css
+- capability_id: CONTROL.RADIO_GROUP
+  name_zh: 单选组
+  category: control
+  canonical_implementation:
+    component: MasterRadioGroup
+    import: '@/shared/ui'
+    file: src/shared/ui/control/MasterRadioGroup.vue
+  tokens:
+    color: var(--color-action-primary)
+  states:
+  - default
+  - selected
+  - disabled
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/CONTROL.RADIO_GROUP
+  stability: stable
+  anti_patterns: []
+- capability_id: CONTROL.SWITCH
+  name_zh: 开关
+  category: control
+  canonical_implementation:
+    component: MasterSwitch
+    import: '@/shared/ui'
+    file: src/shared/ui/control/MasterSwitch.vue
+  tokens:
+    color: var(--color-action-primary)
+  states:
+  - "off"
+  - "on"
+  - disabled
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/CONTROL.SWITCH
+  stability: stable
+  anti_patterns: []
+- capability_id: CONTROL.INPUT
+  name_zh: 文本输入
+  category: control
+  canonical_implementation:
+    component: MasterInput
+    import: '@/shared/ui'
+    file: src/shared/ui/control/MasterInput.vue
+  tokens:
+    color: var(--color-text-primary)
+    borderColor: var(--color-border-input)
+  variants:
+  - text
+  - password
+  - search
+  states:
+  - default
+  - focus
+  - error
+  - disabled
+  forbidden:
+  - raw_input_in_business_page
+  - inline_width_style
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/CONTROL.INPUT
+  stability: stable
+  anti_patterns:
+  - raw_input_in_business_page
+  - inline_width_style
+- capability_id: CONTROL.NUMBER_INPUT
+  name_zh: 数字输入
+  category: control
+  canonical_implementation:
+    component: MasterNumberInput
+    import: '@/shared/ui'
+    file: src/shared/ui/control/MasterNumberInput.vue
+  tokens:
+    color: var(--color-text-primary)
+  states:
+  - default
+  - focus
+  - error
+  - disabled
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/CONTROL.NUMBER_INPUT
+  stability: stable
+  anti_patterns: []
+- capability_id: CONTROL.TEXTAREA
+  name_zh: 多行文本
+  category: control
+  canonical_implementation:
+    component: MasterTextarea
+    import: '@/shared/ui'
+    file: src/shared/ui/control/MasterTextarea.vue
+  tokens:
+    color: var(--color-text-primary)
+  states:
+  - default
+  - focus
+  - error
+  - disabled
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/CONTROL.TEXTAREA
+  stability: stable
+  anti_patterns: []
+- capability_id: CONTROL.SELECT
+  name_zh: 下拉选择
+  category: control
+  canonical_implementation:
+    component: MasterSelect
+    import: '@/shared/ui'
+    file: src/shared/ui/control/MasterSelect.vue
+  tokens:
+    color: var(--color-text-primary)
+  variants:
+  - single
+  - multiple
+  - searchable
+  states:
+  - default
+  - focus
+  - error
+  - disabled
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/CONTROL.SELECT
+  stability: stable
+  anti_patterns: []
+- capability_id: CONTROL.CASCADER
+  name_zh: 级联选择
+  category: control
+  canonical_implementation:
+    component: MasterCascader
+    import: '@/shared/ui'
+    file: src/shared/ui/control/MasterCascader.vue
+  variants:
+  - single
+  - multiple
+  states:
+  - default
+  - focus
+  - disabled
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/CONTROL.CASCADER
+  stability: stable
+  anti_patterns: []
+- capability_id: CONTROL.DATE_PICKER
+  name_zh: 日期选择
+  category: control
+  canonical_implementation:
+    component: MasterDatePicker
+    import: '@/shared/ui'
+    file: src/shared/ui/control/MasterDatePicker.vue
+  variants:
+  - date
+  - datetime
+  - week
+  - month
+  - year
+  states:
+  - default
+  - focus
+  - error
+  - disabled
+  forbidden:
+  - native_date_input_in_business_page
+  - page_local_date_format
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/CONTROL.DATE_PICKER
+  stability: stable
+  anti_patterns:
+  - native_date_input_in_business_page
+  - page_local_date_format
+- capability_id: CONTROL.DATE_RANGE_PICKER
+  name_zh: 日期范围
+  category: control
+  canonical_implementation:
+    component: MasterDateRangePicker
+    import: '@/shared/ui'
+    file: src/shared/ui/control/MasterDateRangePicker.vue
+  states:
+  - default
+  - focus
+  - error
+  - disabled
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/CONTROL.DATE_RANGE_PICKER
+  stability: stable
+  anti_patterns: []
+- capability_id: CONTROL.TIME_PICKER
+  name_zh: 时间选择
+  category: control
+  canonical_implementation:
+    component: MasterTimePicker
+    import: '@/shared/ui'
+    file: src/shared/ui/control/MasterTimePicker.vue
+  states:
+  - default
+  - focus
+  - disabled
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/CONTROL.TIME_PICKER
+  stability: stable
+  anti_patterns: []
+- capability_id: CONTROL.FILE_UPLOAD
+  name_zh: 文件上传
+  category: control
+  canonical_implementation:
+    component: MasterFileUpload
+    import: '@/shared/ui'
+    file: src/shared/ui/control/MasterFileUpload.vue
+  variants:
+  - button
+  - dragger
+  - avatar
+  - card
+  states:
+  - idle
+  - uploading
+  - success
+  - error
+  - disabled
+  forbidden:
+  - raw_input_file_in_business_page
+  - unbounded_file_size
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/CONTROL.FILE_UPLOAD
+  stability: stable
+  anti_patterns:
+  - raw_input_file_in_business_page
+  - unbounded_file_size
+- capability_id: CONTROL.RICH_TEXT_EDITOR
+  name_zh: 富文本编辑器
+  category: control
+  canonical_implementation:
+    component: MasterRichTextEditor
+    import: '@/shared/ui'
+    file: src/shared/ui/control/MasterRichTextEditor.vue
+  states:
+  - default
+  - focus
+  - readonly
+  - error
+  forbidden:
+  - direct_vendor_rich_text_import
+  - xss_unsanitized_html
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/CONTROL.RICH_TEXT_EDITOR
+  stability: stable
+  anti_patterns:
+  - direct_vendor_rich_text_import
+  - xss_unsanitized_html
+- capability_id: CONTROL.CODE_EDITOR
+  name_zh: 代码编辑器
+  category: control
+  canonical_implementation:
+    component: MasterCodeEditor
+    import: '@/shared/ui'
+    file: src/shared/ui/control/MasterCodeEditor.vue
+  variants:
+  - json
+  - sql
+  - javascript
+  - plaintext
+  states:
+  - default
+  - focus
+  - readonly
+  forbidden:
+  - direct_monaco_import_in_business_page
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/CONTROL.CODE_EDITOR
+  stability: stable
+  anti_patterns:
+  - direct_monaco_import_in_business_page
+- capability_id: CONTROL.TAG_INPUT
+  name_zh: 标签输入
+  category: control
+  canonical_implementation:
+    component: MasterTagInput
+    import: '@/shared/ui'
+    file: src/shared/ui/control/MasterTagInput.vue
+  states:
+  - default
+  - focus
+  - disabled
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/CONTROL.TAG_INPUT
+  stability: stable
+  anti_patterns: []
+- capability_id: CONTROL.SLIDER
+  name_zh: 滑块
+  category: control
+  canonical_implementation:
+    component: MasterSlider
+    import: '@/shared/ui'
+    file: src/shared/ui/control/MasterSlider.vue
+  states:
+  - default
+  - dragging
+  - disabled
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/CONTROL.SLIDER
+  stability: stable
+  anti_patterns: []
+- capability_id: CONTROL.TRANSFER
+  name_zh: 穿梭框
+  category: control
+  canonical_implementation:
+    component: MasterTransfer
+    import: '@/shared/ui'
+    file: src/shared/ui/control/MasterTransfer.vue
+  states:
+  - default
+  - disabled
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/CONTROL.TRANSFER
+  stability: stable
+  anti_patterns: []
+- capability_id: DATA.STATUS_BADGE
+  name_zh: 状态徽标
+  category: data
+  canonical_implementation:
+    component: MasterStatusBadge
+    import: '@/shared/ui'
+    file: src/shared/ui/data/MasterStatusBadge.vue
+  tokens:
+    color: var(--color-status-info)
+    background: var(--color-status-info-bg)
+  variants:
+  - info
+  - success
+  - warning
+  - danger
+  - neutral
+  implementations:
+  - context: default
+    component: MasterStatusBadge
+    import: '@/shared/ui'
+    file: src/shared/ui/data/MasterStatusBadge.vue
+  - context: grid_cell
+    component: MasterStatusBadgeCell
+    import: '@/shared/ui'
+    file: src/shared/ui/data/MasterStatusBadgeCell.vue
+  - context: readonly
+    component: MasterStatusBadgeReadonly
+    import: '@/shared/ui'
+    file: src/shared/ui/data/MasterStatusBadgeReadonly.vue
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/DATA.STATUS_BADGE
+  stability: stable
+  anti_patterns: []
+- capability_id: DATA.AVATAR
+  name_zh: 头像
+  category: data
+  canonical_implementation:
+    component: MasterAvatar
+    import: '@/shared/ui'
+    file: src/shared/ui/data/MasterAvatar.vue
+  variants:
+  - image
+  - text
+  - icon
+  sizes:
+  - sm
+  - md
+  - lg
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/DATA.AVATAR
+  stability: stable
+  anti_patterns: []
+- capability_id: DATA.TAG
+  name_zh: 标签
+  category: data
+  canonical_implementation:
+    component: MasterTag
+    import: '@/shared/ui'
+    file: src/shared/ui/data/MasterTag.vue
+  variants:
+  - info
+  - success
+  - warning
+  - danger
+  - neutral
+  states:
+  - default
+  - closable
+  - disabled
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/DATA.TAG
+  stability: stable
+  anti_patterns: []
+- capability_id: DATA.DESCRIPTION_LIST
+  name_zh: 描述列表
+  category: data
+  canonical_implementation:
+    component: MasterDescriptionList
+    import: '@/shared/ui'
+    file: src/shared/ui/data/MasterDescriptionList.vue
+  variants:
+  - horizontal
+  - vertical
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/DATA.DESCRIPTION_LIST
+  stability: stable
+  anti_patterns: []
+- capability_id: DATA.PAGINATION
+  name_zh: 分页
+  category: data
+  canonical_implementation:
+    component: MasterPagination
+    import: '@/shared/ui'
+    file: src/shared/ui/data/MasterPagination.vue
+  states:
+  - default
+  - disabled
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/DATA.PAGINATION
+  stability: stable
+  anti_patterns: []
+- capability_id: DATA.EMPTY_STATE
+  name_zh: 空状态
+  category: data
+  canonical_implementation:
+    component: MasterEmptyState
+    import: '@/shared/ui'
+    file: src/shared/ui/data/MasterEmptyState.vue
+  variants:
+  - no_data
+  - no_result
+  - error
+  - forbidden
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/DATA.EMPTY_STATE
+  stability: stable
+  anti_patterns: []
+- capability_id: DATA.READONLY_TABLE
+  name_zh: 只读表格
+  category: data
+  canonical_implementation:
+    component: MasterReadonlyTable
+    import: '@/shared/ui'
+    file: src/shared/ui/data/MasterReadonlyTable.vue
+  variants:
+  - simple
+  - sortable
+  - filterable
+  - selectable
+  states:
+  - loading
+  - loaded
+  - empty
+  - error
+  forbidden:
+  - page_local_table_css
+  - inline_column_width
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/DATA.READONLY_TABLE
+  stability: stable
+  anti_patterns:
+  - page_local_table_css
+  - inline_column_width
+- capability_id: DATA.EDITABLE_GRID
+  name_zh: 可编辑表格
+  category: data
+  canonical_implementation:
+    component: MasterEditableGrid
+    import: '@/shared/ui'
+    file: src/shared/ui/data/MasterEditableGrid.vue
+  variants:
+  - cell_edit
+  - row_edit
+  - batch_edit
+  states:
+  - idle
+  - editing
+  - validating
+  - saving
+  - error
+  forbidden:
+  - direct_ag_grid_import_in_business_page
+  - page_local_grid_css
+  - inline_cell_renderer
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/DATA.EDITABLE_GRID
+  stability: stable
+  anti_patterns:
+  - direct_ag_grid_import_in_business_page
+  - page_local_grid_css
+  - inline_cell_renderer
+- capability_id: DATA.TREE
+  name_zh: 树控件
+  category: data
+  canonical_implementation:
+    component: MasterTree
+    import: '@/shared/ui'
+    file: src/shared/ui/data/MasterTree.vue
+  variants:
+  - select
+  - check
+  - drag
+  states:
+  - loading
+  - loaded
+  - error
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/DATA.TREE
+  stability: stable
+  anti_patterns: []
+- capability_id: DATA.PDF_VIEWER
+  name_zh: PDF 查看器
+  category: data
+  canonical_implementation:
+    component: MasterPdfViewer
+    import: '@/shared/ui'
+    file: src/shared/ui/data/MasterPdfViewer.vue
+  states:
+  - loading
+  - loaded
+  - error
+  forbidden:
+  - direct_pdfjs_import_in_business_page
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/DATA.PDF_VIEWER
+  stability: stable
+  anti_patterns:
+  - direct_pdfjs_import_in_business_page
+- capability_id: CHART.LINE
+  name_zh: 折线图
+  category: chart
+  canonical_implementation:
+    component: MasterLineChart
+    import: '@/shared/ui'
+    file: src/shared/ui/chart/MasterLineChart.vue
+  states:
+  - loading
+  - loaded
+  - error
+  forbidden:
+  - direct_echarts_import_in_business_page
+  - page_local_chart_option
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/CHART.LINE
+  stability: stable
+  anti_patterns:
+  - direct_echarts_import_in_business_page
+  - page_local_chart_option
+- capability_id: CHART.BAR
+  name_zh: 柱状图
+  category: chart
+  canonical_implementation:
+    component: MasterBarChart
+    import: '@/shared/ui'
+    file: src/shared/ui/chart/MasterBarChart.vue
+  states:
+  - loading
+  - loaded
+  - error
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/CHART.BAR
+  stability: stable
+  anti_patterns: []
+- capability_id: CHART.PIE
+  name_zh: 饼图
+  category: chart
+  canonical_implementation:
+    component: MasterPieChart
+    import: '@/shared/ui'
+    file: src/shared/ui/chart/MasterPieChart.vue
+  variants:
+  - pie
+  - doughnut
+  states:
+  - loading
+  - loaded
+  - error
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/CHART.PIE
+  stability: stable
+  anti_patterns: []
+- capability_id: OVERLAY.DIALOG
+  name_zh: 对话框
+  category: overlay
+  canonical_implementation:
+    component: MasterDialog
+    import: '@/shared/ui'
+    file: src/shared/ui/overlay/MasterDialog.vue
+  variants:
+  - default
+  - scrollable
+  - centered
+  states:
+  - closed
+  - open
+  - closing
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/OVERLAY.DIALOG
+  stability: stable
+  anti_patterns: []
+- capability_id: OVERLAY.DRAWER
+  name_zh: 抽屉
+  category: overlay
+  canonical_implementation:
+    component: MasterDrawer
+    import: '@/shared/ui'
+    file: src/shared/ui/overlay/MasterDrawer.vue
+  variants:
+  - right
+  - left
+  - top
+  - bottom
+  states:
+  - closed
+  - open
+  - closing
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/OVERLAY.DRAWER
+  stability: stable
+  anti_patterns: []
+- capability_id: OVERLAY.POPOVER
+  name_zh: 气泡
+  category: overlay
+  canonical_implementation:
+    component: MasterPopover
+    import: '@/shared/ui'
+    file: src/shared/ui/overlay/MasterPopover.vue
+  variants:
+  - hover
+  - click
+  states:
+  - closed
+  - open
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/OVERLAY.POPOVER
+  stability: stable
+  anti_patterns: []
+- capability_id: OVERLAY.TOOLTIP
+  name_zh: 文字提示
+  category: overlay
+  canonical_implementation:
+    component: MasterTooltip
+    import: '@/shared/ui'
+    file: src/shared/ui/overlay/MasterTooltip.vue
+  states:
+  - closed
+  - open
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/OVERLAY.TOOLTIP
+  stability: stable
+  anti_patterns: []
+- capability_id: OVERLAY.CONFIRM
+  name_zh: 确认弹窗
+  category: overlay
+  canonical_implementation:
+    component: MasterConfirm
+    import: '@/shared/ui'
+    file: src/shared/ui/overlay/MasterConfirm.vue
+  variants:
+  - info
+  - warning
+  - danger
+  states:
+  - closed
+  - open
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/OVERLAY.CONFIRM
+  stability: stable
+  anti_patterns: []
+- capability_id: FEEDBACK.TOAST
+  name_zh: 全局提示
+  category: feedback
+  canonical_implementation:
+    component: MasterToast
+    import: '@/shared/ui'
+    file: src/shared/ui/feedback/MasterToast.vue
+  variants:
+  - info
+  - success
+  - warning
+  - danger
+  states:
+  - entering
+  - visible
+  - leaving
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/FEEDBACK.TOAST
+  stability: stable
+  anti_patterns: []
+- capability_id: FEEDBACK.MESSAGE
+  name_zh: 行内消息
+  category: feedback
+  canonical_implementation:
+    component: MasterMessage
+    import: '@/shared/ui'
+    file: src/shared/ui/feedback/MasterMessage.vue
+  variants:
+  - info
+  - success
+  - warning
+  - danger
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/FEEDBACK.MESSAGE
+  stability: stable
+  anti_patterns: []
+- capability_id: FEEDBACK.LOADING
+  name_zh: 加载
+  category: feedback
+  canonical_implementation:
+    component: MasterLoading
+    import: '@/shared/ui'
+    file: src/shared/ui/feedback/MasterLoading.vue
+  variants:
+  - spinner
+  - dots
+  - skeleton
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/FEEDBACK.LOADING
+  stability: stable
+  anti_patterns: []
+- capability_id: FEEDBACK.PROGRESS
+  name_zh: 进度
+  category: feedback
+  canonical_implementation:
+    component: MasterProgress
+    import: '@/shared/ui'
+    file: src/shared/ui/feedback/MasterProgress.vue
+  variants:
+  - line
+  - circle
+  states:
+  - active
+  - success
+  - error
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/FEEDBACK.PROGRESS
+  stability: stable
+  anti_patterns: []
+- capability_id: LAYOUT.PAGE_CONTAINER
+  name_zh: 页面容器
+  category: layout
+  canonical_implementation:
+    component: MasterPageContainer
+    import: '@/shared/ui'
+    file: src/shared/ui/layout/MasterPageContainer.vue
+  variants:
+  - full
+  - constrained
+  - scrollable
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/LAYOUT.PAGE_CONTAINER
+  stability: stable
+  anti_patterns: []
+- capability_id: LAYOUT.CARD
+  name_zh: 卡片
+  category: layout
+  canonical_implementation:
+    component: MasterCard
+    import: '@/shared/ui'
+    file: src/shared/ui/layout/MasterCard.vue
+  variants:
+  - default
+  - bordered
+  - shadowless
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/LAYOUT.CARD
+  stability: stable
+  anti_patterns: []
+- capability_id: LAYOUT.TABS
+  name_zh: 标签页
+  category: layout
+  canonical_implementation:
+    component: MasterTabs
+    import: '@/shared/ui'
+    file: src/shared/ui/layout/MasterTabs.vue
+  variants:
+  - line
+  - card
+  - segment
+  states:
+  - default
+  - disabled
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/LAYOUT.TABS
+  stability: stable
+  anti_patterns: []
+- capability_id: LAYOUT.SPLIT_PANE
+  name_zh: 分栏
+  category: layout
+  canonical_implementation:
+    component: MasterSplitPane
+    import: '@/shared/ui'
+    file: src/shared/ui/layout/MasterSplitPane.vue
+  variants:
+  - horizontal
+  - vertical
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/LAYOUT.SPLIT_PANE
+  stability: stable
+  anti_patterns: []
+- capability_id: NAV.BREADCRUMB
+  name_zh: 面包屑
+  category: nav
+  canonical_implementation:
+    component: MasterBreadcrumb
+    import: '@/shared/ui'
+    file: src/shared/ui/nav/MasterBreadcrumb.vue
+  forbidden:
+  - hardcoded_route_path
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/NAV.BREADCRUMB
+  stability: stable
+  anti_patterns:
+  - hardcoded_route_path
+- capability_id: NAV.MENU
+  name_zh: 菜单
+  category: nav
+  canonical_implementation:
+    component: MasterMenu
+    import: '@/shared/ui'
+    file: src/shared/ui/nav/MasterMenu.vue
+  variants:
+  - horizontal
+  - vertical
+  - collapse
+  states:
+  - default
+  - disabled
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/NAV.MENU
+  stability: stable
+  anti_patterns: []
+- capability_id: NAV.STEPS
+  name_zh: 步骤条
+  category: nav
+  canonical_implementation:
+    component: MasterSteps
+    import: '@/shared/ui'
+    file: src/shared/ui/nav/MasterSteps.vue
+  states:
+  - wait
+  - process
+  - finish
+  - error
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/NAV.STEPS
+  stability: stable
+  anti_patterns: []
+- capability_id: FORM.FORM
+  name_zh: 表单容器
+  category: form
+  canonical_implementation:
+    component: MasterForm
+    import: '@/shared/ui'
+    file: src/shared/ui/form/MasterForm.vue
+  variants:
+  - horizontal
+  - vertical
+  - inline
+  states:
+  - idle
+  - submitting
+  - submitted
+  - error
+  forbidden:
+  - api_response_bound_to_form_model
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/FORM.FORM
+  stability: stable
+  anti_patterns:
+  - api_response_bound_to_form_model
+- capability_id: FORM.FORM_ITEM
+  name_zh: 表单项
+  category: form
+  canonical_implementation:
+    component: MasterFormItem
+    import: '@/shared/ui'
+    file: src/shared/ui/form/MasterFormItem.vue
+  states:
+  - default
+  - focus
+  - error
+  - disabled
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/FORM.FORM_ITEM
+  stability: stable
+  anti_patterns: []
+- capability_id: FORM.FORM_SECTION
+  name_zh: 表单分区
+  category: form
+  canonical_implementation:
+    component: MasterFormSection
+    import: '@/shared/ui'
+    file: src/shared/ui/form/MasterFormSection.vue
+  spec_source: vendor_ref
+  vendor_api_ref:
+  - https://pomaster.local/docs/ui/FORM.FORM_SECTION
+  stability: stable
+  anti_patterns: []

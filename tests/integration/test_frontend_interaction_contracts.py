@@ -264,6 +264,29 @@ class InteractionContractGateTests(unittest.TestCase):
         self.assertEqual(before, target.read_bytes())
         self.assertEqual("APPROVED", completed["interactions"][0]["status"])
 
+    # --- PR5: structural YAML governance enrichment -----------------------
+
+    def test_scaffold_includes_pr5_fields(self) -> None:
+        documents = self.module.scaffold_interaction_contracts(self.fixture.root)
+        interactions = documents["outputs/frontend/10_planned/interaction-contract-registry.yaml"]["interactions"]
+        self.assertEqual(2, len(interactions))
+        for inter in interactions:
+            self.assertEqual("TODO", inter["trigger"]["type"])
+            self.assertEqual("single", inter["interaction_mode"])
+            self.assertEqual(0, inter["debounce_ms"])
+            self.assertFalse(inter["abort_on_retrigger"])
+            self.assertEqual(["mouse"], inter["platform_inputs"])
+            self.assertIsInstance(inter["vendor_api_ref"], list)
+            self.assertIsInstance(inter["feedback"], dict)
+
+    def test_interaction_schema_supports_pr5_fields(self) -> None:
+        schema = json.loads(
+            (PACKAGE_ROOT / "components/what-frontend-coding-should-do/references/schemas/interaction-contract-registry.schema.json").read_text(encoding="utf-8")
+        )
+        props = schema["$defs"]["interaction"]["properties"]
+        for field in ("vendor_api_ref", "interaction_mode", "feedback", "debounce_ms", "abort_on_retrigger", "platform_inputs"):
+            self.assertIn(field, props, field)
+
 
 class InteractionContractValidatorWiringTests(unittest.TestCase):
     def setUp(self) -> None:

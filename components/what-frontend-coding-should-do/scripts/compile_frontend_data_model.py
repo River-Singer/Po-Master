@@ -226,6 +226,7 @@ def _derive_data_model(
                         "business_meaning": f"TODO: declare business meaning of {f['name']}",
                         "type": "TODO: declare logical type",
                         "nullable": _derive_nullable(f, req_type),
+                        "sensitivity": "public",
                     }
                     field_entry.update(_derive_field_heuristics(f["name"]))
                     fields.append(field_entry)
@@ -238,6 +239,12 @@ def _derive_data_model(
                 "source_requirement_id": req_id,
                 "page_id": page_id if isinstance(page_id, str) else "TODO: declare page",
                 "fields": field_refs,
+                "mapping_rules": [
+                    {"source": ref["source_field_id"], "target": ref["field_id"], "field_id": ref["field_id"]}
+                    for ref in field_refs
+                ],
+                "immutability": "immutable",
+                "transform_function": "TODO: declare DTO->domain transform function",
                 "description": f"Raw backend payload for {req_id}",
             })
 
@@ -250,6 +257,12 @@ def _derive_data_model(
                 "page_id": page_id if isinstance(page_id, str) else "TODO: declare page",
                 "fields": [{"field_id": ref["field_id"]} for ref in field_refs],
                 "mapping_to": ["TODO: declare view/form/grid/command/export model ids"],
+                "mapping_rules": [
+                    {"source": ref["field_id"], "target": ref["field_id"], "field_id": ref["field_id"]}
+                    for ref in field_refs
+                ],
+                "immutability": "copy_on_write",
+                "transform_function": "TODO: declare domain->view/form transform function",
                 "description": f"Domain model for {req_id}",
             })
 
@@ -262,6 +275,12 @@ def _derive_data_model(
                     "source_model_id": _stable_id(req_id, "DOMAIN"),
                     "page_id": page_id if isinstance(page_id, str) else "TODO: declare page",
                     "fields": [{"field_id": ref["field_id"]} for ref in field_refs],
+                    "mapping_rules": [
+                        {"source": ref["field_id"], "target": ref["field_id"], "field_id": ref["field_id"]}
+                        for ref in field_refs
+                    ],
+                    "immutability": "immutable",
+                    "transform_function": "TODO: declare view render transform function",
                     "description": f"View model for {req_id}",
                 })
 
@@ -274,6 +293,12 @@ def _derive_data_model(
                     "source_model_id": _stable_id(req_id, "DOMAIN"),
                     "page_id": page_id if isinstance(page_id, str) else "TODO: declare page",
                     "fields": [{"field_id": ref["field_id"]} for ref in field_refs],
+                    "mapping_rules": [
+                        {"source": ref["field_id"], "target": ref["field_id"], "field_id": ref["field_id"]}
+                        for ref in field_refs
+                    ],
+                    "immutability": "mutable",
+                    "transform_function": "TODO: declare form->command transform function",
                     "description": f"Editable form model for {req_id} (must NOT be api_dto directly)",
                 })
                 models.append({
@@ -283,6 +308,12 @@ def _derive_data_model(
                     "source_model_id": _stable_id(req_id, "FORM"),
                     "page_id": page_id if isinstance(page_id, str) else "TODO: declare page",
                     "fields": [{"field_id": ref["field_id"]} for ref in field_refs],
+                    "mapping_rules": [
+                        {"source": ref["field_id"], "target": ref["field_id"], "field_id": ref["field_id"]}
+                        for ref in field_refs
+                    ],
+                    "immutability": "immutable",
+                    "transform_function": "TODO: declare command payload transform function",
                     "description": f"Command payload for {req_id}",
                 })
 
@@ -302,6 +333,8 @@ def _derive_data_model(
                     "source_requirement_id": req_ref,
                     "page_id": page_id,
                     "fields": [],
+                    "mapping_rules": [],
+                    "immutability": "immutable",
                     "description": f"Placeholder DTO for {req_ref}",
                 })
 

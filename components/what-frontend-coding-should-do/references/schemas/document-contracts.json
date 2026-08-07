@@ -903,6 +903,21 @@
           "EXPERIMENTAL",
           "DEPRECATED",
           "BLOCKED"
+        ],
+        "component_selections[].spec_source": [
+          "vendor_ref",
+          "self_built_spec"
+        ],
+        "component_selections[].adoption_scope[]": [
+          "page_type",
+          "region",
+          "action"
+        ],
+        "component_selections[].stability": [
+          "stable",
+          "beta",
+          "experimental",
+          "deprecated"
         ]
       }
     },
@@ -942,6 +957,24 @@
           "authentication",
           "route",
           "configuration"
+        ],
+        "states[].isolation_key": [
+          "per_route",
+          "per_user",
+          "global",
+          "per_entity"
+        ],
+        "states[].persistence_boundary": [
+          "ephemeral",
+          "session",
+          "local",
+          "server"
+        ],
+        "states[].memoization_scope": [
+          "none",
+          "component",
+          "page",
+          "global"
         ],
         "variables[].classification": [
           "Server",
@@ -987,6 +1020,11 @@
       "enum_paths": {
         "document_type": [
           "data-model-registry"
+        ],
+        "models[].immutability": [
+          "immutable",
+          "copy_on_write",
+          "mutable"
         ]
       }
     },
@@ -1000,6 +1038,12 @@
       "enum_paths": {
         "document_type": [
           "field-semantic-registry"
+        ],
+        "fields[].sensitivity": [
+          "public",
+          "internal",
+          "confidential",
+          "pii"
         ]
       }
     },
@@ -1336,6 +1380,17 @@
           "ASYNC_JOB",
           "STREAM"
         ],
+        "requirements[].contract_drift_status": [
+          "aligned",
+          "drift_detected",
+          "backend_review_pending"
+        ],
+        "requirements[].api_lifecycle": [
+          "proposed",
+          "accepted",
+          "deprecated",
+          "sunset"
+        ],
         "requirements[].consistency_boundary": [
           "page",
           "business_object",
@@ -1371,6 +1426,20 @@
           "a11y",
           "system",
           "vendor"
+        ],
+        "components[].spec_source": [
+          "vendor_ref",
+          "self_built_spec"
+        ],
+        "components[].stability": [
+          "stable",
+          "beta",
+          "experimental",
+          "deprecated"
+        ],
+        "components[].implementations[].spec_source": [
+          "vendor_ref",
+          "self_built_spec"
         ]
       }
     },
@@ -1550,6 +1619,35 @@
           "BLOCKED",
           "DEPRECATED",
           "SUPERSEDED"
+        ],
+        "interactions[].interaction_mode": [
+          "single",
+          "continuous",
+          "drag",
+          "select",
+          "multi_step",
+          "wizard"
+        ],
+        "interactions[].platform_inputs[]": [
+          "mouse",
+          "touch",
+          "keyboard",
+          "voice"
+        ],
+        "interactions[].trigger.type": [
+          "TODO",
+          "click",
+          "double-click",
+          "hover",
+          "focus",
+          "blur",
+          "select",
+          "drag",
+          "drag-select",
+          "drop",
+          "context-menu",
+          "keydown",
+          "keyup"
         ]
       }
     },

@@ -24,6 +24,20 @@
       "enum": ["api_dto", "domain", "view", "form", "grid_row", "command", "export"],
       "description": "Layer: api_dto=raw backend payload; domain=normalized business object; view=presentation shape; form=editable/touched shape; grid_row=tabular row; command=write payload; export=download shape."
     },
+    "immutability": {
+      "enum": ["immutable", "copy_on_write", "mutable"],
+      "description": "Mutability contract for the model layer."
+    },
+    "mapping-rule": {
+      "type": "object",
+      "properties": {
+        "source": {"type": "string"},
+        "target": {"type": "string"},
+        "transform": {"type": "string"},
+        "field_id": {"type": "string"}
+      },
+      "additionalProperties": true
+    },
     "model": {
       "type": "object",
       "required": ["id", "layer"],
@@ -42,6 +56,13 @@
           "items": {"type": "string"},
           "description": "Ids of downstream models this model maps into."
         },
+        "mapping_rules": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/mapping-rule"},
+          "description": "Explicit layer-to-layer mapping rules for this model."
+        },
+        "immutability": {"$ref": "#/$defs/immutability"},
+        "transform_function": {"type": "string", "description": "Name/path of the transform function that converts this model layer to the next."},
         "description": {"type": "string"}
       },
       "additionalProperties": true

@@ -161,6 +161,44 @@ class ComponentGapsFailClosedTests(unittest.TestCase):
         errors = lifecycle._component_approval_errors(self.fixture.root)
         self.assertEqual([], errors, errors)
 
+    # --- PR5: component spec-source dual-path P2 gate ---------------------
+
+    def test_p2_gate_blocks_vendor_ref_without_vendor_api_ref(self) -> None:
+        planned = self.fixture.root / "outputs/frontend/10_planned"
+        reg = json.loads((planned / "component-registry.yaml").read_text(encoding="utf-8"))
+        reg["components"] = [
+            {"capability_id": "CONTROL.BUTTON", "name_zh": "按钮", "category": "control",
+             "spec_source": "vendor_ref",
+             "canonical_implementation": {"component": "MasterButton", "import": "@/shared/ui", "file": "src/shared/ui/control/MasterButton.vue"}},
+        ]
+        (planned / "component-registry.yaml").write_text(
+            json.dumps(reg, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+        lifecycle = _load_module("manage_frontend_lifecycle_pr5_vendor_missing_api", LIFECYCLE_SCRIPT)
+        errors = lifecycle._component_approval_errors(self.fixture.root)
+        self.assertTrue(
+            any("CONTROL.BUTTON" in e and "vendor_api_ref" in e for e in errors),
+            errors,
+        )
+
+    def test_p2_gate_blocks_self_built_without_self_built_spec_url(self) -> None:
+        planned = self.fixture.root / "outputs/frontend/10_planned"
+        reg = json.loads((planned / "component-registry.yaml").read_text(encoding="utf-8"))
+        reg["components"] = [
+            {"capability_id": "CONTROL.CUSTOM", "name_zh": "自定义", "category": "control",
+             "spec_source": "self_built_spec",
+             "canonical_implementation": {"component": "MasterCustom", "import": "@/shared/ui", "file": "src/shared/ui/control/MasterCustom.vue"}},
+        ]
+        (planned / "component-registry.yaml").write_text(
+            json.dumps(reg, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+        lifecycle = _load_module("manage_frontend_lifecycle_pr5_self_built_missing_url", LIFECYCLE_SCRIPT)
+        errors = lifecycle._component_approval_errors(self.fixture.root)
+        self.assertTrue(
+            any("CONTROL.CUSTOM" in e and "self_built_spec_url" in e for e in errors),
+            errors,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

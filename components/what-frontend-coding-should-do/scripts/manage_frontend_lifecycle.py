@@ -450,6 +450,34 @@ def _component_approval_errors(project_root: Path) -> list[str]:
             )
     if blocked_gaps:
         errors.append("存在 blocked 状态的 COMPONENT-GAP: " + ", ".join(sorted(set(blocked_gaps))))
+
+    # PR5: component spec-source dual-path check (vendor_ref needs vendor_api_ref;
+    # self_built_spec needs self_built_spec_url). Runs only when component-registry
+    # exists; silent otherwise (same opt-in rule as the other P2 gates).
+    comp_registry_path = root / "outputs" / "frontend" / "10_planned" / "component-registry.yaml"
+    if comp_registry_path.is_file():
+        try:
+            comp_registry = json.loads(comp_registry_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+            comp_registry = {}
+        if isinstance(comp_registry, dict):
+            for component in comp_registry.get("components", []) or []:
+                if not isinstance(component, dict):
+                    continue
+                cap = component.get("capability_id", "?")
+                spec_source = component.get("spec_source")
+                if spec_source == "vendor_ref":
+                    refs = component.get("vendor_api_ref")
+                    if not isinstance(refs, list) or not refs:
+                        errors.append(
+                            f"component-registry: {cap} spec_source=vendor_ref 但缺少 vendor_api_ref"
+                        )
+                elif spec_source == "self_built_spec":
+                    url = component.get("self_built_spec_url")
+                    if not isinstance(url, str) or not url.strip():
+                        errors.append(
+                            f"component-registry: {cap} spec_source=self_built_spec 但缺少 self_built_spec_url"
+                        )
     return errors
 
 
@@ -713,7 +741,9 @@ def _api_http_client_governance_errors(project_root: Path) -> list[str]:
             continue
         documents[path.relative_to(root).as_posix()] = document
 
-    return validator._cross_check_api_http_client_governance(root, documents)
+    errors = validator._cross_check_api_http_client_governance(root, documents)
+    errors.extend(validator._cross_check_api_migration_path(documents))
+    return errors
 
 
 def _readiness_governance_errors(project_root: Path) -> list[str]:

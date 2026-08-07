@@ -71,6 +71,39 @@ class ComponentSelectionStateMachineTests(unittest.TestCase):
         self.assertEqual(set(gap["required"]), {"gap_id", "requested_semantic", "reason", "status"})
         self.assertIn("blocked", gap["properties"]["status"]["enum"])
 
+    # --- PR5: structural YAML governance fields ---------------------------
+
+    def test_pr5_spec_source_and_stability_enums_present(self) -> None:
+        self.assertEqual(set(self.schema["$defs"]["spec-source"]["enum"]), {"vendor_ref", "self_built_spec"})
+        self.assertEqual(
+            set(self.schema["$defs"]["stability"]["enum"]),
+            {"stable", "beta", "experimental", "deprecated"},
+        )
+        self.assertEqual(
+            set(self.schema["$defs"]["adoption-scope"]["enum"]),
+            {"page_type", "region", "action"},
+        )
+
+    def test_pr5_component_selection_schema_supports_governance_fields(self) -> None:
+        props = self.schema["$defs"]["component-selection"]["properties"]
+        for field in ("vendor_api_ref", "spec_source", "self_built_spec_url", "adoption_scope", "stability", "anti_patterns"):
+            self.assertIn(field, props, field)
+
+    def test_pr5_contract_enum_paths_match_schema(self) -> None:
+        contract_enums = self.contracts["document_types"]["component-selection-register"]["enum_paths"]
+        self.assertEqual(
+            set(contract_enums["component_selections[].spec_source"]),
+            set(self.schema["$defs"]["spec-source"]["enum"]),
+        )
+        self.assertEqual(
+            set(contract_enums["component_selections[].stability"]),
+            set(self.schema["$defs"]["stability"]["enum"]),
+        )
+        self.assertEqual(
+            set(contract_enums["component_selections[].adoption_scope[]"]),
+            set(self.schema["$defs"]["adoption-scope"]["enum"]),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

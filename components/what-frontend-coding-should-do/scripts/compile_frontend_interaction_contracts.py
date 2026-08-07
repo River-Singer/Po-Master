@@ -200,7 +200,7 @@ def _scaffold_interactions(baseline_sha: str, blueprint_pages: dict[str, set[str
                     "region_id": "TODO: region id",
                 },
                 "trigger": {
-                    "type": "TODO: click / double-click / hover / focus / blur / select / drag / drag-select / drop / context-menu / keydown / keyup",
+                    "type": "TODO",
                     "target": "TODO: row / cell / button / ...",
                     "precondition": "TODO: when this interaction is available",
                     "keyboard_equivalent": "",
@@ -210,6 +210,12 @@ def _scaffold_interactions(baseline_sha: str, blueprint_pages: dict[str, set[str
                 "side_effect_ids": [],
                 "postcondition": "TODO: observable state after the interaction",
                 "unresolved": ["trigger-not-declared"],
+                "vendor_api_ref": [],
+                "interaction_mode": "single",
+                "feedback": {},
+                "debounce_ms": 0,
+                "abort_on_retrigger": False,
+                "platform_inputs": ["mouse"],
             })
     return interactions
 
