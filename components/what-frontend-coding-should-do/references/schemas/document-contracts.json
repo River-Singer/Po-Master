@@ -2612,6 +2612,82 @@
           "BLOCKED"
         ]
       }
+    },
+    "a11y-requirements": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "blueprint_sha256",
+        "requirements"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "a11y-requirements"
+        ],
+        "requirements[].status": [
+          "UNASSESSED",
+          "DRAFT",
+          "PROPOSED",
+          "POC_REQUIRED",
+          "REVIEW_READY",
+          "APPROVED",
+          "CONDITIONAL",
+          "BLOCKED",
+          "DEPRECATED",
+          "SUPERSEDED"
+        ],
+        "requirements[].category": [
+          "semantics-html",
+          "keyboard-focus",
+          "aria-usage",
+          "screen-reader-support",
+          "color-contrast-visual",
+          "form-input-error",
+          "dynamic-content",
+          "responsive-touch",
+          "media-animation",
+          "time-limits",
+          "readability-cognitive",
+          "third-party-vendor"
+        ],
+        "requirements[].scope": [
+          "page",
+          "action",
+          "component",
+          "api",
+          "field",
+          "shared",
+          "app"
+        ]
+      }
+    },
+    "a11y-scan-results": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "blueprint_sha256",
+        "overall_status",
+        "categories"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "a11y-scan-results"
+        ],
+        "overall_status": [
+          "NOT_RUN",
+          "PASS",
+          "WARNING",
+          "BLOCKED"
+        ],
+        "categories[].status": [
+          "NOT_RUN",
+          "PASS",
+          "WARNING",
+          "BLOCKED"
+        ]
+      }
     }
   }
 }

@@ -99,6 +99,8 @@ OBSERVABILITY_REQUIREMENTS_PATH = "outputs/frontend/10_planned/observability-req
 SECURITY_REQUIREMENTS_PATH = "outputs/frontend/10_planned/security-requirements.yaml"
 # PR3: i18n requirements bound to §12 (nonfunctional) via page_id.
 I18N_REQUIREMENTS_PATH = "outputs/frontend/10_planned/i18n-requirements.yaml"
+# PR4: a11y requirements bound to §12 (nonfunctional) via page_id.
+A11Y_REQUIREMENTS_PATH = "outputs/frontend/10_planned/a11y-requirements.yaml"
 
 # Readiness dimensions (template §18.1). scene_denominator_complete is now
 # included (§2): it has no machine-derivable source (screen-blueprint has no
@@ -378,6 +380,8 @@ def _load_page_facts(root: Path) -> dict[str, dict[str, list[dict[str, Any]]]]:
     facts["security"] = _security_by_page(root)
     # PR3: i18n requirements grouped by scope_id where scope=page.
     facts["i18n"] = _i18n_by_page(root)
+    # PR4: a11y requirements grouped by scope_id where scope=page.
+    facts["a11y"] = _a11y_by_page(root)
 
     # §5 component: reuse the gate's collector + registered-id definition.
     if collect_component_demand is not None and _registered_ids is not None:
@@ -566,6 +570,28 @@ def _i18n_by_page(root: Path) -> dict[str, list[dict[str, Any]]]:
     rendered in the per-page spec §12; other scopes are summarized in a note.
     """
     registry = _load_json(root.joinpath(*Path(I18N_REQUIREMENTS_PATH).parts))
+    if not isinstance(registry, dict):
+        return {}
+    slice_map: dict[str, list[dict[str, Any]]] = {}
+    for entry in registry.get("requirements", []) or []:
+        if not isinstance(entry, dict):
+            continue
+        if str(entry.get("scope")) != "page":
+            continue
+        page_id = entry.get("scope_id")
+        if not isinstance(page_id, str) or not page_id:
+            continue
+        slice_map.setdefault(page_id, []).append(entry)
+    return slice_map
+
+
+def _a11y_by_page(root: Path) -> dict[str, list[dict[str, Any]]]:
+    """Load a11y-requirements.yaml and group rows by scope=page scope_id.
+
+    Mirrors _observability_by_page for PR4 a11y. Only ``scope=page`` rows are
+    rendered in the per-page spec §12; other scopes are summarized in a note.
+    """
+    registry = _load_json(root.joinpath(*Path(A11Y_REQUIREMENTS_PATH).parts))
     if not isinstance(registry, dict):
         return {}
     slice_map: dict[str, list[dict[str, Any]]] = {}
@@ -1124,7 +1150,7 @@ def _render_page_spec_md(
         "|---|---|---|---|---|---|",
         "| TODO | TODO | TODO | normal | NO | TODO |",
         "",
-        "## 12. 非功能需求与运行边界（引用 observability-requirements / security-requirements / i18n-requirements）",
+        "## 12. 非功能需求与运行边界（引用 observability-requirements / security-requirements / i18n-requirements / a11y-requirements）",
         "",
     ])
     # PR1: render observability requirements bound to this page, or keep TODO.
@@ -1202,6 +1228,33 @@ def _render_page_spec_md(
     else:
         lines.extend([
             "> i18n-requirements 暂无本页条目 - 国际化需求须按 page_id 登记（template §12）。",
+            "",
+            "| 需求 ID | 维度 | 范围 | 要求 | 优先级 | 状态 | Owner |",
+            "|---|---|---|---|---|---|---|",
+            "| TODO | TODO | TODO | TODO | TODO | TODO | TODO |",
+        ])
+    lines.append("")
+    # PR4: render a11y requirements bound to this page, or keep TODO.
+    a11y_rows = facts.get("a11y", {}).get(page_id, [])
+    lines.extend(["### 12.4 可访问性治理（a11y-requirements）", ""])
+    if a11y_rows:
+        lines.extend([
+            f"> 本页可访问性需求绑定 `{page_id}`（a11y-requirements.yaml 按 scope=page 取）。",
+            "> 维度覆盖语义 HTML / 键盘焦点 / ARIA / 屏幕阅读器 / 对比度 / 表单与错误 / 动态内容 / 响应式触控 / 媒体动画 / 时间限制 / 可读性 / 第三方组件 a11y 矩阵；owner / priority / status 须人工确认。",
+            "",
+            "| 需求 ID | 维度 | 范围 | 要求 | 优先级 | 状态 | Owner |",
+            "|---|---|---|---|---|---|---|",
+        ])
+        for r in a11y_rows:
+            lines.append(
+                f"| `{_md_cell(r.get('id'))}` | {_md_cell(r.get('category'))} | "
+                f"{_md_cell(r.get('scope'))}:{_md_cell(r.get('scope_id'))} | "
+                f"{_md_cell(r.get('description'))} | {_md_cell(r.get('priority'))} | "
+                f"{_md_cell(r.get('status'))} | {_md_cell(r.get('owner'))} |"
+            )
+    else:
+        lines.extend([
+            "> a11y-requirements 暂无本页条目 - 可访问性需求须按 page_id 登记（template §12）。",
             "",
             "| 需求 ID | 维度 | 范围 | 要求 | 优先级 | 状态 | Owner |",
             "|---|---|---|---|---|---|---|",

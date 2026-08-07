@@ -1757,6 +1757,161 @@ def _derive_i18n_requirements(baseline_sha: str, root: Path) -> dict[str, Any]:
     }
 
 
+# --- PR4: a11y-requirements producer (§12 非功能需求与运行边界) -------------------
+#
+# Project-level accessibility governance: per-page / per-action / per-api /
+# per-component / global requirement rows covering the 12 a11y dimensions from
+# `23-accessibility-protocol.md`. Owner / priority / status are left for human
+# fill; merge-preserving keeps them on re-prepare.
+
+_A11Y_DIMENSIONS: tuple[str, ...] = (
+    "semantics-html",
+    "keyboard-focus",
+    "aria-usage",
+    "screen-reader-support",
+    "color-contrast-visual",
+    "form-input-error",
+    "dynamic-content",
+    "responsive-touch",
+    "media-animation",
+    "time-limits",
+    "readability-cognitive",
+    "third-party-vendor",
+)
+
+_A11Y_PAGE_DIMENSIONS: tuple[str, ...] = (
+    "semantics-html",
+    "keyboard-focus",
+    "aria-usage",
+    "screen-reader-support",
+    "color-contrast-visual",
+    "form-input-error",
+    "dynamic-content",
+    "responsive-touch",
+    "media-animation",
+    "time-limits",
+    "readability-cognitive",
+)
+
+_A11Y_ACTION_DIMENSIONS: tuple[str, ...] = (
+    "keyboard-focus",
+    "dynamic-content",
+)
+
+_A11Y_API_DIMENSIONS: tuple[str, ...] = (
+    "time-limits",
+    "readability-cognitive",
+)
+
+_A11Y_DESCRIPTIONS: dict[str, str] = {
+    "semantics-html": "使用语义化 HTML 与地标（main/nav/header/footer/skip link），标题层级不跳级",
+    "keyboard-focus": "所有交互元素键盘可达，Tab 顺序与视觉顺序一致，焦点可见且不被遮挡",
+    "aria-usage": "ARIA role/state/property 有效且无冗余，原生语义优先",
+    "screen-reader-support": "图像 alt、表单 label、按钮/链接可访问名称、空态/错误态文本化",
+    "color-contrast-visual": "文本对比度 >=4.5:1、UI 边界 >=3:1，不单独依赖颜色传达信息",
+    "form-input-error": "表单控件有关联 label，必填标识，错误与字段关联并提供纠正建议",
+    "dynamic-content": "动态状态/异步结果使用 live region 宣布，弹层焦点管理，路由切换更新标题并宣布",
+    "responsive-touch": "320px reflow 无横向滚动，触控目标 >=24px，不禁用缩放",
+    "media-animation": "媒体等效文本/字幕，自动播放可控，响应 prefers-reduced-motion，闪烁安全",
+    "time-limits": "时间限制可调整/延长，超时前警告并保留数据，认证支持粘贴/密码管理器",
+    "readability-cognitive": "声明主语言与局部语言，导航/标签一致，错误文本可读，缩写解释",
+    "third-party-vendor": "建立第三方/自造组件 a11y 矩阵，记录能力、缺陷、版本限制与替代策略",
+}
+
+
+def _derive_a11y_requirements(baseline_sha: str, root: Path) -> dict[str, Any]:
+    """Derive a11y-requirements from Screen Blueprint pages/actions/APIs.
+
+    Seeds per-page requirements for the dimensions that are typically page
+    scoped, per-action and per-api items for dimensions tied to actions or API
+    calls, plus per-component and global requirements. The human fills owner,
+    priority and status; merge-preserving keeps those decisions on re-prepare.
+    """
+    requirements: list[dict[str, Any]] = []
+    seen: set[str] = set()
+
+    def _add(req_id: str, scope: str, scope_id: str, category: str, description: str) -> None:
+        if req_id in seen:
+            return
+        seen.add(req_id)
+        requirements.append({
+            "id": req_id,
+            "scope": scope,
+            "scope_id": scope_id,
+            "category": category,
+            "description": description,
+            "status": "PROPOSED",
+            "priority": "TODO",
+            "owner": "TODO",
+        })
+
+    def _dim_key(dim: str) -> str:
+        return dim.upper().replace("-", "_")
+
+    for page_id, blueprint_doc in _screen_blueprint_pages(root).items():
+        page = blueprint_doc.get("page", {}) if isinstance(blueprint_doc.get("page"), dict) else {}
+        page_label = page.get("id") or page_id
+        for dim in _A11Y_PAGE_DIMENSIONS:
+            _add(
+                f"A11Y.PAGE.{page_label}.{_dim_key(dim)}",
+                "page",
+                page_label,
+                dim,
+                f"页面 {page_label} 必须满足 a11y 维度 {_A11Y_DESCRIPTIONS[dim]}。",
+            )
+        for action_entry in page.get("actions", []) or []:
+            if not isinstance(action_entry, dict):
+                continue
+            action_id = blueprint_action_id(action_entry)
+            if not action_id:
+                continue
+            for dim in _A11Y_ACTION_DIMENSIONS:
+                _add(
+                    f"A11Y.ACTION.{action_id}.{_dim_key(dim)}",
+                    "action",
+                    action_id,
+                    dim,
+                    f"动作 {action_id} 必须满足 a11y 维度 {_A11Y_DESCRIPTIONS[dim]}。",
+                )
+        for req in page.get("api_requirements", []) or []:
+            req_id = req.get("id") if isinstance(req, dict) else str(req)
+            if not req_id:
+                continue
+            for dim in _A11Y_API_DIMENSIONS:
+                _add(
+                    f"A11Y.API.{req_id}.{_dim_key(dim)}",
+                    "api",
+                    req_id,
+                    dim,
+                    f"API {req_id} 必须满足 a11y 维度 {_A11Y_DESCRIPTIONS[dim]}。",
+                )
+
+    for category in _A11Y_DIMENSIONS:
+        _add(
+            f"A11Y.COMPONENT.{_dim_key(category)}",
+            "component",
+            "shared",
+            category,
+            f"公共组件 {category} 治理：{_A11Y_DESCRIPTIONS[category]}。",
+        )
+
+    for category in _A11Y_DIMENSIONS:
+        _add(
+            f"A11Y.SHARED.{_dim_key(category)}",
+            "shared",
+            "project",
+            category,
+            f"项目级 {category} 治理：策略、检查点、工具接入和异常审批必须文档化，变更走受控流程。",
+        )
+
+    return {
+        "schema_version": 1,
+        "document_type": "a11y-requirements",
+        "blueprint_sha256": baseline_sha,
+        "requirements": requirements,
+    }
+
+
 def _load_contracts() -> dict[str, Any]:
     path = SCHEMA_ROOT / "document-contracts.json"
     try:
@@ -1815,6 +1970,8 @@ _MERGE_LIST_FIELDS: dict[str, dict[str, str]] = {
     "security-requirements": {"requirements": "id"},
     # PR3 i18n: merge-preserving so a human's owner / priority survive.
     "i18n-requirements": {"requirements": "id"},
+    # PR4 a11y: merge-preserving so a human's owner / priority survive.
+    "a11y-requirements": {"requirements": "id"},
 }
 
 
@@ -1939,6 +2096,12 @@ def compile_governance_factsources(root: Path) -> dict[str, dict[str, Any]]:
     # owner/priority/status are human-filled and merge-preserving.
     documents.update({
         "outputs/frontend/10_planned/i18n-requirements.yaml": _derive_i18n_requirements(baseline_sha, root),
+    })
+    # PR4: derive the a11y-requirements factsource (§12 非功能需求与运行边界).
+    # Per-page/action/API/component/global a11y requirements seeded from Screen Blueprints;
+    # owner/priority/status are human-filled and merge-preserving.
+    documents.update({
+        "outputs/frontend/10_planned/a11y-requirements.yaml": _derive_a11y_requirements(baseline_sha, root),
     })
     # Merge-preserving: for each document, if the output file already exists,
     # preserve human-filled fields and only add new derived entries. This

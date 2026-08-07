@@ -164,6 +164,12 @@ class _PageSpecFixture:
             "blueprint_sha256": BASELINE_SHA, "requirements": requirements,
         })
 
+    def write_a11y_requirements(self, requirements: list[dict]) -> None:
+        _write(self.planned / "a11y-requirements.yaml", {
+            "schema_version": 1, "document_type": "a11y-requirements",
+            "blueprint_sha256": BASELINE_SHA, "requirements": requirements,
+        })
+
     @staticmethod
     def entry(page_id: str, status: str = "READY", booleans: dict | None = None,
               p0: int = 0, p1: int = 0) -> dict:
@@ -946,6 +952,29 @@ class PageSpecPR4SectionBindingTests(unittest.TestCase):
         md = self._scaffold_md()
         self.assertIn("### 12.3 国际化治理", md)
         self.assertIn("i18n-requirements 暂无本页条目", md)
+
+    def test_section_12_renders_a11y_requirements_from_registry(self) -> None:
+        # PR4: §12.4 renders a11y requirements bound to the page (scope=page).
+        self.fixture.write_a11y_requirements([
+            {"id": "A11Y.PAGE.PAGE.X.SEMANTICS_HTML", "scope": "page", "scope_id": "PAGE.X",
+             "category": "semantics-html", "description": "语义 HTML",
+             "status": "PROPOSED", "priority": "P0", "owner": "a11y-owner"},
+            {"id": "A11Y.PAGE.PAGE.X.KEYBOARD_FOCUS", "scope": "page", "scope_id": "PAGE.X",
+             "category": "keyboard-focus", "description": "键盘焦点",
+             "status": "PROPOSED", "priority": "P1", "owner": "a11y-owner"},
+        ])
+        md = self._scaffold_md()
+        self.assertIn("### 12.4 可访问性治理", md)
+        self.assertIn("`A11Y.PAGE.PAGE.X.SEMANTICS_HTML`", md)
+        self.assertIn("semantics-html", md)
+        self.assertIn("a11y-owner", md)
+        self.assertIn("`A11Y.PAGE.PAGE.X.KEYBOARD_FOCUS`", md)
+        self.assertNotIn("a11y-requirements 暂无本页条目", md)
+
+    def test_section_12_a11y_todo_when_registry_absent(self) -> None:
+        md = self._scaffold_md()
+        self.assertIn("### 12.4 可访问性治理", md)
+        self.assertIn("a11y-requirements 暂无本页条目", md)
 
         # §0-§20 + appendices all present after the PR4 restructuring.
         md = self._scaffold_md()

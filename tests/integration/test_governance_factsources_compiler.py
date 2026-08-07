@@ -678,7 +678,9 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
                      # PR2 security requirements.
                      "security-requirements.yaml",
                      # PR3 i18n requirements.
-                     "i18n-requirements.yaml"):
+                     "i18n-requirements.yaml",
+                     # PR4 a11y requirements.
+                     "a11y-requirements.yaml"):
             doc = docs[f"outputs/frontend/10_planned/{name}"]
             errors = vmod.validate_document(doc["document_type"], doc, contracts)
             self.assertEqual(errors, [], f"{name} failed validation: {errors}")
@@ -759,6 +761,48 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         self.assertEqual(by_id["I18N.PAGE.PAGE.X.LOCALE"]["owner"], "alice")
         self.assertEqual(by_id["I18N.PAGE.PAGE.X.LOCALE"]["priority"], "P0")
         self.assertEqual(by_id["I18N.PAGE.PAGE.X.LOCALE"]["status"], "APPROVED")
+
+    # --- PR4: a11y-requirements producer ----------------------------------
+
+    def test_a11y_requirements_derived_from_screen_blueprint(self) -> None:
+        # PR4 a11y: a11y requirements seed per-page / action / API / component / shared rows.
+        self.fixture.write_screen_blueprint(
+            "PAGE.X",
+            actions=[{"action": "ACTION.EDIT"}, {"action": "ACTION.DELETE"}],
+            api_requirements=[{"id": "API_REQ.X.GET"}],
+        )
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        req_doc = docs["outputs/frontend/10_planned/a11y-requirements.yaml"]
+        self.assertEqual(req_doc["document_type"], "a11y-requirements")
+        ids = {r["id"] for r in req_doc["requirements"]}
+        self.assertIn("A11Y.PAGE.PAGE.X.SEMANTICS_HTML", ids)
+        self.assertIn("A11Y.PAGE.PAGE.X.KEYBOARD_FOCUS", ids)
+        self.assertIn("A11Y.PAGE.PAGE.X.READABILITY_COGNITIVE", ids)
+        self.assertIn("A11Y.ACTION.ACTION.EDIT.KEYBOARD_FOCUS", ids)
+        self.assertIn("A11Y.ACTION.ACTION.EDIT.DYNAMIC_CONTENT", ids)
+        self.assertIn("A11Y.API.API_REQ.X.GET.TIME_LIMITS", ids)
+        self.assertIn("A11Y.API.API_REQ.X.GET.READABILITY_COGNITIVE", ids)
+        self.assertIn("A11Y.COMPONENT.SEMANTICS_HTML", ids)
+        self.assertIn("A11Y.SHARED.KEYBOARD_FOCUS", ids)
+
+    def test_a11y_requirements_merge_preserves_human_fields(self) -> None:
+        # Re-prepare must not clobber human's owner / priority / status.
+        self.fixture.write_screen_blueprint("PAGE.X", actions=[{"action": "ACTION.EDIT"}])
+        first = self.module.compile_governance_factsources(self.fixture.root)
+        req_doc = first["outputs/frontend/10_planned/a11y-requirements.yaml"]
+        for r in req_doc["requirements"]:
+            if r["id"] == "A11Y.PAGE.PAGE.X.SEMANTICS_HTML":
+                r["owner"] = "alice"
+                r["priority"] = "P0"
+                r["status"] = "APPROVED"
+        self.fixture.governance_path("a11y-requirements.yaml").write_text(
+            json.dumps(req_doc, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+        second = self.module.compile_governance_factsources(self.fixture.root)
+        by_id = {r["id"]: r for r in second["outputs/frontend/10_planned/a11y-requirements.yaml"]["requirements"]}
+        self.assertEqual(by_id["A11Y.PAGE.PAGE.X.SEMANTICS_HTML"]["owner"], "alice")
+        self.assertEqual(by_id["A11Y.PAGE.PAGE.X.SEMANTICS_HTML"]["priority"], "P0")
+        self.assertEqual(by_id["A11Y.PAGE.PAGE.X.SEMANTICS_HTML"]["status"], "APPROVED")
 
     def test_pr4_registries_merge_preserve_human_fills(self) -> None:
         # Re-prepare must not clobber a human's approved business contract.
@@ -874,8 +918,8 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         # / negative-constraint / issue-register / business-rule-registry) + 1 PR5
         # performance-budget (page-type differentiated budgets) + 1 PR1
         # observability-requirements + 1 PR2 security-requirements + 1 PR3
-        # i18n-requirements.
-        self.assertEqual(len(docs), 26)
+        # i18n-requirements + 1 PR4 a11y-requirements.
+        self.assertEqual(len(docs), 27)
         for path, doc in docs.items():
             self.assertEqual(doc["blueprint_sha256"], BASELINE_SHA)
         # PR1: observability-requirements scaffolds 6 shared rows when no screen-blueprints exist.
@@ -895,6 +939,12 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         # PR4: page-level registries scaffold empty when no screen-blueprints /
         # api-requirement-registry / page-readiness-registry are present.
         self.assertEqual(docs["outputs/frontend/10_planned/bp-business-contract.yaml"]["contracts"], [])
+        # PR4 a11y: when no screen-blueprints / api-requirement-registry are present,
+        # a11y-requirements still scaffolds component + shared rows (12 dimensions each).
+        a11y = docs["outputs/frontend/10_planned/a11y-requirements.yaml"]
+        self.assertEqual(a11y["document_type"], "a11y-requirements")
+        self.assertTrue(all(r["scope"] in ("component", "shared") for r in a11y["requirements"]))
+
         self.assertEqual(docs["outputs/frontend/10_planned/test-fixture-plan.yaml"]["fixtures"], [])
         self.assertEqual(docs["outputs/frontend/10_planned/implementation-boundary-plan.yaml"]["boundaries"], [])
         self.assertEqual(docs["outputs/frontend/10_planned/negative-constraint.yaml"]["constraints"], [])
@@ -934,10 +984,10 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         payload = json.loads(result.stdout)
         self.assertTrue(payload["ok"])
         self.assertTrue(payload["dry_run"])
-        self.assertEqual(len(payload["changes"]), 26)
+        self.assertEqual(len(payload["changes"]), 27)
         self.assertTrue(all(c["status"] == "added" for c in payload["changes"]))
 
-    def test_confirm_writes_twenty_four_files(self) -> None:
+    def test_confirm_writes_twenty_five_files(self) -> None:
         result = _run_cli("--confirm", env_root=self.fixture.root)
         self.assertEqual(result.returncode, 0, result.stderr)
         for name in ("component-selection-register.yaml", "architecture-constraints.yaml",
@@ -952,8 +1002,8 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
                      "issue-register.yaml", "business-rule-registry.yaml",
                      # PR5 performance-budget.
                      "performance-budget.yaml",
-                     # PR1 observability + PR2 security + PR3 i18n.
-                     "observability-requirements.yaml", "security-requirements.yaml", "i18n-requirements.yaml"):
+                     # PR1 observability + PR2 security + PR3 i18n + PR4 a11y.
+                     "observability-requirements.yaml", "security-requirements.yaml", "i18n-requirements.yaml", "a11y-requirements.yaml"):
             self.assertTrue(self.fixture.governance_path(name).is_file(), name)
 
     def test_confirm_is_byte_identical_and_preserves_mtime(self) -> None:

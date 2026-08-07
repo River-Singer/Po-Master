@@ -630,6 +630,7 @@
           "scan_ai_coding_violations.py",
           "scan_css_violations.py",
           "scan_frontend_facts.py",
+          "scan_frontend_a11y.py",
           "scan_frontend_i18n.py",
           "scan_frontend_implementation.py",
           "scan_frontend_observability.py",
@@ -684,6 +685,7 @@
           "scan_ai_coding_violations.py",
           "scan_css_violations.py",
           "scan_frontend_facts.py",
+          "scan_frontend_a11y.py",
           "scan_frontend_i18n.py",
           "scan_frontend_implementation.py",
           "scan_frontend_observability.py",
@@ -1275,10 +1277,10 @@
             "provenance_path": "D:\\Vscode Documents\\po-master\\pomaster\\components\\frontend-hard-spec",
             "runtime_dependency": false
           },
-          "source_revision": "sha256-tree:a0f15bfd68e42a2b3b794b88adcb2266767898a8ebf483f634b364af016282f2",
+          "source_revision": "sha256-tree:cbbca51153edcc3be3f313d3332f7d58fdf69aaa341482ebb635613b60b608ca",
           "file_count": 50,
-          "byte_count": 220327,
-          "tree_sha256": "a0f15bfd68e42a2b3b794b88adcb2266767898a8ebf483f634b364af016282f2",
+          "byte_count": 233393,
+          "tree_sha256": "cbbca51153edcc3be3f313d3332f7d58fdf69aaa341482ebb635613b60b608ca",
           "files": [
             {
               "path": "README.md",
@@ -1402,8 +1404,8 @@
             },
             {
               "path": "assets/universal/23-accessibility-protocol.md",
-              "sha256": "542b8843ef53ae6446c84be72f6f76a402d22afc9e55d405a4f1de4c0add0d41",
-              "size": 2804
+              "sha256": "10557bf1221d1cf2748e29149820890e4523789701a35f7336e3f661fed82bfb",
+              "size": 15870
             },
             {
               "path": "assets/universal/24-component-protocol.md",

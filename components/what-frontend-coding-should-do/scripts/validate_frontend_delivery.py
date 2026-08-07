@@ -1227,6 +1227,33 @@ def _cross_check_i18n(root: Path, documents: dict[str, dict[str, Any]]) -> list[
     return errors
 
 
+def _cross_check_a11y(root: Path, documents: dict[str, dict[str, Any]]) -> list[str]:
+    """可访问性门禁 cross-check (PR4 a11y 横切治理).
+
+    Reads ``a11y-scan-results`` (PR4 scanner, if run with --confirm) and
+    fail-closes only on ``status=BLOCKED``. ``NOT_RUN`` does not block (未跑不阻断)：
+    mid-stage spec 驱动，post-scan 测量。Silent when no scan results exist, so
+    projects that have not wired the a11y tooling are not retroactively blocked.
+    """
+    del root  # documents carries the loaded artifacts
+    results = next(
+        (d for d in documents.values() if isinstance(d, dict) and d.get("document_type") == "a11y-scan-results"),
+        None,
+    )
+    if not isinstance(results, dict):
+        return []
+    errors: list[str] = []
+    for category in results.get("categories", []) or []:
+        if not isinstance(category, dict):
+            continue
+        if category.get("status") == "BLOCKED":
+            errors.append(
+                f"a11y-scan-results: category {category.get('id')!r} 状态为 BLOCKED - "
+                f"{category.get('note', '')}"
+            )
+    return errors
+
+
 def validate_project(root: Path, index: dict[str, Any], contracts: dict[str, Any]) -> list[str]:
     errors: list[str] = []
     documents: dict[str, dict[str, Any]] = {}
@@ -1276,6 +1303,7 @@ def validate_project(root: Path, index: dict[str, Any], contracts: dict[str, Any
     errors.extend(_cross_check_observability(root, documents))
     errors.extend(_cross_check_security(root, documents))
     errors.extend(_cross_check_i18n(root, documents))
+    errors.extend(_cross_check_a11y(root, documents))
     errors.extend(_cross_check_ai_coding_violations(root))
     errors.extend(_cross_check_migration_completion(root))
     brief = root / ".trellis/spec/guides/frontend/FRONTEND-IMPLEMENTATION-BRIEF.md"

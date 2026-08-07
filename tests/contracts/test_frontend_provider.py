@@ -103,10 +103,11 @@ class InjectTests(unittest.TestCase):
         # updated 2026-08-05 when protocol 30 (data-grid) gained the interaction-state
         # MUST (B3 of the interaction-state-governance research); updated 2026-08-06
         # when protocol 31 (performance) gained the layered performance
-        # responsibilities (PR5 性能工程骨架).
+        # responsibilities (PR5 性能工程骨架); updated 2026-08-07 when protocol 23
+        # (accessibility) gained the full 12-dimension governance contract (PR4 a11y).
         self.assertEqual(47, len(install_files))
         self.assertEqual(
-            "be8c51a8f7bbd2e0c78a168ba48620dbcf1639c282ed086c5fe0b4c4f9c8e556",
+            "735bd4895fe86f4f11432ea21068d95700bdb03c82942e05554649cc0792a4bb",
             provider_sha256,
         )
 
