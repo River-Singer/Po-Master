@@ -106,7 +106,7 @@ class InjectTests(unittest.TestCase):
         # responsibilities (PR5 性能工程骨架).
         self.assertEqual(47, len(install_files))
         self.assertEqual(
-            "cf09b0bc05f2d533e78c5f8b2846713303f6f4790af387325ed4580def8ed2dc",
+            "efbc47d1878d4073a872184d0ecb857c2f27c1046a89c18c5ae344077950dc31",
             provider_sha256,
         )
 

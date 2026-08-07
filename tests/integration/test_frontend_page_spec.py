@@ -152,6 +152,12 @@ class _PageSpecFixture:
             "blueprint_sha256": BASELINE_SHA, "requirements": requirements,
         })
 
+    def write_security_requirements(self, requirements: list[dict]) -> None:
+        _write(self.planned / "security-requirements.yaml", {
+            "schema_version": 1, "document_type": "security-requirements",
+            "blueprint_sha256": BASELINE_SHA, "requirements": requirements,
+        })
+
     @staticmethod
     def entry(page_id: str, status: str = "READY", booleans: dict | None = None,
               p0: int = 0, p1: int = 0) -> dict:
@@ -899,7 +905,24 @@ class PageSpecPR4SectionBindingTests(unittest.TestCase):
         md = self._scaffold_md()
         self.assertIn("issue-register 暂无本页条目", md)
 
-    def test_full_skeleton_still_rendered_with_pr4_sections(self) -> None:
+    def test_section_12_renders_security_requirements_from_registry(self) -> None:
+        # PR2: §12.2 renders security requirements bound to the page.
+        self.fixture.write_security_requirements([
+            {"id": "SEC.PAGE.PAGE.X.CSP", "scope": "page", "scope_id": "PAGE.X",
+             "category": "csp-security-headers", "description": "CSP",
+             "status": "PROPOSED", "priority": "P0", "owner": "sec-owner"},
+        ])
+        md = self._scaffold_md()
+        self.assertIn("### 12.2 安全治理", md)
+        self.assertIn("`SEC.PAGE.PAGE.X.CSP`", md)
+        self.assertIn("csp-security-headers", md)
+        self.assertIn("sec-owner", md)
+
+    def test_section_12_security_todo_when_registry_absent(self) -> None:
+        md = self._scaffold_md()
+        self.assertIn("### 12.2 安全治理", md)
+        self.assertIn("security-requirements 暂无本页条目", md)
+
         # §0-§20 + appendices all present after the PR4 restructuring.
         md = self._scaffold_md()
         import re

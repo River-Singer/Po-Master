@@ -633,6 +633,7 @@
           "scan_frontend_implementation.py",
           "scan_frontend_observability.py",
           "scan_frontend_performance.py",
+          "scan_frontend_security.py",
           "scan_migration_completion.py",
           "scan_repository_impact.py",
           "scan_ui_content_truth.py",
@@ -685,6 +686,7 @@
           "scan_frontend_implementation.py",
           "scan_frontend_observability.py",
           "scan_frontend_performance.py",
+          "scan_frontend_security.py",
           "scan_migration_completion.py",
           "scan_repository_impact.py",
           "scan_ui_content_truth.py",
@@ -1271,10 +1273,10 @@
             "provenance_path": "D:\\Vscode Documents\\po-master\\pomaster\\components\\frontend-hard-spec",
             "runtime_dependency": false
           },
-          "source_revision": "sha256-tree:294a2be54d3a9771555367030469e7256c6eb374dfe42b39bf3b14490cec1daf",
+          "source_revision": "sha256-tree:8de47a8b185a33a1f0ddac7c4be1924f4f9a3c0ea976d5d26b532114ce6ff21d",
           "file_count": 50,
-          "byte_count": 190398,
-          "tree_sha256": "294a2be54d3a9771555367030469e7256c6eb374dfe42b39bf3b14490cec1daf",
+          "byte_count": 208291,
+          "tree_sha256": "8de47a8b185a33a1f0ddac7c4be1924f4f9a3c0ea976d5d26b532114ce6ff21d",
           "files": [
             {
               "path": "README.md",
@@ -1303,8 +1305,8 @@
             },
             {
               "path": "assets/universal/04-security-protocol.md",
-              "sha256": "326c626758289996c22a13bc71c50d69a8575f79316646151d1748a9ed4acb25",
-              "size": 4055
+              "sha256": "4d9bb6bd34a64fcc3e362c969492bc326533e16ef4c6d2284dc01442733504e6",
+              "size": 21948
             },
             {
               "path": "assets/universal/05-environment-configuration-protocol.md",

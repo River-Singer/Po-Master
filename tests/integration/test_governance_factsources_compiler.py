@@ -828,8 +828,8 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         # registries (bp-business-contract / test-fixture-plan / implementation-boundary-plan
         # / negative-constraint / issue-register / business-rule-registry) + 1 PR5
         # performance-budget (page-type differentiated budgets) + 1 PR1
-        # observability-requirements.
-        self.assertEqual(len(docs), 24)
+        # observability-requirements + 1 PR2 security-requirements.
+        self.assertEqual(len(docs), 25)
         for path, doc in docs.items():
             self.assertEqual(doc["blueprint_sha256"], BASELINE_SHA)
         # PR1: observability-requirements scaffolds 6 shared rows when no screen-blueprints exist.
@@ -888,10 +888,10 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         payload = json.loads(result.stdout)
         self.assertTrue(payload["ok"])
         self.assertTrue(payload["dry_run"])
-        self.assertEqual(len(payload["changes"]), 24)
+        self.assertEqual(len(payload["changes"]), 25)
         self.assertTrue(all(c["status"] == "added" for c in payload["changes"]))
 
-    def test_confirm_writes_twenty_three_files(self) -> None:
+    def test_confirm_writes_twenty_four_files(self) -> None:
         result = _run_cli("--confirm", env_root=self.fixture.root)
         self.assertEqual(result.returncode, 0, result.stderr)
         for name in ("component-selection-register.yaml", "architecture-constraints.yaml",
@@ -905,7 +905,9 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
                      "implementation-boundary-plan.yaml", "negative-constraint.yaml",
                      "issue-register.yaml", "business-rule-registry.yaml",
                      # PR5 performance-budget.
-                     "performance-budget.yaml"):
+                     "performance-budget.yaml",
+                     # PR1 observability + PR2 security.
+                     "observability-requirements.yaml", "security-requirements.yaml"):
             self.assertTrue(self.fixture.governance_path(name).is_file(), name)
 
     def test_confirm_is_byte_identical_and_preserves_mtime(self) -> None:

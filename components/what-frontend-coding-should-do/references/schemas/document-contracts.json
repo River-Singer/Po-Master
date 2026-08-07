@@ -2459,6 +2459,83 @@
           "BLOCKED"
         ]
       }
+    },
+    "security-requirements": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "blueprint_sha256",
+        "requirements"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "security-requirements"
+        ],
+        "requirements[].status": [
+          "UNASSESSED",
+          "DRAFT",
+          "PROPOSED",
+          "POC_REQUIRED",
+          "REVIEW_READY",
+          "APPROVED",
+          "CONDITIONAL",
+          "BLOCKED",
+          "DEPRECATED",
+          "SUPERSEDED"
+        ],
+        "requirements[].category": [
+          "xss-output-encoding",
+          "csrf-protection",
+          "csp-security-headers",
+          "authentication-token-lifecycle",
+          "authorization-frontend-backend-boundary",
+          "input-validation-output-sanitization",
+          "sensitive-data-masking",
+          "dependency-supply-chain",
+          "transport-security",
+          "third-party-execution",
+          "client-storage-security",
+          "error-information-disclosure"
+        ],
+        "requirements[].scope": [
+          "page",
+          "action",
+          "component",
+          "api",
+          "field",
+          "storage",
+          "shared",
+          "app"
+        ]
+      }
+    },
+    "security-scan-results": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "blueprint_sha256",
+        "overall_status",
+        "categories"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "security-scan-results"
+        ],
+        "overall_status": [
+          "NOT_RUN",
+          "PASS",
+          "WARNING",
+          "BLOCKED"
+        ],
+        "categories[].status": [
+          "NOT_RUN",
+          "PASS",
+          "WARNING",
+          "BLOCKED"
+        ]
+      }
     }
   }
 }

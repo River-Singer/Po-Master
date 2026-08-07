@@ -133,6 +133,7 @@ OUTPUTS: dict[str, str] = {
     "outputs/frontend/10_planned/mock-contract.yaml": "mock-contract",
     "outputs/frontend/10_planned/formatter-registry.yaml": "formatter-registry",
     "outputs/frontend/10_planned/observability-requirements.yaml": "observability-requirements",
+    "outputs/frontend/10_planned/security-requirements.yaml": "security-requirements",
 }
 
 # State dimension -> state-ownership category (10-class model: log-20260730
@@ -1316,6 +1317,224 @@ def _derive_observability_requirements(baseline_sha: str, root: Path) -> dict[st
     }
 
 
+# --- PR2: security-requirements producer (§12 非功能需求与运行边界) -------------
+#
+# Project-level security governance: per-page / per-component / per-api / global
+# requirement rows covering the 12 security dimensions (SEC-01~SEC-12) from
+# `04-security-protocol.md`. Owner / priority / status are left for human fill;
+# merge-preserving keeps them on re-prepare.
+
+_SECURITY_DIMENSIONS: tuple[str, ...] = (
+    "xss-output-encoding",
+    "csrf-protection",
+    "csp-security-headers",
+    "authentication-token-lifecycle",
+    "authorization-frontend-backend-boundary",
+    "input-validation-output-sanitization",
+    "sensitive-data-masking",
+    "dependency-supply-chain",
+    "transport-security",
+    "third-party-execution",
+    "client-storage-security",
+    "error-information-disclosure",
+)
+
+
+def _derive_security_requirements(baseline_sha: str, root: Path) -> dict[str, Any]:
+    """Derive security-requirements from Screen Blueprint pages/actions/APIs.
+
+    Seeds per-page requirements for the dimensions that are typically page
+    scoped, per-action and per-api items for dimensions tied to actions or API
+    calls, plus one global requirement per dimension. The human fills owner,
+    priority and status; merge-preserving keeps those decisions on re-prepare.
+    """
+    requirements: list[dict[str, Any]] = []
+    seen: set[str] = set()
+
+    def _add(req_id: str, scope: str, scope_id: str, category: str, description: str) -> None:
+        if req_id in seen:
+            return
+        seen.add(req_id)
+        requirements.append({
+            "id": req_id,
+            "scope": scope,
+            "scope_id": scope_id,
+            "category": category,
+            "description": description,
+            "status": "PROPOSED",
+            "priority": "TODO",
+            "owner": "TODO",
+        })
+
+    # Per-page / per-action / per-api from Screen Blueprints.
+    for page_id, blueprint_doc in _screen_blueprint_pages(root).items():
+        page = blueprint_doc.get("page", {}) if isinstance(blueprint_doc.get("page"), dict) else {}
+        page_label = page.get("id") or page_id
+        # SEC-03 page CSP and headers
+        _add(
+            f"SEC.PAGE.{page_label}.CSP",
+            "page",
+            page_label,
+            "csp-security-headers",
+            f"页面 {page_label} 必须下发经审批的 CSP 与安全响应头（Content-Security-Policy、X-Frame-Options、Referrer-Policy 等）。",
+        )
+        # SEC-04 page authentication/session policy
+        _add(
+            f"SEC.PAGE.{page_label}.AUTH",
+            "page",
+            page_label,
+            "authentication-token-lifecycle",
+            f"页面 {page_label} 必须声明认证要求：是否需要登录、idle timeout、权限变化后重新认证策略。",
+        )
+        # SEC-05 page authorization boundary
+        _add(
+            f"SEC.PAGE.{page_label}.AUTHZ",
+            "page",
+            page_label,
+            "authorization-frontend-backend-boundary",
+            f"页面 {page_label} 必须声明页面级 capability 要求，无权限用户直达 URL 时必须展示一致拒绝状态。",
+        )
+        # SEC-06 page input / redirect allowlist
+        _add(
+            f"SEC.PAGE.{page_label}.INPUT",
+            "page",
+            page_label,
+            "input-validation-output-sanitization",
+            f"页面 {page_label} 必须对 return URL、外链、表单输入执行白名单校验与输出编码。",
+        )
+        # SEC-07 page sensitive data masking
+        _add(
+            f"SEC.PAGE.{page_label}.MASKING",
+            "page",
+            page_label,
+            "sensitive-data-masking",
+            f"页面 {page_label} 必须按数据分类与字段权限对敏感字段脱敏。",
+        )
+        # SEC-10 page third-party execution inventory
+        _add(
+            f"SEC.PAGE.{page_label}.THIRDPARTY",
+            "page",
+            page_label,
+            "third-party-execution",
+            f"页面 {page_label} 必须登记加载的第三方脚本、iframe、postMessage 伙伴及其 CSP/沙箱策略。",
+        )
+        # SEC-12 page error information disclosure
+        _add(
+            f"SEC.PAGE.{page_label}.ERROR",
+            "page",
+            page_label,
+            "error-information-disclosure",
+            f"页面 {page_label} 的错误呈现不得泄露堆栈、内部路径、敏感参数或 PII。",
+        )
+        for action_entry in page.get("actions", []) or []:
+            if not isinstance(action_entry, dict):
+                continue
+            action_id = blueprint_action_id(action_entry)
+            if not action_id:
+                continue
+            # SEC-02 CSRF for state-changing actions (mutations typically POST/PUT/PATCH/DELETE)
+            _add(
+                f"SEC.ACTION.{action_id}.CSRF",
+                "action",
+                action_id,
+                "csrf-protection",
+                f"动作 {action_id} 对应的状态变更请求必须携带由后端验证的 CSRF token 或采用双重提交 cookie。",
+            )
+            # SEC-06 action input validation
+            _add(
+                f"SEC.ACTION.{action_id}.INPUT",
+                "action",
+                action_id,
+                "input-validation-output-sanitization",
+                f"动作 {action_id} 的输入参数必须执行白名单校验，拒绝恶意输入。",
+            )
+            # SEC-07 action sensitive data
+            _add(
+                f"SEC.ACTION.{action_id}.MASKING",
+                "action",
+                action_id,
+                "sensitive-data-masking",
+                f"动作 {action_id} 涉及的敏感字段必须按权限脱敏，禁止明文落入日志/埋点/剪贴板。",
+            )
+        for req in page.get("api_requirements", []) or []:
+            req_id = req.get("id") if isinstance(req, dict) else str(req)
+            if not req_id:
+                continue
+            # SEC-02 API CSRF
+            _add(
+                f"SEC.API.{req_id}.CSRF",
+                "api",
+                req_id,
+                "csrf-protection",
+                f"API {req_id} 为状态变更请求时必须具备 CSRF 防护机制。",
+            )
+            # SEC-04 API authentication
+            _add(
+                f"SEC.API.{req_id}.AUTH",
+                "api",
+                req_id,
+                "authentication-token-lifecycle",
+                f"API {req_id} 必须声明所需 token 类型、作用域及刷新/失效策略。",
+            )
+            # SEC-05 API authorization
+            _add(
+                f"SEC.API.{req_id}.AUTHZ",
+                "api",
+                req_id,
+                "authorization-frontend-backend-boundary",
+                f"API {req_id} 必须声明 capability、数据范围，并由后端强制授权。",
+            )
+            # SEC-06 API input validation
+            _add(
+                f"SEC.API.{req_id}.INPUT",
+                "api",
+                req_id,
+                "input-validation-output-sanitization",
+                f"API {req_id} 的请求参数/文件必须执行白名单校验。",
+            )
+            # SEC-07 API sensitive data in response
+            _add(
+                f"SEC.API.{req_id}.MASKING",
+                "api",
+                req_id,
+                "sensitive-data-masking",
+                f"API {req_id} 的响应中敏感字段必须按权限脱敏后下发。",
+            )
+            # SEC-09 API transport
+            _add(
+                f"SEC.API.{req_id}.TRANSPORT",
+                "api",
+                req_id,
+                "transport-security",
+                f"API {req_id} 必须通过 HTTPS/WSS 传输，禁止明文流量。",
+            )
+            # SEC-12 API error disclosure
+            _add(
+                f"SEC.API.{req_id}.ERROR",
+                "api",
+                req_id,
+                "error-information-disclosure",
+                f"API {req_id} 的错误响应必须归一化，不泄露堆栈/内部路径/token/PII。",
+            )
+
+    # Shared / project-level requirements.
+    for category in _SECURITY_DIMENSIONS:
+        _add(
+            f"SEC.SHARED.{category.upper().replace('-', '_')}",
+            "shared",
+            "project",
+            category,
+            f"项目级 {category} 治理：策略、检查点、工具接入和异常审批必须文档化，变更走受控流程。",
+        )
+
+    return {
+        "schema_version": 1,
+        "document_type": "security-requirements",
+        "blueprint_sha256": baseline_sha,
+        "requirements": requirements,
+    }
+
+
 def _load_contracts() -> dict[str, Any]:
     path = SCHEMA_ROOT / "document-contracts.json"
     try:
@@ -1370,6 +1589,8 @@ _MERGE_LIST_FIELDS: dict[str, dict[str, str]] = {
     },
     # PR1 observability: merge-preserving so a human's owner / priority survive.
     "observability-requirements": {"requirements": "id"},
+    # PR2 security: merge-preserving so a human's owner / priority survive.
+    "security-requirements": {"requirements": "id"},
 }
 
 
@@ -1482,6 +1703,12 @@ def compile_governance_factsources(root: Path) -> dict[str, dict[str, Any]]:
     # owner/priority/status are human-filled and merge-preserving.
     documents.update({
         "outputs/frontend/10_planned/observability-requirements.yaml": _derive_observability_requirements(baseline_sha, root),
+    })
+    # PR2: derive the security-requirements factsource (§12 非功能需求与运行边界).
+    # Per-page/action/API/global security requirements seeded from Screen Blueprints;
+    # owner/priority/status are human-filled and merge-preserving.
+    documents.update({
+        "outputs/frontend/10_planned/security-requirements.yaml": _derive_security_requirements(baseline_sha, root),
     })
     # Merge-preserving: for each document, if the output file already exists,
     # preserve human-filled fields and only add new derived entries. This

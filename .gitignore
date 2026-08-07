@@ -4,6 +4,9 @@ __pycache__/
 *.pyc
 *.pyo
 
+# 运行时生成的输出索引（Phase 7 compile_indexes.py 产物，自动重建）
+outputs/
+
 # IDE / 编辑器
 .idea/
 .vscode/
