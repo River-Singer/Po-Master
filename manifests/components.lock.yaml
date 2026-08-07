@@ -631,6 +631,7 @@
           "scan_css_violations.py",
           "scan_frontend_facts.py",
           "scan_frontend_implementation.py",
+          "scan_frontend_observability.py",
           "scan_frontend_performance.py",
           "scan_migration_completion.py",
           "scan_repository_impact.py",
@@ -682,6 +683,7 @@
           "scan_css_violations.py",
           "scan_frontend_facts.py",
           "scan_frontend_implementation.py",
+          "scan_frontend_observability.py",
           "scan_frontend_performance.py",
           "scan_migration_completion.py",
           "scan_repository_impact.py",
@@ -1269,10 +1271,10 @@
             "provenance_path": "D:\\Vscode Documents\\po-master\\pomaster\\components\\frontend-hard-spec",
             "runtime_dependency": false
           },
-          "source_revision": "sha256-tree:8ff962cd4f5fc1199bab8d392aa5f09ede5fa43a1647eb93a3f5a2f7d8323c5f",
-          "file_count": 49,
-          "byte_count": 180665,
-          "tree_sha256": "919fa9e7529396200b9ec3d2d7a0ea1880419fc0dba3a0ca4b34227a60196101",
+          "source_revision": "sha256-tree:294a2be54d3a9771555367030469e7256c6eb374dfe42b39bf3b14490cec1daf",
+          "file_count": 50,
+          "byte_count": 190398,
+          "tree_sha256": "294a2be54d3a9771555367030469e7256c6eb374dfe42b39bf3b14490cec1daf",
           "files": [
             {
               "path": "README.md",
@@ -1510,9 +1512,14 @@
               "size": 3816
             },
             {
+              "path": "assets/universal/46-observability-protocol.md",
+              "sha256": "0f097988d38a0afc6fe8e26ecb03decd96d54491a2bb756fc4768fff209ee160",
+              "size": 9156
+            },
+            {
               "path": "assets/universal/index.md",
-              "sha256": "38716ccbbf752117a198eaafc6370cf22b01ed0075c789ada399675f4a9b142c",
-              "size": 21647
+              "sha256": "0252b0a6332567834a1d02e6f1a04f0d7e3f0b71411893313c2c013e44b1069a",
+              "size": 22224
             },
             {
               "path": "scripts/inject.py",

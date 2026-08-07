@@ -110,13 +110,14 @@ class _Fixture:
 
     def write_screen_blueprint(self, page_id: str, *, business_goal=None, actors=None,
                                primary_task=None, secondary_tasks=None, actions=None,
-                               regions=None, unresolved=None) -> None:
+                               regions=None, unresolved=None, api_requirements=None) -> None:
         """Write a Screen Blueprint for PR4 page-level producer tests."""
         sb_dir = self.root / "outputs/frontend/10_planned/screen-blueprints"
         sb_dir.mkdir(parents=True, exist_ok=True)
         page: dict = {"id": page_id, "template": {"id": "PAGE.DETAIL"},
                       "regions": regions if regions is not None else [{"id": "REGION.CONTENT"}],
-                      "states": ["ready"], "actions": actions or [], "api_requirements": []}
+                      "states": ["ready"], "actions": actions or [],
+                      "api_requirements": api_requirements if api_requirements is not None else []}
         if business_goal is not None:
             page["business_goal"] = business_goal
         if actors is not None:
@@ -671,10 +672,48 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         vspec.loader.exec_module(vmod)
         for name in ("bp-business-contract.yaml", "test-fixture-plan.yaml",
                      "implementation-boundary-plan.yaml", "negative-constraint.yaml",
-                     "issue-register.yaml", "business-rule-registry.yaml"):
+                     "issue-register.yaml", "business-rule-registry.yaml",
+                     # PR1 observability requirements.
+                     "observability-requirements.yaml"):
             doc = docs[f"outputs/frontend/10_planned/{name}"]
             errors = vmod.validate_document(doc["document_type"], doc, contracts)
             self.assertEqual(errors, [], f"{name} failed validation: {errors}")
+
+    def test_observability_requirements_derived_from_screen_blueprint(self) -> None:
+        # PR1: observability requirements seed per-page / action / API + shared rows.
+        self.fixture.write_screen_blueprint(
+            "PAGE.X",
+            actions=[{"action": "ACTION.EDIT"}, {"action": "ACTION.DELETE"}],
+            api_requirements=[{"id": "API_REQ.X.GET"}],
+        )
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        req_doc = docs["outputs/frontend/10_planned/observability-requirements.yaml"]
+        self.assertEqual(req_doc["document_type"], "observability-requirements")
+        ids = {r["id"] for r in req_doc["requirements"]}
+        self.assertIn("OBS.PAGE.PAGE.X", ids)
+        self.assertIn("OBS.ACTION.ACTION.EDIT", ids)
+        self.assertIn("OBS.ACTION.ACTION.DELETE", ids)
+        self.assertIn("OBS.API.API_REQ.X.GET", ids)
+        self.assertIn("OBS.SHARED.LOGGING", ids)
+
+    def test_observability_requirements_merge_preserves_human_fields(self) -> None:
+        # Re-prepare must not clobber human's owner / priority / status.
+        self.fixture.write_screen_blueprint("PAGE.X", actions=[{"action": "ACTION.EDIT"}])
+        first = self.module.compile_governance_factsources(self.fixture.root)
+        req_doc = first["outputs/frontend/10_planned/observability-requirements.yaml"]
+        for r in req_doc["requirements"]:
+            if r["id"] == "OBS.PAGE.PAGE.X":
+                r["owner"] = "alice"
+                r["priority"] = "P0"
+                r["status"] = "APPROVED"
+        self.fixture.governance_path("observability-requirements.yaml").write_text(
+            json.dumps(req_doc, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+        second = self.module.compile_governance_factsources(self.fixture.root)
+        by_id = {r["id"]: r for r in second["outputs/frontend/10_planned/observability-requirements.yaml"]["requirements"]}
+        self.assertEqual(by_id["OBS.PAGE.PAGE.X"]["owner"], "alice")
+        self.assertEqual(by_id["OBS.PAGE.PAGE.X"]["priority"], "P0")
+        self.assertEqual(by_id["OBS.PAGE.PAGE.X"]["status"], "APPROVED")
 
     def test_pr4_registries_merge_preserve_human_fills(self) -> None:
         # Re-prepare must not clobber a human's approved business contract.
@@ -788,10 +827,17 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         # wired in so §6 is no longer a factsource-no-producer 缺陷) + 6 PR4 page-level
         # registries (bp-business-contract / test-fixture-plan / implementation-boundary-plan
         # / negative-constraint / issue-register / business-rule-registry) + 1 PR5
-        # performance-budget (page-type differentiated budgets).
-        self.assertEqual(len(docs), 23)
+        # performance-budget (page-type differentiated budgets) + 1 PR1
+        # observability-requirements.
+        self.assertEqual(len(docs), 24)
         for path, doc in docs.items():
             self.assertEqual(doc["blueprint_sha256"], BASELINE_SHA)
+        # PR1: observability-requirements scaffolds 6 shared rows when no screen-blueprints exist.
+        obs = docs["outputs/frontend/10_planned/observability-requirements.yaml"]
+        self.assertEqual(obs["document_type"], "observability-requirements")
+        self.assertEqual(len(obs["requirements"]), 6)
+        categories = {r["category"] for r in obs["requirements"]}
+        self.assertEqual(categories, {"logging", "metrics", "tracing", "rum", "alerting", "analytics"})
         # state-ownership empty (no process model), vendor empty (no package.json),
         # dependency-registry empty (no package.json) - all derived from absent inputs
         self.assertEqual(docs["outputs/frontend/10_planned/state-ownership-matrix.yaml"]["states"], [])
@@ -842,7 +888,7 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         payload = json.loads(result.stdout)
         self.assertTrue(payload["ok"])
         self.assertTrue(payload["dry_run"])
-        self.assertEqual(len(payload["changes"]), 23)
+        self.assertEqual(len(payload["changes"]), 24)
         self.assertTrue(all(c["status"] == "added" for c in payload["changes"]))
 
     def test_confirm_writes_twenty_three_files(self) -> None:

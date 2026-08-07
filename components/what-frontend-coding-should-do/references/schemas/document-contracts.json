@@ -2381,6 +2381,84 @@
           "SUPERSEDED"
         ]
       }
+    },
+    "observability-requirements": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "blueprint_sha256",
+        "requirements"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "observability-requirements"
+        ],
+        "requirements[].status": [
+          "UNASSESSED",
+          "DRAFT",
+          "PROPOSED",
+          "POC_REQUIRED",
+          "REVIEW_READY",
+          "APPROVED",
+          "CONDITIONAL",
+          "BLOCKED",
+          "DEPRECATED",
+          "SUPERSEDED"
+        ],
+        "requirements[].category": [
+          "logging",
+          "metrics",
+          "tracing",
+          "rum",
+          "alerting",
+          "analytics"
+        ],
+        "requirements[].scope": [
+          "page",
+          "action",
+          "component",
+          "api",
+          "feature",
+          "shared",
+          "app"
+        ]
+      }
+    },
+    "observability-scan-results": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "blueprint_sha256",
+        "overall_status",
+        "categories"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "observability-scan-results"
+        ],
+        "overall_status": [
+          "NOT_RUN",
+          "PASS",
+          "WARNING",
+          "BLOCKED"
+        ],
+        "categories[].id": [
+          "logging",
+          "metrics",
+          "tracing",
+          "rum",
+          "alerting",
+          "analytics"
+        ],
+        "categories[].status": [
+          "NOT_RUN",
+          "PASS",
+          "WARNING",
+          "BLOCKED"
+        ]
+      }
     }
   }
 }

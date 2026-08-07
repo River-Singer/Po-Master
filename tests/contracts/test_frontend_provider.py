@@ -104,23 +104,23 @@ class InjectTests(unittest.TestCase):
         # MUST (B3 of the interaction-state-governance research); updated 2026-08-06
         # when protocol 31 (performance) gained the layered performance
         # responsibilities (PR5 性能工程骨架).
-        self.assertEqual(46, len(install_files))
+        self.assertEqual(47, len(install_files))
         self.assertEqual(
-            "e983d2e6ad3252121f3b1663cde9284b91a45311df7ad92db2fc40afaede637a",
+            "cf09b0bc05f2d533e78c5f8b2846713303f6f4790af387325ed4580def8ed2dc",
             provider_sha256,
         )
 
     def test_vendored_provider_release_allowlist_is_locked_byte_exactly(self) -> None:
         tree = collect_tree(REPO_ROOT, ignore_ephemeral=True)
         self.assertEqual(tree["tree_sha256"], _frontend_content_lock_tree_sha256())
-        self.assertEqual(tree["file_count"], 49)
+        self.assertEqual(tree["file_count"], 50)
 
     def test_default_install_is_dry_run_and_writes_nothing(self) -> None:
         completed = self.run_cli()
         self.assertNotIn(".trellis", [p.name for p in self.project.iterdir()])
         plan = json.loads(completed.stdout)
         self.assertTrue(plan["dry_run"])
-        self.assertEqual(46, len(plan["files"]))
+        self.assertEqual(47, len(plan["files"]))
 
     def test_read_only_modes_reject_confirm_and_combinations_are_rejected(self) -> None:
         self.run_cli("--verify-installed", "--confirm", expected=2)
@@ -139,11 +139,11 @@ class InjectTests(unittest.TestCase):
 
         verified = json.loads(self.run_cli("--verify-installed").stdout)
         self.assertTrue(verified["ok"])
-        self.assertEqual(46, verified["files"])
+        self.assertEqual(47, verified["files"])
 
         self.run_cli("--confirm")
         verified_again = json.loads(self.run_cli("--verify-installed").stdout)
-        self.assertEqual(46, verified_again["files"])
+        self.assertEqual(47, verified_again["files"])
 
     def test_install_and_verify_preserve_project_added_files(self) -> None:
         """`.trellis/spec/frontend/` is the project's own writable spec dir."""
@@ -210,7 +210,7 @@ class InjectTests(unittest.TestCase):
         report = json.loads(self.run_cli("--verify-installed").stdout)
         self.assertEqual("ok", report["status"])
         self.assertEqual(["18-state-management-protocol.md"], report["project_edited_files"])
-        self.assertEqual(45, report["pristine_files"])
+        self.assertEqual(46, report["pristine_files"])
         # Curation still works with edited protocols in place.
         self.run_cli("--curate-task", str(self.prepare_task()), "--confirm")
 

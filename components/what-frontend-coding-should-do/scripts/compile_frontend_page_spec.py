@@ -93,6 +93,8 @@ IMPLEMENTATION_BOUNDARY_PATH = "outputs/frontend/10_planned/implementation-bound
 NEGATIVE_CONSTRAINT_PATH = "outputs/frontend/10_planned/negative-constraint.yaml"
 ISSUE_REGISTER_PATH = "outputs/frontend/10_planned/issue-register.yaml"
 BUSINESS_RULE_REGISTRY_PATH = "outputs/frontend/10_planned/business-rule-registry.yaml"
+# PR1: observability requirements bound to §12 (nonfunctional) via page_id.
+OBSERVABILITY_REQUIREMENTS_PATH = "outputs/frontend/10_planned/observability-requirements.yaml"
 
 # Readiness dimensions (template §18.1). scene_denominator_complete is now
 # included (§2): it has no machine-derivable source (screen-blueprint has no
@@ -347,6 +349,8 @@ def _load_page_facts(root: Path) -> dict[str, dict[str, list[dict[str, Any]]]]:
     business_meaning + type + nullable + unit/precision from
     field-semantic-registry) and a ``has_field_detail`` flag (§6 field明细
     rendered and not all TODO) - §6 now renders field明细, not just a field count.
+
+    PR1: observability requirements are loaded and grouped by page_id for §12.
     """
     facts: dict[str, dict[str, list[dict[str, Any]]]] = {
         "component": {},
@@ -364,6 +368,8 @@ def _load_page_facts(root: Path) -> dict[str, dict[str, list[dict[str, Any]]]]:
     facts["negative_constraint"] = _page_keyed_slice(root, NEGATIVE_CONSTRAINT_PATH, "constraints")
     facts["issue"] = _page_keyed_slice(root, ISSUE_REGISTER_PATH, "issues")
     facts["business_rule"] = _page_keyed_slice(root, BUSINESS_RULE_REGISTRY_PATH, "rules")
+    # PR1: observability requirements grouped by scope_id where scope=page.
+    facts["observability"] = _observability_by_page(root)
 
     # §5 component: reuse the gate's collector + registered-id definition.
     if collect_component_demand is not None and _registered_ids is not None:
@@ -498,6 +504,29 @@ def _load_page_facts(root: Path) -> dict[str, dict[str, list[dict[str, Any]]]]:
                 }
             )
     return facts
+
+
+def _observability_by_page(root: Path) -> dict[str, list[dict[str, Any]]]:
+    """Load observability-requirements.yaml and group rows by scope=page scope_id.
+
+    Only requirements whose ``scope`` is ``page`` are rendered in the per-page spec
+    §12. Other scopes (component / api / shared / feature / app) are summarized
+    in a note. Absent registry -> {}.
+    """
+    registry = _load_json(root.joinpath(*Path(OBSERVABILITY_REQUIREMENTS_PATH).parts))
+    if not isinstance(registry, dict):
+        return {}
+    slice_map: dict[str, list[dict[str, Any]]] = {}
+    for entry in registry.get("requirements", []) or []:
+        if not isinstance(entry, dict):
+            continue
+        if str(entry.get("scope")) != "page":
+            continue
+        page_id = entry.get("scope_id")
+        if not isinstance(page_id, str) or not page_id:
+            continue
+        slice_map.setdefault(page_id, []).append(entry)
+    return slice_map
 
 
 def _interaction_coverage(root: Path) -> dict[str, bool] | None:
@@ -1043,12 +1072,35 @@ def _render_page_spec_md(
         "|---|---|---|---|---|---|",
         "| TODO | TODO | TODO | normal | NO | TODO |",
         "",
-        "## 12. 非功能需求与运行边界（引用 non-functional registry）",
+        "## 12. 非功能需求与运行边界（引用 observability-requirements）",
         "",
-        "| 维度 | 要求 | 量化指标 | 验证方式 | source_refs |",
-        "|---|---|---|---|---|",
-        "| TODO | TODO | TODO | TODO | TODO |",
     ])
+    # PR1: render observability requirements bound to this page, or keep TODO.
+    observability_rows = facts.get("observability", {}).get(page_id, [])
+    if observability_rows:
+        lines.extend([
+            f"> 本页可观测性需求绑定 `{page_id}`（observability-requirements.yaml 按 scope=page 取）。",
+            "> 维度覆盖 logging / metrics / tracing / rum / alerting / analytics；owner / priority / status 须人工确认。",
+            "",
+            "| 需求 ID | 维度 | 范围 | 要求 | 优先级 | 状态 | Owner |",
+            "|---|---|---|---|---|---|---|",
+        ])
+        for r in observability_rows:
+            lines.append(
+                f"| `{_md_cell(r.get('id'))}` | {_md_cell(r.get('category'))} | "
+                f"{_md_cell(r.get('scope'))}:{_md_cell(r.get('scope_id'))} | "
+                f"{_md_cell(r.get('description'))} | {_md_cell(r.get('priority'))} | "
+                f"{_md_cell(r.get('status'))} | {_md_cell(r.get('owner'))} |"
+            )
+    else:
+        lines.extend([
+            "> observability-requirements 暂无本页条目 - 可观测性需求须按 page_id 登记（template §12）。",
+            "",
+            "| 需求 ID | 维度 | 范围 | 要求 | 优先级 | 状态 | Owner |",
+            "|---|---|---|---|---|---|---|",
+            "| TODO | TODO | TODO | TODO | TODO | TODO | TODO |",
+        ])
+    lines.append("")
     # §13 test-fixture-plan (PR4): render the per-page fixture slice.
     if fixture_rows:
         lines.extend([

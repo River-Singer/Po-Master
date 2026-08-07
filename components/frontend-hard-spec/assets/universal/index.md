@@ -168,6 +168,7 @@ P2 表示默认注入优先级较低，不表示协议中的 MUST 可以忽略�
 | 文件导入导出、Excel、大文件、模板 | `32-file-import-export-protocol.md` |
 | 发布、版本号、回滚 | `33-release-versioning-protocol.md` |
 | 前端监控、日志上报、告警 | `34-monitoring-logging-protocol.md` |
+| 可观测性、链路追踪、告警、埋点、RUM | `34-monitoring-logging-protocol.md`、`40-analytics-protocol.md`、`46-observability-protocol.md` |
 | Mock 数据、契约漂移、mock 生命周期 | `35-mock-protocol.md` |
 | Feature flag、灰度、开关清理 | `36-feature-flag-protocol.md` |
 | 浏览器/设备兼容矩阵、polyfill | `37-browser-device-compatibility-protocol.md` |
@@ -234,6 +235,7 @@ P2 表示默认注入优先级较低，不表示协议中的 MUST 可以忽略�
 | 43 | P1 | `universal:time-temporal-protocol` | `43-time-temporal-protocol.md` | 时间点、日期、时区、持续时长和 Clock 语义 |
 | 44 | P0 | `universal:privacy-data-lifecycle-protocol` | `44-privacy-data-lifecycle-protocol.md` | 数据最小化、目的、用户控制、保留和清理 |
 | 45 | P1 | `universal:browser-storage-protocol` | `45-browser-storage-protocol.md` | 客户端存储选择、隔离、迁移、配额和清理 |
+| 46 | P1 | `universal:observability-protocol` | `46-observability-protocol.md` | 埋点、结构化日志、指标、链路追踪、RUM 和告警 |
 
 ## 默认注入基线
 
@@ -274,6 +276,7 @@ universal:privacy-data-lifecycle-protocol
 | Cookie、Web Storage、IndexedDB、离线缓存 | 04、18、19、20、44、45 |
 | 个人信息、敏感权限、第三方 SDK | 04、08、20、34、40、44、45 |
 
+| 可观测性、链路追踪、告警、埋点、RUM | 08、34、40、46 |
 同一任务命中多行时取并集；数字用于查表，实际注入必须使用文档 ID。
 
 ## 重复职责边界
@@ -282,6 +285,7 @@ universal:privacy-data-lifecycle-protocol
 - 数据模型协议定义 DTO 到稳定模型的转换；业务规则协议定义模型上的领域判断。
 - 错误处理协议定义呈现与恢复；监控协议定义采集与定位。
 - 权限协议定义界面表现；安全协议和后端鉴权定义最终边界。
+- observability 协议（46）治理项目级可观测性横切；`34-monitoring-logging-protocol` 聚焦错误/白屏/日志/版本；`40-analytics-protocol` 聚焦行为事件与数据分析。
 - Design System 定义 token 语义；Theme 定义不同主题下的 token 值。
 - 页面结构定义区域；样式布局定义尺寸与溢出；组件协议定义局部 API。
 - 测试协议定义怎么验证；验收门禁定义证据是否足以放行。

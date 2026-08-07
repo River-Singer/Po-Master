@@ -47,8 +47,8 @@ class NoFrontmatterProtocolTests(unittest.TestCase):
         )
         self.assertEqual(
             len(self.protocols),
-            45,
-            f"expected 45 protocol files, saw {len(self.protocols)}",
+            46,
+            f"expected 46 protocol files, saw {len(self.protocols)}",
         )
         self.index_text = (ASSETS / "index.md").read_text(encoding="utf-8")
 

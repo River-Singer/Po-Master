@@ -132,6 +132,7 @@ OUTPUTS: dict[str, str] = {
     "outputs/frontend/10_planned/api-error-mapping.yaml": "api-error-mapping",
     "outputs/frontend/10_planned/mock-contract.yaml": "mock-contract",
     "outputs/frontend/10_planned/formatter-registry.yaml": "formatter-registry",
+    "outputs/frontend/10_planned/observability-requirements.yaml": "observability-requirements",
 }
 
 # State dimension -> state-ownership category (10-class model: log-20260730
@@ -1214,6 +1215,107 @@ def _derive_performance_budget(baseline_sha: str, root: Path) -> dict[str, Any]:
     }
 
 
+# --- PR1: observability-requirements producer (§12 非功能需求与运行边界) -------
+#
+# Project-level observability governance: one requirement row per page / component
+# / API surface, covering logging, metrics, tracing, RUM, alerting and analytics.
+# The scaffold seeds per-page requirements from Screen Blueprint actions and API
+# requirements, plus component-level and shared requirements. Owner / priority /
+# status are left for human fill; merge-preserving keeps them on re-prepare.
+
+_OBSERVABILITY_CATEGORIES: tuple[str, ...] = (
+    "logging", "metrics", "tracing", "rum", "alerting", "analytics",
+)
+
+
+def _derive_observability_requirements(baseline_sha: str, root: Path) -> dict[str, Any]:
+    """Derive observability-requirements from Screen Blueprint pages + actions + APIs.
+
+    One requirement per page (page-view + page-level metrics + error logging),
+    one per action (analytics event + breadcrumb), one per API requirement
+    (trace/span + RED metrics), plus a shared requirement per category for
+    project-level instrumentation. The human fills owner, priority and status;
+    merge-preserving keeps those decisions on re-prepare.
+    """
+    requirements: list[dict[str, Any]] = []
+    seen: set[str] = set()
+
+    def _add(req_id: str, scope: str, scope_id: str, category: str, description: str, extra: dict[str, Any] | None = None) -> None:
+        if req_id in seen:
+            return
+        seen.add(req_id)
+        row: dict[str, Any] = {
+            "id": req_id,
+            "scope": scope,
+            "scope_id": scope_id,
+            "category": category,
+            "description": description,
+            "status": "PROPOSED",
+            "priority": "TODO",
+            "owner": "TODO",
+        }
+        if extra:
+            row.update(extra)
+        requirements.append(row)
+
+    # Per-page and per-action requirements from Screen Blueprints.
+    for page_id, blueprint_doc in _screen_blueprint_pages(root).items():
+        page = blueprint_doc.get("page", {}) if isinstance(blueprint_doc.get("page"), dict) else {}
+        page_label = page.get("id") or page_id
+        _add(
+            f"OBS.PAGE.{page_label}", "page", page_label, "analytics",
+            f"页面 {page_label} 须声明 page-view 事件与核心用户路径漏斗（entry -> primary action -> success/error）。",
+        )
+        _add(
+            f"OBS.PAGE.{page_label}.METRICS", "page", page_label, "metrics",
+            f"页面 {page_label} 须采集首屏/可交互/长任务/CLS/LCP/INP 等核心性能指标，并按设备/网络分维度聚合。",
+        )
+        _add(
+            f"OBS.PAGE.{page_label}.LOGGING", "page", page_label, "logging",
+            f"页面 {page_label} 须记录结构化日志（trace-id / level / page / action / 版本 / 环境），不得记录敏感字段。",
+        )
+        for action_entry in page.get("actions", []) or []:
+            if not isinstance(action_entry, dict):
+                continue
+            action_id = blueprint_action_id(action_entry)
+            if not action_id:
+                continue
+            _add(
+                f"OBS.ACTION.{action_id}", "action", action_id, "analytics",
+                f"动作 {action_id} 须触发埋点事件，包含 event_id / page_id / trigger / timestamp / trace-id。",
+            )
+            _add(
+                f"OBS.ACTION.{action_id}.BREADCRUMB", "action", action_id, "logging",
+                f"动作 {action_id} 须在执行前后记录 breadcrumb，用于错误上下文还原。",
+            )
+        for req in page.get("api_requirements", []) or []:
+            req_id = req.get("id") if isinstance(req, dict) else str(req)
+            if not req_id:
+                continue
+            _add(
+                f"OBS.API.{req_id}", "api", req_id, "tracing",
+                f"API {req_id} 调用必须生成/传播 trace-id，并记录请求耗时、分类、错误码（RED 指标）。",
+            )
+            _add(
+                f"OBS.API.{req_id}.ALERT", "api", req_id, "alerting",
+                f"API {req_id} 的错误率/超时率须配置告警阈值、负责人和升级策略。",
+            )
+
+    # Shared / project-level requirements.
+    for category in _OBSERVABILITY_CATEGORIES:
+        _add(
+            f"OBS.SHARED.{category.upper()}", "shared", "project", category,
+            f"项目级 {category} 治理：schema、采样、保留期限、删除策略和用途必须文档化，变更走受控流程。",
+        )
+
+    return {
+        "schema_version": 1,
+        "document_type": "observability-requirements",
+        "blueprint_sha256": baseline_sha,
+        "requirements": requirements,
+    }
+
+
 def _load_contracts() -> dict[str, Any]:
     path = SCHEMA_ROOT / "document-contracts.json"
     try:
@@ -1266,6 +1368,8 @@ _MERGE_LIST_FIELDS: dict[str, dict[str, str]] = {
         "route": "page_type",
         "pages": "page_id",
     },
+    # PR1 observability: merge-preserving so a human's owner / priority survive.
+    "observability-requirements": {"requirements": "id"},
 }
 
 
@@ -1372,6 +1476,12 @@ def compile_governance_factsources(root: Path) -> dict[str, dict[str, Any]]:
     # blueprint_sha256 stamped; merge-preserving so tightened thresholds survive.
     documents.update({
         "outputs/frontend/10_planned/performance-budget.yaml": _derive_performance_budget(baseline_sha, root),
+    })
+    # PR1: derive the observability-requirements factsource (§12 非功能需求与运行边界).
+    # Per-page/action/API observability requirements seeded from Screen Blueprints;
+    # owner/priority/status are human-filled and merge-preserving.
+    documents.update({
+        "outputs/frontend/10_planned/observability-requirements.yaml": _derive_observability_requirements(baseline_sha, root),
     })
     # Merge-preserving: for each document, if the output file already exists,
     # preserve human-filled fields and only add new derived entries. This

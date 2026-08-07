@@ -146,6 +146,12 @@ class _PageSpecFixture:
             "blueprint_sha256": BASELINE_SHA, "rules": rules,
         })
 
+    def write_observability_requirements(self, requirements: list[dict]) -> None:
+        _write(self.planned / "observability-requirements.yaml", {
+            "schema_version": 1, "document_type": "observability-requirements",
+            "blueprint_sha256": BASELINE_SHA, "requirements": requirements,
+        })
+
     @staticmethod
     def entry(page_id: str, status: str = "READY", booleans: dict | None = None,
               p0: int = 0, p1: int = 0) -> dict:
@@ -862,6 +868,27 @@ class PageSpecPR4SectionBindingTests(unittest.TestCase):
         self.assertIn("金额不可为负", md)
         self.assertIn("表单校验", md)
         self.assertNotIn("business-rule-registry 暂无本页条目", md)
+
+    def test_section_12_renders_observability_requirements(self) -> None:
+        self.fixture.write_observability_requirements([
+            {"id": "OBS.PAGE.PAGE.X", "page_id": "PAGE.X", "status": "PROPOSED",
+             "scope": "page", "scope_id": "PAGE.X", "category": "analytics",
+             "description": "页面须声明 page-view 事件", "priority": "P0", "owner": "alice"},
+            {"id": "OBS.PAGE.PAGE.X.METRICS", "page_id": "PAGE.X", "status": "PROPOSED",
+             "scope": "page", "scope_id": "PAGE.X", "category": "metrics",
+             "description": "采集核心性能指标", "priority": "P1", "owner": "bob"},
+        ])
+        md = self._scaffold_md()
+        self.assertIn("`OBS.PAGE.PAGE.X`", md)
+        self.assertIn("analytics", md)
+        self.assertIn("alice", md)
+        self.assertIn("核心性能指标", md)
+        self.assertNotIn("observability-requirements 暂无本页条目", md)
+
+    def test_section_12_todo_when_no_observability_rows(self) -> None:
+        md = self._scaffold_md()
+        self.assertIn("observability-requirements 暂无本页条目", md)
+        self.assertIn("| TODO | TODO | TODO | TODO | TODO | TODO | TODO |", md)
 
     def test_sections_show_no_entry_note_for_other_page(self) -> None:
         # A registry with entries for a DIFFERENT page -> this page shows 无本页条目.
