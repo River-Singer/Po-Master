@@ -149,7 +149,13 @@ class _PageSpecFixture:
     def write_observability_requirements(self, requirements: list[dict]) -> None:
         _write(self.planned / "observability-requirements.yaml", {
             "schema_version": 1, "document_type": "observability-requirements",
-            "blueprint_sha256": BASELINE_SHA, "requirements": requirements,
+            "blueprint_sha256": BASELINE_SHA,
+            "protocol_sources": [
+                "universal:performance-protocol",
+                "universal:monitoring-logging-protocol",
+                "universal:analytics-protocol",
+            ],
+            "requirements": requirements,
         })
 
     def write_security_requirements(self, requirements: list[dict]) -> None:
@@ -931,11 +937,15 @@ class PageSpecPR4SectionBindingTests(unittest.TestCase):
         self.assertIn("analytics", md)
         self.assertIn("alice", md)
         self.assertIn("核心性能指标", md)
+        self.assertIn("`universal:monitoring-logging-protocol`（运行诊断）", md)
+        self.assertIn("`universal:analytics-protocol`（业务行为分析）", md)
+        self.assertIn("`universal:performance-protocol`（性能预算与 RUM 统计口径）", md)
         self.assertNotIn("observability-requirements 暂无本页条目", md)
 
     def test_section_12_todo_when_no_observability_rows(self) -> None:
         md = self._scaffold_md()
         self.assertIn("observability-requirements 暂无本页条目", md)
+        self.assertIn("`universal:monitoring-logging-protocol`（运行诊断）", md)
         self.assertIn("| TODO | TODO | TODO | TODO | TODO | TODO | TODO |", md)
 
     def test_sections_show_no_entry_note_for_other_page(self) -> None:

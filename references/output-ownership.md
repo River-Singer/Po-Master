@@ -37,7 +37,7 @@ In addition to the navigation/index artifacts above, the `pomaster` orchestrator
 
 - `outputs/archive/` — long-term retention for migrated discussions, old drafts, superseded specifications, and historical snapshots. Files moved here keep their original names and timestamps.
 - `outputs/audit/` — validation reports, discussion routing receipts, spec-content-guard reports, and other governance evidence produced by orchestrator scripts.
-- `outputs/skill-invocations/` — unified landing zone for role-component sub-skill artifacts. Role components (`what-architect-should-do`, `what-tester-should-do`, `what-designer-should-do`, `what-documenter-should-do`) do not own any `outputs/**` roots themselves, but their invoked sub-skills may write per-call artifacts under `outputs/skill-invocations/<role>/<skill>/<timestamp>/`.
+- `outputs/skill-invocations/` — unified landing zone for role-component sub-skill artifacts. Role components (`what-architect-should-do`, `what-tester-should-do`, `what-designer-should-do`, `what-documenter-should-do`) do not own any `outputs/**` roots themselves, but their invoked sub-skills may write per-call artifacts under `outputs/skill-invocations/<YYYYMMDD-HHMMSS>-<skill-id>/`.
 
 These roots are declared in `manifests/components.lock.yaml` under `orchestrator_ownership.active_roots` and must not overlap with any component-owned active or reserved root.
 
@@ -70,7 +70,7 @@ When a discussion log, old draft, or historical snapshot is moved from `doc/` to
 
 ### Role-component sub-skill artifacts
 
-Role components have no active `outputs/**` roots. When a sub-skill is invoked, its artifacts must land under `outputs/skill-invocations/<role>/<skill>/<timestamp>/`. The orchestrator does not own the content semantics of these artifacts; it only owns the directory structure and routing convention.
+Role components have no active `outputs/**` roots. When a sub-skill is invoked, its artifacts must land under `outputs/skill-invocations/<YYYYMMDD-HHMMSS>-<skill-id>/`. The orchestrator does not own the content semantics of these artifacts; it only owns the directory structure, freshness envelope and routing convention.
 
 ## Output ownership overlaps
 

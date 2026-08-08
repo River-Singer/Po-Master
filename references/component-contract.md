@@ -29,6 +29,8 @@ A run records every ID with one load state:
 
 For vendored components, verify byte integrity, read the complete original `SKILL.md`, and only then apply the adapter. An adapter may narrow output ownership and integrate receipts, but it cannot replace or edit the original workflow. Load only task-relevant references after the original entry selects them.
 
+`what-bp-should-do/original/**` is not vendored external content: its manifest lock declares `package://components/what-bp-should-do/original` with `package-internal-fork` authority and `authoritative-package-source` synchronization. The immutable `external/**` snapshot is historical provenance only. This migration makes the internal compiler the sole runtime producer of `.trellis/spec/guides/product/BP-BLUEPRINT.md`; the legacy `outputs/bp/BP-BLUEPRINT.md` path is compatibility-only and is never dual-written.
+
 Structure v7 activates both backend core slots without changing their IDs or
 order:
 

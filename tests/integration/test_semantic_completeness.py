@@ -146,6 +146,64 @@ class SemanticCompletenessTests(unittest.TestCase):
             "outcome": "confirmed",
         })
 
+    def _seed_replay(
+        self,
+        *,
+        recommendation: str = "allow-closeout",
+        verdict: str = "clear",
+        repository_revision: str = "revision-1",
+        matrix_state: str = "present",
+    ) -> Path:
+        report_dir = self.root / "outputs/skill-invocations/task-1-replay-against-spec"
+        self._write_json(report_dir / "report-data.json", {
+            "meta": {
+                "task_id": "task-1",
+                "review_range": "base..head",
+                "repository_revision": repository_revision,
+            },
+            "checklist": {
+                "must_not": [{"id": "must-not-1", "verdict": verdict}],
+                "must": [],
+                "matrix": {"state": matrix_state, "entries": []},
+                "field_consistency": [],
+            },
+            "summary": {
+                "must_not_hit": 0,
+                "must_missing_impl": 0,
+                "must_uncovered": 0,
+                "matrix_missing_impl": 0,
+                "closeout_recommendation": recommendation,
+            },
+        })
+        (report_dir / "report.md").write_text("# replay\n", encoding="utf-8")
+        (report_dir / "summary.html").write_text("<!doctype html>\n", encoding="utf-8")
+        return report_dir / "report-data.json"
+
+    def _seed_quality(self, *, category_status: str = "PASS") -> Path:
+        report_dir = self.root / "outputs/skill-invocations/task-1-quality-architecture-gate"
+        self._write_json(report_dir / "report-data.json", {
+            "schemaVersion": "1.1",
+            "pomaster_scope": {
+                "task_id": "task-1",
+                "review_range": "base..head",
+                "repository_revision": "revision-1",
+            },
+            "lifecycle": {
+                "phase": "COMPLETED",
+                "scopeVersion": 1,
+                "scopeConfirmation": {"status": "CONFIRMED"},
+            },
+            "testScope": {
+                "categories": [
+                    {"id": "CODE", "selected": True, "status": category_status},
+                ],
+            },
+            "decision": {"status": "PASS"},
+            "counts": {"p0": 0, "p1": 0, "p2": 0, "p3": 0},
+            "unverified": [],
+        })
+        return report_dir / "report-data.json"
+
     def _patch_all(self, frontend_state: dict | None, backend_gates: dict | None, anatomy_current: bool) -> None:
         mocks = {
             "pomaster.build_current_state": mock.patch(
@@ -240,8 +298,18 @@ class SemanticCompletenessTests(unittest.TestCase):
 
     def test_all_pass(self) -> None:
         self._seed_all_pass()
+        replay = self._seed_replay()
         self._patch_all(complete_frontend_state(), passing_backend_gates(), True)
-        result = evaluate_semantic_completeness(self.root, "task-1", "base..head")
+        result = evaluate_semantic_completeness(
+            self.root,
+            "task-1",
+            "base..head",
+            repository_revision="revision-1",
+            spec_replay_report=replay,
+            waived_checks=("tester-quality",),
+            waiver_owner="QA accountable owner",
+            waiver_reason="quality lane producer has no current typed scope sidecar",
+        )
         self.assertTrue(result["ok"], result)
         self.assertEqual([], result["blocked_conditions"])
         self.assertEqual([], result["blockers"])
@@ -249,6 +317,130 @@ class SemanticCompletenessTests(unittest.TestCase):
         self.assertEqual("confirmed", result["backend_response"]["outcome"])
         self.assertEqual("current", result["backend_anatomy"]["status"])
         self.assertEqual("semantic-completeness-evaluation", result["document_type"])
+        receipt = result["closeout_receipt"]
+        self.assertEqual("allow-closeout", receipt["decision"])
+        self.assertEqual("waived", receipt["checks"]["tester-quality"]["status"])
+        self.assertEqual("passed", receipt["checks"]["spec-replay"]["status"])
+
+    def test_unreviewed_spec_replay_cannot_be_promoted(self) -> None:
+        self._seed_all_pass()
+        replay = self._seed_replay(recommendation="needs-user-confirmation", verdict="unreviewed")
+        self._patch_all(complete_frontend_state(), passing_backend_gates(), True)
+
+        result = evaluate_semantic_completeness(
+            self.root,
+            "task-1",
+            "base..head",
+            repository_revision="revision-1",
+            spec_replay_report=replay,
+            waived_checks=("tester-quality",),
+            waiver_owner="QA accountable owner",
+            waiver_reason="quality lane producer has no current typed scope sidecar",
+        )
+
+        self.assertFalse(result["ok"])
+        self.assertIn("spec_replay_current", result["blocked_conditions"])
+        self.assertEqual("blocked", result["closeout_receipt"]["checks"]["spec-replay"]["status"])
+
+    def test_spec_replay_revision_mismatch_blocks_closeout(self) -> None:
+        self._seed_all_pass()
+        replay = self._seed_replay(repository_revision="stale-revision")
+        self._patch_all(complete_frontend_state(), passing_backend_gates(), True)
+
+        result = evaluate_semantic_completeness(
+            self.root,
+            "task-1",
+            "base..head",
+            repository_revision="revision-1",
+            spec_replay_report=replay,
+            waived_checks=("tester-quality",),
+            waiver_owner="QA owner",
+            waiver_reason="typed exception",
+        )
+
+        self.assertFalse(result["ok"])
+        self.assertIn("spec_replay_current", result["blocked_conditions"])
+
+    def test_default_replay_path_rejects_link_like_ancestor(self) -> None:
+        self._seed_all_pass()
+        replay = self._seed_replay()
+        self._patch_all(complete_frontend_state(), passing_backend_gates(), True)
+
+        with mock.patch(
+            "evaluate_semantic_completeness._link_like",
+            side_effect=lambda path: path == replay.parent,
+        ):
+            result = evaluate_semantic_completeness(
+                self.root,
+                "task-1",
+                "base..head",
+                repository_revision="revision-1",
+                waived_checks=("tester-quality",),
+                waiver_owner="QA owner",
+                waiver_reason="typed exception",
+            )
+
+        self.assertFalse(result["ok"])
+        replay_check = result["closeout_receipt"]["checks"]["spec-replay"]
+        self.assertEqual("blocked", replay_check["status"])
+        self.assertIn("link-like", replay_check["reason"])
+
+    def test_quality_report_requires_real_selected_pass_not_all_not_applicable(self) -> None:
+        self._seed_all_pass()
+        replay = self._seed_replay()
+        quality = self._seed_quality(category_status="NOT_APPLICABLE")
+        self._patch_all(complete_frontend_state(), passing_backend_gates(), True)
+
+        result = evaluate_semantic_completeness(
+            self.root,
+            "task-1",
+            "base..head",
+            repository_revision="revision-1",
+            quality_report=quality,
+            spec_replay_report=replay,
+        )
+
+        self.assertFalse(result["ok"])
+        quality_check = result["closeout_receipt"]["checks"]["tester-quality"]
+        self.assertEqual("blocked", quality_check["status"])
+        self.assertIn("all NOT_APPLICABLE", quality_check["reason"])
+
+    def test_quality_report_with_minimum_schema_and_explicit_scope_passes(self) -> None:
+        self._seed_all_pass()
+        replay = self._seed_replay()
+        quality = self._seed_quality()
+        self._patch_all(complete_frontend_state(), passing_backend_gates(), True)
+
+        result = evaluate_semantic_completeness(
+            self.root,
+            "task-1",
+            "base..head",
+            repository_revision="revision-1",
+            quality_report=quality,
+            spec_replay_report=replay,
+        )
+
+        self.assertTrue(result["ok"], result)
+        self.assertEqual("passed", result["closeout_receipt"]["checks"]["tester-quality"]["status"])
+
+    def test_whitespace_only_waiver_owner_and_reason_are_rejected(self) -> None:
+        self._seed_all_pass()
+        replay = self._seed_replay()
+        self._patch_all(complete_frontend_state(), passing_backend_gates(), True)
+
+        result = evaluate_semantic_completeness(
+            self.root,
+            "task-1",
+            "base..head",
+            repository_revision="revision-1",
+            spec_replay_report=replay,
+            waived_checks=("tester-quality",),
+            waiver_owner="   ",
+            waiver_reason="\t",
+        )
+
+        self.assertFalse(result["ok"])
+        self.assertIn("closeout_waiver_valid", result["blocked_conditions"])
 
     def test_evaluator_catches_backend_gate_eval_error(self) -> None:
         self._seed_all_pass()

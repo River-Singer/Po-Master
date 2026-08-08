@@ -31,6 +31,10 @@ from pomaster_transaction import (  # noqa: E402
     plan_id,
     sha256,
 )
+from evaluate_semantic_completeness import (  # noqa: E402
+    WAIVABLE_CLOSEOUT_CHECKS,
+    evaluate_semantic_completeness,
+)
 
 from backend_guide_contract import (  # noqa: E402
     GUIDES,
@@ -59,6 +63,7 @@ TASK_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 BACKEND_STATE_PATH = "outputs/backend/20_verified/08-current-state.yaml"
 BACKEND_RECEIPT_ROOT = "outputs/backend/20_verified/receipts"
 BACKEND_RECEIVER_RECEIPTS = "outputs/handoffs/backend-to-frontend/sync-receipts"
+CLOSEOUT_RECEIPT_ROOT = "outputs/.pomaster/closeout-receipts"
 GUIDE_TARGETS = frozenset(spec.target for spec in GUIDES.values())
 MIGRATION_ROOTS = (
     "outputs/backend/30_generated/BACKEND-IMPLEMENTATION-BRIEF.md",
@@ -123,6 +128,7 @@ def safe_backend_target(root: Path, relative: str, *, internal: bool = False) ->
     pure = _relative(relative)
     allowed = (
         relative.startswith(OUTPUT_PREFIXES)
+        or relative.startswith(f"{CLOSEOUT_RECEIPT_ROOT}/")
         or relative in GUIDE_TARGETS
         or relative in MIGRATION_ROOTS
         or relative.startswith("outputs/backend-anatomy/")
@@ -947,6 +953,12 @@ def execute_backend_command(
     *,
     confirm: bool = False,
     governance_runner: Callable[..., dict[str, Any]] = governance_sync,
+    repository_revision: str | None = None,
+    quality_report: Path | None = None,
+    spec_replay_report: Path | None = None,
+    waived_checks: Sequence[str] = (),
+    waiver_owner: str | None = None,
+    waiver_reason: str | None = None,
 ) -> dict[str, Any]:
     if command == "recover":
         journals = [path.relative_to(root).as_posix() for path in active_journals(root)]
@@ -972,8 +984,26 @@ def execute_backend_command(
                 f"backend closeout blocked by B3-B7 gates: {', '.join(late_blocked)}; "
                 f"semantic_blockers: {'; '.join(gate_report['semantic_blockers'])}"
             )
-        from evaluate_semantic_completeness import evaluate_semantic_completeness
-        semantic_result = evaluate_semantic_completeness(root, task_id, review_range)
+        if waived_checks and (
+            not waiver_owner
+            or not waiver_owner.strip()
+            or not waiver_reason
+            or not waiver_reason.strip()
+        ):
+            raise BackendLifecycleError(
+                "typed closeout waiver requires --waiver-owner and --waiver-reason"
+            )
+        semantic_result = evaluate_semantic_completeness(
+            root,
+            task_id,
+            review_range,
+            repository_revision=repository_revision,
+            quality_report=quality_report,
+            spec_replay_report=spec_replay_report,
+            waived_checks=waived_checks,
+            waiver_owner=waiver_owner,
+            waiver_reason=waiver_reason,
+        )
         if confirm and not semantic_result["ok"]:
             raise BackendLifecycleError(
                 "semantic completeness blocked backend closeout: " + "; ".join(semantic_result["blockers"])
@@ -992,6 +1022,21 @@ def execute_backend_command(
     ]
     if command == "closeout":
         metadata["semantic_completeness"] = semantic_result
+        closeout_receipt = semantic_result["closeout_receipt"]
+        payloads[closeout_receipt["receipt_path"]] = canonical(closeout_receipt)
+        metadata["source_generation_sha256"] = _digest(
+            canonical(
+                {
+                    "task_id": task_id,
+                    "review_range": review_range,
+                    "command": command,
+                    "outputs": [
+                        {"path": path, "sha256": _digest(payload)}
+                        for path, payload in sorted(payloads.items())
+                    ],
+                }
+            )
+        )
     if command == "status":
         persisted = root / BACKEND_STATE_PATH
         current = canonical(metadata["current_state"])
@@ -1049,6 +1094,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--task-id", default="current-task")
     parser.add_argument("--review-range", default="working-tree")
     parser.add_argument("--confirm", action="store_true")
+    parser.add_argument("--repository-revision")
+    parser.add_argument("--quality-report", type=Path)
+    parser.add_argument("--spec-replay-report", type=Path)
+    parser.add_argument(
+        "--waive-closeout-check",
+        action="append",
+        default=[],
+        choices=sorted(WAIVABLE_CLOSEOUT_CHECKS),
+    )
+    parser.add_argument("--waiver-owner")
+    parser.add_argument("--waiver-reason")
     parser.add_argument(
         "command", choices=("prepare", "maintain", "closeout", "status", "recover")
     )
@@ -1060,6 +1116,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.task_id,
             args.review_range,
             confirm=args.confirm,
+            repository_revision=args.repository_revision,
+            quality_report=args.quality_report,
+            spec_replay_report=args.spec_replay_report,
+            waived_checks=args.waive_closeout_check,
+            waiver_owner=args.waiver_owner,
+            waiver_reason=args.waiver_reason,
         )
     except (
         BackendLifecycleError,

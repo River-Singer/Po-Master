@@ -1319,13 +1319,19 @@ def _derive_performance_budget(baseline_sha: str, root: Path) -> dict[str, Any]:
 # --- PR1: observability-requirements producer (§12 非功能需求与运行边界) -------
 #
 # Project-level observability governance: one requirement row per page / component
-# / API surface, covering logging, metrics, tracing, RUM, alerting and analytics.
+# / API surface. Runtime diagnostics come from protocol 34, performance/RUM
+# statistics from protocol 31, and business analytics from protocol 40.
 # The scaffold seeds per-page requirements from Screen Blueprint actions and API
 # requirements, plus component-level and shared requirements. Owner / priority /
 # status are left for human fill; merge-preserving keeps them on re-prepare.
 
 _OBSERVABILITY_CATEGORIES: tuple[str, ...] = (
     "logging", "metrics", "tracing", "rum", "alerting", "analytics",
+)
+_OBSERVABILITY_PROTOCOL_SOURCES: tuple[str, ...] = (
+    "universal:performance-protocol",
+    "universal:monitoring-logging-protocol",
+    "universal:analytics-protocol",
 )
 
 
@@ -1413,6 +1419,7 @@ def _derive_observability_requirements(baseline_sha: str, root: Path) -> dict[st
         "schema_version": 1,
         "document_type": "observability-requirements",
         "blueprint_sha256": baseline_sha,
+        "protocol_sources": list(_OBSERVABILITY_PROTOCOL_SOURCES),
         "requirements": requirements,
     }
 
@@ -2344,7 +2351,7 @@ def compile_governance_factsources(root: Path) -> dict[str, dict[str, Any]]:
     documents.update({
         "outputs/frontend/10_planned/performance-budget.yaml": _derive_performance_budget(baseline_sha, root),
     })
-    # PR1: derive the observability-requirements factsource (§12 非功能需求与运行边界).
+    # Derive observability-requirements (§12) from active protocols 31/34/40.
     # Per-page/action/API observability requirements seeded from Screen Blueprints;
     # owner/priority/status are human-filled and merge-preserving.
     documents.update({

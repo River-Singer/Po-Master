@@ -215,9 +215,42 @@ class GovernanceSyncTests(unittest.TestCase):
                 PACKAGE_ROOT.parent / ".trellis/scripts",
                 project / ".trellis/scripts",
             )
+            hook_root = project / ".claude/hooks"
+            hook_root.mkdir(parents=True)
+            for hook_name in ("session-start.py", "inject-subagent-context.py"):
+                shutil.copy2(
+                    PACKAGE_ROOT.parent / ".claude/hooks" / hook_name,
+                    hook_root / hook_name,
+                )
+            installer = subprocess.run(
+                [
+                    sys.executable,
+                    str(PACKAGE_ROOT / "scripts/install_spec_enforcement.py"),
+                    "--project-root",
+                    str(project),
+                    "--confirm",
+                ],
+                text=True,
+                encoding="utf-8",
+                capture_output=True,
+            )
+            self.assertEqual(0, installer.returncode, installer.stderr or installer.stdout)
             governance_module.governance_sync(PACKAGE_ROOT, project, True)
             task_dir = project / ".trellis/tasks/07-15-context-test"
             task_dir.mkdir(parents=True)
+            (task_dir / "task.json").write_text(
+                json.dumps(
+                    {
+                        "id": "07-15-context-test",
+                        "name": "context-test",
+                        "status": "planning",
+                    },
+                    indent=2,
+                    ensure_ascii=False,
+                )
+                + "\n",
+                encoding="utf-8",
+            )
             inject = PACKAGE_ROOT / "components/frontend-hard-spec/scripts/inject.py"
             command = [
                 sys.executable,
@@ -250,11 +283,21 @@ class GovernanceSyncTests(unittest.TestCase):
             self.assertTrue(
                 any(item["file"].endswith("14-data-model-protocol.md") for item in implement_before)
             )
+            binding_before = json.loads((task_dir / "task.json").read_text(encoding="utf-8"))[
+                "spec_binding"
+            ]["protocols"]
+            self.assertIn("master:data-model-protocol", binding_before)
 
             second = subprocess.run(command, text=True, encoding="utf-8", capture_output=True)
             self.assertEqual(0, second.returncode, second.stderr or second.stdout)
             self.assertEqual(implement_before, entries("implement.jsonl"))
             self.assertEqual(check_before, entries("check.jsonl"))
+            self.assertEqual(
+                binding_before,
+                json.loads((task_dir / "task.json").read_text(encoding="utf-8"))["spec_binding"][
+                    "protocols"
+                ],
+            )
 
     def test_backend_recursive_sync_is_idempotent_and_preserves_foreign_roots(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

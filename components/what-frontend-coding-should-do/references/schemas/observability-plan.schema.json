@@ -2,11 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://pomaster.local/schemas/observability-plan.schema.json",
   "title": "PoMaster Frontend Observability Plan",
-  "description": "Machine-readable factsource for observability-plan. Lives at outputs/frontend/10_planned/observability-plan.yaml.",
+  "description": "Machine-readable observability plan sourced from frontend protocols 31 (performance budgets and RUM statistics), 34 (runtime diagnostics), and 40 (business analytics). Lives at outputs/frontend/10_planned/observability-plan.yaml.",
   "type": "object",
   "required": [
     "document_type",
     "schema_version",
+    "protocol_sources",
     "signals"
   ],
   "properties": {
@@ -22,6 +23,13 @@
     },
     "updated_at": {
       "type": "string"
+    },
+    "protocol_sources": {
+      "const": [
+        "universal:performance-protocol",
+        "universal:monitoring-logging-protocol",
+        "universal:analytics-protocol"
+      ]
     },
     "signals": {
       "type": "array",

@@ -49,16 +49,16 @@ outputs/bp/
 │  ├─ decision-deltas/
 │  │  └─ <delta-id>.yaml
 │  └─ bp-maintenance-receipt.yaml
-├─ BP-BLUEPRINT.md
 └─ 90_archive/
 ```
 
-- `outputs/bp/BP-BLUEPRINT.md` 是唯一人类 handoff。必须自包含目录、业务正文、证据摘要、缺口、决定、状态和追踪索引。
+- `.trellis/spec/guides/product/BP-BLUEPRINT.md` 是唯一 canonical 人类 handoff。必须自包含目录、业务正文、证据摘要、缺口、决定、状态和追踪索引，并携带 4 字段 frontmatter、`Source-Digest` 与 `Body-SHA256`。
+- 历史路径 `outputs/bp/BP-BLUEPRINT.md` 仅用于迁移识别；当前 compiler 不再写入或读取它。迁移完成后应归档或删除旧副本，禁止把它继续声明为当前事实。
 - `outputs/bp/10_working/**` 是维护源，不作为额外人类交付。
 - `outputs/bp/30_publish/bp-blueprint.yaml` 是下游唯一完整业务输入。
 - `decision-deltas/<delta-id>.yaml` 只能由 BP 权威流程发布。消费方的 acceptance receipt 由对应 Frontend/Backend 输入目录拥有，BP 不生成或回写。
 - `bp-maintenance-receipt.yaml` 记录本轮输入版本、输出 hash、校验结果和影响范围。
-- 不在 `outputs/bp/**` 生成其他 Markdown。
+- 不在 `outputs/bp/**` 生成 Markdown。
 
 执行机器发布、delta 校验和维护回执前，读取 `references/bp-machine-contract-v1.md`。使用 `scripts/compile_bp_blueprint.py`、`scripts/validate_bp_decision_delta.py` 与 `scripts/emit_bp_maintenance_receipt.py`；默认 dry-run，只有显式 `--confirm` 才写入。
 

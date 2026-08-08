@@ -706,6 +706,11 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         docs = self.module.compile_governance_factsources(self.fixture.root)
         req_doc = docs["outputs/frontend/10_planned/observability-requirements.yaml"]
         self.assertEqual(req_doc["document_type"], "observability-requirements")
+        self.assertEqual(req_doc["protocol_sources"], [
+            "universal:performance-protocol",
+            "universal:monitoring-logging-protocol",
+            "universal:analytics-protocol",
+        ])
         ids = {r["id"] for r in req_doc["requirements"]}
         self.assertIn("OBS.PAGE.PAGE.X", ids)
         self.assertIn("OBS.ACTION.ACTION.EDIT", ids)
@@ -1053,6 +1058,11 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         # PR1: observability-requirements scaffolds 6 shared rows when no screen-blueprints exist.
         obs = docs["outputs/frontend/10_planned/observability-requirements.yaml"]
         self.assertEqual(obs["document_type"], "observability-requirements")
+        self.assertEqual(obs["protocol_sources"], [
+            "universal:performance-protocol",
+            "universal:monitoring-logging-protocol",
+            "universal:analytics-protocol",
+        ])
         self.assertEqual(len(obs["requirements"]), 6)
         categories = {r["category"] for r in obs["requirements"]}
         self.assertEqual(categories, {"logging", "metrics", "tracing", "rum", "alerting", "analytics"})

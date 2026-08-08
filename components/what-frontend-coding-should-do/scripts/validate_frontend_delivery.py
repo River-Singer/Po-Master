@@ -1213,7 +1213,7 @@ def _cross_check_performance(root: Path, documents: dict[str, dict[str, Any]]) -
 
 
 def _cross_check_observability(root: Path, documents: dict[str, dict[str, Any]]) -> list[str]:
-    """可观测性门禁 cross-check (PR1 observability 横切治理).
+    """可观测性门禁 cross-check，协议来源为 active 31/34/40。
 
     Reads ``observability-scan-results`` (PR1 scanner, if run with --confirm) and
     fail-closes only on ``status=BLOCKED``. ``NOT_RUN`` does not block (未跑不阻断):
@@ -1229,6 +1229,15 @@ def _cross_check_observability(root: Path, documents: dict[str, dict[str, Any]])
     if not isinstance(results, dict):
         return []
     errors: list[str] = []
+    expected_protocol_sources = [
+        "universal:performance-protocol",
+        "universal:monitoring-logging-protocol",
+        "universal:analytics-protocol",
+    ]
+    if results.get("protocol_sources") != expected_protocol_sources:
+        errors.append(
+            "observability-scan-results.protocol_sources 必须精确绑定 active 31/34/40 协议"
+        )
     for category in results.get("categories", []) or []:
         if not isinstance(category, dict):
             continue

@@ -41,4 +41,4 @@ python scripts/inject.py --project-root <project> --verify-installed
 14 个 Overlay 仅由 release tests 固定为本次 reviewed snapshot。
 
 完整使用契约见 [SKILL.md](SKILL.md)。PoMaster 合并边界见
-[pomaster-merge-contract.md](references/pomaster-merge-contract.md)。
+[PoMaster component contract](../../references/component-contract.md)。

@@ -4,7 +4,7 @@
 Reads the five frontend planned factsources and the process-task interface, then
 scores the 12 Component Architecture Gate items from architecture-advisor
 SKILL.md.  Decidable items produce pass/fail; partial or undecidable items
-produce unknown (they never block on their own).
+produce unknown and keep the aggregate in ``needs_confirmation``.
 
 Outputs (dry-run by default):
   --confirm writes:
@@ -27,6 +27,12 @@ import textwrap
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+POMASTER_SCRIPTS = Path(__file__).resolve().parents[5] / "scripts"
+if str(POMASTER_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(POMASTER_SCRIPTS))
+
+from install_spec_enforcement import GovernanceSignalCommand  # noqa: E402
 
 # JSON-formatted YAML factsources under outputs/frontend/10_planned
 PLANNED_ROOT = Path("outputs/frontend/10_planned")
@@ -569,7 +575,12 @@ def _evaluate_gate(project_root: Path) -> tuple[list[GateResult], list[str]]:
 def _compute_status(results: list[GateResult]) -> tuple[str, list[str], list[str]]:
     failed = [r.item_id for r in results if r.state == "fail"]
     unknown = [r.item_id for r in results if r.state == "unknown"]
-    gate_status = "ready" if not failed else "blocked"
+    if failed:
+        gate_status = "blocked"
+    elif unknown:
+        gate_status = "needs_confirmation"
+    else:
+        gate_status = "ready"
     return gate_status, failed, unknown
 
 
@@ -582,7 +593,11 @@ def _render_report(
     unknown: list[str],
     signal_command: str,
 ) -> str:
-    state_label = {"ready": "通过", "blocked": "阻断"}.get(gate_status, gate_status)
+    state_label = {
+        "ready": "通过",
+        "needs_confirmation": "待确认",
+        "blocked": "阻断",
+    }.get(gate_status, gate_status)
     lines = [
         "# 组件架构门禁报告（Component Architecture Gate）",
         "",
@@ -614,7 +629,7 @@ def _render_report(
         "## 说明",
         "",
         "- `通过` 项为机器可判定的必要条件；`失败` 项会阻断页面开发。",
-        "- `未知` 项需人工确认，不单独阻断，但必须全部明确后才能视为完整的架构就绪。",
+        "- `未知` 项需人工确认；存在未知时总体状态为 `needs_confirmation`，不得提升为 `ready`。",
     ])
     return "\n".join(lines) + "\n"
 
@@ -668,17 +683,20 @@ def main(argv: list[str] | None = None) -> int:
         unknown = eval_result["unknown_checks"]
 
         task_arg = args.task or "<task>"
-        signal_command = (
-            f"task.py governance-signal {task_arg} architecture_ready "
-            f"--state {gate_status} "
-            f"--reason \"{_signal_reason(gate_status, failed)}\""
+        signal = GovernanceSignalCommand(
+            task=task_arg,
+            signal="architecture_ready",
+            state=gate_status,
+            reason=_signal_reason(gate_status, failed, unknown),
         )
+        signal_command = signal.render()
 
         report_data = {
             "gate_status": gate_status,
             "failed_checks": failed,
             "unknown_checks": unknown,
             "signal_command": signal_command,
+            "signal": signal.as_dict(),
             "output_dir": output_dir.relative_to(project_root).as_posix(),
             "timestamp": timestamp,
             "gate_results": eval_result["gate_results"],
@@ -700,6 +718,7 @@ def main(argv: list[str] | None = None) -> int:
             "gate_status": gate_status,
             "output_dir": output_dir.relative_to(project_root).as_posix(),
             "signal_command": signal_command,
+            "signal": signal.as_dict(),
             "failed_checks": failed,
             "unknown_checks": unknown,
         }
@@ -720,9 +739,11 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
 
-def _signal_reason(gate_status: str, failed: list[str]) -> str:
+def _signal_reason(gate_status: str, failed: list[str], unknown: list[str]) -> str:
     if gate_status == "ready":
         return "COMPONENT_ARCHITECTURE_READY"
+    if gate_status == "needs_confirmation":
+        return f"COMPONENT_ARCHITECTURE_NEEDS_CONFIRMATION: {', '.join(unknown)}"
     return f"PAGE_DEVELOPMENT_BLOCKED: {', '.join(failed)}"
 
 

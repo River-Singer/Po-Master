@@ -5,13 +5,14 @@ Verifies that the PoMaster orchestrator-level index compiler:
 * loads authoritative sources (components.lock.yaml, document-contracts.json,
   contract-index.json) from the pomaster package;
 * scans discovered output artifacts and Trellis tasks;
-* generates 8 markdown indexes + 1 TASK-CONTEXT-MANIFEST.yaml;
-* is fail-closed (missing artifacts are reported, not silently skipped);
+* generates 9 markdown indexes + 1 TASK-CONTEXT-MANIFEST.yaml;
+* is fail-closed before write on missing/malformed authority or task ambiguity;
 * produces byte-identical reruns when inputs are unchanged.
 """
 from __future__ import annotations
 
 import importlib.util
+import hashlib
 import json
 import os
 import re
@@ -184,16 +185,89 @@ class CompileIndexesTests(unittest.TestCase):
         self.assertIn(str(root / "outputs/INDEX-EXCEPTION.md"), written)
         self.assertIn(str(root / "outputs/TASK-CONTEXT-MANIFEST.yaml"), written)
 
-    def test_dry_run_reports_missing_sources(self) -> None:
+    def test_missing_sources_fail_before_write(self) -> None:
         empty = self.fixture.root / "empty-project"
         empty.mkdir(parents=True, exist_ok=True)
-        result = _run_cli("--dry-run", env_root=empty)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        result = _run_cli("--task-id", "demo-task", "--dry-run", env_root=empty)
+        self.assertEqual(result.returncode, 1, result.stderr)
         output = json.loads(result.stdout)
-        self.assertTrue(output["ok"])
-        self.assertTrue(output["dry_run"])
-        self.assertEqual(len(output["outputs"]), 10)
-        self.assertTrue(output["missing_sources"])
+        self.assertFalse(output["ok"])
+        self.assertFalse((empty / "outputs").exists())
+
+    def test_task_id_is_required_and_ambiguity_fails_before_write(self) -> None:
+        missing = _run_cli("--dry-run", env_root=self.fixture.root)
+        self.assertEqual(2, missing.returncode)
+        duplicate = self.fixture.root / ".trellis/tasks/duplicate"
+        duplicate.mkdir(parents=True)
+        duplicate.joinpath("task.json").write_text(
+            json.dumps({"id": "other", "title": "demo-task", "status": "planning"}),
+            encoding="utf-8",
+        )
+        result = _run_cli("--task-id", "demo-task", env_root=self.fixture.root)
+        self.assertEqual(1, result.returncode)
+        self.assertIn("ambiguous", result.stdout)
+        self.assertFalse((self.fixture.root / "outputs/INDEX.md").exists())
+
+    def test_malformed_registered_domain_artifact_fails_before_write(self) -> None:
+        target = self.fixture.root / "outputs/backend/20_verified/bad.json"
+        target.parent.mkdir(parents=True)
+        target.write_text("{bad", encoding="utf-8")
+        result = _run_cli("--task-id", "demo-task", env_root=self.fixture.root)
+        self.assertEqual(1, result.returncode)
+        self.assertIn("index authority preflight failed", result.stdout)
+        self.assertFalse((self.fixture.root / "outputs/INDEX.md").exists())
+
+    def test_registry_derived_scan_covers_bp_backend_and_role_invocations(self) -> None:
+        documents = {
+            "outputs/bp/30_publish/bp-blueprint.yaml": {"document_type": "bp-blueprint"},
+            "outputs/backend/20_verified/backend-state.yaml": {"document_type": "backend-current-state"},
+            "outputs/skill-invocations/20260808-120000-architecture-advisor/invocation.json": {
+                "document_type": "role-skill-invocation",
+            },
+        }
+        for relative, value in documents.items():
+            path = self.fixture.root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(value), encoding="utf-8")
+        compiler = self.module.IndexCompiler(self.fixture.root, task_id="demo-task")
+        paths = {artifact.relative_path for artifact in compiler.catalog.artifacts}
+        self.assertTrue(set(documents).issubset(paths))
+
+    def test_role_invocation_requires_exact_task_review_revision_and_artifact_hashes(self) -> None:
+        task_path = self.fixture.root / ".trellis/tasks/demo-task/task.json"
+        task = json.loads(task_path.read_text(encoding="utf-8"))
+        task.update({"review_range": "base..head", "repository_revision": "abc123"})
+        task_path.write_text(json.dumps(task), encoding="utf-8")
+        invocation_dir = self.fixture.root / "outputs/skill-invocations/20260808-120000-architecture-advisor"
+        invocation_dir.mkdir(parents=True)
+        artifacts = {"report.md": b"report\n", "summary.html": b"<p>summary</p>\n"}
+        for name, payload in artifacts.items():
+            invocation_dir.joinpath(name).write_bytes(payload)
+        invocation = {
+            "schema_version": 1,
+            "document_type": "role-skill-invocation",
+            "skill_id": "architecture-advisor",
+            "owner_component": "what-architect-should-do",
+            "task_id": "demo-task",
+            "review_range": "base..head",
+            "repository_revision": "abc123",
+            "generated_at": "2026-08-08T12:00:00Z",
+            "authority": "snapshot",
+            "result": "passed",
+            "source_digest": "b" * 64,
+            "artifact_sha256": {name: hashlib.sha256(payload).hexdigest() for name, payload in artifacts.items()},
+            "supersedes": [],
+        }
+        invocation_dir.joinpath("invocation.json").write_text(json.dumps(invocation), encoding="utf-8")
+        compiler = self.module.IndexCompiler(self.fixture.root, task_id="demo-task")
+        manifest = json.loads(compiler.compile_all(generated_at="2026-08-08T12:00:00Z")[self.module.OUTPUT_PATHS["task_manifest"]])
+        self.assertEqual("current", manifest["role_invocations"][0]["freshness"])
+
+        task.pop("review_range")
+        task_path.write_text(json.dumps(task), encoding="utf-8")
+        compiler = self.module.IndexCompiler(self.fixture.root, task_id="demo-task")
+        manifest = json.loads(compiler.compile_all(generated_at="2026-08-08T12:00:00Z")[self.module.OUTPUT_PATHS["task_manifest"]])
+        self.assertEqual("unbound", manifest["role_invocations"][0]["freshness"])
 
     def test_manifest_contains_task_context_slices(self) -> None:
         _run_cli("--task-id", "demo-task", env_root=self.fixture.root)
@@ -269,6 +343,15 @@ class CompileIndexesTests(unittest.TestCase):
         self.assertEqual(first, second)
         manifest = json.loads(first[self.module.OUTPUT_PATHS["task_manifest"]])
         self.assertEqual(persisted, manifest["generated_at"])
+        self.assertEqual(manifest["generation_sha256"], compiler.generation_sha256(manifest))
+        for relative, expected in manifest["generation_members"].items():
+            payload = first[relative]
+            if relative == self.module.OUTPUT_PATHS["root_index"]:
+                payload = payload.replace(
+                    manifest["generation_sha256"].encode("ascii"),
+                    ("0" * 64).encode("ascii"),
+                )
+            self.assertEqual(expected, hashlib.sha256(payload).hexdigest())
 
 
 if __name__ == "__main__":

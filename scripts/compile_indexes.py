@@ -25,9 +25,9 @@ Generates 10 orchestrator-owned outputs under ``outputs/``:
 9. ``outputs/INDEX-EXCEPTION.md`` — blockers / exceptions register
 10. ``outputs/TASK-CONTEXT-MANIFEST.yaml`` — machine-readable task slice
 
-The compiler is fail-closed: missing or malformed authoritative sources are
-recorded as ``MISSING`` / ``ERROR`` entries in the generated indexes rather
-than silently producing incomplete views.
+The compiler is fail-closed: missing or malformed authoritative sources, an
+ambiguous task identity, or an open registry mapping aborts before any output
+is written.
 """
 
 from __future__ import annotations
@@ -41,7 +41,7 @@ import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 import yaml
@@ -83,6 +83,7 @@ FRONTEND_VERIFIED_DIR = "outputs/frontend/20_verified"
 FRONTEND_HANDOFF_DIR = "outputs/handoffs/frontend-to-backend"
 BACKEND_HANDOFF_DIR = "outputs/handoffs/backend-to-frontend"
 BACKEND_PLANNED_DIR = "outputs/backend/10_planned"
+SKILL_INVOCATION_DIR = "outputs/skill-invocations"
 TRELLIS_TASKS_DIR = ".trellis/tasks"
 
 TASK_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
@@ -176,6 +177,7 @@ class SourceCatalog:
     tasks: list[dict[str, Any]] = field(default_factory=list)
     missing_sources: list[str] = field(default_factory=list)
     source_errors: list[str] = field(default_factory=list)
+    registry_rows: list[dict[str, str]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         self._load_lock()
@@ -186,7 +188,11 @@ class SourceCatalog:
 
     def _load_lock(self) -> None:
         path = self.project_root / COMPONENTS_LOCK_PATH
-        value = _load_yaml_or_json(path)
+        try:
+            value = _load_yaml_or_json(path)
+        except IndexError as exc:
+            self.source_errors.append(str(exc))
+            return
         if isinstance(value, dict):
             self.components_lock = value
         else:
@@ -194,18 +200,36 @@ class SourceCatalog:
 
     def _load_schemas(self) -> None:
         dc_path = self.project_root / DOCUMENT_CONTRACTS_PATH
-        value = _load_yaml_or_json(dc_path)
+        try:
+            value = _load_yaml_or_json(dc_path)
+        except IndexError as exc:
+            self.source_errors.append(str(exc))
+            value = None
         if isinstance(value, dict):
             self.document_contracts = value
         else:
             self.missing_sources.append(DOCUMENT_CONTRACTS_PATH)
 
         ci_path = self.project_root / CONTRACT_INDEX_PATH
-        value = _load_yaml_or_json(ci_path)
+        try:
+            value = _load_yaml_or_json(ci_path)
+        except IndexError as exc:
+            self.source_errors.append(str(exc))
+            value = None
         if isinstance(value, dict):
             self.contract_index = value
+            rows = value.get("machine_source_paths")
+            if isinstance(rows, list):
+                self.registry_rows = [
+                    {"path": row["path"], "document_type": row["document_type"]}
+                    for row in rows
+                    if isinstance(row, dict)
+                    and isinstance(row.get("path"), str)
+                    and isinstance(row.get("document_type"), str)
+                ]
         else:
             self.missing_sources.append(CONTRACT_INDEX_PATH)
+        self._validate_registry_closure()
 
     def _load_text_sources(self) -> None:
         self.output_catalog_text = _load_text(self.project_root / OUTPUT_CATALOG_PATH)
@@ -213,22 +237,18 @@ class SourceCatalog:
         self.skill_index_text = _load_text(self.project_root / SKILL_INDEX_PATH)
 
     def _scan_artifacts(self) -> None:
-        roots = [
-            (FRONTEND_INPUT_DIR, "outputs/frontend/00_input"),
-            (FRONTEND_PLANNED_DIR, "outputs/frontend/10_planned"),
-            (FRONTEND_VERIFIED_DIR, "outputs/frontend/20_verified"),
-            (FRONTEND_HANDOFF_DIR, "outputs/handoffs/frontend-to-backend"),
-            (BACKEND_HANDOFF_DIR, "outputs/handoffs/backend-to-frontend"),
-            (BACKEND_PLANNED_DIR, "outputs/backend/10_planned"),
-        ]
-        for relative_root, display_root in roots:
+        paths: set[Path] = set()
+        for relative_root in self._registry_scan_roots():
             root_path = self.project_root / relative_root
-            if not root_path.is_dir():
-                continue
-            for path in sorted(root_path.rglob("*"), key=lambda p: p.as_posix()):
-                if not path.is_file():
-                    continue
+            if root_path.is_file():
+                paths.add(root_path)
+            elif root_path.is_dir():
+                paths.update(path for path in root_path.rglob("*") if path.is_file())
+        generated = set(OUTPUT_PATHS.values())
+        for path in sorted(paths, key=lambda p: p.as_posix()):
                 rel = path.relative_to(self.project_root).as_posix()
+                if rel in generated:
+                    continue
                 try:
                     sha = _sha256_file(path)
                 except OSError as exc:
@@ -241,11 +261,19 @@ class SourceCatalog:
                         parsed = _load_yaml_or_json(path)
                     except IndexError as exc:
                         error = str(exc)
+                        self.source_errors.append(error)
                     if not isinstance(parsed, dict):
                         parsed = None
-                document_type = "unknown"
+                registered_type = self._registered_type_for_path(rel)
+                document_type = registered_type or "unknown"
                 if isinstance(parsed, dict):
-                    document_type = parsed.get("document_type") or document_type
+                    parsed_type = parsed.get("document_type")
+                    if isinstance(parsed_type, str):
+                        if registered_type and registered_type != parsed_type:
+                            self.source_errors.append(
+                                f"registry document_type mismatch for {rel}: {registered_type} != {parsed_type}"
+                            )
+                        document_type = parsed_type
                 self.artifacts.append(
                     Artifact(
                         relative_path=rel,
@@ -264,10 +292,83 @@ class SourceCatalog:
             if not task_dir.is_dir():
                 continue
             task_json = task_dir / "task.json"
-            value = _load_yaml_or_json(task_json)
+            try:
+                value = _load_yaml_or_json(task_json)
+            except IndexError as exc:
+                self.source_errors.append(str(exc))
+                continue
             if isinstance(value, dict):
                 value["_task_dir"] = task_dir.relative_to(self.project_root).as_posix()
                 self.tasks.append(value)
+
+    def _validate_registry_closure(self) -> None:
+        types = self.document_contracts.get("document_types")
+        if not isinstance(types, dict) or not self.contract_index:
+            return
+        paths = [row["path"] for row in self.registry_rows]
+        duplicate_paths = sorted({path for path in paths if paths.count(path) > 1})
+        indexed_types = {row["document_type"] for row in self.registry_rows}
+        unknown = sorted(indexed_types - set(types))
+        missing = sorted(set(types) - indexed_types)
+        defaults = self.contract_index.get("registry_defaults")
+        required_defaults = {"owner_component", "producer", "validator"}
+        if duplicate_paths:
+            self.source_errors.append("contract-index duplicate paths: " + ", ".join(duplicate_paths))
+        if unknown:
+            self.source_errors.append("contract-index unknown document types: " + ", ".join(unknown))
+        if missing:
+            self.source_errors.append("document-contracts types missing from contract-index: " + ", ".join(missing))
+        if not isinstance(defaults, dict) or not required_defaults.issubset(defaults):
+            self.source_errors.append(
+                "contract-index registry_defaults must name owner_component, producer and validator"
+            )
+
+    def _registry_scan_roots(self) -> list[str]:
+        roots: set[str] = set()
+        for key in ("machine_source_paths", "compiled_paths", "directory_paths"):
+            rows = self.contract_index.get(key, [])
+            if not isinstance(rows, list):
+                continue
+            for row in rows:
+                pattern = row.get("path") if isinstance(row, dict) else row
+                if not isinstance(pattern, str):
+                    continue
+                prefix = pattern.split("<", 1)[0].rstrip("/")
+                if prefix:
+                    roots.add(prefix if "." not in Path(prefix).name else str(PurePosixPath(prefix).parent))
+        ownership_groups = [self.components_lock.get("orchestrator_ownership", {})]
+        ownership_groups.extend(
+            component.get("output_ownership", {})
+            for component in self.components_lock.get("components", [])
+            if isinstance(component, dict)
+        )
+        for ownership in ownership_groups:
+            if not isinstance(ownership, dict):
+                continue
+            for root in ownership.get("active_roots", []):
+                if not isinstance(root, str) or "<" in root:
+                    continue
+                normalized = root.rstrip("/")
+                if normalized.startswith(("outputs/archive", "outputs/audit", "outputs/.pomaster")):
+                    continue
+                if normalized.startswith("outputs/") or normalized.startswith(".trellis/spec/guides/"):
+                    roots.add(normalized)
+        return sorted(roots)
+
+    def _registered_type_for_path(self, relative: str) -> str | None:
+        matches: list[tuple[int, str]] = []
+        for row in self.registry_rows:
+            pattern = re.escape(row["path"])
+            pattern = re.sub(r"<[^>]+>", r"[^/]+", pattern)
+            if re.fullmatch(pattern, relative):
+                matches.append((row["path"].count("<"), row["document_type"]))
+        if not matches:
+            return None
+        specificity = min(count for count, _document_type in matches)
+        selected = sorted({document_type for count, document_type in matches if count == specificity})
+        if len(selected) > 1:
+            self.source_errors.append(f"multiple registry document types match {relative}: {selected}")
+        return selected[0]
 
     def artifacts_by_document_type(self, document_type: str) -> list[Artifact]:
         return [a for a in self.artifacts if a.document_type == document_type]
@@ -297,6 +398,7 @@ class IndexContext:
 
     catalog: SourceCatalog
     task_id: str
+    task: dict[str, Any]
     generation_sha256: str
     generated_at: str
 
@@ -539,6 +641,17 @@ class RoleIndexBuilder(_MarkdownBuilder):
                         entries.append(f"`{dt}` (未生成)")
                 rows.append([label, ", ".join(entries)])
             self.add_table(["关系", "工件"], rows)
+        self.add("## Role invocation freshness")
+        self.add()
+        invocations = _role_invocations(self.ctx)
+        if invocations:
+            self.add_table(
+                ["skill", "task", "result", "freshness", "manifest"],
+                [[item["skill_id"], item["task_id"], item["result"], item["freshness"], item["path"]] for item in invocations],
+            )
+        else:
+            self.add("_未发现带 `invocation.json` 的 role invocation；legacy 目录不能证明 freshness。_")
+        self.add()
         return self.render()
 
 
@@ -713,11 +826,7 @@ class TaskContextIndexBuilder(_MarkdownBuilder):
         self.add(f"> 针对当前 Trellis Task `{self.ctx.task_id}` 的最小充分上下文。")
         self.add()
 
-        current_task = None
-        for t in self.ctx.catalog.tasks:
-            if t.get("task_id") == self.ctx.task_id or t.get("title") == self.ctx.task_id:
-                current_task = t
-                break
+        current_task = self.ctx.task
 
         if current_task:
             self.add("## 当前任务")
@@ -732,7 +841,17 @@ class TaskContextIndexBuilder(_MarkdownBuilder):
             self.add()
             for t in self.ctx.catalog.tasks[:10]:
                 self.add(f"- `{t.get('task_id') or t.get('title')}` — {t.get('status', 'unknown')}")
-            self.add()
+        self.add()
+
+        profile = _artifact_profile(self.ctx)
+        self.add("## Task-scoped artifact profile")
+        self.add()
+        self.add(f"- status: `{profile['status']}`")
+        self.add(f"- required: {', '.join(profile['required']) or '—'}")
+        self.add(f"- conditional: {', '.join(item['document_type'] for item in profile['conditional']) or '—'}")
+        self.add(f"- not_applicable: {', '.join(item['document_type'] for item in profile['not_applicable']) or '—'}")
+        self.add(f"- missing_required: {', '.join(profile['missing_required']) or '—'}")
+        self.add()
 
         self.add("## 当前任务应读取的文档")
         self.add()
@@ -770,10 +889,15 @@ class TaskContextIndexBuilder(_MarkdownBuilder):
         return self.render()
 
     def _hard_spec_paths(self) -> list[str]:
-        spec_root = self.ctx.catalog.project_root / ".trellis" / "spec" / "frontend" / "assets" / "universal"
-        if not spec_root.is_dir():
-            return []
-        return sorted(p.relative_to(self.ctx.catalog.project_root).as_posix() for p in spec_root.glob("*.md"))
+        project_root = self.ctx.catalog.project_root
+        paths: list[Path] = []
+        frontend = project_root / ".trellis" / "spec" / "frontend"
+        backend = project_root / ".trellis" / "spec" / "backend"
+        if frontend.is_dir():
+            paths.extend(frontend.glob("*.md"))
+        if backend.is_dir():
+            paths.extend(backend.rglob("*.md"))
+        return sorted(path.relative_to(project_root).as_posix() for path in paths)
 
 
 class CurrentStateIndexBuilder(_MarkdownBuilder):
@@ -875,11 +999,7 @@ class TaskContextManifestBuilder:
         project_root = ctx.catalog.project_root
         task_id = ctx.task_id
 
-        current_task = None
-        for t in ctx.catalog.tasks:
-            if t.get("task_id") == task_id or t.get("title") == task_id:
-                current_task = t
-                break
+        current_task = ctx.task
 
         read_only: list[str] = []
         read_write: list[str] = []
@@ -927,11 +1047,14 @@ class TaskContextManifestBuilder:
 
         # Hard specs
         hard_specs = []
-        spec_root = project_root / ".trellis" / "spec" / "frontend" / "assets" / "universal"
-        if spec_root.is_dir():
-            hard_specs = sorted(
-                p.relative_to(project_root).as_posix() for p in spec_root.glob("*.md")
-            )
+        for lane in ("frontend", "backend"):
+            spec_root = project_root / ".trellis" / "spec" / lane
+            if spec_root.is_dir():
+                hard_specs.extend(
+                    path.relative_to(project_root).as_posix()
+                    for path in spec_root.rglob("*.md")
+                )
+        hard_specs = sorted(set(hard_specs))
 
         return {
             "schema_version": 1,
@@ -940,10 +1063,10 @@ class TaskContextManifestBuilder:
             "generated_at": ctx.generated_at,
             "generation_sha256": ctx.generation_sha256,
             "task": {
-                "task_id": current_task.get("id") or current_task.get("name") if current_task else task_id,
-                "title": current_task.get("title") if current_task else None,
-                "status": current_task.get("status") if current_task else None,
-                "task_dir": current_task.get("_task_dir") if current_task else None,
+                "task_id": current_task.get("id") or current_task.get("name") or task_id,
+                "title": current_task.get("title"),
+                "status": current_task.get("status"),
+                "task_dir": current_task.get("_task_dir"),
             },
             "context": {
                 "read_only": sorted(set(read_only)),
@@ -952,6 +1075,8 @@ class TaskContextManifestBuilder:
                 "forbidden": sorted(set(forbidden)),
                 "hard_specs": hard_specs,
             },
+            "artifact_profile": _artifact_profile(ctx),
+            "role_invocations": _role_invocations(ctx),
             "source_digest": {
                 "components_lock_sha256": sha256_bytes(
                     canonical(ctx.catalog.components_lock) if ctx.catalog.components_lock else b""
@@ -966,6 +1091,123 @@ class TaskContextManifestBuilder:
                 "discovered_task_count": len(ctx.catalog.tasks),
             },
         }
+
+
+def _artifact_profile(ctx: IndexContext) -> dict[str, Any]:
+    """Normalize the optional task-scoped required/conditional/N-A artifact slice."""
+
+    known = set(ctx.catalog.document_contracts.get("document_types", {}))
+    raw = ctx.task.get("artifact_profile")
+    if raw is None:
+        return {
+            "status": "needs_curation",
+            "required": [],
+            "conditional": [],
+            "not_applicable": [],
+            "missing_required": [],
+            "unclassified_count": len(known),
+        }
+    if not isinstance(raw, dict):
+        raise IndexError("task artifact_profile must be an object")
+    required = raw.get("required", [])
+    conditional = raw.get("conditional", [])
+    not_applicable = raw.get("not_applicable", [])
+    if not isinstance(required, list) or not all(isinstance(item, str) for item in required):
+        raise IndexError("task artifact_profile.required must be a list of document types")
+    if not isinstance(conditional, list) or not all(
+        isinstance(item, dict) and isinstance(item.get("document_type"), str) and isinstance(item.get("when"), str)
+        for item in conditional
+    ):
+        raise IndexError("task artifact_profile.conditional rows require document_type and when")
+    if not isinstance(not_applicable, list) or not all(
+        isinstance(item, dict)
+        and isinstance(item.get("document_type"), str)
+        and isinstance(item.get("reason"), str)
+        and bool(item.get("reason").strip())
+        and isinstance(item.get("evidence_refs"), list)
+        and bool(item.get("evidence_refs"))
+        for item in not_applicable
+    ):
+        raise IndexError("task artifact_profile.not_applicable rows require document_type, reason and evidence_refs")
+    classified = set(required)
+    classified.update(item["document_type"] for item in conditional)
+    classified.update(item["document_type"] for item in not_applicable)
+    unknown = sorted(classified - known)
+    if unknown:
+        raise IndexError("task artifact_profile references unknown document types: " + ", ".join(unknown))
+    if len(classified) != len(required) + len(conditional) + len(not_applicable):
+        raise IndexError("task artifact_profile document types must be mutually exclusive")
+    present = {artifact.document_type for artifact in ctx.catalog.artifacts}
+    missing_required = sorted(set(required) - present)
+    return {
+        "status": "complete" if not missing_required else "incomplete",
+        "required": sorted(required),
+        "conditional": sorted(conditional, key=lambda item: item["document_type"]),
+        "not_applicable": sorted(not_applicable, key=lambda item: item["document_type"]),
+        "missing_required": missing_required,
+        "unclassified_count": len(known - classified),
+    }
+
+
+def _role_invocations(ctx: IndexContext) -> list[dict[str, str]]:
+    required = {
+        "skill_id", "owner_component", "task_id", "review_range", "repository_revision",
+        "generated_at", "authority", "result", "source_digest", "artifact_sha256", "supersedes",
+    }
+    rows: list[dict[str, str]] = []
+    for artifact in ctx.catalog.artifacts:
+        if not artifact.relative_path.startswith(SKILL_INVOCATION_DIR + "/") or not artifact.relative_path.endswith("/invocation.json"):
+            continue
+        value = artifact.parsed or {}
+        freshness = "invalid"
+        if (
+            required.issubset(value)
+            and value.get("schema_version") == 1
+            and value.get("document_type") == "role-skill-invocation"
+            and value.get("authority") == "snapshot"
+            and value.get("result") in {"passed", "blocked", "needs_review", "not_applicable"}
+            and re.fullmatch(r"[0-9a-f]{64}", str(value.get("source_digest")))
+        ):
+            freshness = "historical"
+            task_meta = ctx.task.get("meta") if isinstance(ctx.task.get("meta"), dict) else {}
+            task_review_range = ctx.task.get("review_range") or task_meta.get("review_range")
+            task_revision = (
+                ctx.task.get("repository_revision")
+                or ctx.task.get("commit")
+                or task_meta.get("repository_revision")
+            )
+            if value.get("task_id") == ctx.task_id:
+                freshness = "unbound" if not task_review_range or not task_revision else "current"
+                if task_review_range and value.get("review_range") != task_review_range:
+                    freshness = "stale"
+                if task_revision and value.get("repository_revision") != task_revision:
+                    freshness = "stale"
+            hashes = value.get("artifact_sha256")
+            if (
+                not isinstance(hashes, dict)
+                or not {"report.md", "summary.html"}.issubset(hashes)
+                or not isinstance(value.get("supersedes"), list)
+            ):
+                freshness = "invalid"
+            else:
+                base = ctx.catalog.project_root / PurePosixPath(artifact.relative_path).parent
+                for relative, expected in hashes.items():
+                    path = base / str(relative)
+                    if (
+                        not path.is_file()
+                        or not re.fullmatch(r"[0-9a-f]{64}", str(expected))
+                        or _sha256_file(path) != expected
+                    ):
+                        freshness = "stale"
+                        break
+        rows.append({
+            "path": artifact.relative_path,
+            "skill_id": str(value.get("skill_id", "unknown")),
+            "task_id": str(value.get("task_id", "unknown")),
+            "result": str(value.get("result", "unknown")),
+            "freshness": freshness,
+        })
+    return sorted(rows, key=lambda item: item["path"])
 
 
 def _source_status(value: dict[str, Any] | None) -> str:
@@ -1023,54 +1265,54 @@ class IndexCompiler:
 
     def __init__(self, project_root: Path, task_id: str | None = None):
         self.project_root = project_root.resolve()
-        self.task_id = task_id or self._detect_task_id()
         self.catalog = SourceCatalog(self.project_root)
+        if not isinstance(task_id, str) or not task_id.strip() or task_id == "current-task":
+            raise IndexError("--task-id must explicitly identify one Trellis task")
+        if not TASK_ID_RE.fullmatch(task_id):
+            raise IndexError(f"invalid task identifier: {task_id!r}")
+        self.task_id = task_id
+        self.task = self._resolve_task(task_id)
 
-    def _detect_task_id(self) -> str:
-        """Try to detect the current Trellis task; fallback to 'current-task'."""
-        try:
-            result = subprocess.run(
-                [sys.executable, ".trellis/scripts/task.py", "current"],
-                cwd=self.project_root,
-                capture_output=True,
-                text=True,
-                timeout=10,
-                check=False,
-            )
-            if result.returncode == 0 and result.stdout.strip():
-                current_dir = Path(result.stdout.strip().splitlines()[0].strip())
-                if current_dir.is_dir():
-                    task_json = _load_yaml_or_json(current_dir / "task.json")
-                    if isinstance(task_json, dict):
-                        task_id = task_json.get("id") or task_json.get("name") or task_json.get("title") or current_dir.name
-                        if task_id:
-                            return task_id
-        except (OSError, subprocess.SubprocessError):
-            pass
-        # Fallback: look for a task dir whose status is in_progress / planning
-        tasks_root = self.project_root / TRELLIS_TASKS_DIR
-        if tasks_root.is_dir():
-            for task_dir in sorted(tasks_root.iterdir()):
-                if not task_dir.is_dir():
-                    continue
-                task_json = _load_yaml_or_json(task_dir / "task.json")
-                if isinstance(task_json, dict) and task_json.get("status") in ("in_progress", "planning"):
-                    return task_json.get("id") or task_json.get("name") or task_json.get("title") or task_dir.name
-        return "current-task"
+    def _resolve_task(self, task_id: str) -> dict[str, Any]:
+        matches: list[dict[str, Any]] = []
+        for task in self.catalog.tasks:
+            aliases = {
+                str(task.get(key))
+                for key in ("id", "name", "title", "task_id")
+                if task.get(key) not in (None, "")
+            }
+            task_dir = task.get("_task_dir")
+            if isinstance(task_dir, str):
+                aliases.add(PurePosixPath(task_dir).name)
+            if task_id in aliases:
+                matches.append(task)
+        if not matches:
+            raise IndexError(f"explicit task {task_id!r} was not found under {TRELLIS_TASKS_DIR}")
+        if len(matches) != 1:
+            dirs = sorted(str(task.get("_task_dir")) for task in matches)
+            raise IndexError(f"explicit task {task_id!r} is ambiguous: {dirs}")
+        return matches[0]
 
-    def _generation_sha256(self, payloads: dict[str, bytes], generated_at: str) -> str:
-        return sha256_bytes(canonical({
-            "task_id": self.task_id,
-            "generated_at": generated_at,
-            "outputs": [{"path": p, "sha256": sha256_bytes(b)} for p, b in sorted(payloads.items())],
-        }))
+    def _preflight(self) -> None:
+        if self.catalog.missing_sources or self.catalog.source_errors:
+            details = [f"missing: {path}" for path in self.catalog.missing_sources]
+            details.extend(self.catalog.source_errors)
+            raise IndexError("index authority preflight failed: " + "; ".join(details))
+
+    @staticmethod
+    def generation_sha256(manifest: dict[str, Any]) -> str:
+        basis = dict(manifest)
+        basis["generation_sha256"] = ""
+        return sha256_bytes(canonical(basis))
 
     def compile_all(self, generated_at: str | None = None) -> dict[str, bytes]:
+        self._preflight()
         generated_at = generated_at or _format_timestamp()
         ctx = IndexContext(
             catalog=self.catalog,
             task_id=self.task_id,
-            generation_sha256="",
+            task=self.task,
+            generation_sha256="0" * 64,
             generated_at=generated_at,
         )
 
@@ -1090,17 +1332,21 @@ class IndexCompiler:
             payloads[OUTPUT_PATHS[key]] = builder.build().encode("utf-8")
 
         manifest = TaskContextManifestBuilder().build(ctx)
-        payloads[OUTPUT_PATHS["task_manifest"]] = canonical(manifest)
-
-        ctx.generation_sha256 = self._generation_sha256(payloads, generated_at)
-        # Re-build manifest with final generation sha256
+        manifest["generation_contract"] = {
+            "algorithm": "sha256(canonical-manifest-with-empty-generation_sha256)",
+            "member_algorithm": "sha256(file-bytes)",
+            "normalized_members": {OUTPUT_PATHS["root_index"]: {"generation_sha256": "0" * 64}},
+        }
+        manifest["generation_members"] = {
+            path: sha256_bytes(payload)
+            for path, payload in sorted(payloads.items())
+        }
+        manifest["generation_sha256"] = ""
+        ctx.generation_sha256 = self.generation_sha256(manifest)
         manifest["generation_sha256"] = ctx.generation_sha256
         payloads[OUTPUT_PATHS["task_manifest"]] = canonical(manifest)
 
-        # Re-build root index with final generation sha256
-        ctx.generation_sha256 = ctx.generation_sha256
-        root_builder = RootIndexBuilder(ctx)
-        payloads[OUTPUT_PATHS["root_index"]] = root_builder.build().encode("utf-8")
+        payloads[OUTPUT_PATHS["root_index"]] = RootIndexBuilder(ctx).build().encode("utf-8")
 
         return payloads
 
@@ -1117,7 +1363,7 @@ class IndexCompiler:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project-root", type=Path, default=Path.cwd())
-    parser.add_argument("--task-id", default=None, help="Trellis task identifier (defaults to current task)")
+    parser.add_argument("--task-id", required=True, help="Exact Trellis task id/name/directory (no implicit fallback)")
     parser.add_argument("--dry-run", action="store_true", help="Print JSON summary without writing files")
     parser.add_argument("--stdout", choices=list(OUTPUT_PATHS.keys()), help="Emit one generated file to stdout")
     args = parser.parse_args(argv)

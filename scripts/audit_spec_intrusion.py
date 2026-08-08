@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
@@ -154,30 +155,42 @@ DIALOG_TURN = re.compile(r"^\s*(User|Assistant|Human|AI|Claude)\s*:\s+\S")
 # .trellis/spec/guides/** for session/version/path/personal/TODO pollution.
 # ---------------------------------------------------------------------------
 
-CONTENT_GUARD_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
-CONTENT_GUARD_VERSION = re.compile(r"\b(structure_version|v\d+)\b", re.IGNORECASE)
 CONTENT_GUARD_SESSION_LOG = re.compile(
-    r"\b(log-202\d|session|对话|讨论)\b", re.IGNORECASE
-)
-CONTENT_GUARD_PERSONAL = re.compile(
-    r"\b(Serperior)\b|由.*提出|经.*讨论", re.IGNORECASE
-)
-CONTENT_GUARD_TODO_FIXME = re.compile(r"\b(TODO|FIXME)\b")
-
-# Path-like references that spec prose should not contain.
-CONTENT_GUARD_NON_PROJECT_PATH = re.compile(
-    r"\b(doc|outputs)/[a-zA-Z0-9_./\-]+|[A-Za-z]:\\[^\s]+|^/[^\s]+",
+    r"(?:\b(?:Session-\d+|Turn-\d+|user_message|assistant_message|log-20\d{2})\b"
+    r"|<system-reminder>|本次对话|上轮讨论)",
     re.IGNORECASE,
 )
+CONTENT_GUARD_PERSONAL = re.compile(
+    r"\bSerperior\b|由[^，。\n]{1,32}提出|经[^，。\n]{1,32}讨论", re.IGNORECASE
+)
+CONTENT_GUARD_TODO_FIXME = re.compile(r"\b(TODO|FIXME)\b")
+CONTENT_GUARD_ABSOLUTE_PATH = re.compile(
+    r"(?:\b[A-Za-z]:\\[^\s`]+|(?<![\w.])/Users/[^\s`]+|(?<![\w.])/home/[^\s`]+)"
+)
+CONTENT_GUARD_TRANSCRIPT_PATH = re.compile(r"\b(?:doc/)?log-20\d{2}[^\s`]*", re.IGNORECASE)
 
 
 CONTENT_GUARD_CATEGORIES = {
-    "date": CONTENT_GUARD_DATE,
-    "version_marker": CONTENT_GUARD_VERSION,
     "session_log_reference": CONTENT_GUARD_SESSION_LOG,
     "personal_attribution": CONTENT_GUARD_PERSONAL,
-    "non_project_path": CONTENT_GUARD_NON_PROJECT_PATH,
+    "absolute_workstation_path": CONTENT_GUARD_ABSOLUTE_PATH,
+    "transcript_path": CONTENT_GUARD_TRANSCRIPT_PATH,
     "todo_fixme": CONTENT_GUARD_TODO_FIXME,
+}
+
+CONTENT_GUARD_PROFILE_CATEGORIES = {
+    # Project-writable normative protocols must not retain authoring-session
+    # residue.  Version examples, dates and typed project-relative references
+    # are intentionally allowed: they are legitimate protocol content.
+    "normative_protocol": frozenset(CONTENT_GUARD_CATEGORIES),
+    # Compiler-owned manuals and governance guides may cite outputs/** and
+    # version history.  Only transcript/personal/absolute-host residue applies.
+    "living_manual": frozenset(
+        {"session_log_reference", "personal_attribution", "absolute_workstation_path", "transcript_path"}
+    ),
+    "governance_guide": frozenset(
+        {"session_log_reference", "personal_attribution", "absolute_workstation_path", "transcript_path"}
+    ),
 }
 
 # Baseline pollution: tokens that only make sense in a project guide.  We
@@ -221,6 +234,7 @@ class AuditReport:
 class ContentGuardViolation:
     file: str
     line: int
+    profile: str
     category: str
     pattern: str
     excerpt: str
@@ -230,6 +244,9 @@ class ContentGuardViolation:
 class ContentGuardReport:
     scan_scope: str
     scanned_files: int
+    mode: str = "full_snapshot"
+    review_range: str | None = None
+    scope_errors: list[str] = field(default_factory=list)
     violations: list[ContentGuardViolation] = field(default_factory=list)
 
     @property
@@ -237,6 +254,7 @@ class ContentGuardReport:
         return {
             "violation_count": len(self.violations),
             "scanned_files": self.scanned_files,
+            "scope_error_count": len(self.scope_errors),
             "by_category": {
                 category: sum(1 for v in self.violations if v.category == category)
                 for category in CONTENT_GUARD_CATEGORIES
@@ -603,15 +621,19 @@ def _content_guard_scan_dirs(project_root: Path) -> list[Path]:
 
 
 def _scan_content_guard_line(
-    rel_posix: str, lineno: int, line: str
+    rel_posix: str, lineno: int, line: str, profile: str
 ) -> list[ContentGuardViolation]:
     violations: list[ContentGuardViolation] = []
+    enabled = CONTENT_GUARD_PROFILE_CATEGORIES[profile]
     for category, pattern in CONTENT_GUARD_CATEGORIES.items():
+        if category not in enabled:
+            continue
         for match in pattern.finditer(line):
             violations.append(
                 ContentGuardViolation(
                     file=rel_posix,
                     line=lineno,
+                    profile=profile,
                     category=category,
                     pattern=pattern.pattern,
                     excerpt=_sanitize_excerpt(match.group(0)),
@@ -620,32 +642,162 @@ def _scan_content_guard_line(
     return violations
 
 
-def content_guard(project_root: Path) -> ContentGuardReport:
+def _content_guard_profile(rel_posix: str) -> str:
+    if rel_posix.startswith((".trellis/spec/frontend/", ".trellis/spec/backend/")):
+        return "normative_protocol"
+    if rel_posix.startswith(
+        (
+            ".trellis/spec/guides/frontend/",
+            ".trellis/spec/guides/backend/",
+            ".trellis/spec/guides/product/",
+        )
+    ):
+        return "living_manual"
+    return "governance_guide"
+
+
+def _active_markdown_lines(lines: list[str]) -> set[int]:
+    """Return body line numbers outside frontmatter and fenced examples."""
+
+    active: set[int] = set()
+    in_frontmatter = bool(lines and lines[0].strip() == "---")
+    in_fence = False
+    for index, line in enumerate(lines, start=1):
+        stripped = line.strip()
+        if in_frontmatter:
+            if index > 1 and stripped == "---":
+                in_frontmatter = False
+            continue
+        if stripped.startswith(("```", "~~~")):
+            in_fence = not in_fence
+            continue
+        if not in_fence:
+            active.add(index)
+    return active
+
+
+def _parse_diff_lines(text: str) -> dict[str, set[int]]:
+    changed: dict[str, set[int]] = {}
+    current: str | None = None
+    for line in text.splitlines():
+        if line.startswith("+++ "):
+            raw = line[4:].strip()
+            current = None if raw == "/dev/null" else re.sub(r"^b/", "", raw)
+            continue
+        if current is None or not line.startswith("@@"):
+            continue
+        match = re.search(r"\+(\d+)(?:,(\d+))?", line)
+        if not match:
+            continue
+        start = int(match.group(1))
+        count = int(match.group(2) or "1")
+        if count:
+            changed.setdefault(current, set()).update(range(start, start + count))
+    return changed
+
+
+def _git_changed_lines(project_root: Path, review_range: str) -> tuple[dict[str, set[int]] | None, str | None]:
+    commands = (
+        (["git", "diff", "--unified=0", "--", ".trellis/spec"],
+         ["git", "diff", "--cached", "--unified=0", "--", ".trellis/spec"])
+        if review_range == "working-tree"
+        else (["git", "diff", "--unified=0", review_range, "--", ".trellis/spec"],)
+    )
+    changed: dict[str, set[int]] = {}
+    for argv in commands:
+        try:
+            completed = subprocess.run(
+                argv,
+                cwd=project_root,
+                shell=False,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=30,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            return None, f"cannot inspect spec diff: {exc}"
+        if completed.returncode != 0:
+            detail = completed.stderr.strip().splitlines()[0] if completed.stderr.strip() else "git diff failed"
+            return None, f"cannot inspect spec diff for {review_range}: {detail}"
+        for path, lines in _parse_diff_lines(completed.stdout).items():
+            changed.setdefault(path, set()).update(lines)
+    if review_range == "working-tree":
+        completed = subprocess.run(
+            ["git", "ls-files", "--others", "--exclude-standard", "--", ".trellis/spec"],
+            cwd=project_root,
+            shell=False,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+        )
+        if completed.returncode != 0:
+            detail = completed.stderr.strip().splitlines()[0] if completed.stderr.strip() else "git ls-files failed"
+            return None, f"cannot inspect untracked spec files: {detail}"
+        for raw in completed.stdout.splitlines():
+            relative = raw.strip().replace("\\", "/")
+            target = project_root.joinpath(*Path(relative).parts)
+            if target.is_file():
+                try:
+                    count = len(target.read_text(encoding="utf-8").splitlines())
+                except (OSError, UnicodeError):
+                    continue
+                changed[relative] = set(range(1, count + 1))
+    return changed, None
+
+
+def content_guard(project_root: Path, review_range: str | None = None) -> ContentGuardReport:
     project_root = project_root.resolve()
     scan_dirs = _content_guard_scan_dirs(project_root)
     scan_scope = " + ".join(
         str(p.relative_to(project_root)).replace("\\", "/") + "/**" for p in scan_dirs
     )
 
+    changed_lines: dict[str, set[int]] | None = None
+    mode = "full_snapshot"
+    scope_errors: list[str] = []
+    if review_range:
+        changed_lines, scope_error = _git_changed_lines(project_root, review_range)
+        if changed_lines is None:
+            # A full typed fallback is safer than silently skipping the guard;
+            # the receipt records that diff narrowing was unavailable.
+            scope_errors.append(scope_error or "spec diff scope is unavailable")
+            mode = "full_snapshot_fallback"
+        else:
+            mode = "changed_lines"
+
     violations: list[ContentGuardViolation] = []
     scanned_count = 0
 
     for file_path in _iter_target_files(project_root, scan_dirs):
         rel_posix = file_path.relative_to(project_root).as_posix()
+        if changed_lines is not None and rel_posix not in changed_lines:
+            continue
         try:
             text = file_path.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
         scanned_count += 1
         lines = text.splitlines()
+        active_lines = _active_markdown_lines(lines) if file_path.suffix.lower() == ".md" else set(range(1, len(lines) + 1))
+        if changed_lines is not None:
+            active_lines &= changed_lines.get(rel_posix, set())
+        profile = _content_guard_profile(rel_posix)
 
         for idx, line in enumerate(lines):
             lineno = idx + 1
-            violations.extend(_scan_content_guard_line(rel_posix, lineno, line))
+            if lineno in active_lines:
+                violations.extend(_scan_content_guard_line(rel_posix, lineno, line, profile))
 
     return ContentGuardReport(
         scan_scope=scan_scope,
         scanned_files=scanned_count,
+        mode=mode,
+        review_range=review_range,
+        scope_errors=scope_errors,
         violations=violations,
     )
 
@@ -654,6 +806,9 @@ def _format_content_guard_json(report: ContentGuardReport) -> str:
     payload = {
         "scan_scope": report.scan_scope,
         "scanned_files": report.scanned_files,
+        "mode": report.mode,
+        "review_range": report.review_range,
+        "scope_errors": report.scope_errors,
         "violations": [asdict(item) for item in report.violations],
         "summary": report.summary,
     }
@@ -698,11 +853,15 @@ def main(argv: list[str] | None = None) -> int:
             "outputs/audit/spec-content-guard-report.json."
         ),
     )
+    parser.add_argument(
+        "--review-range",
+        help="When used with --content-guard, narrow findings to added/changed spec lines when git can resolve the range.",
+    )
     args = parser.parse_args(argv)
 
     if args.content_guard:
         try:
-            report = content_guard(args.project_root)
+            report = content_guard(args.project_root, args.review_range)
         except ValueError as exc:
             print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False), file=sys.stderr)
             return 2

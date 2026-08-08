@@ -24,6 +24,12 @@ import tempfile
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+POMASTER_SCRIPTS = Path(__file__).resolve().parents[5] / "scripts"
+if str(POMASTER_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(POMASTER_SCRIPTS))
+
+from install_spec_enforcement import GovernanceSignalCommand  # noqa: E402
+
 # Force UTF-8 stdout on Windows so Chinese report text is readable.
 if sys.platform.startswith("win"):
     try:
@@ -864,12 +870,17 @@ def run_scan(root: Path, baseline: dict[str, Any] | None = None) -> tuple[list[d
     return metrics, directories, thresholds, enabled
 
 
-def _signal_command(degraded: bool, exceeded: list[str]) -> str:
-    status = "degraded" if degraded else "healthy"
-    names = ",".join(exceeded) if degraded else ""
-    if names:
-        return f"task.py governance-signal --domain frontend-entropy --status {status} --exceeded {names}"
-    return f"task.py governance-signal --domain frontend-entropy --status {status}"
+def _signal(task: str, degraded: bool, exceeded: list[str]) -> GovernanceSignalCommand:
+    if degraded:
+        reason = "FRONTEND_GOVERNANCE_DEGRADED: " + ",".join(exceeded)
+    else:
+        reason = "GOVERNANCE_HEALTHY"
+    return GovernanceSignalCommand(
+        task=task,
+        signal="governance_degraded",
+        degraded=degraded,
+        reason=reason,
+    )
 
 
 def _render_report(metrics: list[dict[str, Any]], degraded: bool, signal_command: str, root: Path) -> str:
@@ -913,6 +924,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--project-root", type=Path, default=Path.cwd(), help="项目根目录（默认当前目录）")
     parser.add_argument("--confirm", action="store_true", help="确认写入（默认 dry-run）")
     parser.add_argument("--init", action="store_true", help="根据当前扫描生成 entropy-baseline.yaml")
+    parser.add_argument("--task", default="<task>", help="Trellis task 目录名（用于生成可执行 governance-signal 命令）")
     parser.add_argument("--output-dir", type=Path, help="覆盖报告输出目录（默认 outputs/skill-invocations/<timestamp>-entropy-audit）")
     args = parser.parse_args(argv)
 
@@ -924,7 +936,8 @@ def main(argv: list[str] | None = None) -> int:
         metrics, directories, thresholds, enabled = run_scan(root)
         degraded = any(m.get("exceeded") for m in metrics)
         exceeded = [m["name"] for m in metrics if m.get("exceeded")]
-        signal_command = _signal_command(degraded, exceeded)
+        signal = _signal(args.task, degraded, exceeded)
+        signal_command = signal.render()
 
         # --init: scaffold/update baseline from current scan values.
         if args.init:
@@ -955,6 +968,7 @@ def main(argv: list[str] | None = None) -> int:
                     "degraded": degraded,
                     "metrics": metrics,
                     "signal_command": signal_command,
+                    "signal": signal.as_dict(),
                     "project_root": str(root),
                 },
                 ensure_ascii=False,
@@ -971,6 +985,7 @@ def main(argv: list[str] | None = None) -> int:
             "degraded": degraded,
             "metrics": metrics,
             "signal_command": signal_command,
+            "signal": signal.as_dict(),
         }
         if invocation_dir is not None:
             payload["invocation_dir"] = str(invocation_dir.relative_to(root))

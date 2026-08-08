@@ -31,6 +31,7 @@
 
 ```
 outputs/skill-invocations/<YYYYMMDD-HHMMSS>-<skill-id>/
+├─ invocation.json       # 最小 freshness envelope；只有存在且有效时才可标 current
 ├─ report.md            # 主报告（Markdown，人+机器可读）
 ├─ summary.html         # 面向人类的最终汇报（HTML 汇总视图）
 └─ artifacts/           # 可选：evidence、日志摘录、截图等辅助产出
@@ -44,6 +45,34 @@ outputs/skill-invocations/<YYYYMMDD-HHMMSS>-<skill-id>/
 **至少要有的两份文件**：
 - `report.md` — **主报告**。承载 skill 的完整判断/结论/数据。人类和其他 agent 都能读。skill 内部可以用不同名（例如 quality-gate 用 `result-check.md`），但**必须存在等价物**。
 - `summary.html` — **面向人类的最终汇报**。skill 内部可命名 `final-report.html` 或类似，但**必须以 HTML 形式提供人类可读的总结**。
+
+### Freshness envelope
+
+新 invocation 若要被统一索引标为 `current`，同目录必须有 `invocation.json`，至少包含：
+
+```json
+{
+  "schema_version": 1,
+  "document_type": "role-skill-invocation",
+  "skill_id": "<skill-index id>",
+  "owner_component": "what-<role>-should-do",
+  "task_id": "<exact Trellis task id>",
+  "review_range": "<bound review range>",
+  "repository_revision": "<bound revision>",
+  "generated_at": "<ISO-8601>",
+  "authority": "snapshot",
+  "result": "passed|blocked|needs_review|not_applicable",
+  "source_digest": "<sha256>",
+  "artifact_sha256": {"report.md": "<sha256>", "summary.html": "<sha256>"},
+  "supersedes": []
+}
+```
+
+缺 envelope 的既有目录属于 `legacy/historical`；task 不匹配属于 `historical`，task 匹配但当前 task 未声明 review range 或 repository revision 属于 `unbound`，任一已声明绑定不匹配或 artifact hash 漂移属于 `stale`。只有 task/review/revision 与 artifact hashes 全部匹配才标 `current`。这些非 current 状态都可导航，但不得满足 mandatory gate。该 envelope 是 snapshot 索引，不转移 core artifact 的 authority；当前 Index of Indexes 仅消费它做 freshness 导航，不把 `current` 自动提升为 closeout 授权。
+
+### Task-scoped artifact profile
+
+Trellis `task.json.artifact_profile` 可把本任务文档分为三组：`required`（document type 列表）、`conditional`（`document_type` + `when`）和 `not_applicable`（`document_type` + 非空 `reason` + `evidence_refs`）。三组必须互斥且只引用 contract-index 已知类型；缺 profile 时 Index of Indexes 标 `needs_curation`，不得把全部 planned 文档暗示为同等必需。当前 consumer 是 `INDEX-TASK-CONTEXT.md` 与 `TASK-CONTEXT-MANIFEST.yaml` 的范围投影；它不替代 P/B gate 或 closeout receipt。
 
 **skill 自决内容**：
 - 主报告的具体章节结构由 skill 决定

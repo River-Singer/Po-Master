@@ -302,6 +302,59 @@ class AuditSpecIntrusionTest(unittest.TestCase):
             self.assertEqual(report.summary["warning_count"], 0)
             self.assertEqual(report.summary["scanned_files"], 1)
 
+    def test_content_guard_profiles_allow_governance_versions_and_typed_output_refs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _make_spec(root, {
+                "guides/GUIDES-GOVERNANCE.md": (
+                    "# Governance\n\nstructure_version: 23\n"
+                    "See `outputs/frontend/20_verified/report.yaml` from 2026-08-08.\n"
+                    "```text\nTODO example and C:\\Users\\Example\\project\n```\n"
+                ),
+                "frontend/rule.md": "# Rule\n\nMUST use project-relative evidence refs.\n",
+            })
+
+            report = audit.content_guard(root)
+
+            self.assertEqual([], report.violations, report)
+            self.assertEqual("full_snapshot", report.mode)
+
+    def test_content_guard_flags_visible_normative_todo_with_typed_profile(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _make_spec(root, {"frontend/rule.md": "# Rule\n\nTODO decide the real contract.\n"})
+
+            report = audit.content_guard(root)
+
+            self.assertEqual(1, len(report.violations))
+            self.assertEqual("normative_protocol", report.violations[0].profile)
+            self.assertEqual("todo_fixme", report.violations[0].category)
+
+    def test_content_guard_review_range_only_checks_changed_lines(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            subprocess.run(["git", "init"], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "guard@example.invalid"], cwd=root, check=True)
+            subprocess.run(["git", "config", "user.name", "Guard Test"], cwd=root, check=True)
+            _make_spec(root, {"frontend/rule.md": "# Rule\n\nTODO legacy debt.\n"})
+            subprocess.run(["git", "add", "."], cwd=root, check=True)
+            subprocess.run(["git", "commit", "-m", "base"], cwd=root, check=True, capture_output=True)
+            base = subprocess.run(
+                ["git", "rev-parse", "HEAD"], cwd=root, check=True, capture_output=True, text=True
+            ).stdout.strip()
+            path = root / ".trellis/spec/frontend/rule.md"
+            path.write_text(path.read_text(encoding="utf-8") + "Current rule is complete.\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=root, check=True)
+            subprocess.run(["git", "commit", "-m", "clean change"], cwd=root, check=True, capture_output=True)
+            head = subprocess.run(
+                ["git", "rev-parse", "HEAD"], cwd=root, check=True, capture_output=True, text=True
+            ).stdout.strip()
+
+            report = audit.content_guard(root, f"{base}..{head}")
+
+            self.assertEqual("changed_lines", report.mode)
+            self.assertEqual([], report.violations, report)
+
 
 if __name__ == "__main__":
     unittest.main()

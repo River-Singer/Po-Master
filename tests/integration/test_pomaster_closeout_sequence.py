@@ -424,6 +424,7 @@ class PoMasterCloseoutSequenceTests(unittest.TestCase):
         self.assertIn("outputs/frontend/10_planned/00_lifecycle.yaml", report["changed_outputs"])
         self.assertIn(f"outputs/frontend/20_verified/receipts/{TASK}.maintenance.yaml", report["changed_outputs"])
         self.assertIn("outputs/frontend/20_verified/08_current-state.yaml", report["changed_outputs"])
+        self.assertIn(f"outputs/.pomaster/closeout-receipts/{TASK}.json", report["changed_outputs"])
         self.assertIn("semantic_completeness", report)
         self.assertFalse(report["semantic_completeness"]["ok"])
         # Confirmed closeout is blocked because semantic completeness is not satisfied.
@@ -448,6 +449,44 @@ class PoMasterCloseoutSequenceTests(unittest.TestCase):
             confirmed_report,
         )
         self.assertFalse(confirmed_report["committed"])
+
+    def test_root_maintain_cannot_write_p7_or_closeout_receipt(self) -> None:
+        status_path = self.root / "outputs/frontend/10_planned/00_lifecycle.yaml"
+        write(status_path, self.ready_lifecycle())
+        before = status_path.read_bytes()
+
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(POMASTER_CLI),
+                "--project-root",
+                str(self.root),
+                "--task-id",
+                TASK,
+                "--review-range",
+                self.review_range,
+                "--confirm",
+                "maintain",
+            ],
+            cwd=self.root,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            capture_output=True,
+            check=False,
+            env={**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"},
+        )
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual("not_evaluated", report["semantic_completeness"]["status"])
+        self.assertEqual(before, status_path.read_bytes())
+        self.assertFalse((
+            self.root / f"outputs/frontend/20_verified/receipts/{TASK}.maintenance.yaml"
+        ).exists())
+        self.assertFalse((
+            self.root / f"outputs/.pomaster/closeout-receipts/{TASK}.json"
+        ).exists())
 
 
 if __name__ == "__main__":

@@ -2738,9 +2738,17 @@
         }
       ],
       "required": [
+        "protocol_sources",
         "signals"
       ],
       "properties": {
+        "protocol_sources": {
+          "const": [
+            "universal:performance-protocol",
+            "universal:monitoring-logging-protocol",
+            "universal:analytics-protocol"
+          ]
+        },
         "signals": {
           "type": "array",
           "minItems": 0,

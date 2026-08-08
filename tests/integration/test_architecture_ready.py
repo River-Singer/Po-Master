@@ -182,8 +182,15 @@ class ArchitectureReadyTests(unittest.TestCase):
         self.assertTrue((out / "report-data.json").is_file())
 
         data = json.loads((out / "report-data.json").read_text(encoding="utf-8"))
-        self.assertEqual(data["gate_status"], "ready")
+        self.assertEqual(data["gate_status"], "needs_confirmation")
         self.assertIn("task.py governance-signal", data["signal_command"])
+        self.assertIn('"<task>"', data["signal_command"])
+        self.assertEqual("architecture_ready", data["signal"]["signal"])
+        self.assertEqual("needs_confirmation", data["signal"]["state"])
+        self.assertEqual(
+            ["--state", "needs_confirmation"],
+            data["signal"]["argv"][5:7],
+        )
 
         md = (out / "report.md").read_text(encoding="utf-8")
         self.assertIn("组件架构门禁报告", md)
@@ -200,11 +207,11 @@ class ArchitectureReadyTests(unittest.TestCase):
         after = {p.name: p.read_bytes() for p in out_dirs[0].glob("*")}
         self.assertEqual(before, after)
 
-    def test_ready_passes_decidable_checks_and_marks_unknowns(self) -> None:
+    def test_unknown_checks_preserve_needs_confirmation_state(self) -> None:
         self._write_ready_factsources()
         module = _load_module()
         result = module.evaluate_architecture_gate(self.fixture.root)
-        self.assertEqual(result["gate_status"], "ready")
+        self.assertEqual(result["gate_status"], "needs_confirmation")
         self.assertEqual(result["failed_checks"], [])
         states = {r["item_id"]: r["state"] for r in result["gate_results"]}
         self.assertEqual(states["p0_registered"], "pass")

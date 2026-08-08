@@ -167,8 +167,9 @@ P2 表示默认注入优先级较低，不表示协议中的 MUST 可以忽略�
 | 性能预算、首屏、包体积、懒加载 | `31-performance-protocol.md` |
 | 文件导入导出、Excel、大文件、模板 | `32-file-import-export-protocol.md` |
 | 发布、版本号、回滚 | `33-release-versioning-protocol.md` |
-| 前端监控、日志上报、告警 | `34-monitoring-logging-protocol.md` |
-| 可观测性、链路追踪、告警、埋点、RUM | `34-monitoring-logging-protocol.md`、`40-analytics-protocol.md`、`46-observability-protocol.md` |
+| 前端运行监控、结构化日志、技术 telemetry、链路追踪、错误/白屏、RUM 采集、告警 | `34-monitoring-logging-protocol.md` |
+| 业务行为事件、漏斗、埋点 schema、去重、同意/授权、分析用途 | `40-analytics-protocol.md` |
+| LCP/INP/CLS、性能预算、RUM 统计口径、p75/p95/p99 | `31-performance-protocol.md` |
 | Mock 数据、契约漂移、mock 生命周期 | `35-mock-protocol.md` |
 | Feature flag、灰度、开关清理 | `36-feature-flag-protocol.md` |
 | 浏览器/设备兼容矩阵、polyfill | `37-browser-device-compatibility-protocol.md` |
@@ -223,7 +224,7 @@ P2 表示默认注入优先级较低，不表示协议中的 MUST 可以忽略�
 | 31 | P1 | `universal:performance-protocol` | `31-performance-protocol.md` | 预算、分包、分页、虚拟化和并发 |
 | 32 | P1 | `universal:file-import-export-protocol` | `32-file-import-export-protocol.md` | 文件、模板、导入、导出和任务结果 |
 | 33 | P2 | `universal:release-versioning-protocol` | `33-release-versioning-protocol.md` | 版本、灰度、发布、回滚和 breaking change |
-| 34 | P2 | `universal:monitoring-logging-protocol` | `34-monitoring-logging-protocol.md` | 错误、白屏、日志、版本和 source map |
+| 34 | P1 | `universal:monitoring-logging-protocol` | `34-monitoring-logging-protocol.md` | 运行日志、技术遥测、错误/白屏、Trace/Span、RED、RUM 采集和告警 |
 | 35 | P2 | `universal:mock-protocol` | `35-mock-protocol.md` | 契约 Mock、异常、大数据和启停 |
 | 36 | P2 | `universal:feature-flag-protocol` | `36-feature-flag-protocol.md` | 功能开关、灰度、关闭态和清理 |
 | 37 | P2 | `universal:browser-device-compatibility-protocol` | `37-browser-device-compatibility-protocol.md` | 浏览器、设备、分辨率和缩放矩阵 |
@@ -235,7 +236,6 @@ P2 表示默认注入优先级较低，不表示协议中的 MUST 可以忽略�
 | 43 | P1 | `universal:time-temporal-protocol` | `43-time-temporal-protocol.md` | 时间点、日期、时区、持续时长和 Clock 语义 |
 | 44 | P0 | `universal:privacy-data-lifecycle-protocol` | `44-privacy-data-lifecycle-protocol.md` | 数据最小化、目的、用户控制、保留和清理 |
 | 45 | P1 | `universal:browser-storage-protocol` | `45-browser-storage-protocol.md` | 客户端存储选择、隔离、迁移、配额和清理 |
-| 46 | P1 | `universal:observability-protocol` | `46-observability-protocol.md` | 埋点、结构化日志、指标、链路追踪、RUM 和告警 |
 
 ## 默认注入基线
 
@@ -271,21 +271,21 @@ universal:privacy-data-lifecycle-protocol
 | 导入导出和异步任务 | 04、07、16、17、19、20、31、32、34、35、42、45 |
 | 发布、灰度、回滚 | 03–06、20、33、34、36 |
 | 埋点和用户行为 | 04、08、34、40、44 |
+| 可观测性、链路追踪、告警、埋点、RUM | 08、31、34、40、44 |
 | 日期、时间、时区、日程 | 07、14、20、28、38、43 |
 | 定时器、监听、订阅、实时连接、Worker | 15、18、20、31、34、42 |
 | Cookie、Web Storage、IndexedDB、离线缓存 | 04、18、19、20、44、45 |
 | 个人信息、敏感权限、第三方 SDK | 04、08、20、34、40、44、45 |
 
-| 可观测性、链路追踪、告警、埋点、RUM | 08、34、40、46 |
 同一任务命中多行时取并集；数字用于查表，实际注入必须使用文档 ID。
 
 ## 重复职责边界
 
 - 前后端通信协议定义上游正式契约；请求协议定义契约进入前端后的实现。
 - 数据模型协议定义 DTO 到稳定模型的转换；业务规则协议定义模型上的领域判断。
-- 错误处理协议定义呈现与恢复；监控协议定义采集与定位。
+- 错误处理协议定义呈现与恢复；监控与日志协议（34）定义运行诊断的采集、关联、传输与告警。
 - 权限协议定义界面表现；安全协议和后端鉴权定义最终边界。
-- observability 协议（46）治理项目级可观测性横切；`34-monitoring-logging-protocol` 聚焦错误/白屏/日志/版本；`40-analytics-protocol` 聚焦行为事件与数据分析。
+- `34-monitoring-logging-protocol` 是运行可观测性的主权威，覆盖结构化日志、技术 telemetry、Trace/Span/Breadcrumb、RED、错误/白屏、RUM 采集、告警和 SDK fail-open；`40-analytics-protocol` 只定义业务行为事件、漏斗、事件 schema、去重、同意/授权和分析用途；`31-performance-protocol` 只定义 LCP/INP/CLS 等性能预算、RUM 统计口径和分位数。
 - Design System 定义 token 语义；Theme 定义不同主题下的 token 值。
 - 页面结构定义区域；样式布局定义尺寸与溢出；组件协议定义局部 API。
 - 测试协议定义怎么验证；验收门禁定义证据是否足以放行。

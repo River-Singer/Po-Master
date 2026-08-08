@@ -80,6 +80,9 @@ REQUIRED_SECTIONS = [
 REASON_RE = re.compile(
     r"^frontend-hard-spec "
     r"id=(?P<id>[A-Za-z0-9:._-]+) "
+    r"semantic_id=(?P<semantic_id>universal:[a-z0-9-]+) "
+    r"master_id=(?P<master_id>master:[a-z0-9-]+|none) "
+    r"path=(?P<path>\.trellis/spec/frontend/[A-Za-z0-9._/-]+) "
     r"source=(?P<source>default-baseline|task-match) "
     r"bytes=(?P<bytes>\d+) "
     r"sha256=(?P<sha256>[0-9a-f]{64}) "
@@ -252,6 +255,7 @@ def validate_catalog(assets, index_text: str):
         if sections != REQUIRED_SECTIONS:
             _fail(f"协议章节不完整或顺序错误: {path.name}: {sections}")
     parse_universal_index(index_text)
+    build_identity_map(docmap)
     return docmap
 
 
@@ -263,6 +267,50 @@ class InstallFile:
     target_relative: str
     size: int
     sha256: str
+
+
+@dataclass(frozen=True)
+class SpecIdentity:
+    """One-to-one bridge between provider, runtime, and installed path IDs."""
+
+    universal_id: str
+    master_id: str
+    path: str
+
+
+def build_identity_map(docmap: Mapping[str, Mapping[str, str]]) -> tuple[SpecIdentity, ...]:
+    """Build and validate ``universal_id <-> master_id <-> path`` identities."""
+    identities: list[SpecIdentity] = []
+    universal_ids: set[str] = set()
+    master_ids: set[str] = set()
+    paths: set[str] = set()
+    for universal_id, metadata in docmap.items():
+        if not universal_id.startswith("universal:"):
+            _fail(f"frontend protocol ID 必须使用 universal: 前缀: {universal_id}")
+        filename = str(metadata["filename"])
+        match = PROTOCOL_FILE_RE.fullmatch(filename)
+        if not match:
+            _fail(f"协议文件名无法建立 identity mapping: {filename}")
+        stem = Path(filename).stem
+        semantic = stem.split("-", 1)[1] if "-" in stem else stem
+        expected_universal = f"universal:{semantic}"
+        if universal_id != expected_universal:
+            _fail(
+                "universal ID 与文件语义不一致: "
+                f"id={universal_id}, expected={expected_universal}, file={filename}"
+            )
+        master_id = f"master:{semantic}"
+        path = (FRONTEND_TARGET / filename).as_posix()
+        if universal_id in universal_ids or master_id in master_ids or path in paths:
+            _fail(
+                "frontend identity mapping 非一一对应: "
+                f"universal_id={universal_id}, master_id={master_id}, path={path}"
+            )
+        universal_ids.add(universal_id)
+        master_ids.add(master_id)
+        paths.add(path)
+        identities.append(SpecIdentity(universal_id, master_id, path))
+    return tuple(identities)
 
 
 def _provider_hash(install_files: Sequence[InstallFile]) -> str:
@@ -456,10 +504,20 @@ def verify_installed(root: Path, install_files: Sequence[InstallFile], provider_
     }
 
 
-def _reason(entry: InstallFile, provider_sha256: str, source: str) -> str:
+def _reason(
+    entry: InstallFile,
+    provider_sha256: str,
+    source: str,
+    semantic_id: str,
+    master_id: str | None,
+) -> str:
+    relative = (FRONTEND_TARGET / entry.target_relative).as_posix()
     return (
         f"frontend-hard-spec "
         f"id={entry.target_relative} "
+        f"semantic_id={semantic_id} "
+        f"master_id={master_id or 'none'} "
+        f"path={relative} "
         f"source={source} "
         f"bytes={entry.size} "
         f"sha256={entry.sha256} "
@@ -474,6 +532,21 @@ def _validate_context_row(row: Mapping[str, object], entry: InstallFile, provide
         _fail(f"curated reason 格式不匹配 REASON_RE: {reason!r}")
     if match.group("id") != entry.target_relative:
         _fail(f"curated reason id 不匹配: {match.group('id')} vs {entry.target_relative}")
+    if entry.target_relative == "index.md":
+        expected_semantic = "universal:index"
+        expected_master = "none"
+    else:
+        stem = Path(entry.target_relative).stem
+        semantic = stem.split("-", 1)[1] if "-" in stem else stem
+        expected_semantic = f"universal:{semantic}"
+        expected_master = f"master:{semantic}"
+    if match.group("semantic_id") != expected_semantic:
+        _fail(f"curated reason semantic_id 不匹配: {entry.target_relative}")
+    if match.group("master_id") != expected_master:
+        _fail(f"curated reason master_id 不匹配: {entry.target_relative}")
+    expected_path = (FRONTEND_TARGET / entry.target_relative).as_posix()
+    if match.group("path") != expected_path:
+        _fail(f"curated reason path 不匹配: {match.group('path')} vs {expected_path}")
     if match.group("sha256") != entry.sha256:
         _fail(f"curated reason sha256 不匹配: {entry.target_relative}")
     if match.group("provider_sha256") != provider_sha256:
@@ -502,6 +575,76 @@ def _verify_context(root: Path, task_dir: Path, entries: Sequence[InstallFile], 
             _validate_context_row(matches[relative], entry, provider_sha256)
 
 
+def _verify_binding(task_path: Path, identities: Sequence[SpecIdentity]) -> None:
+    task_json = task_path / "task.json"
+    try:
+        data = json.loads(task_json.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        _fail(f"无法验证 task.json spec binding: {exc}")
+    binding = data.get("spec_binding") if isinstance(data, dict) else None
+    if not isinstance(binding, dict):
+        _fail("task.json 缺少 spec_binding")
+    protocols = binding.get("protocols")
+    if not isinstance(protocols, list):
+        _fail("task.json.spec_binding.protocols 不是列表")
+    rows = binding.get("frontend_identities")
+    if not isinstance(rows, list):
+        _fail("task.json.spec_binding.frontend_identities 不是列表")
+    by_master: dict[str, Mapping[str, object]] = {}
+    seen_universal: set[str] = set()
+    seen_paths: set[str] = set()
+    for row in rows:
+        if not isinstance(row, dict):
+            _fail("frontend_identities 含非对象条目")
+        master_id = str(row.get("master_id", ""))
+        universal_id = str(row.get("universal_id", ""))
+        path = str(row.get("path", ""))
+        if (
+            not master_id
+            or master_id in by_master
+            or not universal_id
+            or universal_id in seen_universal
+            or not path
+            or path in seen_paths
+        ):
+            _fail("frontend_identities 不是 universal/master/path 一一映射")
+        by_master[master_id] = row
+        seen_universal.add(universal_id)
+        seen_paths.add(path)
+    for identity in identities:
+        if identity.master_id not in protocols:
+            _fail(f"spec_binding.protocols 缺少条目: {identity.master_id}")
+        row = by_master.get(identity.master_id)
+        expected = {
+            "universal_id": identity.universal_id,
+            "master_id": identity.master_id,
+            "path": identity.path,
+        }
+        if row is None or any(row.get(key) != value for key, value in expected.items()):
+            _fail(f"frontend identity binding 不匹配: {expected}")
+
+
+def _task_path(root: Path, task_dir: str) -> Path:
+    candidate = Path(task_dir)
+    if not candidate.is_absolute():
+        candidate = root / candidate
+    resolved = candidate.resolve()
+    tasks_root = (root / ".trellis" / "tasks").resolve()
+    if resolved == tasks_root or tasks_root not in resolved.parents:
+        _fail(f"task dir 必须位于 .trellis/tasks 下: {task_dir}")
+    return resolved
+
+
+def _restore_snapshot(snapshot: Mapping[Path, bytes | None]) -> None:
+    for path, raw in snapshot.items():
+        if raw is None:
+            if path.exists():
+                path.unlink()
+            continue
+        path.parent.mkdir(parents=True, exist_ok=True)
+        _atomic_write(path, raw)
+
+
 def curate_task_context(
     root: Path,
     task_dir: str,
@@ -513,6 +656,9 @@ def curate_task_context(
     assets = iter_assets()
     index_text = (ASSETS_DIR / "index.md").read_text(encoding="utf-8")
     docmap = validate_catalog(assets, index_text)
+    identity_by_universal = {
+        identity.universal_id: identity for identity in build_identity_map(docmap)
+    }
     baseline_ids = parse_baseline_ids(index_text)
 
     selected_entries: list[InstallFile] = []
@@ -564,46 +710,108 @@ def curate_task_context(
     plan = []
     for did, entry in zip(selected_ids, selected_entries):
         source = "default-baseline" if did in baseline_ids else "task-match"
-        reason = _reason(entry, provider_sha256, source)
+        identity = identity_by_universal.get(did)
+        reason = _reason(
+            entry,
+            provider_sha256,
+            source,
+            did,
+            identity.master_id if identity else None,
+        )
         installed = root / FRONTEND_TARGET / entry.target_relative
         if not installed.is_file():
             _fail(f"规范尚未安装或缺失: {installed}")
         relative = (FRONTEND_TARGET / entry.target_relative).as_posix()
         for mode in modes:
-            plan.append({"mode": mode, "id": did, "path": relative, "reason": reason})
+            plan.append({
+                "mode": mode,
+                "universal_id": did,
+                "master_id": identity.master_id if identity else None,
+                "path": relative,
+                "reason": reason,
+            })
 
-    print(json.dumps({"task_dir": task_dir, "dry_run": not confirm, "entries": plan}, ensure_ascii=False, indent=2))
+    selected_identities = [
+        identity_by_universal[did]
+        for did in selected_ids
+        if did in identity_by_universal
+    ]
+
+    print(json.dumps({
+        "task_dir": task_dir,
+        "dry_run": not confirm,
+        "entries": plan,
+        "spec_bindings": [
+            {
+                "universal_id": identity.universal_id,
+                "master_id": identity.master_id,
+                "path": identity.path,
+            }
+            for identity in selected_identities
+        ],
+    }, ensure_ascii=False, indent=2))
     if not confirm:
         eprint("[frontend-hard-spec] DRY-RUN：未修改 Trellis task context。")
         return
 
-    for entry in plan:
-        command = [
-            sys.executable,
-            str(task_script),
-            "add-context",
-            task_dir,
-            entry["mode"],
-            entry["path"],
-            entry["reason"],
-        ]
-        completed = subprocess.run(command, cwd=root, text=True, capture_output=True, encoding="utf-8")
-        if completed.returncode != 0:
-            raise SystemExit(
-                f"[frontend-hard-spec] Trellis add-context 失败: {completed.stderr or completed.stdout}"
+    task_path = _task_path(root, task_dir)
+    transaction_files = [task_path / "task.json", *[task_path / f"{mode}.jsonl" for mode in modes]]
+    snapshot = {
+        path: path.read_bytes() if path.is_file() else None
+        for path in transaction_files
+    }
+    try:
+        for entry in plan:
+            command = [
+                sys.executable,
+                str(task_script),
+                "add-context",
+                task_dir,
+                entry["mode"],
+                entry["path"],
+                entry["reason"],
+            ]
+            completed = subprocess.run(
+                command, cwd=root, text=True, capture_output=True, encoding="utf-8"
             )
+            if completed.returncode != 0:
+                _fail(f"Trellis add-context 失败: {completed.stderr or completed.stdout}")
 
-    _verify_context(root, Path(task_dir), selected_entries, modes, provider_sha256)
+        if selected_identities:
+            bound = subprocess.run(
+                [
+                    sys.executable,
+                    str(task_script),
+                    "bind-spec",
+                    task_dir,
+                    *[identity.master_id for identity in selected_identities],
+                ],
+                cwd=root,
+                text=True,
+                capture_output=True,
+                encoding="utf-8",
+            )
+            if bound.returncode != 0:
+                _fail(
+                    "Trellis bind-spec 失败；请先运行 install_spec_enforcement --confirm: "
+                    f"{bound.stderr or bound.stdout}"
+                )
 
-    validated = subprocess.run(
-        [sys.executable, str(task_script), "validate", task_dir],
-        cwd=root,
-        text=True,
-        capture_output=True,
-        encoding="utf-8",
-    )
-    if validated.returncode != 0:
-        raise SystemExit(f"[frontend-hard-spec] Trellis context 校验失败: {validated.stderr or validated.stdout}")
+        _verify_context(root, task_path.relative_to(root), selected_entries, modes, provider_sha256)
+        _verify_binding(task_path, selected_identities)
+
+        validated = subprocess.run(
+            [sys.executable, str(task_script), "validate", task_dir],
+            cwd=root,
+            text=True,
+            capture_output=True,
+            encoding="utf-8",
+        )
+        if validated.returncode != 0:
+            _fail(f"Trellis context 校验失败: {validated.stderr or validated.stdout}")
+    except Exception:
+        _restore_snapshot(snapshot)
+        raise
     print(validated.stdout.rstrip())
 
 

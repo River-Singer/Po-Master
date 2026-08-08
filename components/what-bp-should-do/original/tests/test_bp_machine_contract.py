@@ -18,6 +18,7 @@ sys.path.insert(0, str(SCRIPTS))
 
 from bp_contract import (  # noqa: E402
     BLUEPRINT_OUTPUT,
+    LEGACY_MANUAL_OUTPUT,
     MANUAL_OUTPUT,
     RECEIPT_OUTPUT,
     STATUS_FIELDS,
@@ -223,6 +224,7 @@ class BpMachineContractTests(unittest.TestCase):
         self.assertTrue(json.loads(dry.stdout)["dry_run"])
         self.assertFalse((self.root / BLUEPRINT_OUTPUT).exists())
         self.assertFalse((self.root / MANUAL_OUTPUT).exists())
+        self.assertFalse((self.root / LEGACY_MANUAL_OUTPUT).exists())
 
         confirmed = self.cli(COMPILE, "--project-root", str(self.root), "--confirm")
         report = json.loads(confirmed.stdout)
@@ -239,8 +241,17 @@ class BpMachineContractTests(unittest.TestCase):
         )
         self.assertEqual(64, len(blueprint["blueprint"]["sha256"]))
         manual = manual_path.read_text(encoding="utf-8")
+        self.assertTrue(manual.startswith("---\nid: bp-blueprint\nowner: what-bp-should-do\n"))
+        self.assertIn("authority: canonical", manual)
+        self.assertIn("status: verified", manual)
+        self.assertIn("<!-- Source-Digest:", manual)
+        self.assertNotIn("<!-- Blueprint-SHA256:", manual)
+        header_lines = manual.splitlines()[:10]
+        source_index = next(index for index, line in enumerate(header_lines) if line.startswith("<!-- Source-Digest:"))
+        self.assertTrue(header_lines[source_index + 1].startswith("<!-- Body-SHA256:"))
         for value in ("BP 业务蓝图手册", "ACTOR-OPS", "PROCESS-ORDER-APPROVAL", "EVIDENCE-ORDER-1", "下游接手规则"):
             self.assertIn(value, manual)
+        self.assertFalse((self.root / LEGACY_MANUAL_OUTPUT).exists())
         for forbidden in ("route_path", "request_schema", "file_path", "physical_tables"):
             self.assertNotIn(forbidden, blueprint_path.read_text(encoding="utf-8"))
 
@@ -383,6 +394,24 @@ class BpMachineContractTests(unittest.TestCase):
             expect=1,
         )
         self.assertIn("Trellis", blocked.stdout)
+
+    def test_maintenance_receipt_allows_only_the_exact_canonical_bp_guide(self) -> None:
+        args = (
+            "--project-root", str(self.root), "--task-id", "TASK-BP-GUIDE-1",
+            "--review-range", "BP-ORDER@1.0.0", "--reviewed-at", "2026-07-15T15:00:00+08:00",
+            "--decision", "changed", "--reviewed-path", MANUAL_OUTPUT,
+            "--affected-id", "RULE-ORDER-AUTHORITY", "--changed-output", MANUAL_OUTPUT,
+            "--validation", "bp-guide-current", "--evidence", "APPROVAL-ORDER-1",
+            "--reason", "canonical BP guide refreshed",
+        )
+        result = self.cli(RECEIPT, *args)
+        self.assertTrue(json.loads(result.stdout)["ok"])
+        forbidden = self.cli(
+            RECEIPT, *args[:-8], "--changed-output", ".trellis/spec/guides/product/OTHER.md",
+            "--validation", "bp-guide-current", "--evidence", "APPROVAL-ORDER-1",
+            "--reason", "forbidden guide", expect=1,
+        )
+        self.assertIn("canonical BP guide", forbidden.stdout)
 
 
 if __name__ == "__main__":

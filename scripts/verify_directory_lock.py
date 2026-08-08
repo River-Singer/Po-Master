@@ -136,12 +136,17 @@ def _filter_source_manifest(actual: dict[str, Any], include: Any) -> dict[str, A
     }
 
 
-def _verify_source(lock: dict[str, Any]) -> list[str]:
+def _verify_source(lock: dict[str, Any], package_root: Path | None = None) -> list[str]:
     source = lock.get("source", {})
     path_value = source.get("provenance_path")
     if not path_value:
         return [f"{lock.get('zone', 'zone')} has no source provenance_path"]
-    source_path = Path(path_value)
+    if str(path_value).startswith("package://"):
+        if package_root is None:
+            return [f"{lock.get('zone', 'zone')} package source requires package_root"]
+        source_path = package_root.joinpath(*PurePosixPath(str(path_value)[10:]).parts)
+    else:
+        source_path = Path(path_value)
     if not source_path.exists():
         return [f"recorded source is unavailable: {source_path}"]
     if source.get("kind") == "file":
@@ -216,7 +221,10 @@ def verify_package(root: Path | str, manifest_path: Path | str | None = None, ch
         for lock in component.get("content_locks", []):
             errors.extend(_verify_content_lock(root, component_id, lock))
             if check_sources:
-                errors.extend(f"{component_id}/{lock.get('zone')}: {error}" for error in _verify_source(lock))
+                errors.extend(
+                    f"{component_id}/{lock.get('zone')}: {error}"
+                    for error in _verify_source(lock, root)
+                )
 
     errors.extend(validate_ownership(manifest))
     return sorted(set(errors))

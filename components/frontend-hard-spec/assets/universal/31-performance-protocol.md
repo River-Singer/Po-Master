@@ -11,6 +11,8 @@ P1。定义首屏、包体、请求、列表、表格、图表、长任务和渲
 ## Terms
 
 - Performance Budget：可验证的时间、大小或资源阈值。
+- Core Web Vitals：LCP、INP、CLS 等反映加载、交互响应和视觉稳定性的用户体验指标。
+- RUM Distribution：按页面类型、设备、网络、浏览器、版本和采样窗口聚合的真实用户指标分布。
 - Virtualization：仅渲染可见窗口数据。
 - Stale Response：已被新请求替代的旧响应。
 
@@ -24,6 +26,8 @@ P1。定义首屏、包体、请求、列表、表格、图表、长任务和渲
 - 性能变更用同数据量测量并记录结果。
 - 性能预算必须区分实验室数据与真实用户数据，记录设备、网络、浏览器、采样窗口、指标版本和 p75 等统计口径。
 - 启用真实用户监测时，核心 Web Vitals 应按当前稳定定义分设备评估；默认参考目标为 p75 的 LCP ≤ 2.5s、INP ≤ 200ms、CLS ≤ 0.1，项目可基于证据收紧或批准例外。
+- LCP、INP、CLS、FCP、TTFB、长任务和关键业务交互预算必须声明数据源、指标版本、测量起止点、样本下限、排除规则、聚合窗口和适用页面类型；p75 用于主要放行判断，p95/p99 用于尾部退化诊断。
+- RUM 报告必须按页面类型、设备类别、网络类别、浏览器和应用版本切分，实验室结果不得冒充真实用户分布；运行采集与传输韧性引用 `34-monitoring-logging-protocol`。
 - 页面隐藏、恢复与离开时必须暂停不必要工作并释放资源，恢复后重新校验数据新鲜度；遵守浏览器运行时生命周期协议。
 
 ### 分层性能责任（按目录层级）
@@ -45,6 +49,8 @@ P1。定义首屏、包体、请求、列表、表格、图表、长任务和渲
 - MUST NOT 在 render 中执行复杂计算。
 - MUST NOT 为追求性能分数牺牲安全、正确性、可访问性或用户可恢复性。
 - MUST NOT 混用不同版本、不同环境或不同统计口径的性能结果作直接回归结论。
+- MUST NOT 只报告平均值而省略样本量、分位数、窗口和切分维度。
+- MUST NOT 在本协议定义业务行为漏斗或事件用途；这些规则归 `40-analytics-protocol`。
 - MUST NOT 在应用入口同步 import 重型编辑器、图表库或大表组件（首屏重依赖）。
 - MUST NOT 在全局状态库存储大量业务数据（server state 须走 Query Cache）。
 - MUST NOT 串行发起可并行的页面初始化请求（须并行或后端聚合）。
@@ -55,13 +61,15 @@ P1。定义首屏、包体、请求、列表、表格、图表、长任务和渲
 ## SHOULD
 
 - SHOULD 监控真实用户核心指标和业务交互时间。
+- SHOULD 同时观察 p75 与 p95/p99，区分总体回归和长尾退化，并为样本不足标记不可判定而非假定通过。
 - SHOULD 保持行高、工具栏和 loading 尺寸稳定。
 
 ## Contract
 
 ```text
 Scenario, DatasetSize, BudgetMetric, Threshold,
-MeasurementMethod, Baseline, Owner
+MeasurementMethod, DataSource, MetricVersion, SampleWindow, SampleSize,
+Percentile, Dimensions, Baseline, Owner
 ```
 
 分层性能责任契约（按目录层级，与 `09-module-boundary-protocol` 层级一致）：
@@ -83,6 +91,8 @@ shared, 公共组件性能, 虚拟滚动/分页, 大列表普通 v-for
 - [ ] 请求并发安全。
 - [ ] 有测量证据。
 - [ ] 实验室/真实用户口径、指标版本和分位数已记录。
+- [ ] LCP/INP/CLS 等预算含数据源、样本下限、窗口、排除规则和页面适用范围。
+- [ ] RUM 报告包含 p75 主要口径与 p95/p99 长尾诊断，样本不足不会被提升为通过。
 - [ ] 隐藏、恢复与离开场景无无效工作和资源泄漏。
 - [ ] 分层性能责任已按 app/platform/api/domain/feature/shared 分担，每层检查点与禁止行为已确认。
 

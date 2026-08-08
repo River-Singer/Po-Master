@@ -2078,11 +2078,17 @@
       "required_paths": [
         "schema_version",
         "document_type",
+        "protocol_sources",
         "signals"
       ],
       "enum_paths": {
         "document_type": [
           "observability-plan"
+        ],
+        "protocol_sources[]": [
+          "universal:performance-protocol",
+          "universal:monitoring-logging-protocol",
+          "universal:analytics-protocol"
         ],
         "signals[].status": [
           "UNASSESSED",
@@ -2486,11 +2492,17 @@
         "schema_version",
         "document_type",
         "blueprint_sha256",
+        "protocol_sources",
         "requirements"
       ],
       "enum_paths": {
         "document_type": [
           "observability-requirements"
+        ],
+        "protocol_sources[]": [
+          "universal:performance-protocol",
+          "universal:monitoring-logging-protocol",
+          "universal:analytics-protocol"
         ],
         "requirements[].status": [
           "UNASSESSED",
@@ -2529,12 +2541,18 @@
         "schema_version",
         "document_type",
         "blueprint_sha256",
+        "protocol_sources",
         "overall_status",
         "categories"
       ],
       "enum_paths": {
         "document_type": [
           "observability-scan-results"
+        ],
+        "protocol_sources[]": [
+          "universal:performance-protocol",
+          "universal:monitoring-logging-protocol",
+          "universal:analytics-protocol"
         ],
         "overall_status": [
           "NOT_RUN",

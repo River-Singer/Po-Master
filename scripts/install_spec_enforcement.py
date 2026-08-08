@@ -59,6 +59,7 @@ missing project roots are refused up front.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import shutil
 import sys
@@ -86,6 +87,87 @@ PLANNER_GATE_MARKER_END = "# pomaster:planner-gate-end"
 
 WRITE_GATE_MARKER_START = "# pomaster:write-gate-start"
 WRITE_GATE_MARKER_END = "# pomaster:write-gate-end"
+
+
+class GovernanceSignalCommand:
+    """Typed producer/recorder boundary for ``task.py governance-signal``.
+
+    Architecture and entropy producers import this builder from the same file
+    that owns the injected recorder CLI.  This keeps suggested commands from
+    drifting away from the three dispatch points installed into ``task.py``.
+    """
+
+    def __init__(
+        self,
+        *,
+        task: str,
+        signal: str,
+        state: str | None = None,
+        degraded: bool | None = None,
+        reason: str = "",
+    ) -> None:
+        self.task = task
+        self.signal = signal
+        self.state = state
+        self.degraded = degraded
+        self.reason = reason
+        if not self.task.strip():
+            raise ValueError("governance signal task must be non-empty")
+        if self.signal == "architecture_ready":
+            if self.state not in ("ready", "needs_confirmation", "blocked", "failed"):
+                raise ValueError(
+                    "architecture_ready state must be ready|needs_confirmation|blocked|failed"
+                )
+            if self.degraded is not None:
+                raise ValueError("architecture_ready does not accept degraded")
+        elif self.signal == "governance_degraded":
+            if not isinstance(self.degraded, bool):
+                raise ValueError("governance_degraded requires a boolean degraded value")
+            if self.state is not None:
+                raise ValueError("governance_degraded does not accept state")
+        else:
+            raise ValueError(f"unknown governance signal: {self.signal}")
+
+    def argv(self) -> list[str]:
+        argv = [
+            "python",
+            ".trellis/scripts/task.py",
+            "governance-signal",
+            self.task,
+            self.signal,
+        ]
+        if self.signal == "architecture_ready":
+            argv.extend(["--state", str(self.state)])
+        else:
+            argv.extend(["--degraded", "true" if self.degraded else "false"])
+        if self.reason:
+            argv.extend(["--reason", self.reason])
+        return argv
+
+    def as_dict(self) -> dict[str, object]:
+        payload: dict[str, object] = {
+            "task": self.task,
+            "signal": self.signal,
+            "reason": self.reason,
+        }
+        if self.state is not None:
+            payload["state"] = self.state
+        if self.degraded is not None:
+            payload["degraded"] = self.degraded
+        payload["argv"] = self.argv()
+        return payload
+
+    def render(self) -> str:
+        def quote(value: str) -> str:
+            # Keep the rendered suggestion executable in PowerShell, cmd and
+            # POSIX shells. In particular the default ``<task>`` placeholder
+            # must not be interpreted as input redirection.
+            safe = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./:\\-"
+            if not value or any(ch not in safe for ch in value):
+                return json.dumps(value, ensure_ascii=False)
+            return value
+
+        return " ".join(quote(value) for value in self.argv())
 
 
 HOOK_INJECTION = '''# ---------------------------------------------------------------------------
@@ -486,18 +568,8 @@ def _pomaster_lifecycle_p2_authorized(repo_root):
     return False
 
 
-def _pomaster_task_is_frontend(task_json_data):
-    """Detect a frontend task via spec_binding.protocols containing master: prefixes.
-
-    Detection strategy (documented choice, per PRD requirement 4): a task is
-    frontend iff any bound protocol ID starts with ``master:`` (the frontend
-    hard-spec prefix). This is preferred over task.json.package because
-    spec_binding is the authoritative record of which hard-spec protocols
-    apply, and the planner gate only becomes meaningful once a frontend
-    protocol is bound (via ``task.py bind-spec master:...``). Tasks bound only
-    to backend:* / backend-stack:* or with no binding are non-frontend and the
-    gate no-ops (allow) for them.
-    """
+def _pomaster_has_frontend_binding(task_json_data):
+    """Return True when task.json has a canonical frontend master binding."""
     if not isinstance(task_json_data, dict):
         return False
     binding = task_json_data.get("spec_binding")
@@ -507,6 +579,42 @@ def _pomaster_task_is_frontend(task_json_data):
     if not isinstance(protocols, list):
         return False
     return any(isinstance(p, str) and p.startswith("master:") for p in protocols)
+
+
+def _pomaster_has_frontend_context(task_dir):
+    """Detect curated frontend context even when an old task missed bind-spec.
+
+    This closes the historical fail-open path: a task with frontend-hard-spec
+    entries in implement/check JSONL is a frontend task and must not silently
+    bypass the planner gate merely because ``spec_binding`` was omitted.
+    """
+    from pathlib import Path as _Path
+    import json
+    for mode in ("implement", "check"):
+        context_path = _Path(task_dir) / (mode + ".jsonl")
+        if not context_path.is_file():
+            continue
+        try:
+            rows = context_path.read_text(encoding="utf-8").splitlines()
+        except (OSError, UnicodeDecodeError):
+            continue
+        for raw in rows:
+            try:
+                row = json.loads(raw)
+            except (json.JSONDecodeError, TypeError):
+                continue
+            if not isinstance(row, dict):
+                continue
+            path = str(row.get("file", "")).replace("\\\\", "/")
+            reason = str(row.get("reason", ""))
+            if path.startswith(".trellis/spec/frontend/") or reason.startswith("frontend-hard-spec "):
+                return True
+    return False
+
+
+def _pomaster_task_is_frontend(task_json_data, task_dir):
+    """Detect frontend intent from canonical binding or curated task context."""
+    return _pomaster_has_frontend_binding(task_json_data) or _pomaster_has_frontend_context(task_dir)
 
 
 # High-risk component capability-id prefixes. A component whose semantic id
@@ -603,9 +711,19 @@ def _pomaster_eval_frontend_planner_gate(repo_root, task_dir):
             data = json.loads(task_json.read_text(encoding="utf-8"))
         except (json.JSONDecodeError, OSError, UnicodeDecodeError):
             data = None
-    if not _pomaster_task_is_frontend(data):
+    if not _pomaster_task_is_frontend(data, task_dir):
         return result
     result["frontend"] = True
+    if not _pomaster_has_frontend_binding(data):
+        result["passed"] = False
+        result["failed_check"] = "spec_binding"
+        result["reason"] = (
+            "已发现 frontend-hard-spec task context，但 task.json.spec_binding.protocols "
+            "缺少 master:* 绑定 / frontend context exists without a canonical master:* "
+            "spec binding. 重新运行 frontend-hard-spec --curate-task <task> --confirm；"
+            "curate 会原子写入 context 与 binding。"
+        )
+        return result
     if not _pomaster_lifecycle_p2_authorized(repo_root):
         result["passed"] = False
         result["failed_check"] = "P2 authorization"
@@ -1204,7 +1322,7 @@ def _pomaster_eval_frontend_planner_gate(repo_root, task_dir):
     arch = data.get("architecture_ready") if isinstance(data, dict) else None
     if isinstance(arch, dict):
         arch_state = str(arch.get("state", "")).lower()
-        if arch_state in ("blocked", "failed"):
+        if arch_state in ("needs_confirmation", "blocked", "failed"):
             result["passed"] = False
             result["failed_check"] = "architecture_ready"
             result["reason"] = (
@@ -1324,6 +1442,7 @@ def cmd_bind_spec(args):
     if not isinstance(existing, list):
         existing = []
     merged = list(existing)
+    resolved_specs = {}
     for pid in args.protocol_ids:
         pid = pid.strip()
         matched_prefix = None
@@ -1354,9 +1473,64 @@ def cmd_bind_spec(args):
             return 1
         # ``SPEC_DIR_MISSING`` sentinel: spec layer not installed yet;
         # allow pre-install binding so early tasks can pre-declare intent.
+        resolved_specs[pid] = resolved
         if pid not in merged:
             merged.append(pid)
+    # Persist the frontend universal/master/path bridge as machine-readable
+    # task state.  Recompute it from every installed master binding so stale
+    # aliases cannot survive a protocol rename.  When the frontend layer exists,
+    # drop old master IDs that no longer resolve; otherwise a retired protocol
+    # remains in ``protocols`` even though it has no identity row.  Pre-install
+    # declarations have no resolvable path yet and therefore remain
+    # protocols-only until re-bound.
+    active_protocols = []
+    for pid in merged:
+        if not isinstance(pid, str) or not pid.startswith("master:"):
+            active_protocols.append(pid)
+            continue
+        resolved = resolved_specs.get(pid)
+        if resolved is None:
+            resolved = _pomaster_find_installed_spec(repo_root, pid)
+        if resolved is None:
+            continue
+        active_protocols.append(pid)
+    merged = active_protocols
+    frontend_identities = []
+    seen_universal = set()
+    seen_master = set()
+    seen_paths = set()
+    for pid in merged:
+        if not isinstance(pid, str) or not pid.startswith("master:"):
+            continue
+        resolved = resolved_specs.get(pid)
+        if resolved is None:
+            resolved = _pomaster_find_installed_spec(repo_root, pid)
+        if resolved in (None, "SPEC_DIR_MISSING"):
+            continue
+        try:
+            relative = resolved.resolve().relative_to(repo_root.resolve()).as_posix()
+        except (OSError, ValueError):
+            print(colored(f"Installed spec escapes repository root: {resolved}", Colors.RED))
+            return 1
+        suffix = pid.split(":", 1)[1]
+        universal_id = "universal:" + suffix
+        if universal_id in seen_universal or pid in seen_master or relative in seen_paths:
+            print(colored(
+                "Frontend identity mapping is not one-to-one: "
+                f"universal_id={universal_id}, master_id={pid}, path={relative}",
+                Colors.RED,
+            ))
+            return 1
+        seen_universal.add(universal_id)
+        seen_master.add(pid)
+        seen_paths.add(relative)
+        frontend_identities.append({
+            "universal_id": universal_id,
+            "master_id": pid,
+            "path": relative,
+        })
     binding["protocols"] = merged
+    binding["frontend_identities"] = frontend_identities
     binding.setdefault("bound_at", args.bound_at or "brainstorm")
     binding.setdefault("bound_by", args.bound_by or "trellis-brainstorm")
     binding["updated_at"] = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
@@ -1470,7 +1644,7 @@ def cmd_governance_signal(args):
       - governance_degraded   -> task.json.governance_degraded{degraded,reason,updated_at}
 
     The eval gate (_pomaster_eval_frontend_planner_gate) reads these as
-    OPTIONAL fail-open checks: only an explicitly negative value blocks.
+    OPTIONAL fail-open checks: only an explicitly non-ready value blocks.
     """
     from datetime import datetime, timezone
     repo_root = get_repo_root()
@@ -1490,9 +1664,10 @@ def cmd_governance_signal(args):
     now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
     if signal == "architecture_ready":
         state = (args.state or "").strip().lower()
-        if state not in ("ready", "blocked", "failed"):
+        if state not in ("ready", "needs_confirmation", "blocked", "failed"):
             print(colored(
-                f"Error: --state must be one of ready|blocked|failed (got: {args.state})",
+                "Error: --state must be one of "
+                f"ready|needs_confirmation|blocked|failed (got: {args.state})",
                 Colors.RED,
             ))
             return 1
@@ -1576,7 +1751,8 @@ TASK_PY_SUBPARSER_INJECTION = '''
         help="Which signal to record",
     )
     governance_signal_parser.add_argument(
-        "--state", default=None, help="architecture_ready state: ready|blocked|failed"
+        "--state", default=None,
+        help="architecture_ready state: ready|needs_confirmation|blocked|failed"
     )
     governance_signal_parser.add_argument(
         "--degraded", default=None, help="governance_degraded flag: true|false"
@@ -2346,15 +2522,79 @@ def plan_settings_patch(project_root: Path) -> dict:
     }
 
 
+def verify_installed(project_root: Path, plans: list[dict] | None = None) -> dict:
+    """Read-only comparison of every consumer runtime target to current source.
+
+    The planner functions compute the exact bytes a confirmed install would
+    produce.  Verification compares those bytes without creating backups,
+    hooks, settings entries, or any other file.  A skipped/malformed target is
+    drift because the enforcement chain is incomplete.
+    """
+    if plans is None:
+        plans = [
+            plan_hook_patch(project_root),
+            plan_task_py_patch(project_root),
+            plan_subagent_hook_patch(project_root),
+            plan_write_gate_hook_patch(project_root),
+            plan_settings_patch(project_root),
+        ]
+    targets = []
+    ok = True
+    for plan in plans:
+        target = Path(plan["path"])
+        action = str(plan.get("action", "error"))
+        entry: dict[str, object] = {
+            "path": str(target),
+            "planned_action": action,
+        }
+        expected_text = plan.get("new_text")
+        if action in ("skip", "error") or not isinstance(expected_text, str):
+            ok = False
+            entry["status"] = "missing" if action == "skip" else "invalid"
+            entry["reason"] = str(plan.get("reason", "expected bytes unavailable"))
+            targets.append(entry)
+            continue
+        expected = expected_text.encode("utf-8")
+        try:
+            # ``_atomic_write`` uses Path.write_text, whose newline translation
+            # follows the host platform. Compare decoded logical text so a
+            # confirmed Windows CRLF install is not falsely reported as drift.
+            current = target.read_text(encoding="utf-8").encode("utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            ok = False
+            entry["status"] = "missing"
+            entry["reason"] = str(exc)
+            entry["expected_sha256"] = hashlib.sha256(expected).hexdigest()
+            targets.append(entry)
+            continue
+        entry["expected_sha256"] = hashlib.sha256(expected).hexdigest()
+        entry["current_sha256"] = hashlib.sha256(current).hexdigest()
+        entry["status"] = "current" if current == expected else "drift"
+        if current != expected:
+            ok = False
+        targets.append(entry)
+    return {
+        "ok": ok,
+        "status": "current" if ok else "drift",
+        "project_root": str(project_root),
+        "targets": targets,
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="install_spec_enforcement", description=__doc__)
     parser.add_argument("--project-root", required=True, help="Consumer project root")
     parser.add_argument("--dry-run", action="store_true", help="Preview only (default)")
     parser.add_argument("--confirm", action="store_true", help="Actually write patches")
+    parser.add_argument(
+        "--verify-installed",
+        action="store_true",
+        help="Read-only exact-byte drift check for every installed runtime target",
+    )
     args = parser.parse_args()
 
-    if args.dry_run and args.confirm:
-        parser.error("--dry-run and --confirm are mutually exclusive")
+    if sum(bool(value) for value in (args.dry_run, args.confirm, args.verify_installed)) > 1:
+        parser.error("--dry-run, --confirm and --verify-installed are mutually exclusive")
     write = args.confirm and not args.dry_run
 
     root = _find_project_root(args.project_root)
@@ -2365,6 +2605,11 @@ def main() -> int:
         plan_write_gate_hook_patch(root),
         plan_settings_patch(root),
     ]
+
+    if args.verify_installed:
+        verification = verify_installed(root, plans)
+        print(json.dumps(verification, ensure_ascii=False, indent=2))
+        return 0 if verification["ok"] else 1
 
     report = {
         "project_root": str(root),

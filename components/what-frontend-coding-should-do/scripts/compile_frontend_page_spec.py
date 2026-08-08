@@ -95,7 +95,7 @@ IMPLEMENTATION_BOUNDARY_PATH = "outputs/frontend/10_planned/implementation-bound
 NEGATIVE_CONSTRAINT_PATH = "outputs/frontend/10_planned/negative-constraint.yaml"
 ISSUE_REGISTER_PATH = "outputs/frontend/10_planned/issue-register.yaml"
 BUSINESS_RULE_REGISTRY_PATH = "outputs/frontend/10_planned/business-rule-registry.yaml"
-# PR1: observability requirements bound to §12 (nonfunctional) via page_id.
+# Observability requirements from active protocols 31/34/40, bound to §12 via page_id.
 OBSERVABILITY_REQUIREMENTS_PATH = "outputs/frontend/10_planned/observability-requirements.yaml"
 # PR2: security requirements bound to §12 (nonfunctional) via page_id.
 SECURITY_REQUIREMENTS_PATH = "outputs/frontend/10_planned/security-requirements.yaml"
@@ -1257,9 +1257,16 @@ def _render_page_spec_md(
         "## 12. 非功能需求与运行边界（引用 observability-requirements / security-requirements / i18n-requirements / a11y-requirements）",
         "",
     ])
-    # PR1: render observability requirements bound to this page, or keep TODO.
+    # Render observability requirements from protocols 31/34/40, or keep TODO.
     observability_rows = facts.get("observability", {}).get(page_id, [])
-    lines.extend(["### 12.1 可观测性治理（observability-requirements）", ""])
+    lines.extend([
+        "### 12.1 可观测性治理（observability-requirements）",
+        "",
+        "> 协议来源：`universal:monitoring-logging-protocol`（运行诊断）、"
+        "`universal:analytics-protocol`（业务行为分析）、"
+        "`universal:performance-protocol`（性能预算与 RUM 统计口径）。",
+        "",
+    ])
     if observability_rows:
         lines.extend([
             f"> 本页可观测性需求绑定 `{page_id}`（observability-requirements.yaml 按 scope=page 取）。",

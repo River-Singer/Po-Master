@@ -1,6 +1,6 @@
 # BP Blueprint v1 文档与机器结构
 
-机器 working sources 是维护事实源；`outputs/bp/BP-BLUEPRINT.md` 是唯一自包含人类 handoff。不要维护第二份 Markdown 正文，也不要把 working sidecar 当作额外交付。
+机器 working sources 是维护事实源；`.trellis/spec/guides/product/BP-BLUEPRINT.md` 是唯一自包含 canonical 人类 handoff。不要维护第二份 Markdown 正文，也不要把 working sidecar 当作额外交付。历史 `outputs/bp/BP-BLUEPRINT.md` 只作迁移识别。
 
 ## Locked output tree
 
@@ -22,7 +22,6 @@ outputs/bp/
 │  ├─ decision-deltas/
 │  │  └─ <delta-id>.yaml
 │  └─ bp-maintenance-receipt.yaml
-├─ BP-BLUEPRINT.md
 └─ 90_archive/
 ```
 
@@ -46,7 +45,7 @@ outputs/bp/
 
 正式 delta 必须包含 base blueprint version/hash、delta ID/version、authority、owner、approval ref/time、affected IDs、changes、exceptions、supersedes 和 resolution refs。裸聊天或答复文档不是 delta。BP 只发布 delta；消费 acceptance receipt 由下游组件在自己的输入根生成。
 
-## `BP-BLUEPRINT.md`
+## `.trellis/spec/guides/product/BP-BLUEPRINT.md`
 
 按以下稳定章节确定性生成：
 

@@ -114,9 +114,9 @@ class InjectTests(unittest.TestCase):
     def test_vendored_provider_release_allowlist_is_locked_byte_exactly(self) -> None:
         tree = collect_tree(REPO_ROOT, ignore_ephemeral=True)
         self.assertEqual(71, tree["file_count"])
-        self.assertEqual(139713, tree["byte_count"])
+        self.assertEqual(139728, tree["byte_count"])
         self.assertEqual(
-            "9d15b5834e7ae910b97aad1d2f870ab2f94e138eb0727fc7ea739ffd07d56e43",
+            "06131e5758fdb261005fc057af436e9e4e0b17d405b27f2a5fe91cddde480c3e",
             tree["tree_sha256"],
         )
         self.assertIn(

@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Scan frontend observability across 6 concern categories (PR1 observability).
 
-Covers the 6 observability test categories from `46-observability-protocol.md`:
+Covers the 6 observability test categories owned by the active protocol set:
+`31-performance-protocol.md`, `34-monitoring-logging-protocol.md`, and
+`40-analytics-protocol.md`:
 
 - **logging**: structured logging coverage (placeholder). Needs log parser/harness.
 - **metrics**: RED/USE + core Web Vitals + business metrics (placeholder). Needs APM/RUM integration.
@@ -43,6 +45,11 @@ COMPONENT_ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_ROOT = COMPONENT_ROOT / "references" / "schemas"
 BASELINE_PATH = "outputs/frontend/00_input/blueprint-baseline.yaml"
 RESULTS_PATH = "outputs/frontend/20_verified/observability-scan-results.yaml"
+OBSERVABILITY_PROTOCOL_SOURCES = (
+    "universal:performance-protocol",
+    "universal:monitoring-logging-protocol",
+    "universal:analytics-protocol",
+)
 
 # Severity ordering for overall_status. NOT_RUN is the baseline; BLOCKED wins.
 _SEVERITY = {"NOT_RUN": 0, "PASS": 1, "WARNING": 2, "BLOCKED": 3}
@@ -116,7 +123,7 @@ _ALERTING_NOTE = (
 )
 _ANALYTICS_NOTE = (
     "需接入埋点事件 catalog 扫描：检查关键用户路径漏斗事件是否包含 event_id / page_id / "
-    "action_id / trigger / timestamp / trace-id"
+    "action_id / trigger / timestamp / operation_id，并验证去重、同意/授权和分析用途"
 )
 
 
@@ -155,6 +162,7 @@ def scan_frontend_observability(root: Path) -> dict[str, Any]:
         "schema_version": 1,
         "document_type": "observability-scan-results",
         "blueprint_sha256": baseline_sha,
+        "protocol_sources": list(OBSERVABILITY_PROTOCOL_SOURCES),
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "overall_status": _overall_status(categories),
         "categories": categories,

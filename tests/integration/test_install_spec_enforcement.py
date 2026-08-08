@@ -627,6 +627,104 @@ class InstallSpecEnforcementTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
         data = json.loads((task_dir / "task.json").read_text(encoding="utf-8"))
         self.assertEqual(data["spec_binding"]["protocols"], ["master:x-protocol"])
+        self.assertEqual(
+            data["spec_binding"]["frontend_identities"],
+            [{
+                "universal_id": "universal:x-protocol",
+                "master_id": "master:x-protocol",
+                "path": ".trellis/spec/frontend/01-x-protocol.md",
+            }],
+        )
+
+    def test_patched_task_py_dispatches_governance_signal_via_hardcoded_dict(self) -> None:
+        result = self._run("--confirm")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        task_dir = self.root / "07-signal"
+        task_dir.mkdir(parents=True)
+        task_json = task_dir / "task.json"
+        task_json.write_text('{"id": "signal"}', encoding="utf-8")
+
+        architecture = subprocess.run(
+            [
+                sys.executable,
+                str(self.task_path),
+                "governance-signal",
+                "07-signal",
+                "architecture_ready",
+                "--state",
+                "needs_confirmation",
+                "--reason",
+                "unknown evidence",
+            ],
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+        self.assertEqual(0, architecture.returncode, architecture.stdout + architecture.stderr)
+        entropy = subprocess.run(
+            [
+                sys.executable,
+                str(self.task_path),
+                "governance-signal",
+                "07-signal",
+                "governance_degraded",
+                "--degraded",
+                "true",
+                "--reason",
+                "entropy high",
+            ],
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+        self.assertEqual(0, entropy.returncode, entropy.stdout + entropy.stderr)
+        data = json.loads(task_json.read_text(encoding="utf-8"))
+        self.assertEqual("needs_confirmation", data["architecture_ready"]["state"])
+        self.assertIs(True, data["governance_degraded"]["degraded"])
+
+    def test_verify_installed_is_read_only_and_reports_runtime_drift(self) -> None:
+        settings = self.root / ".claude/settings.json"
+        settings.write_text('{"hooks":{"PreToolUse":[]}}\n', encoding="utf-8")
+        before = {
+            path: path.read_bytes()
+            for path in (self.hook_path, self.task_path, self.subagent_path, settings)
+        }
+        missing = self._run("--verify-installed")
+        self.assertEqual(1, missing.returncode, missing.stdout + missing.stderr)
+        self.assertEqual("drift", json.loads(missing.stdout)["status"])
+        self.assertEqual(
+            before,
+            {path: path.read_bytes() for path in before},
+            "verify-installed must not mutate consumer runtime",
+        )
+
+        confirmed = self._run("--confirm")
+        self.assertEqual(0, confirmed.returncode, confirmed.stdout + confirmed.stderr)
+        current = self._run("--verify-installed")
+        self.assertEqual(0, current.returncode, current.stdout + current.stderr)
+        payload = json.loads(current.stdout)
+        self.assertEqual("current", payload["status"])
+        self.assertTrue(all(row["status"] == "current" for row in payload["targets"]))
+
+        self.task_path.write_text(
+            self.task_path.read_text(encoding="utf-8").replace(
+                "def cmd_governance_signal(args):",
+                "def cmd_governance_signal_stale(args):",
+                1,
+            ),
+            encoding="utf-8",
+        )
+        drift_bytes = self.task_path.read_bytes()
+        drifted = self._run("--verify-installed")
+        self.assertEqual(1, drifted.returncode, drifted.stdout + drifted.stderr)
+        self.assertEqual(drift_bytes, self.task_path.read_bytes())
+        task_rows = [
+            row for row in json.loads(drifted.stdout)["targets"]
+            if Path(row["path"]).resolve() == self.task_path.resolve()
+        ]
+        self.assertEqual(["drift"], [row["status"] for row in task_rows])
 
 
 class WriteGateInstallTests(unittest.TestCase):
@@ -745,6 +843,22 @@ class WriteGateInstallTests(unittest.TestCase):
         data = json.loads((task_dir / "task.json").read_text(encoding="utf-8"))
         self.assertEqual(data["architecture_ready"]["state"], "blocked")
         self.assertEqual(data["architecture_ready"]["reason"], "no adapter")
+
+    def test_recorder_architecture_needs_confirmation(self) -> None:
+        ns = self._recorder_ns()
+        task_dir = self._plant_task()
+        rc = ns["cmd_governance_signal"](
+            SimpleNamespace(
+                dir="demo",
+                signal="architecture_ready",
+                state="needs_confirmation",
+                degraded=None,
+                reason="unknown evidence",
+            )
+        )
+        self.assertEqual(0, rc)
+        data = json.loads((task_dir / "task.json").read_text(encoding="utf-8"))
+        self.assertEqual("needs_confirmation", data["architecture_ready"]["state"])
 
     def test_recorder_governance_degraded(self) -> None:
         ns = self._recorder_ns()
@@ -1166,6 +1280,47 @@ class BindSpecCommandTests(unittest.TestCase):
         self.assertEqual(
             set(data["spec_binding"]["protocols"]),
             {"backend:security-protocol", "master:security-protocol"},
+        )
+
+    def test_rebinding_prunes_retired_frontend_protocol_identity(self) -> None:
+        _plant_frontend_protocol(self.root)
+        (self.task_dir / "task.json").write_text(
+            json.dumps(
+                {
+                    "id": "demo",
+                    "spec_binding": {
+                        "protocols": ["master:retired-protocol"],
+                        "frontend_identities": [
+                            {
+                                "universal_id": "universal:retired-protocol",
+                                "master_id": "master:retired-protocol",
+                                "path": ".trellis/spec/frontend/99-retired-protocol.md",
+                            }
+                        ],
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        rc = self._bind("master:development-checklist-protocol")
+
+        self.assertEqual(rc, 0)
+        binding = json.loads(
+            (self.task_dir / "task.json").read_text(encoding="utf-8")
+        )["spec_binding"]
+        self.assertEqual(
+            binding["protocols"], ["master:development-checklist-protocol"]
+        )
+        self.assertEqual(
+            binding["frontend_identities"],
+            [
+                {
+                    "universal_id": "universal:development-checklist-protocol",
+                    "master_id": "master:development-checklist-protocol",
+                    "path": ".trellis/spec/frontend/01-development-checklist-protocol.md",
+                }
+            ],
         )
 
     def test_deduplicates_repeated_bindings(self) -> None:
@@ -1939,6 +2094,20 @@ class PlannerGateEvalTests(unittest.TestCase):
         r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
         self.assertTrue(r["passed"])
 
+    def test_curated_frontend_context_without_binding_fails_closed(self) -> None:
+        self._write_task([], gate_status="passed")
+        (self.task_dir / "implement.jsonl").write_text(
+            json.dumps({
+                "file": ".trellis/spec/frontend/04-security-protocol.md",
+                "reason": "frontend-hard-spec id=04-security-protocol.md",
+            }) + "\n",
+            encoding="utf-8",
+        )
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertTrue(r["frontend"])
+        self.assertFalse(r["passed"])
+        self.assertEqual("spec_binding", r["failed_check"])
+
     def test_architecture_ready_blocked_blocks(self) -> None:
         self._write_passing_gate()
         self._set_signal("architecture_ready", {"state": "blocked", "reason": "no adapter"})
@@ -1951,6 +2120,16 @@ class PlannerGateEvalTests(unittest.TestCase):
         self._set_signal("architecture_ready", {"state": "ready"})
         r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
         self.assertTrue(r["passed"])
+
+    def test_architecture_needs_confirmation_blocks(self) -> None:
+        self._write_passing_gate()
+        self._set_signal(
+            "architecture_ready",
+            {"state": "needs_confirmation", "reason": "unknown evidence"},
+        )
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertFalse(r["passed"])
+        self.assertEqual("architecture_ready", r["failed_check"])
 
     def test_governance_degraded_true_blocks(self) -> None:
         self._write_passing_gate()

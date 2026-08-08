@@ -14,9 +14,13 @@ PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 REPO_ROOT = PACKAGE_ROOT / "components" / "frontend-hard-spec"
 TRELLIS_SCRIPTS = PACKAGE_ROOT.parent / ".trellis" / "scripts"
 SCRIPT = REPO_ROOT / "scripts" / "inject.py"
+ENFORCEMENT_INSTALLER = PACKAGE_ROOT / "scripts" / "install_spec_enforcement.py"
+GOVERNANCE_SYNC = PACKAGE_ROOT / "scripts" / "governance_sync.py"
 sys.path.insert(0, str(PACKAGE_ROOT / "scripts"))
+sys.path.insert(0, str(PACKAGE_ROOT / "components/what-frontend-coding-should-do/scripts"))
 
 from hash_component_tree import collect_tree  # noqa: E402
+from compile_frontend_preimplementation import verify_trellis_hard_spec_context  # noqa: E402
 
 
 def load_inject_module():
@@ -72,9 +76,48 @@ class InjectTests(unittest.TestCase):
         completed = self.run_cli("--confirm")
         return json.loads(completed.stdout)
 
+    def governance_sync(self) -> dict[str, object]:
+        completed = subprocess.run(
+            [
+                sys.executable,
+                str(GOVERNANCE_SYNC),
+                "--root",
+                str(PACKAGE_ROOT),
+                "--project-root",
+                str(self.project),
+                "--confirm",
+            ],
+            cwd=PACKAGE_ROOT,
+            text=True,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
+        self.assertEqual(0, completed.returncode, completed.stdout + completed.stderr)
+        payload = json.loads(completed.stdout)
+        self.assertTrue(payload["ok"])
+        return payload
+
     def prepare_task(self) -> Path:
         trellis_root = self.project / ".trellis"
         shutil.copytree(TRELLIS_SCRIPTS, trellis_root / "scripts")
+        (self.project / ".claude/hooks").mkdir(parents=True, exist_ok=True)
+        installed = subprocess.run(
+            [
+                sys.executable,
+                str(ENFORCEMENT_INSTALLER),
+                "--project-root",
+                str(self.project),
+                "--confirm",
+            ],
+            text=True,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
+        self.assertEqual(0, installed.returncode, installed.stdout + installed.stderr)
         task_dir = trellis_root / "tasks" / "07-28-sample"
         task_dir.mkdir(parents=True)
         (task_dir / "task.json").write_text(
@@ -104,24 +147,38 @@ class InjectTests(unittest.TestCase):
         # MUST (B3 of the interaction-state-governance research); updated 2026-08-06
         # when protocol 31 (performance) gained the layered performance
         # responsibilities (PR5 性能工程骨架); updated 2026-08-07 when protocol 23
-        # (accessibility) gained the full 12-dimension governance contract (PR4 a11y).
-        self.assertEqual(47, len(install_files))
+        # (accessibility) gained the full 12-dimension governance contract (PR4 a11y);
+        # updated 2026-08-08 when protocol 46 was retired into 31/34/40.
+        self.assertEqual(46, len(install_files))
         self.assertEqual(
-            "735bd4895fe86f4f11432ea21068d95700bdb03c82942e05554649cc0792a4bb",
+            "305596999fbb49af2b8b83cdca9229de3322d683fa8ebc7132f58173cbac15ab",
             provider_sha256,
         )
+
+    def test_identity_map_is_unique_and_matches_installed_paths(self) -> None:
+        assets = inject.iter_assets()
+        index_text = (REPO_ROOT / "assets/universal/index.md").read_text(encoding="utf-8")
+        docmap = inject.validate_catalog(assets, index_text)
+        identities = inject.build_identity_map(docmap)
+        self.assertEqual(45, len(identities))
+        self.assertEqual(len(identities), len({item.universal_id for item in identities}))
+        self.assertEqual(len(identities), len({item.master_id for item in identities}))
+        self.assertEqual(len(identities), len({item.path for item in identities}))
+        security = next(item for item in identities if item.universal_id == "universal:security-protocol")
+        self.assertEqual("master:security-protocol", security.master_id)
+        self.assertEqual(".trellis/spec/frontend/04-security-protocol.md", security.path)
 
     def test_vendored_provider_release_allowlist_is_locked_byte_exactly(self) -> None:
         tree = collect_tree(REPO_ROOT, ignore_ephemeral=True)
         self.assertEqual(tree["tree_sha256"], _frontend_content_lock_tree_sha256())
-        self.assertEqual(tree["file_count"], 50)
+        self.assertEqual(tree["file_count"], 49)
 
     def test_default_install_is_dry_run_and_writes_nothing(self) -> None:
         completed = self.run_cli()
         self.assertNotIn(".trellis", [p.name for p in self.project.iterdir()])
         plan = json.loads(completed.stdout)
         self.assertTrue(plan["dry_run"])
-        self.assertEqual(47, len(plan["files"]))
+        self.assertEqual(46, len(plan["files"]))
 
     def test_read_only_modes_reject_confirm_and_combinations_are_rejected(self) -> None:
         self.run_cli("--verify-installed", "--confirm", expected=2)
@@ -140,11 +197,11 @@ class InjectTests(unittest.TestCase):
 
         verified = json.loads(self.run_cli("--verify-installed").stdout)
         self.assertTrue(verified["ok"])
-        self.assertEqual(47, verified["files"])
+        self.assertEqual(46, verified["files"])
 
         self.run_cli("--confirm")
         verified_again = json.loads(self.run_cli("--verify-installed").stdout)
-        self.assertEqual(47, verified_again["files"])
+        self.assertEqual(46, verified_again["files"])
 
     def test_install_and_verify_preserve_project_added_files(self) -> None:
         """`.trellis/spec/frontend/` is the project's own writable spec dir."""
@@ -211,7 +268,7 @@ class InjectTests(unittest.TestCase):
         report = json.loads(self.run_cli("--verify-installed").stdout)
         self.assertEqual("ok", report["status"])
         self.assertEqual(["18-state-management-protocol.md"], report["project_edited_files"])
-        self.assertEqual(46, report["pristine_files"])
+        self.assertEqual(45, report["pristine_files"])
         # Curation still works with edited protocols in place.
         self.run_cli("--curate-task", str(self.prepare_task()), "--confirm")
 
@@ -229,7 +286,8 @@ class InjectTests(unittest.TestCase):
         self.assertIn("_example", implement[0])
 
     def test_confirm_curates_both_contexts_with_canonical_paths_and_hash_reason(self) -> None:
-        self.install()
+        synced = self.governance_sync()
+        self.assertEqual("frontend-hard-spec", synced["provider"])
         task_dir = self.prepare_task()
         self.run_cli("--curate-task", str(task_dir), "--confirm")
         for mode in ("implement", "check"):
@@ -242,6 +300,66 @@ class InjectTests(unittest.TestCase):
                 self.assertEqual("default-baseline", match.group("source"))
                 _, provider_sha256 = inject.build_catalog()
                 self.assertEqual(provider_sha256, match.group("provider_sha256"))
+        task = json.loads((task_dir / "task.json").read_text(encoding="utf-8"))
+        binding = task["spec_binding"]
+        self.assertTrue(binding["protocols"])
+        self.assertTrue(all(value.startswith("master:") for value in binding["protocols"]))
+        identities = binding["frontend_identities"]
+        self.assertEqual(len(identities), len(binding["protocols"]))
+        self.assertEqual(
+            len(identities),
+            len({(row["universal_id"], row["master_id"], row["path"]) for row in identities}),
+        )
+        # Exercise the real P2 authorization context verifier, then prove the
+        # patched real task.py classifies this curated task as frontend instead
+        # of silently no-oping. P2 is intentionally absent, so start must stop
+        # at the first authorization check.
+        receipt = verify_trellis_hard_spec_context(
+            self.project,
+            task_dir,
+            [row["universal_id"] for row in identities],
+            expected_task_id="sample",
+        )
+        self.assertEqual("sample", receipt["task_id"])
+        started = subprocess.run(
+            [
+                sys.executable,
+                str(self.project / ".trellis/scripts/task.py"),
+                "start",
+                str(task_dir),
+            ],
+            cwd=self.project,
+            text=True,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
+        self.assertEqual(1, started.returncode, started.stdout + started.stderr)
+        self.assertIn("P2 authorization", started.stdout)
+
+    def test_curation_rolls_back_context_when_binding_dispatch_is_missing(self) -> None:
+        self.install()
+        task_dir = self.prepare_task()
+        task_script = self.project / ".trellis/scripts/task.py"
+        task_script.write_text(
+            task_script.read_text(encoding="utf-8").replace(
+                '        "bind-spec": cmd_bind_spec,  # pomaster:spec-enforcement-call\n',
+                "",
+            ),
+            encoding="utf-8",
+        )
+        before = {
+            name: (task_dir / name).read_bytes()
+            for name in ("task.json", "implement.jsonl", "check.jsonl")
+        }
+        result = self.run_cli("--curate-task", str(task_dir), "--confirm", expected=2)
+        self.assertIn("bind-spec", result.stderr)
+        after = {
+            name: (task_dir / name).read_bytes()
+            for name in ("task.json", "implement.jsonl", "check.jsonl")
+        }
+        self.assertEqual(before, after)
 
     def test_unknown_protocol_is_rejected(self) -> None:
         with self.assertRaises(inject.FrontendProviderError):

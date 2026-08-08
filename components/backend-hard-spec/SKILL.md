@@ -64,4 +64,4 @@ provider 与完整 backend lifecycle 在 PoMaster 中必须是 sibling component
 manifest、Directory Lock、governance sync、ownership validator、adapter、router、aggregate
 receipts 与 migration/rollback tests；不得把本仓库整体嵌套复制到 PoMaster。
 
-详细合并契约见 [references/pomaster-merge-contract.md](references/pomaster-merge-contract.md)。
+与 backend lifecycle 的 sibling 边界见 [PoMaster component contract](../../references/component-contract.md)。

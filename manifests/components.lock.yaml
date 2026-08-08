@@ -1279,10 +1279,10 @@
             "provenance_path": "D:\\Vscode Documents\\po-master\\pomaster\\components\\frontend-hard-spec",
             "runtime_dependency": false
           },
-          "source_revision": "sha256-tree:cbbca51153edcc3be3f313d3332f7d58fdf69aaa341482ebb635613b60b608ca",
-          "file_count": 50,
-          "byte_count": 233393,
-          "tree_sha256": "cbbca51153edcc3be3f313d3332f7d58fdf69aaa341482ebb635613b60b608ca",
+          "source_revision": "sha256-tree:64f3a1c40e3f7f7271fe9661c5b860a466c3ee6681fa57780a5df4258634d2e1",
+          "file_count": 49,
+          "byte_count": 241373,
+          "tree_sha256": "64f3a1c40e3f7f7271fe9661c5b860a466c3ee6681fa57780a5df4258634d2e1",
           "files": [
             {
               "path": "README.md",
@@ -1446,8 +1446,8 @@
             },
             {
               "path": "assets/universal/31-performance-protocol.md",
-              "sha256": "a0fdab26421c514edacedc8efa0539cf3e7218fe4190cfcd0f74c2dbf5f03370",
-              "size": 6161
+              "sha256": "416ff411c75e538feec3aad8be5e733b95913580fd937c0abebd16aa0d21608c",
+              "size": 7488
             },
             {
               "path": "assets/universal/32-file-import-export-protocol.md",
@@ -1461,8 +1461,8 @@
             },
             {
               "path": "assets/universal/34-monitoring-logging-protocol.md",
-              "sha256": "560b67216954ae48d44d469dfd5aaa921c687512f2ae1dd4ac89b479dad344a8",
-              "size": 2496
+              "sha256": "3c37c1c3aa3ade8d43532a1fcc7561e95aef42a19e46b6eb53d864054a2da013",
+              "size": 8248
             },
             {
               "path": "assets/universal/35-mock-protocol.md",
@@ -1491,8 +1491,8 @@
             },
             {
               "path": "assets/universal/40-analytics-protocol.md",
-              "sha256": "8ae427deabcb4c1b544a5ccca9301c5537fe031decc2db3adbb27c2e276d0c7c",
-              "size": 2357
+              "sha256": "f638c8054ba32d44a15f1dd4fa42b637e1f6ad39cd73c6e1d45cd5bfd71b2c56",
+              "size": 4190
             },
             {
               "path": "assets/universal/41-design-handoff-protocol.md",
@@ -1520,19 +1520,14 @@
               "size": 3816
             },
             {
-              "path": "assets/universal/46-observability-protocol.md",
-              "sha256": "0f097988d38a0afc6fe8e26ecb03decd96d54491a2bb756fc4768fff209ee160",
-              "size": 9156
-            },
-            {
               "path": "assets/universal/index.md",
-              "sha256": "948e4c4a9229704bc27f75bc3b0c68d51ad87cb146e0f610a2b3213e52b6d678",
-              "size": 22287
+              "sha256": "37fc443ce1f90eaa2584a82e12300d8281760332ec69d55a52b26cb22a2b2375",
+              "size": 22578
             },
             {
               "path": "scripts/inject.py",
-              "sha256": "3d09b581c5f2abd8da965d62f5d7124e961a3897a2559c34755cd41ec8691e82",
-              "size": 26001
+              "sha256": "fe19d1c90d1ce45dab8466e34f9a91a4b46d33a3840c6fb5b7f6a933c19c171b",
+              "size": 33934
             }
           ]
         }
@@ -1572,20 +1567,20 @@
               "scripts/inject.py"
             ]
           },
-          "source_revision": "sha256-tree:9d15b5834e7ae910b97aad1d2f870ab2f94e138eb0727fc7ea739ffd07d56e43",
+          "source_revision": "sha256-tree:06131e5758fdb261005fc057af436e9e4e0b17d405b27f2a5fe91cddde480c3e",
           "file_count": 71,
-          "byte_count": 139713,
-          "tree_sha256": "9d15b5834e7ae910b97aad1d2f870ab2f94e138eb0727fc7ea739ffd07d56e43",
+          "byte_count": 139728,
+          "tree_sha256": "06131e5758fdb261005fc057af436e9e4e0b17d405b27f2a5fe91cddde480c3e",
           "files": [
             {
               "path": "README.md",
-              "sha256": "4452aaf1a413fc27f50c420b73212c3e804a74b020a8c927db4fc6491e30bdd9",
-              "size": 2403
+              "sha256": "178ca49f09729b336852fcd9def8d403a68b1134a65e5ce542843d649e77deaf",
+              "size": 2405
             },
             {
               "path": "SKILL.md",
-              "sha256": "8ac6761aaca0eb8024404ab05eb9909c78eb8eff801c3398e0c74ea9896b5355",
-              "size": 4090
+              "sha256": "a88c3c5d3b059a6291d65c77ba5024cfda958365ad6bb16fb86f15d9862f9464",
+              "size": 4103
             },
             {
               "path": "assets/stacks/java/index.md",
@@ -1938,13 +1933,13 @@
     },
     {
       "component_id": "what-bp-should-do",
-      "status": "vendored",
+      "status": "active",
       "maturity": "HARDENED",
       "component_version": "1.0.0",
       "path": "components/what-bp-should-do",
       "entry": "components/what-bp-should-do/original/SKILL.md",
       "adapter": "adapters/what-bp-should-do.md",
-      "sync_policy": "byte-exact-whole-zone-explicit-confirm",
+      "sync_policy": "authoritative-package-source",
       "output_ownership": {
         "active_roots": [
           "outputs/bp",
@@ -1958,23 +1953,24 @@
           "path": "components/what-bp-should-do/original",
           "source": {
             "kind": "directory",
-            "provenance_path": "D:\\Vscode Documents\\what-bp-should-do\\core\\what-bp-should-do",
-            "runtime_dependency": false
+            "provenance_path": "package://components/what-bp-should-do/original",
+            "runtime_dependency": true,
+            "authority": "package-internal-fork"
           },
-          "source_revision": "sha256-tree:d16926677b93c5b003e57ccae8a9766e75b6509f1a58ee488f855e5cdc7dc923",
+          "source_revision": "sha256-tree:d16e7fce5eacb2abdfd0630708fa8b77da24b15642386cdaf7ae9657774204e9",
           "file_count": 29,
-          "byte_count": 112953,
-          "tree_sha256": "d16926677b93c5b003e57ccae8a9766e75b6509f1a58ee488f855e5cdc7dc923",
+          "byte_count": 115552,
+          "tree_sha256": "d16e7fce5eacb2abdfd0630708fa8b77da24b15642386cdaf7ae9657774204e9",
           "files": [
             {
               "path": "BACKLOG.md",
-              "sha256": "09b005f67af511d57c66924b64314b32609bef8d3a2b09656a3cb400d0814752",
-              "size": 2600
+              "sha256": "8b4e42554d5c2d24ceae27656c5fb225507e6872d292b3c42298fb2171025deb",
+              "size": 2640
             },
             {
               "path": "SKILL.md",
-              "sha256": "1efcb999a2b228c91f8a6abbdcb603e16a36d5908413a347173f14f739e499ee",
-              "size": 6720
+              "sha256": "70356a184609e19172543b27a1ffcc78f4e9478721bee13de056e55962c63741",
+              "size": 6988
             },
             {
               "path": "agents/openai.yaml",
@@ -1998,8 +1994,8 @@
             },
             {
               "path": "references/bp-machine-contract-v1.md",
-              "sha256": "419cb1cd787559a8b4dcc9f1289db24fba5045729c561516d82f46a7378e1a52",
-              "size": 5777
+              "sha256": "7365cc9ff5bebd92697874e602cd7d561b99513d304b7cd8addfd263c6790ade",
+              "size": 5795
             },
             {
               "path": "references/deep-dive-guide.md",
@@ -2018,8 +2014,8 @@
             },
             {
               "path": "references/document-structure.md",
-              "sha256": "f7790ed4b47471986f0ebc4968a22b4e75e2007dee68dc62e63531edb570c4a4",
-              "size": 3605
+              "sha256": "5417e00370ee0df8169c855436ef99ae9b2fa9befb8c56b369baf39231c01ed6",
+              "size": 3697
             },
             {
               "path": "references/evidence-gate.md",
@@ -2048,8 +2044,8 @@
             },
             {
               "path": "references/hard-rules.md",
-              "sha256": "10c9999e8696703c41ea22496a35ae5bf088f17b5a47cfd1b49ff7701ed6fc77",
-              "size": 2261
+              "sha256": "95b3025c072f23e27356a8926b7a7b7914c4aac5bdde2490d9263577fa80b1e2",
+              "size": 2361
             },
             {
               "path": "references/inference-matrix.md",
@@ -2088,8 +2084,8 @@
             },
             {
               "path": "scripts/bp_contract.py",
-              "sha256": "76b199c40af320c2d664b83380e1602bb8a212c60dfef54f28ac15d19b4aeba9",
-              "size": 39460
+              "sha256": "db5a8a716dcbe641f296cc0078266ecc047aa80d289093b55b121e7789e90a36",
+              "size": 39791
             },
             {
               "path": "scripts/compile_bp_blueprint.py",
@@ -2108,8 +2104,8 @@
             },
             {
               "path": "tests/test_bp_machine_contract.py",
-              "sha256": "5d72c465f53473c437bf0efe05799b0de3a0937ee8346d5ac9080e5d90d7cfd3",
-              "size": 18672
+              "sha256": "7f1ab11c7a4259d6fab67a86d0bdf795ebf37d3d77ce8ffe30119e5c3efa3d36",
+              "size": 20422
             }
           ],
           "ignore_ephemeral": true

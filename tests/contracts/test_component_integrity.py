@@ -46,9 +46,9 @@ class ComponentIntegrityTests(unittest.TestCase):
         self.assertGreater(frontend["byte_count"], 100_000)
         self.assertEqual(71, backend["file_count"])
         self.assertEqual(backend["file_count"], len(backend["files"]))
-        self.assertEqual(139_713, backend["byte_count"])
+        self.assertEqual(139_728, backend["byte_count"])
         self.assertEqual(
-            "9d15b5834e7ae910b97aad1d2f870ab2f94e138eb0727fc7ea739ffd07d56e43",
+            "06131e5758fdb261005fc057af436e9e4e0b17d405b27f2a5fe91cddde480c3e",
             backend["tree_sha256"],
         )
         self.assertEqual(
@@ -57,6 +57,12 @@ class ComponentIntegrityTests(unittest.TestCase):
         )
         self.assertEqual(bp_original["file_count"], len(bp_original["files"]))
         self.assertGreater(bp_original["file_count"], 22)
+        bp_component = components["what-bp-should-do"]
+        self.assertEqual("active", bp_component["status"])
+        self.assertEqual("authoritative-package-source", bp_component["sync_policy"])
+        self.assertEqual("package-internal-fork", bp_original["source"]["authority"])
+        self.assertTrue(bp_original["source"]["provenance_path"].startswith("package://"))
+        self.assertEqual([], _verify_source(bp_original, PACKAGE_ROOT))
         self.assertEqual(1, bp_external["file_count"])
         external_file = PACKAGE_ROOT / bp_external["path"] / "log-20260710-02.md"
         self.assertEqual(

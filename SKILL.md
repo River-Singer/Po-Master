@@ -81,7 +81,7 @@ PoMaster 使用统一 skill 索引与意图路由器。用户描述需求后，�
 
 Read `components/what-bp-should-do/original/SKILL.md`, then `adapters/what-bp-should-do.md`.
 
-This component accepts heterogeneous source material and formats, produces a structured business blueprint, marks certain/uncertain/conflicting/development-critical claims, and exposes missing business logic. It owns `outputs/bp/**`. It does not design frontend pages, routes, UI states, or code.
+This component accepts heterogeneous source material and formats, produces a structured business blueprint, marks certain/uncertain/conflicting/development-critical claims, and exposes missing business logic. It owns `outputs/bp/**` plus the exact canonical guide `.trellis/spec/guides/product/BP-BLUEPRINT.md`. The BP source is an explicit package-internal authority fork; its external snapshot remains historical evidence, not runtime provenance. It does not design frontend pages, routes, UI states, or code.
 
 ### Universal frontend governance
 
@@ -108,7 +108,7 @@ Choose one explicit mode:
 
 UI/UX providers are optional. BP owns business meaning; Frontend owns technical decisions and derived UI/UX; Backend/API owners approve contract baselines. `contract-first-parallel` permits frontend code completion against a current proposal while integration/release remains blocked.
 
-The frontend component carries four **opt-in per-page governance layers** (silent until adopted, fail-closed once enabled): prototype dual extraction (`prototype-ux-content-spec` + `prototype-visual-spec`, active when `design_baseline.baseline_source` is `prototype-derived`), interaction contracts (`interaction-contract-registry`, gesture→action→API), and page-level spec (`page-readiness-registry` + `30_generated/page-specs/<page-id>.md`, `PAGE_SPEC_READY`). Running `pomaster prepare` auto-scaffolds all four; the gate stays silent until the human fills and adopts them. See the component SKILL.md for each layer's scope and invocation.
+The frontend component carries three **opt-in per-page governance layers** (silent until adopted, fail-closed once enabled): prototype dual extraction (`prototype-ux-content-spec` + `prototype-visual-spec`, active when `design_baseline.baseline_source` is `prototype-derived`), interaction contracts (`interaction-contract-registry`, gesture→action→API), and page-level spec (`page-readiness-registry` + `30_generated/page-specs/<page-id>.md`, `PAGE_SPEC_READY`). `pomaster prepare` conditionally scaffolds prototype extraction and page-level spec; interaction contracts remain an explicit opt-in through `compile_frontend_interaction_contracts.py --scaffold --confirm`. See the component SKILL.md for each layer's scope and invocation.
 
 ### Backend slots
 
@@ -134,13 +134,13 @@ sub-skill 目录持有者。当意图路由（`scripts/router.py`）命中某个
 时，主 agent 先读该 role 的 `SKILL.md` 获得上下文，再打开具体
 sub-skill 的 `SKILL.md`。
 
-- **`what-architect-should-do`**（N0 + N3）：架构选型、仓库结构审查、技术评估。当前挂载 `check-project-structure`。读 `components/what-architect-should-do/SKILL.md`，然后应用 `adapters/what-architect-should-do.md`。
+- **`what-architect-should-do`**（N0 + N3）：架构选型、仓库结构审查、技术评估。当前挂载 `check-project-structure`、`foundation-governance`、`frontend-planner`、`architecture-advisor`、`entropy-audit`。读 `components/what-architect-should-do/SKILL.md`，然后应用 `adapters/what-architect-should-do.md`。
 - **`what-tester-should-do`**（N5 + X-DBG）：质量门禁、测试计划、spec
   replay 与调试 SOP。当前挂载 `quality-architecture-gate`、
   `replay-against-spec`、`debug-mode`。读
   `components/what-tester-should-do/SKILL.md`，然后应用
   `adapters/what-tester-should-do.md`。
-- **`what-designer-should-do`**（N2）：视觉设计与 handoff。PR-1 骨架，`skills/` 为空。读 `components/what-designer-should-do/SKILL.md`，然后应用 `adapters/what-designer-should-do.md`。
+- **`what-designer-should-do`**（N2）：视觉设计与 handoff。当前挂载 `visual-design-execution-pack`。读 `components/what-designer-should-do/SKILL.md`，然后应用 `adapters/what-designer-should-do.md`。
 - **`what-documenter-should-do`**（N7）：文档与交付物。PR-1 骨架，`skills/` 为空。读 `components/what-documenter-should-do/SKILL.md`，然后应用 `adapters/what-documenter-should-do.md`。
 
 Sub-skill 内附的 scripts（例如 `quality-architecture-gate` 的 4 个 mjs、`debug-mode` 的埋点行为）**只能由主 agent 在与用户显式确认后调用**；pomaster 与 adapter 都不主动触发（详见 `references/skill-catalog-contract.md`）。
@@ -175,17 +175,9 @@ Read `references/component-contract.md` for slot states, `references/output-owne
 
 ## Directory Lock
 
-This exact `structure_version: 15` tree is the package contract. Version 15
-adds the first-class Vue 3 SFC content adapter beside the existing React
-JSX/TSX adapter while preserving one framework-neutral UI truth-map contract.
-Version 15 retains the version 14 flat, no-frontmatter universal frontend
-protocol directory and its removal of source-side stack overlays. Runtime
-enforcement (`<spec-tldr>`, `<spec-bound>`, `bind-spec`) continues to derive
-MUST/MUST NOT bullets from the H2 body sections and priority from the protocol
-map. Version 15 preserves the v9 dual-layer scope
-(frontend `master:*-protocol`, backend `backend:*-protocol`,
-backend `backend-stack:*`) and the nine fixed component IDs / role-component
-model. Changes require the controlled migration policy in
+The exact current tree is defined by `manifests/components.lock.yaml` plus
+`manifests/directory-lock.txt`; do not copy a historical structure number into
+workflow decisions. Changes require the controlled migration policy in
 `.trellis/spec/pomaster/structure-migration-policy.md` (with historical entries
 in `.trellis/spec/pomaster/structure-history.md`), matching
 `manifests/components.lock.yaml`, full validation, and republishing. Files
@@ -196,8 +188,18 @@ folders remain governed by their component/content locks.
 
 ## Protect sources and publication
 
-- Treat `components/frontend-hard-spec/**`, `components/backend-hard-spec/**`, `components/what-bp-should-do/original/**`, and `components/what-bp-should-do/external/**` as immutable vendored zones. Upgrade them only through the declared staged, dry-run-first, explicit-confirm transaction.
+- Treat `components/frontend-hard-spec/**`, `components/backend-hard-spec/**`, and `components/what-bp-should-do/external/**` as immutable locked zones. `components/what-bp-should-do/original/**` is the manifest-declared package-internal authority fork and evolves in place with its content lock.
 - Put orchestration changes in adapters/root references; do not patch a vendor file in place.
 - Treat repository-root `pomaster/` as authoritative and `.agents/skills/pomaster/` as generated. Publish only with `scripts/publish_skill.py`; never edit the discovery copy directly.
 - Install the exact runtime dependencies in `requirements.txt` before accepting ordinary YAML, React content, or Vue SFC sources. React requires the pinned tree-sitter TypeScript parser; Vue additionally requires the pinned tree-sitter HTML grammar. Missing or mismatched parser distributions fail closed.
 - Before handoff run directory/source lock, ownership validation, Python compilation, the full test suite, Skill quick validation, dry-run publication, confirmed publication, and verify-only publication with zero cache artifacts.
+
+<!-- POMASTER-CONTRACT-SNAPSHOT:START -->
+- structure_version: `23`
+- fixed_components: `9` (`5` core + `4` role)
+- role_subskills: `9`
+- lifecycle_lanes: `5` (`frontend`, `backend`, `architect`, `designer`, `documenter`)
+- frontend_protocols: `45`
+- backend_protocols: `32`; backend_stack_overlays: `14`
+- frontend_document_types: `102`; frontend_machine_paths: `102`
+<!-- POMASTER-CONTRACT-SNAPSHOT:END -->

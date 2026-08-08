@@ -146,7 +146,7 @@ PoMaster 协调九个固定组件：五个核心组件承载真实交付权责�
   <tbody>
     <tr>
       <td><code>what-bp-should-do</code></td>
-      <td>vendored</td>
+      <td>active (package-internal authority fork)</td>
       <td><strong>HARDENED</strong></td>
       <td>将访谈、纪要、制度、草稿和业务样本规范化为可追踪 BP 蓝图。</td>
     </tr>
@@ -327,7 +327,7 @@ PoMaster 把所有可验证事实写成机器 source（JSON-formed YAML），Mar
 outputs/what-skill-will-output/README.md
 ```
 
-该目录以 `contract-index.json`、`document-contracts.json`、`components.lock.yaml` 三份注册表为唯一事实源，覆盖前端 / 后端 / BP / 交接 / 编排器共约 115 个输出文档。
+前端 artifact registry 由 `contract-index.json` 与 `document-contracts.json` 闭包，并通过 `components.lock.yaml` 解析唯一 owner；当前精确登记 102 个前端拥有的 document type / machine path（其中包含 frontend-to-backend handoff）。其余 BP、后端、guide、其他 handoff 与 role invocation 由 manifest active roots 纳入统一索引扫描，不伪装成 frontend contract-index 条目。
 
 ---
 
@@ -467,7 +467,7 @@ pomaster/
 
 - `scripts/pomaster.py` - 统一的 dry-run-first 准备 / 维护 / 收尾 / 状态 / 恢复 / 检查入口；`check` 始终先展示完整目录，只有 `--confirm check --select ...` 才执行显式选中项。
 - `scripts/code_check.py` - 统一检查注册、只读发现、副作用门禁、执行适配与结果归一化；其中 `document-governance` 只在可信 PoMaster baseline identity 下检查已安装 spec 的 catalog/身份/固定章节和 exact-normalized 规范重复，并只校验结构化 `authority_ref` / `source_of_truth` / `generated_from`，不猜测普通正文。工作区副作用检查还要求 `--allow-local-write`，外部检查在 MVP 中不执行。
-- `scripts/governance_sync.py` - 前端/后端基线安装，带三方漂移保护。
+- `scripts/governance_sync.py` - 前端/后端 writable spec 的非破坏性 seed；默认只补缺文件，显式 refresh 才覆盖 provider 文件。
 - `scripts/install_spec_enforcement.py` - 在消费项目中安装 SessionStart `<spec-tldr>` / `<spec-bound>` 以及 `task.py bind-spec` 支持。
 - `scripts/verify_directory_lock.py` - 验证受控包结构与组件锁定。
 - `scripts/validate_output_ownership.py` - 防止组件写入声明之外的输出根目录。
@@ -482,6 +482,16 @@ pomaster/
 - `scripts/evaluate_semantic_completeness.py` - 跨 lane 语义完整度评估器。
 - `components/what-backend-coding-should-do/scripts/compile_backend_verified_artifacts.py` - 从 planned 文件派生 verified 脚手架。
 - `components/what-backend-coding-should-do/scripts/evaluate_backend_gates.py` - B0–B7 门禁评估器。
+
+<!-- POMASTER-CONTRACT-SNAPSHOT:START -->
+- structure_version: `23`
+- fixed_components: `9` (`5` core + `4` role)
+- role_subskills: `9`
+- lifecycle_lanes: `5` (`frontend`, `backend`, `architect`, `designer`, `documenter`)
+- frontend_protocols: `45`
+- backend_protocols: `32`; backend_stack_overlays: `14`
+- frontend_document_types: `102`; frontend_machine_paths: `102`
+<!-- POMASTER-CONTRACT-SNAPSHOT:END -->
 
 ---
 
@@ -699,7 +709,7 @@ PoMaster coordinates nine fixed components: five core components with delivery a
   <tbody>
     <tr>
       <td><code>what-bp-should-do</code></td>
-      <td>vendored</td>
+      <td>active (package-internal authority fork)</td>
       <td><strong>HARDENED</strong></td>
       <td>Normalizes interviews, notes, policies, drafts, and samples into a traceable BP blueprint.</td>
     </tr>
@@ -880,7 +890,7 @@ The complete output document catalog (path / document_type / purpose / structure
 outputs/what-skill-will-output/README.md
 ```
 
-That catalog is sourced exclusively from the `contract-index.json`, `document-contracts.json`, and `components.lock.yaml` registries and covers ~115 output documents across frontend / backend / BP / handoffs / orchestrator.
+The frontend artifact registry closes `contract-index.json` and `document-contracts.json`, then resolves the unique owner through `components.lock.yaml`; it currently registers exactly 102 frontend-owned document types and machine paths, including the frontend-to-backend handoff rows. Remaining BP, backend, guide, other-handoff, and role-invocation artifacts are discovered from manifest active roots instead of masquerading as frontend registry rows.
 
 ---
 
@@ -1019,7 +1029,7 @@ pomaster/
 Key scripts:
 
 - `scripts/pomaster.py` - unified dry-run-first prepare / maintain / closeout / status / recover entrypoint, supporting frontend / backend / architect / designer / documenter lanes.
-- `scripts/governance_sync.py` - frontend/backend baseline installation with three-way drift protection.
+- `scripts/governance_sync.py` - non-destructive frontend/backend writable-spec seeding; normal runs add missing provider files and explicit refresh is the only overwrite path.
 - `scripts/install_spec_enforcement.py` - installs SessionStart `<spec-tldr>` / `<spec-bound>` and `task.py bind-spec` support into a consumer project.
 - `scripts/verify_directory_lock.py` - validates the controlled package structure and component locks.
 - `scripts/validate_output_ownership.py` - prevents components from writing outside declared output roots.

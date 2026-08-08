@@ -12,7 +12,7 @@
 ## 已交付：确定性编译器
 
 - `scripts/compile_bp_blueprint.py` 已读取锁定的 8 份 working source，校验引用、状态、禁止字段和双向追踪。
-- 已原子写入 `30_publish/bp-blueprint.yaml` 与唯一人类 handoff `BP-BLUEPRINT.md`。
+- 已原子写入 `30_publish/bp-blueprint.yaml` 与唯一 canonical 人类 handoff `.trellis/spec/guides/product/BP-BLUEPRINT.md`。
 - 已实现默认 dry-run、`--confirm`、`--check`、字节幂等和失败回滚。
 
 ## P1：非文本证据提取

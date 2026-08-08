@@ -139,6 +139,10 @@ class EntropyScanCLITests(unittest.TestCase):
         self.assertFalse(data["degraded"])
         self.assertIn("metrics", data)
         self.assertIn("task.py governance-signal", data["signal_command"])
+        self.assertIn('"<task>"', data["signal_command"])
+        self.assertEqual("governance_degraded", data["signal"]["signal"])
+        self.assertIs(False, data["signal"]["degraded"])
+        self.assertEqual(["--degraded", "false"], data["signal"]["argv"][5:7])
 
         report = (invocation / "report.md").read_text(encoding="utf-8")
         self.assertIn("GOVERNANCE_HEALTHY", report)
@@ -201,7 +205,7 @@ class EntropyScanCLITests(unittest.TestCase):
         report = (dirs[0] / "report.md").read_text(encoding="utf-8")
         self.assertIn("FRONTEND_GOVERNANCE_DEGRADED", report)
         self.assertIn("task.py governance-signal", report)
-        self.assertIn("--status degraded", report)
+        self.assertIn("governance_degraded --degraded true", report)
 
     def test_healthy_case_does_not_degrade(self) -> None:
         # Empty source tree with zero thresholds should be healthy.

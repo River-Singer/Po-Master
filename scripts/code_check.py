@@ -490,8 +490,164 @@ def _frontend_anatomy_adapter(context: CheckContext, spec: CheckSpec, runner: Ru
     return AdapterResult("passed", "Frontend Anatomy 来源与生成字节校验通过。", {"errors": []})
 
 
+def _spec_replay_output_dir(argv: Sequence[str]) -> Path | None:
+    try:
+        index = list(argv).index("--output-dir")
+        return Path(argv[index + 1])
+    except (ValueError, IndexError):
+        return None
+
+
+def _count(items: Any, field: str, value: str) -> int:
+    if not isinstance(items, list):
+        return -1
+    return sum(isinstance(item, dict) and item.get(field) == value for item in items)
+
+
+def evaluate_spec_replay_report(
+    report_path: Path,
+    task_id: str,
+    review_range: str,
+    repository_revision: str | None = None,
+) -> AdapterResult:
+    """Validate the finalized replay verdict instead of trusting process exit 0."""
+
+    try:
+        document = _load_json_object(report_path)
+    except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
+        return AdapterResult("unavailable", f"spec replay report-data 无法读取：{exc}")
+    meta = document.get("meta") if isinstance(document.get("meta"), dict) else {}
+    checklist = document.get("checklist") if isinstance(document.get("checklist"), dict) else {}
+    summary = document.get("summary") if isinstance(document.get("summary"), dict) else {}
+    errors: list[str] = []
+    review_reasons: list[str] = []
+    if meta.get("task_id") != task_id:
+        errors.append("spec replay task_id 与 closeout task 不一致")
+    if meta.get("review_range") != review_range:
+        errors.append("spec replay review_range 与 closeout scope 不一致")
+    if repository_revision is not None and meta.get("repository_revision") != repository_revision:
+        errors.append("spec replay repository_revision 与 closeout revision 不一致")
+
+    must_not = checklist.get("must_not")
+    must = checklist.get("must")
+    matrix = checklist.get("matrix") if isinstance(checklist.get("matrix"), dict) else {}
+    matrix_state = matrix.get("state")
+    matrix_entries = matrix.get("entries")
+    field_consistency = checklist.get("field_consistency")
+    if not all(isinstance(value, list) for value in (must_not, must, matrix_entries, field_consistency)):
+        errors.append("spec replay checklist 结构无效")
+        must_not, must, matrix_entries, field_consistency = [], [], [], []
+
+    allowed_must_not = {"hit", "clear", "ambiguous"}
+    allowed_impl = {"implemented", "missing_impl", "ambiguous"}
+    allowed_coverage = {"covered", "uncovered", "ambiguous"}
+    allowed_matrix = {"matched", "missing_impl", "matrix_absent"}
+    allowed_field = {"consistent", "inconsistent", "ambiguous"}
+    for item in must_not:
+        verdict = item.get("verdict") if isinstance(item, dict) else None
+        if verdict not in allowed_must_not:
+            review_reasons.append(f"MUST NOT 条目尚未裁决：{getattr(item, 'get', lambda *_: None)('id')}")
+    for item in must:
+        if not isinstance(item, dict):
+            review_reasons.append("MUST 条目结构无效")
+            continue
+        if item.get("implementation_verdict") not in allowed_impl:
+            review_reasons.append(f"MUST 实现条目尚未裁决：{item.get('id')}")
+        if item.get("test_coverage_verdict") not in allowed_coverage:
+            review_reasons.append(f"MUST 测试条目尚未裁决：{item.get('id')}")
+    for item in matrix_entries:
+        verdict = item.get("verdict") if isinstance(item, dict) else None
+        if verdict not in allowed_matrix:
+            review_reasons.append(f"matrix 条目尚未裁决：{getattr(item, 'get', lambda *_: None)('action_id')}")
+        elif verdict == "matrix_absent":
+            review_reasons.append(
+                f"matrix 条目缺少适用性裁决：{getattr(item, 'get', lambda *_: None)('action_id')}"
+            )
+    if matrix_state not in {"present", "matrix_not_found"}:
+        errors.append("spec replay matrix.state 无效")
+    elif matrix_state == "matrix_not_found":
+        review_reasons.append("action-responsibility matrix 未找到，不能提升为 allow-closeout")
+    for item in field_consistency:
+        verdict = item.get("verdict") if isinstance(item, dict) else None
+        if verdict not in allowed_field:
+            review_reasons.append("field consistency 条目尚未裁决")
+
+    expected_counts = {
+        "must_not_hit": _count(must_not, "verdict", "hit"),
+        "must_missing_impl": _count(must, "implementation_verdict", "missing_impl"),
+        "must_uncovered": _count(must, "test_coverage_verdict", "uncovered"),
+        "matrix_missing_impl": _count(matrix_entries, "verdict", "missing_impl"),
+    }
+    for field, expected in expected_counts.items():
+        if summary.get(field) != expected:
+            errors.append(f"spec replay summary.{field} 与 checklist 不一致")
+
+    recommendation = summary.get("closeout_recommendation")
+    if recommendation not in {"allow-closeout", "block-closeout", "needs-user-confirmation"}:
+        errors.append("spec replay closeout_recommendation 无效")
+    if recommendation == "allow-closeout":
+        disallowed = (
+            expected_counts["must_not_hit"]
+            or expected_counts["must_missing_impl"]
+            or expected_counts["must_uncovered"]
+            or expected_counts["matrix_missing_impl"]
+            or matrix_state != "present"
+            or any(
+                isinstance(item, dict) and item.get("verdict") == "matrix_absent"
+                for item in matrix_entries
+            )
+            or any(
+                isinstance(item, dict) and item.get("verdict") in {"ambiguous", "inconsistent"}
+                for item in field_consistency
+            )
+            or any(isinstance(item, dict) and item.get("verdict") == "ambiguous" for item in must_not)
+            or any(
+                isinstance(item, dict)
+                and (
+                    item.get("implementation_verdict") == "ambiguous"
+                    or item.get("test_coverage_verdict") == "ambiguous"
+                )
+                for item in must
+            )
+        )
+        if disallowed:
+            errors.append("spec replay allow-closeout 与 checklist verdict 冲突")
+
+    details = {
+        "report_path": report_path.as_posix(),
+        "report_sha256": hashlib.sha256(report_path.read_bytes()).hexdigest(),
+        "recommendation": recommendation,
+        "expected_counts": expected_counts,
+        "errors": errors,
+        "review_reasons": review_reasons,
+    }
+    if errors:
+        return AdapterResult("failed", "spec replay 机器 verdict 无效或与 scope 不一致。", details)
+    if review_reasons or recommendation == "needs-user-confirmation":
+        return AdapterResult("needs_review", "spec replay 仍含 unreviewed/ambiguous 条目，不能提升为通过。", details)
+    if recommendation == "block-closeout":
+        return AdapterResult("failed", "spec replay 明确阻断 closeout。", details)
+    return AdapterResult("passed", "spec replay 已完成裁决且允许 closeout。", details)
+
+
 def _spec_replay_adapter(context: CheckContext, spec: CheckSpec, runner: Runner) -> AdapterResult:
-    return _safe_subprocess(context, spec.command_preview, runner)
+    output_dir = _spec_replay_output_dir(spec.command_preview)
+    if output_dir is None:
+        return AdapterResult("unavailable", "spec replay command 缺少 --output-dir。")
+    report_path = output_dir / "report-data.json"
+    # The collector creates an immutable invocation directory whose initial
+    # verdict is intentionally unreviewed.  Once the main agent finalizes that
+    # report, verification must parse it in place instead of rerunning the
+    # collector (which correctly rejects a non-empty output directory).
+    if report_path.is_file():
+        return evaluate_spec_replay_report(report_path, context.task_id, context.review_range)
+    execution = _safe_subprocess(context, spec.command_preview, runner)
+    if execution.status != "passed":
+        return execution
+    verdict = evaluate_spec_replay_report(report_path, context.task_id, context.review_range)
+    details = dict(verdict.details or {})
+    details["execution"] = dict(execution.details or {})
+    return AdapterResult(verdict.status, verdict.summary, details)
 
 
 def _coverage_adapter(context: CheckContext, spec: CheckSpec, runner: Runner) -> AdapterResult:
@@ -1968,4 +2124,4 @@ def run_code_check(
     return result
 
 
-__all__ = ["run_code_check"]
+__all__ = ["evaluate_spec_replay_report", "run_code_check"]

@@ -14,7 +14,6 @@ from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import Any, Iterable
 
-
 ID_RE = re.compile(r"^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 STATUS_FIELDS = (
@@ -85,7 +84,8 @@ WORKING_FILES = {
     "business-readiness": "outputs/bp/10_working/07_business-readiness.yaml",
 }
 BLUEPRINT_OUTPUT = "outputs/bp/30_publish/bp-blueprint.yaml"
-MANUAL_OUTPUT = "outputs/bp/BP-BLUEPRINT.md"
+MANUAL_OUTPUT = ".trellis/spec/guides/product/BP-BLUEPRINT.md"
+LEGACY_MANUAL_OUTPUT = "outputs/bp/BP-BLUEPRINT.md"
 RECEIPT_OUTPUT = "outputs/bp/30_publish/bp-maintenance-receipt.yaml"
 MARKER = "<!-- POMASTER-GENERATED: BP-BLUEPRINT-V1; DO NOT EDIT -->"
 
@@ -615,8 +615,14 @@ def render_manual(document: dict[str, Any]) -> bytes:
     ])
     body_text = "\n".join(body).rstrip() + "\n"
     header = (
-        MARKER + "\n"
-        + f"<!-- Blueprint-SHA256: {document['blueprint']['sha256']} -->\n"
+        "---\n"
+        "id: bp-blueprint\n"
+        "owner: what-bp-should-do\n"
+        "authority: canonical\n"
+        "status: verified\n"
+        "---\n"
+        + MARKER + "\n"
+        + f"<!-- Source-Digest: {document['blueprint']['sha256']} -->\n"
         + f"<!-- Body-SHA256: {hashlib.sha256(body_text.encode('utf-8')).hexdigest()} -->\n"
         + "<!-- BODY -->\n"
     )
@@ -627,7 +633,7 @@ def build_publish_outputs(project_root: Path) -> tuple[dict[Path, bytes], dict[s
     root = project_root.resolve()
     document = compile_blueprint(load_working_bundle(root))
     blueprint_target, _ = project_path(root, BLUEPRINT_OUTPUT, ("outputs/bp",))
-    manual_target, _ = project_path(root, MANUAL_OUTPUT, ("outputs/bp",))
+    manual_target, _ = project_path(root, MANUAL_OUTPUT, (".trellis/spec/guides/product",))
     return {blueprint_target: canonical_bytes(document), manual_target: render_manual(document)}, document
 
 
@@ -765,12 +771,12 @@ def build_maintenance_receipt(
         raise ContractError("maintenance decision is invalid")
     for index, value in enumerate(reviewed_paths):
         safe_relative(value, f"reviewed_paths[{index}]")
-        if value.startswith(".trellis/"):
+        if value.startswith(".trellis/") and value != MANUAL_OUTPUT:
             raise ContractError("BP maintenance must not own Trellis files")
     for index, value in enumerate(changed_outputs):
         safe_relative(value, f"changed_outputs[{index}]")
-        if value != "outputs/bp" and not value.startswith("outputs/bp/"):
-            raise ContractError("changed_outputs must stay under outputs/bp")
+        if value != MANUAL_OUTPUT and value != "outputs/bp" and not value.startswith("outputs/bp/"):
+            raise ContractError("changed_outputs must stay under outputs/bp or name the canonical BP guide")
     normalized_ids = id_list(affected_ids, "affected_ids")
     if decision == "changed" and not changed_outputs:
         raise ContractError("changed maintenance receipt requires changed_outputs")

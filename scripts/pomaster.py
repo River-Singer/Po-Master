@@ -76,6 +76,7 @@ from compile_indexes import (  # noqa: E402
     OUTPUT_PATHS as INDEX_OUTPUT_PATHS,
 )
 from evaluate_semantic_completeness import (  # noqa: E402
+    WAIVABLE_CLOSEOUT_CHECKS,
     evaluate_semantic_completeness,
 )
 import code_check  # noqa: E402
@@ -309,8 +310,8 @@ def build_current_state(
     contract_bytes = handoff_outputs.get(DEFAULT_CONTRACT) if contract else None
     backend_response, backend_sources, backend_error = _current_backend_response(root, contract, contract_bytes)
     projected_lifecycle, domain_receipt, component_receipt, closeout_error = _closeout_projection(root, task_id, review_range)
-    if projected_lifecycle is not None and LIFECYCLE_PATH in overlay:
-        projected_lifecycle = json.loads(overlay[LIFECYCLE_PATH].decode("utf-8"))
+    receipt_relative = f"{MAINTENANCE_RECEIPT_ROOT}/{task_id}.maintenance.yaml"
+    persisted_receipt, persisted_receipt_bytes = _read_overlay_json(root, receipt_relative, overlay)
     confirmation, confirmation_bytes = _read_overlay_json(root, CONFIRMATION_PATH, overlay)
 
     conditions: dict[str, dict[str, Any]] = {}
@@ -322,7 +323,11 @@ def build_current_state(
         blockers=[] if baseline else ["outputs/frontend/00_input/blueprint-baseline.yaml"],
         next_actions=[] if baseline else ["Provide the BP-owned blueprint baseline first."],
     )
-    observed_lifecycle = projected_lifecycle or lifecycle or {}
+    observed_lifecycle = (
+        json.loads(overlay[LIFECYCLE_PATH].decode("utf-8"))
+        if LIFECYCLE_PATH in overlay
+        else (lifecycle or {})
+    )
     tracks = observed_lifecycle.get("tracks", {}) if isinstance(observed_lifecycle, dict) else {}
     implementation = tracks.get("implementation", {}) if isinstance(tracks, dict) else {}
     implementation_state = implementation.get("state")
@@ -365,7 +370,18 @@ def build_current_state(
     )
     gates = observed_lifecycle.get("gates", {}) if isinstance(observed_lifecycle, dict) else {}
     release_passed = isinstance(gates.get("P6"), dict) and gates["P6"].get("state") == "passed"
-    docs_passed = isinstance(gates.get("P7"), dict) and gates["P7"].get("state") == "passed"
+    closeout_receipt_current = bool(
+        domain_receipt is not None
+        and persisted_receipt == domain_receipt
+        and persisted_receipt_bytes == canonical(domain_receipt)
+        and projected_lifecycle is not None
+        and observed_lifecycle == projected_lifecycle
+    )
+    docs_passed = bool(
+        isinstance(gates.get("P7"), dict)
+        and gates["P7"].get("state") == "passed"
+        and closeout_receipt_current
+    )
     conditions["release"] = _condition(
         "release", "passed" if release_passed else "pending",
         "RELEASE-PASSED" if release_passed else "RELEASE-BLOCKED",
@@ -377,9 +393,13 @@ def build_current_state(
     conditions["documentation_closeout"] = _condition(
         "documentation_closeout", "passed" if docs_passed else "pending",
         "DOCUMENTATION-CLOSED" if docs_passed else "DOCUMENTATION-NOT-CLOSED",
-        "Documentation closeout is current." if docs_passed else f"Documentation closeout is not current: {closeout_error or 'P7 pending'}.",
-        [(LIFECYCLE_PATH, overlay.get(LIFECYCLE_PATH, lifecycle_bytes)), (CONFIRMATION_PATH, confirmation_bytes)],
-        blockers=[] if docs_passed else [closeout_error or "P7 documentation closeout"],
+        "Documentation closeout is current." if docs_passed else f"Documentation closeout is not current: {closeout_error or 'P7/receipt pending'}.",
+        [
+            (LIFECYCLE_PATH, overlay.get(LIFECYCLE_PATH, lifecycle_bytes)),
+            (receipt_relative, persisted_receipt_bytes),
+            (CONFIRMATION_PATH, confirmation_bytes),
+        ],
+        blockers=[] if docs_passed else [closeout_error or "P7 documentation closeout receipt"],
         next_actions=[] if docs_passed else ["Generate current Anatomy, lane receipts, and current-state."],
     )
     ordered = [conditions[name] for name in CONDITIONS]
@@ -467,13 +487,14 @@ def _plan(args: argparse.Namespace) -> tuple[dict[str, bytes], dict[str, Any]]:
             verify_current_p2_authorization(root, args.task_id)
         except DeliveryTruthError as exc:
             raise PomasterError(f"current P2 authorization is required: {exc}") from exc
-        projected_lifecycle, domain_receipt, _component_receipt, closeout_error = _closeout_projection(
-            root, args.task_id, args.review_range
-        )
-        if projected_lifecycle is None or domain_receipt is None:
-            raise PomasterError(f"frontend lifecycle closeout projection failed: {closeout_error}")
-        payloads[LIFECYCLE_PATH] = canonical(projected_lifecycle)
-        payloads[f"{MAINTENANCE_RECEIPT_ROOT}/{args.task_id}.maintenance.yaml"] = canonical(domain_receipt)
+        if args.command == "closeout":
+            projected_lifecycle, domain_receipt, _component_receipt, closeout_error = _closeout_projection(
+                root, args.task_id, args.review_range
+            )
+            if projected_lifecycle is None or domain_receipt is None:
+                raise PomasterError(f"frontend lifecycle closeout projection failed: {closeout_error}")
+            payloads[LIFECYCLE_PATH] = canonical(projected_lifecycle)
+            payloads[f"{MAINTENANCE_RECEIPT_ROOT}/{args.task_id}.maintenance.yaml"] = canonical(domain_receipt)
     current_state = build_current_state(root, args.task_id, args.review_range, overlay=payloads)
     payloads[STATE_PATH] = canonical(current_state)
 
@@ -519,6 +540,26 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Also compile outputs/INDEX*.md and TASK-CONTEXT-MANIFEST.yaml",
     )
+    parser.add_argument("--repository-revision", help="Exact repository revision bound into closeout evidence.")
+    parser.add_argument(
+        "--quality-report",
+        type=Path,
+        help="Project-local quality-architecture-gate report-data.json under outputs/skill-invocations.",
+    )
+    parser.add_argument(
+        "--spec-replay-report",
+        type=Path,
+        help="Project-local finalized replay-against-spec report-data.json under outputs/skill-invocations.",
+    )
+    parser.add_argument(
+        "--waive-closeout-check",
+        action="append",
+        default=[],
+        choices=sorted(WAIVABLE_CLOSEOUT_CHECKS),
+        help="Explicit typed waiver for a currently waivable closeout check.",
+    )
+    parser.add_argument("--waiver-owner")
+    parser.add_argument("--waiver-reason")
     sub = parser.add_subparsers(dest="command", required=True)
     for name in ("prepare", "maintain", "closeout", "status", "recover", "semantic-completeness"):
         sub.add_parser(name)
@@ -585,7 +626,17 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "semantic-completeness":
             _validate_scope(args)
-            result = evaluate_semantic_completeness(root, args.task_id, args.review_range)
+            result = evaluate_semantic_completeness(
+                root,
+                args.task_id,
+                args.review_range,
+                repository_revision=args.repository_revision,
+                quality_report=args.quality_report,
+                spec_replay_report=args.spec_replay_report,
+                waived_checks=args.waive_closeout_check,
+                waiver_owner=args.waiver_owner,
+                waiver_reason=args.waiver_reason,
+            )
             print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
             return 0 if result["ok"] else 1
         if args.lane == "backend":
@@ -595,6 +646,12 @@ def main(argv: list[str] | None = None) -> int:
                 args.task_id,
                 args.review_range,
                 confirm=args.confirm,
+                repository_revision=args.repository_revision,
+                quality_report=args.quality_report,
+                spec_replay_report=args.spec_replay_report,
+                waived_checks=args.waive_closeout_check,
+                waiver_owner=args.waiver_owner,
+                waiver_reason=args.waiver_reason,
             )
             result["valid_command_example"] = (
                 f"python scripts/pomaster.py --project-root . --lane backend "
@@ -646,11 +703,46 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(response, ensure_ascii=False, indent=2, sort_keys=True))
             return 0
         payloads, metadata = _plan(args)
-        semantic_result = evaluate_semantic_completeness(root, args.task_id, args.review_range)
-        if args.command == "closeout" and args.confirm and not semantic_result["ok"]:
-            raise PomasterError(
-                "semantic completeness blocked closeout: " + "; ".join(semantic_result["blockers"])
+        semantic_result: dict[str, Any] = {
+            "ok": False,
+            "status": "not_evaluated",
+            "reason": "semantic completeness is evaluated only by closeout or the explicit semantic-completeness command",
+        }
+        if args.command == "closeout":
+            if args.waive_closeout_check and (
+                not args.waiver_owner
+                or not args.waiver_owner.strip()
+                or not args.waiver_reason
+                or not args.waiver_reason.strip()
+            ):
+                raise PomasterError("typed closeout waiver requires --waiver-owner and --waiver-reason")
+            semantic_result = evaluate_semantic_completeness(
+                root,
+                args.task_id,
+                args.review_range,
+                frontend_state=metadata["current_state"],
+                repository_revision=args.repository_revision,
+                quality_report=args.quality_report,
+                spec_replay_report=args.spec_replay_report,
+                waived_checks=args.waive_closeout_check,
+                waiver_owner=args.waiver_owner,
+                waiver_reason=args.waiver_reason,
             )
+            closeout_receipt = semantic_result["closeout_receipt"]
+            closeout_receipt_path = closeout_receipt["receipt_path"]
+            payloads[closeout_receipt_path] = canonical(closeout_receipt)
+            metadata["source_generation_sha256"] = digest_value({
+                "task_id": args.task_id,
+                "review_range": args.review_range,
+                "outputs": [
+                    {"path": path, "sha256": digest_bytes(payload)}
+                    for path, payload in sorted(payloads.items())
+                ],
+            })
+            if args.confirm and not semantic_result["ok"]:
+                raise PomasterError(
+                    "semantic completeness blocked closeout: " + "; ".join(semantic_result["blockers"])
+                )
         changed = [
             path for path, payload in sorted(payloads.items())
             if not root.joinpath(*Path(path).parts).is_file()

@@ -93,6 +93,11 @@ class CodeCheckTest(unittest.TestCase):
                 "compiled_paths": [],
                 "directory_paths": [],
                 "schema_bundle": "frontend-delivery.schema.json",
+                "registry_defaults": {
+                    "owner_component": "what-frontend-coding-should-do",
+                    "producer": "components/what-frontend-coding-should-do/scripts",
+                    "validator": "components/what-frontend-coding-should-do/scripts/validate_frontend_delivery.py",
+                },
             },
         )
         self._write_json(
@@ -100,6 +105,10 @@ class CodeCheckTest(unittest.TestCase):
             {"document_types": document_types or {}},
         )
         self._write_json(f"{schema_root}/frontend-delivery.schema.json", {"$defs": {}})
+        self._write_text(
+            "pomaster/components/what-frontend-coding-should-do/scripts/validate_frontend_delivery.py",
+            "# fixture validator\n",
+        )
         if extra_schema:
             self._write_json(f"{schema_root}/orphan.schema.json", {"type": "object"})
 
@@ -238,6 +247,130 @@ class CodeCheckTest(unittest.TestCase):
         self.assertEqual([], runner.calls)
         self.assertFalse(result["execution_ok"])
         self.assertEqual(1, result["exit_code"])
+
+    def _replay_runner(self, recommendation: str, verdict: str):
+        def run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+            output_dir = Path(argv[argv.index("--output-dir") + 1])
+            output_dir.mkdir(parents=True, exist_ok=True)
+            (output_dir / "report-data.json").write_text(
+                json.dumps({
+                    "meta": {"task_id": "TASK", "review_range": "BASE..HEAD"},
+                    "checklist": {
+                        "must_not": [{"id": "must-not-1", "verdict": verdict}],
+                        "must": [],
+                        "matrix": {"state": "present", "entries": []},
+                        "field_consistency": [],
+                    },
+                    "summary": {
+                        "must_not_hit": 0,
+                        "must_missing_impl": 0,
+                        "must_uncovered": 0,
+                        "matrix_missing_impl": 0,
+                        "closeout_recommendation": recommendation,
+                    },
+                }),
+                encoding="utf-8",
+            )
+            return subprocess.CompletedProcess(argv, 0, stdout="collected", stderr="")
+        return run
+
+    def test_spec_replay_exit_zero_with_unreviewed_verdict_needs_review(self) -> None:
+        self._write_text(".trellis/spec/rules.md", "# Rules\n")
+
+        result = run_code_check(
+            self.root,
+            "TASK",
+            "BASE..HEAD",
+            selected_ids=("spec-replay",),
+            confirm=True,
+            allow_local_write=True,
+            runner=self._replay_runner("needs-user-confirmation", "unreviewed"),
+        )
+
+        row = next(row for row in result["checks"] if row["id"] == "spec-replay")
+        self.assertEqual("needs_review", row["status"])
+        self.assertFalse(result["execution_ok"])
+
+    def test_spec_replay_parses_final_machine_verdict_before_pass(self) -> None:
+        self._write_text(".trellis/spec/rules.md", "# Rules\n")
+
+        result = run_code_check(
+            self.root,
+            "TASK",
+            "BASE..HEAD",
+            selected_ids=("spec-replay",),
+            confirm=True,
+            allow_local_write=True,
+            runner=self._replay_runner("allow-closeout", "clear"),
+        )
+
+        row = next(row for row in result["checks"] if row["id"] == "spec-replay")
+        self.assertEqual("passed", row["status"])
+        self.assertTrue(result["execution_ok"])
+
+    def test_spec_replay_matrix_not_found_never_promotes_allow_closeout(self) -> None:
+        self._write_text(".trellis/spec/rules.md", "# Rules\n")
+
+        runner = self._replay_runner("allow-closeout", "clear")
+
+        def absent_matrix(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+            completed = runner(argv, **kwargs)
+            report = Path(argv[argv.index("--output-dir") + 1]) / "report-data.json"
+            payload = json.loads(report.read_text(encoding="utf-8"))
+            payload["checklist"]["matrix"] = {"state": "matrix_not_found", "entries": []}
+            report.write_text(json.dumps(payload), encoding="utf-8")
+            return completed
+
+        result = run_code_check(
+            self.root,
+            "TASK",
+            "BASE..HEAD",
+            selected_ids=("spec-replay",),
+            confirm=True,
+            allow_local_write=True,
+            runner=absent_matrix,
+        )
+
+        row = next(row for row in result["checks"] if row["id"] == "spec-replay")
+        self.assertEqual("failed", row["status"])
+        self.assertFalse(result["execution_ok"])
+
+    def test_spec_replay_matrix_absent_and_stale_revision_never_pass(self) -> None:
+        report = self.root / "outputs/skill-invocations/replay/report-data.json"
+        self._write_json(
+            "outputs/skill-invocations/replay/report-data.json",
+            {
+                "meta": {
+                    "task_id": "TASK",
+                    "review_range": "BASE..HEAD",
+                    "repository_revision": "old-revision",
+                },
+                "checklist": {
+                    "must_not": [],
+                    "must": [],
+                    "matrix": {
+                        "state": "present",
+                        "entries": [{"action_id": "A-1", "verdict": "matrix_absent"}],
+                    },
+                    "field_consistency": [],
+                },
+                "summary": {
+                    "must_not_hit": 0,
+                    "must_missing_impl": 0,
+                    "must_uncovered": 0,
+                    "matrix_missing_impl": 0,
+                    "closeout_recommendation": "allow-closeout",
+                },
+            },
+        )
+
+        verdict = code_check.evaluate_spec_replay_report(
+            report, "TASK", "BASE..HEAD", "current-revision"
+        )
+
+        self.assertEqual("failed", verdict.status)
+        self.assertTrue(any("repository_revision" in error for error in verdict.details["errors"]))
+        self.assertTrue(any("matrix" in reason for reason in verdict.details["review_reasons"]))
 
     def test_external_check_is_blocked_without_runner_call(self) -> None:
         runner = RecordingRunner()

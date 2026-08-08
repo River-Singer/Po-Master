@@ -31,6 +31,11 @@ VALIDATOR = COMPONENT / "scripts/validate_frontend_delivery.py"
 SCHEMA_ROOT = COMPONENT / "references/schemas"
 UTF8_ENV = {**os.environ, "PYTHONIOENCODING": "utf-8"}
 BASELINE_SHA = "a" * 64
+PROTOCOL_SOURCES = [
+    "universal:performance-protocol",
+    "universal:monitoring-logging-protocol",
+    "universal:analytics-protocol",
+]
 
 
 def _load_scanner():
@@ -95,6 +100,7 @@ class _Fixture:
         doc = {
             "schema_version": 1, "document_type": "observability-scan-results",
             "blueprint_sha256": BASELINE_SHA,
+            "protocol_sources": list(PROTOCOL_SOURCES),
             "overall_status": "BLOCKED" if any(c["status"] == "BLOCKED" for c in categories) else "NOT_RUN",
             "categories": categories,
         }
@@ -120,6 +126,7 @@ class ObservabilityProducerTests(unittest.TestCase):
         req_doc = docs["outputs/frontend/10_planned/observability-requirements.yaml"]
         self.assertEqual(req_doc["document_type"], "observability-requirements")
         self.assertEqual(req_doc["blueprint_sha256"], BASELINE_SHA)
+        self.assertEqual(req_doc["protocol_sources"], PROTOCOL_SOURCES)
         ids = {r["id"] for r in req_doc["requirements"]}
         self.assertIn("OBS.PAGE.PAGE.X", ids)
         self.assertIn("OBS.ACTION.ACTION.EDIT", ids)
@@ -185,6 +192,7 @@ class ObservabilityScannerTests(unittest.TestCase):
         results = self.module.scan_frontend_observability(self.fixture.root)
         by_id = {c["id"]: c for c in results["categories"]}
         self.assertEqual(results["overall_status"], "NOT_RUN")
+        self.assertEqual(results["protocol_sources"], PROTOCOL_SOURCES)
         for cid in ("logging", "metrics", "tracing", "rum", "alerting", "analytics"):
             self.assertEqual(by_id[cid]["status"], "NOT_RUN", cid)
             self.assertIn("metrics", by_id[cid])
@@ -246,6 +254,16 @@ class ObservabilityGateTests(unittest.TestCase):
         documents = {"obs.yaml": json.loads((self.fixture.root / "outputs/frontend/20_verified/observability-scan-results.yaml").read_text(encoding="utf-8"))}
         errors = self.validator._cross_check_observability(self.fixture.root, documents)
         self.assertTrue(any("logging" in e and "BLOCKED" in e for e in errors), errors)
+
+    def test_fail_closed_on_inactive_protocol_source(self) -> None:
+        self.fixture.write_results([
+            {"id": "logging", "status": "NOT_RUN", "metrics": {}, "note": "..."},
+        ])
+        path = self.fixture.root / "outputs/frontend/20_verified/observability-scan-results.yaml"
+        document = json.loads(path.read_text(encoding="utf-8"))
+        document["protocol_sources"] = ["universal:retired-protocol"]
+        errors = self.validator._cross_check_observability(self.fixture.root, {"obs.yaml": document})
+        self.assertTrue(any("active 31/34/40" in error for error in errors), errors)
 
 
 if __name__ == "__main__":

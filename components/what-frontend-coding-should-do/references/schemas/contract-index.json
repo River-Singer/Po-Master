@@ -1,1 +1,533 @@
-{"contract_id":"POMASTER-FRONTEND-DELIVERY-V3","schema_version":1,"consumer_model_version":3,"schema_bundle":"frontend-delivery.schema.json","machine_source_paths":[{"path":"outputs/frontend/00_input/blueprint-baseline.yaml","document_type":"blueprint-baseline"},{"path":"outputs/frontend/00_input/decision-deltas/<delta-id>.yaml","document_type":"blueprint-decision-delta"},{"path":"outputs/frontend/00_input/decision-deltas/<delta-id>.accepted-receipt.yaml","document_type":"blueprint-delta-acceptance-receipt"},{"path":"outputs/frontend/10_planned/00_lifecycle.yaml","document_type":"frontend-lifecycle"},{"path":"outputs/frontend/10_planned/01_domain-projection.yaml","document_type":"frontend-domain-projection"},{"path":"outputs/frontend/10_planned/02_process-task-interface.yaml","document_type":"process-task-interface-model"},{"path":"outputs/frontend/10_planned/03_technical-assessment.yaml","document_type":"technical-assessment"},{"path":"outputs/frontend/10_planned/04_bp-feedback-register.yaml","document_type":"bp-feedback-register"},{"path":"outputs/frontend/10_planned/05_engineering-decisions.yaml","document_type":"engineering-decision-log"},{"path":"outputs/frontend/10_planned/06_traceability-plan.yaml","document_type":"traceability-plan"},{"path":"outputs/frontend/10_planned/07_readiness.yaml","document_type":"frontend-readiness-audit"},{"path":"outputs/frontend/10_planned/08_uiux-functional-spec.yaml","document_type":"uiux-functional-spec"},{"path":"outputs/frontend/10_planned/09_implementation-plan.yaml","document_type":"frontend-implementation-plan"},{"path":"outputs/frontend/10_planned/10_action-responsibility-matrix.yaml","document_type":"frontend-action-responsibility-matrix"},{"path":"outputs/frontend/10_planned/11_predevelopment-confirmation.yaml","document_type":"frontend-predevelopment-confirmation"},{"path":"outputs/frontend/10_planned/component-selection-register.yaml","document_type":"component-selection-register"},{"path":"outputs/frontend/10_planned/architecture-constraints.yaml","document_type":"architecture-constraints"},{"path":"outputs/frontend/10_planned/state-ownership-matrix.yaml","document_type":"state-ownership-matrix"},{"path":"outputs/frontend/10_planned/state-machine-registry.yaml","document_type":"state-machine-registry"},{"path":"outputs/frontend/10_planned/side-effect-graph.yaml","document_type":"side-effect-graph"},{"path":"outputs/frontend/10_planned/data-model-registry.yaml","document_type":"data-model-registry"},{"path":"outputs/frontend/10_planned/field-semantic-registry.yaml","document_type":"field-semantic-registry"},{"path":"outputs/frontend/10_planned/vendor-adapter-registry.yaml","document_type":"vendor-adapter-registry"},{"path":"outputs/frontend/10_planned/migration-ledger.yaml","document_type":"migration-ledger"},{"path":"outputs/frontend/10_planned/application-shell-registry.yaml","document_type":"application-shell-registry"},{"path":"outputs/frontend/10_planned/page-template-registry.yaml","document_type":"page-template-registry"},{"path":"outputs/frontend/10_planned/page-anatomy-registry.yaml","document_type":"page-anatomy-registry"},{"path":"outputs/frontend/10_planned/action-placement-registry.yaml","document_type":"action-placement-registry"},{"path":"outputs/frontend/10_planned/navigation-transition-registry.yaml","document_type":"navigation-transition-registry"},{"path":"outputs/frontend/10_planned/screen-blueprints/<page-id>.yaml","document_type":"screen-blueprint"},{"path":"outputs/frontend/10_planned/api-requirement-registry.yaml","document_type":"api-requirement-registry"},{"path":"outputs/frontend/10_planned/request-classification.yaml","document_type":"request-classification"},{"path":"outputs/frontend/10_planned/http-client-policy.yaml","document_type":"http-client-policy"},{"path":"outputs/frontend/10_planned/component-registry.yaml","document_type":"component-registry"},{"path":"outputs/frontend/10_planned/pattern-registry.yaml","document_type":"pattern-registry"},{"path":"outputs/frontend/10_planned/style-ownership-registry.yaml","document_type":"style-ownership-registry"},{"path":"outputs/frontend/10_planned/prototype-ux-content-spec.yaml","document_type":"prototype-ux-content-spec"},{"path":"outputs/frontend/10_planned/prototype-visual-spec.yaml","document_type":"prototype-visual-spec"},{"path":"outputs/frontend/10_planned/api-error-mapping.yaml","document_type":"api-error-mapping"},{"path":"outputs/frontend/10_planned/error-to-ui-state.yaml","document_type":"error-to-ui-state"},{"path":"outputs/frontend/10_planned/user-message-catalog.yaml","document_type":"user-message-catalog"},{"path":"outputs/frontend/10_planned/mock-contract.yaml","document_type":"mock-contract"},{"path":"outputs/frontend/10_planned/formatter-registry.yaml","document_type":"formatter-registry"},{"path":"outputs/frontend/10_planned/authorizations/<task-id>.p2.yaml","document_type":"frontend-p2-authorization-receipt"},{"path":"outputs/frontend/20_verified/00_verification-snapshot.yaml","document_type":"frontend-verification-snapshot"},{"path":"outputs/frontend/20_verified/01_code-anatomy.yaml","document_type":"code-anatomy"},{"path":"outputs/frontend/20_verified/02_runtime-build-map.yaml","document_type":"runtime-build-map"},{"path":"outputs/frontend/20_verified/03_api-integration-map.yaml","document_type":"api-integration-map"},{"path":"outputs/frontend/20_verified/04_test-acceptance-map.yaml","document_type":"test-acceptance-map"},{"path":"outputs/frontend/20_verified/05_traceability-impact-graph.yaml","document_type":"traceability-impact-graph"},{"path":"outputs/frontend/20_verified/06_drift-register.yaml","document_type":"drift-register"},{"path":"outputs/frontend/20_verified/07_ui-content-truth-map.yaml","document_type":"ui-content-truth-map"},{"path":"outputs/frontend/20_verified/08_current-state.yaml","document_type":"frontend-current-state"},{"path":"outputs/frontend/20_verified/lane-receipts/anatomy/<task-id>.yaml","document_type":"frontend-anatomy-sync-receipt"},{"path":"outputs/frontend/20_verified/receipts/<task-id>.maintenance.yaml","document_type":"frontend-maintenance-receipt"},{"path":"outputs/handoffs/frontend-to-backend/source/index.yaml","document_type":"frontend-backend-handoff-index"},{"path":"outputs/handoffs/frontend-to-backend/source/<feature-id>.yaml","document_type":"frontend-backend-feature-source"},{"path":"outputs/handoffs/frontend-to-backend/contract.yaml","document_type":"frontend-backend-contract"},{"path":"outputs/handoffs/frontend-to-backend/sync-receipts/<task-id>.yaml","document_type":"frontend-backend-sync-receipt"},{"path":"outputs/frontend/10_planned/screen-scene-action-denominator.yaml","document_type":"screen-scene-action-denominator"},{"path":"outputs/frontend/10_planned/decision-closure-register.yaml","document_type":"decision-closure-register"},{"path":"outputs/frontend/10_planned/screen-scene-registry.yaml","document_type":"screen-scene-registry"},{"path":"outputs/frontend/10_planned/interaction-contract-registry.yaml","document_type":"interaction-contract-registry"},{"path":"outputs/frontend/10_planned/page-readiness-registry.yaml","document_type":"page-readiness-registry"},{"path":"outputs/frontend/10_planned/request-and-side-effect-graph.yaml","document_type":"request-and-side-effect-graph"},{"path":"outputs/frontend/10_planned/vendor-poc-evidence.yaml","document_type":"vendor-poc-evidence"},{"path":"outputs/frontend/10_planned/runtime-capability-envelope.yaml","document_type":"runtime-capability-envelope"},{"path":"outputs/frontend/10_planned/nonfunctional-requirement-registry.yaml","document_type":"nonfunctional-requirement-registry"},{"path":"outputs/frontend/10_planned/performance-budget.yaml","document_type":"performance-budget"},{"path":"outputs/frontend/20_verified/performance-test-results.yaml","document_type":"performance-test-results"},{"path":"outputs/frontend/10_planned/browser-device-matrix.yaml","document_type":"browser-device-matrix"},{"path":"outputs/frontend/10_planned/test-fixture-plan.yaml","document_type":"test-fixture-plan"},{"path":"outputs/frontend/10_planned/test-account-matrix.yaml","document_type":"test-account-matrix"},{"path":"outputs/frontend/10_planned/critical-scenario-registry.yaml","document_type":"critical-scenario-registry"},{"path":"outputs/frontend/10_planned/ui-content-registry.yaml","document_type":"ui-content-registry"},{"path":"outputs/frontend/10_planned/environment-readiness.yaml","document_type":"environment-readiness"},{"path":"outputs/frontend/10_planned/release-and-rollback-plan.yaml","document_type":"release-and-rollback-plan"},{"path":"outputs/frontend/10_planned/migration-plan.yaml","document_type":"migration-plan"},{"path":"outputs/frontend/10_planned/observability-plan.yaml","document_type":"observability-plan"},{"path":"outputs/frontend/10_planned/frontend-event-registry.yaml","document_type":"frontend-event-registry"},{"path":"outputs/frontend/10_planned/decision-owner-matrix.yaml","document_type":"decision-owner-matrix"},{"path":"outputs/frontend/10_planned/implementation-boundary-plan.yaml","document_type":"implementation-boundary-plan"},{"path":"outputs/frontend/10_planned/predevelopment-consistency-report.yaml","document_type":"predevelopment-consistency-report"},{"path":"outputs/frontend/10_planned/ai-coding-forbidden-rules.yaml","document_type":"ai-coding-forbidden-rules"},{"path":"outputs/frontend/10_planned/form-governance.yaml","document_type":"form-governance"},{"path":"outputs/frontend/10_planned/grid-governance.yaml","document_type":"grid-governance"},{"path":"outputs/frontend/10_planned/permission-registry.yaml","document_type":"permission-registry"},{"path":"outputs/frontend/10_planned/route-registry.yaml","document_type":"route-registry"},{"path":"outputs/frontend/10_planned/dependency-registry.yaml","document_type":"dependency-registry"},{"path":"outputs/frontend/10_planned/bp-business-contract.yaml","document_type":"bp-business-contract"},{"path":"outputs/frontend/10_planned/negative-constraint.yaml","document_type":"negative-constraint"},{"path":"outputs/frontend/10_planned/issue-register.yaml","document_type":"issue-register"},{"path":"outputs/frontend/10_planned/business-rule-registry.yaml","document_type":"business-rule-registry"}],"compiled_paths":[".trellis/spec/guides/frontend/FRONTEND-IMPLEMENTATION-BRIEF.md","outputs/frontend/30_generated/FRONTEND-PREDEVELOPMENT-CONFIRMATION.md","outputs/handoffs/frontend-to-bp/TECHNICAL-FEEDBACK.md","outputs/handoffs/frontend-to-bp/bp-response-template.md","outputs/handoffs/frontend-to-backend/candidate-openapi.yaml","outputs/handoffs/frontend-to-backend/FRONTEND-TO-BACKEND.md",".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md","outputs/frontend/30_generated/page-specs/<page-id>.md"],"directory_paths":["outputs/frontend/00_input/decision-deltas","outputs/frontend/10_planned","outputs/frontend/10_planned/authorizations","outputs/frontend/10_planned/screen-blueprints","outputs/frontend/20_verified/receipts","outputs/frontend/20_verified/lane-receipts/anatomy","outputs/frontend/30_generated","outputs/frontend/90_archive/v2","outputs/handoffs/frontend-to-bp","outputs/handoffs/frontend-to-backend/source","outputs/handoffs/frontend-to-backend/sync-receipts","outputs/frontend/30_generated/page-specs"],"lifecycle_tracks":{"planning":["intake","assessing","needs-bp","plan-ready","implementation-authorized"],"implementation":["not-started","in-progress","frontend-code-complete","verified","failed"],"backend_contract":["not-applicable","proposal-drafting","proposal-synced","confirmed","baseline","controlled-change","integration-verified","drifted"],"anatomy":["absent","current","stale","reconciling","blocked"]},"implementation_modes":["undecided","integrated","contract-first-parallel"],"artifact_classes":{"planned":["outputs/frontend/10_planned",".trellis/spec/guides/frontend/FRONTEND-IMPLEMENTATION-BRIEF.md"],"parallel-handoff":["outputs/handoffs/frontend-to-backend"],"verified":["outputs/frontend/20_verified",".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md"]},"ownership":{"component_id":"what-frontend-coding-should-do","active_roots":[".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md",".trellis/spec/guides/frontend/FRONTEND-IMPLEMENTATION-BRIEF.md","outputs/frontend","outputs/handoffs/frontend-to-bp","outputs/handoffs/frontend-to-backend"],"migration_roots":["outputs/frontend-anatomy"],"forbidden_roots":[".trellis/spec/frontend",".trellis/spec/pomaster",".trellis/spec/backend",".trellis/spec/guides/product",".trellis/spec/guides/backend",".trellis/spec/guides/pomaster",".trellis/spec/guides/code-reuse-thinking-guide.md",".trellis/spec/guides/cross-layer-thinking-guide.md",".trellis/spec/guides/de-versioning-policy.md",".trellis/spec/guides/index.md",".trellis/spec/guides/GUIDES-GOVERNANCE.md","outputs/bp","outputs/backend-anatomy","outputs/handoffs/backend-to-frontend"],"authority_rules":{"blueprint_product_truth":"bp-owner","frontend_planned_models":"what-frontend-coding-should-do","frontend_verified_models":"repository-evidence-derived","frontend_backend_proposal":"what-frontend-coding-should-do","backend_contract_baseline":"backend-api-owner","generated_markdown":"compiled-no-independent-authority"}}}
+{
+    "contract_id": "POMASTER-FRONTEND-DELIVERY-V3",
+    "schema_version": 1,
+    "consumer_model_version": 3,
+    "schema_bundle": "frontend-delivery.schema.json",
+    "registry_defaults": {
+        "owner_component": "what-frontend-coding-should-do",
+        "producer": "components/what-frontend-coding-should-do/scripts",
+        "validator": "components/what-frontend-coding-should-do/scripts/validate_frontend_delivery.py"
+    },
+    "machine_source_paths": [
+        {
+            "path": "outputs/frontend/00_input/blueprint-baseline.yaml",
+            "document_type": "blueprint-baseline"
+        },
+        {
+            "path": "outputs/frontend/00_input/decision-deltas/<delta-id>.yaml",
+            "document_type": "blueprint-decision-delta"
+        },
+        {
+            "path": "outputs/frontend/00_input/decision-deltas/<delta-id>.accepted-receipt.yaml",
+            "document_type": "blueprint-delta-acceptance-receipt"
+        },
+        {
+            "path": "outputs/frontend/10_planned/00_lifecycle.yaml",
+            "document_type": "frontend-lifecycle"
+        },
+        {
+            "path": "outputs/frontend/10_planned/01_domain-projection.yaml",
+            "document_type": "frontend-domain-projection"
+        },
+        {
+            "path": "outputs/frontend/10_planned/02_process-task-interface.yaml",
+            "document_type": "process-task-interface-model"
+        },
+        {
+            "path": "outputs/frontend/10_planned/03_technical-assessment.yaml",
+            "document_type": "technical-assessment"
+        },
+        {
+            "path": "outputs/frontend/10_planned/04_bp-feedback-register.yaml",
+            "document_type": "bp-feedback-register"
+        },
+        {
+            "path": "outputs/frontend/10_planned/05_engineering-decisions.yaml",
+            "document_type": "engineering-decision-log"
+        },
+        {
+            "path": "outputs/frontend/10_planned/06_traceability-plan.yaml",
+            "document_type": "traceability-plan"
+        },
+        {
+            "path": "outputs/frontend/10_planned/07_readiness.yaml",
+            "document_type": "frontend-readiness-audit"
+        },
+        {
+            "path": "outputs/frontend/10_planned/08_uiux-functional-spec.yaml",
+            "document_type": "uiux-functional-spec"
+        },
+        {
+            "path": "outputs/frontend/10_planned/09_implementation-plan.yaml",
+            "document_type": "frontend-implementation-plan"
+        },
+        {
+            "path": "outputs/frontend/10_planned/10_action-responsibility-matrix.yaml",
+            "document_type": "frontend-action-responsibility-matrix"
+        },
+        {
+            "path": "outputs/frontend/10_planned/11_predevelopment-confirmation.yaml",
+            "document_type": "frontend-predevelopment-confirmation"
+        },
+        {
+            "path": "outputs/frontend/10_planned/component-selection-register.yaml",
+            "document_type": "component-selection-register"
+        },
+        {
+            "path": "outputs/frontend/10_planned/architecture-constraints.yaml",
+            "document_type": "architecture-constraints"
+        },
+        {
+            "path": "outputs/frontend/10_planned/state-ownership-matrix.yaml",
+            "document_type": "state-ownership-matrix"
+        },
+        {
+            "path": "outputs/frontend/10_planned/state-machine-registry.yaml",
+            "document_type": "state-machine-registry"
+        },
+        {
+            "path": "outputs/frontend/10_planned/side-effect-graph.yaml",
+            "document_type": "side-effect-graph"
+        },
+        {
+            "path": "outputs/frontend/10_planned/data-model-registry.yaml",
+            "document_type": "data-model-registry"
+        },
+        {
+            "path": "outputs/frontend/10_planned/field-semantic-registry.yaml",
+            "document_type": "field-semantic-registry"
+        },
+        {
+            "path": "outputs/frontend/10_planned/vendor-adapter-registry.yaml",
+            "document_type": "vendor-adapter-registry"
+        },
+        {
+            "path": "outputs/frontend/10_planned/migration-ledger.yaml",
+            "document_type": "migration-ledger"
+        },
+        {
+            "path": "outputs/frontend/10_planned/application-shell-registry.yaml",
+            "document_type": "application-shell-registry"
+        },
+        {
+            "path": "outputs/frontend/10_planned/page-template-registry.yaml",
+            "document_type": "page-template-registry"
+        },
+        {
+            "path": "outputs/frontend/10_planned/page-anatomy-registry.yaml",
+            "document_type": "page-anatomy-registry"
+        },
+        {
+            "path": "outputs/frontend/10_planned/action-placement-registry.yaml",
+            "document_type": "action-placement-registry"
+        },
+        {
+            "path": "outputs/frontend/10_planned/navigation-transition-registry.yaml",
+            "document_type": "navigation-transition-registry"
+        },
+        {
+            "path": "outputs/frontend/10_planned/screen-blueprints/<page-id>.yaml",
+            "document_type": "screen-blueprint"
+        },
+        {
+            "path": "outputs/frontend/10_planned/api-requirement-registry.yaml",
+            "document_type": "api-requirement-registry"
+        },
+        {
+            "path": "outputs/frontend/10_planned/request-classification.yaml",
+            "document_type": "request-classification"
+        },
+        {
+            "path": "outputs/frontend/10_planned/http-client-policy.yaml",
+            "document_type": "http-client-policy"
+        },
+        {
+            "path": "outputs/frontend/10_planned/component-registry.yaml",
+            "document_type": "component-registry"
+        },
+        {
+            "path": "outputs/frontend/10_planned/pattern-registry.yaml",
+            "document_type": "pattern-registry"
+        },
+        {
+            "path": "outputs/frontend/10_planned/style-ownership-registry.yaml",
+            "document_type": "style-ownership-registry"
+        },
+        {
+            "path": "outputs/frontend/10_planned/prototype-ux-content-spec.yaml",
+            "document_type": "prototype-ux-content-spec"
+        },
+        {
+            "path": "outputs/frontend/10_planned/prototype-visual-spec.yaml",
+            "document_type": "prototype-visual-spec"
+        },
+        {
+            "path": "outputs/frontend/10_planned/api-error-mapping.yaml",
+            "document_type": "api-error-mapping"
+        },
+        {
+            "path": "outputs/frontend/10_planned/error-to-ui-state.yaml",
+            "document_type": "error-to-ui-state"
+        },
+        {
+            "path": "outputs/frontend/10_planned/user-message-catalog.yaml",
+            "document_type": "user-message-catalog"
+        },
+        {
+            "path": "outputs/frontend/10_planned/mock-contract.yaml",
+            "document_type": "mock-contract"
+        },
+        {
+            "path": "outputs/frontend/10_planned/formatter-registry.yaml",
+            "document_type": "formatter-registry"
+        },
+        {
+            "path": "outputs/frontend/10_planned/authorizations/<task-id>.p2.yaml",
+            "document_type": "frontend-p2-authorization-receipt"
+        },
+        {
+            "path": "outputs/frontend/20_verified/00_verification-snapshot.yaml",
+            "document_type": "frontend-verification-snapshot"
+        },
+        {
+            "path": "outputs/frontend/20_verified/01_code-anatomy.yaml",
+            "document_type": "code-anatomy"
+        },
+        {
+            "path": "outputs/frontend/20_verified/02_runtime-build-map.yaml",
+            "document_type": "runtime-build-map"
+        },
+        {
+            "path": "outputs/frontend/20_verified/03_api-integration-map.yaml",
+            "document_type": "api-integration-map"
+        },
+        {
+            "path": "outputs/frontend/20_verified/04_test-acceptance-map.yaml",
+            "document_type": "test-acceptance-map"
+        },
+        {
+            "path": "outputs/frontend/20_verified/05_traceability-impact-graph.yaml",
+            "document_type": "traceability-impact-graph"
+        },
+        {
+            "path": "outputs/frontend/20_verified/06_drift-register.yaml",
+            "document_type": "drift-register"
+        },
+        {
+            "path": "outputs/frontend/20_verified/07_ui-content-truth-map.yaml",
+            "document_type": "ui-content-truth-map"
+        },
+        {
+            "path": "outputs/frontend/20_verified/08_current-state.yaml",
+            "document_type": "frontend-current-state"
+        },
+        {
+            "path": "outputs/frontend/20_verified/lane-receipts/anatomy/<task-id>.yaml",
+            "document_type": "frontend-anatomy-sync-receipt"
+        },
+        {
+            "path": "outputs/frontend/20_verified/receipts/<task-id>.maintenance.yaml",
+            "document_type": "frontend-maintenance-receipt"
+        },
+        {
+            "path": "outputs/handoffs/frontend-to-backend/source/index.yaml",
+            "document_type": "frontend-backend-handoff-index"
+        },
+        {
+            "path": "outputs/handoffs/frontend-to-backend/source/<feature-id>.yaml",
+            "document_type": "frontend-backend-feature-source"
+        },
+        {
+            "path": "outputs/handoffs/frontend-to-backend/contract.yaml",
+            "document_type": "frontend-backend-contract"
+        },
+        {
+            "path": "outputs/handoffs/frontend-to-backend/sync-receipts/<task-id>.yaml",
+            "document_type": "frontend-backend-sync-receipt"
+        },
+        {
+            "path": "outputs/frontend/10_planned/screen-scene-action-denominator.yaml",
+            "document_type": "screen-scene-action-denominator"
+        },
+        {
+            "path": "outputs/frontend/10_planned/decision-closure-register.yaml",
+            "document_type": "decision-closure-register"
+        },
+        {
+            "path": "outputs/frontend/10_planned/screen-scene-registry.yaml",
+            "document_type": "screen-scene-registry"
+        },
+        {
+            "path": "outputs/frontend/10_planned/interaction-contract-registry.yaml",
+            "document_type": "interaction-contract-registry"
+        },
+        {
+            "path": "outputs/frontend/10_planned/page-readiness-registry.yaml",
+            "document_type": "page-readiness-registry"
+        },
+        {
+            "path": "outputs/frontend/10_planned/request-and-side-effect-graph.yaml",
+            "document_type": "request-and-side-effect-graph"
+        },
+        {
+            "path": "outputs/frontend/10_planned/vendor-poc-evidence.yaml",
+            "document_type": "vendor-poc-evidence"
+        },
+        {
+            "path": "outputs/frontend/10_planned/runtime-capability-envelope.yaml",
+            "document_type": "runtime-capability-envelope"
+        },
+        {
+            "path": "outputs/frontend/10_planned/nonfunctional-requirement-registry.yaml",
+            "document_type": "nonfunctional-requirement-registry"
+        },
+        {
+            "path": "outputs/frontend/10_planned/performance-budget.yaml",
+            "document_type": "performance-budget"
+        },
+        {
+            "path": "outputs/frontend/20_verified/performance-test-results.yaml",
+            "document_type": "performance-test-results"
+        },
+        {
+            "path": "outputs/frontend/10_planned/browser-device-matrix.yaml",
+            "document_type": "browser-device-matrix"
+        },
+        {
+            "path": "outputs/frontend/10_planned/test-fixture-plan.yaml",
+            "document_type": "test-fixture-plan"
+        },
+        {
+            "path": "outputs/frontend/10_planned/test-account-matrix.yaml",
+            "document_type": "test-account-matrix"
+        },
+        {
+            "path": "outputs/frontend/10_planned/critical-scenario-registry.yaml",
+            "document_type": "critical-scenario-registry"
+        },
+        {
+            "path": "outputs/frontend/10_planned/ui-content-registry.yaml",
+            "document_type": "ui-content-registry"
+        },
+        {
+            "path": "outputs/frontend/10_planned/environment-readiness.yaml",
+            "document_type": "environment-readiness"
+        },
+        {
+            "path": "outputs/frontend/10_planned/release-and-rollback-plan.yaml",
+            "document_type": "release-and-rollback-plan"
+        },
+        {
+            "path": "outputs/frontend/10_planned/migration-plan.yaml",
+            "document_type": "migration-plan"
+        },
+        {
+            "path": "outputs/frontend/10_planned/observability-plan.yaml",
+            "document_type": "observability-plan"
+        },
+        {
+            "path": "outputs/frontend/10_planned/frontend-event-registry.yaml",
+            "document_type": "frontend-event-registry"
+        },
+        {
+            "path": "outputs/frontend/10_planned/decision-owner-matrix.yaml",
+            "document_type": "decision-owner-matrix"
+        },
+        {
+            "path": "outputs/frontend/10_planned/implementation-boundary-plan.yaml",
+            "document_type": "implementation-boundary-plan"
+        },
+        {
+            "path": "outputs/frontend/10_planned/predevelopment-consistency-report.yaml",
+            "document_type": "predevelopment-consistency-report"
+        },
+        {
+            "path": "outputs/frontend/10_planned/ai-coding-forbidden-rules.yaml",
+            "document_type": "ai-coding-forbidden-rules"
+        },
+        {
+            "path": "outputs/frontend/10_planned/form-governance.yaml",
+            "document_type": "form-governance"
+        },
+        {
+            "path": "outputs/frontend/10_planned/grid-governance.yaml",
+            "document_type": "grid-governance"
+        },
+        {
+            "path": "outputs/frontend/10_planned/permission-registry.yaml",
+            "document_type": "permission-registry"
+        },
+        {
+            "path": "outputs/frontend/10_planned/route-registry.yaml",
+            "document_type": "route-registry"
+        },
+        {
+            "path": "outputs/frontend/10_planned/dependency-registry.yaml",
+            "document_type": "dependency-registry"
+        },
+        {
+            "path": "outputs/frontend/10_planned/bp-business-contract.yaml",
+            "document_type": "bp-business-contract"
+        },
+        {
+            "path": "outputs/frontend/10_planned/negative-constraint.yaml",
+            "document_type": "negative-constraint"
+        },
+        {
+            "path": "outputs/frontend/10_planned/issue-register.yaml",
+            "document_type": "issue-register"
+        },
+        {
+            "path": "outputs/frontend/10_planned/business-rule-registry.yaml",
+            "document_type": "business-rule-registry"
+        },
+        {
+            "path": "outputs/frontend/10_planned/observability-requirements.yaml",
+            "document_type": "observability-requirements"
+        },
+        {
+            "path": "outputs/frontend/20_verified/observability-scan-results.yaml",
+            "document_type": "observability-scan-results"
+        },
+        {
+            "path": "outputs/frontend/10_planned/security-requirements.yaml",
+            "document_type": "security-requirements"
+        },
+        {
+            "path": "outputs/frontend/20_verified/security-scan-results.yaml",
+            "document_type": "security-scan-results"
+        },
+        {
+            "path": "outputs/frontend/10_planned/i18n-requirements.yaml",
+            "document_type": "i18n-requirements"
+        },
+        {
+            "path": "outputs/frontend/20_verified/i18n-scan-results.yaml",
+            "document_type": "i18n-scan-results"
+        },
+        {
+            "path": "outputs/frontend/10_planned/a11y-requirements.yaml",
+            "document_type": "a11y-requirements"
+        },
+        {
+            "path": "outputs/frontend/20_verified/a11y-scan-results.yaml",
+            "document_type": "a11y-scan-results"
+        },
+        {
+            "path": "outputs/frontend/10_planned/frontend-gap-checklist.yaml",
+            "document_type": "frontend-gap-checklist"
+        }
+    ],
+    "compiled_paths": [
+        ".trellis/spec/guides/frontend/FRONTEND-IMPLEMENTATION-BRIEF.md",
+        "outputs/frontend/30_generated/FRONTEND-PREDEVELOPMENT-CONFIRMATION.md",
+        "outputs/handoffs/frontend-to-bp/TECHNICAL-FEEDBACK.md",
+        "outputs/handoffs/frontend-to-bp/bp-response-template.md",
+        "outputs/handoffs/frontend-to-backend/candidate-openapi.yaml",
+        "outputs/handoffs/frontend-to-backend/FRONTEND-TO-BACKEND.md",
+        ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md",
+        "outputs/frontend/30_generated/page-specs/<page-id>.md"
+    ],
+    "directory_paths": [
+        "outputs/frontend/00_input/decision-deltas",
+        "outputs/frontend/10_planned",
+        "outputs/frontend/10_planned/authorizations",
+        "outputs/frontend/10_planned/screen-blueprints",
+        "outputs/frontend/20_verified/receipts",
+        "outputs/frontend/20_verified/lane-receipts/anatomy",
+        "outputs/frontend/30_generated",
+        "outputs/frontend/90_archive/v2",
+        "outputs/handoffs/frontend-to-bp",
+        "outputs/handoffs/frontend-to-backend/source",
+        "outputs/handoffs/frontend-to-backend/sync-receipts",
+        "outputs/frontend/30_generated/page-specs"
+    ],
+    "lifecycle_tracks": {
+        "planning": [
+            "intake",
+            "assessing",
+            "needs-bp",
+            "plan-ready",
+            "implementation-authorized"
+        ],
+        "implementation": [
+            "not-started",
+            "in-progress",
+            "frontend-code-complete",
+            "verified",
+            "failed"
+        ],
+        "backend_contract": [
+            "not-applicable",
+            "proposal-drafting",
+            "proposal-synced",
+            "confirmed",
+            "baseline",
+            "controlled-change",
+            "integration-verified",
+            "drifted"
+        ],
+        "anatomy": [
+            "absent",
+            "current",
+            "stale",
+            "reconciling",
+            "blocked"
+        ]
+    },
+    "implementation_modes": [
+        "undecided",
+        "integrated",
+        "contract-first-parallel"
+    ],
+    "artifact_classes": {
+        "planned": [
+            "outputs/frontend/10_planned",
+            ".trellis/spec/guides/frontend/FRONTEND-IMPLEMENTATION-BRIEF.md"
+        ],
+        "parallel-handoff": [
+            "outputs/handoffs/frontend-to-backend"
+        ],
+        "verified": [
+            "outputs/frontend/20_verified",
+            ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md"
+        ]
+    },
+    "ownership": {
+        "component_id": "what-frontend-coding-should-do",
+        "active_roots": [
+            ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md",
+            ".trellis/spec/guides/frontend/FRONTEND-IMPLEMENTATION-BRIEF.md",
+            "outputs/frontend",
+            "outputs/handoffs/frontend-to-bp",
+            "outputs/handoffs/frontend-to-backend"
+        ],
+        "migration_roots": [
+            "outputs/frontend-anatomy"
+        ],
+        "forbidden_roots": [
+            ".trellis/spec/frontend",
+            ".trellis/spec/pomaster",
+            ".trellis/spec/backend",
+            ".trellis/spec/guides/product",
+            ".trellis/spec/guides/backend",
+            ".trellis/spec/guides/pomaster",
+            ".trellis/spec/guides/code-reuse-thinking-guide.md",
+            ".trellis/spec/guides/cross-layer-thinking-guide.md",
+            ".trellis/spec/guides/de-versioning-policy.md",
+            ".trellis/spec/guides/index.md",
+            ".trellis/spec/guides/GUIDES-GOVERNANCE.md",
+            "outputs/bp",
+            "outputs/backend-anatomy",
+            "outputs/handoffs/backend-to-frontend"
+        ],
+        "authority_rules": {
+            "blueprint_product_truth": "bp-owner",
+            "frontend_planned_models": "what-frontend-coding-should-do",
+            "frontend_verified_models": "repository-evidence-derived",
+            "frontend_backend_proposal": "what-frontend-coding-should-do",
+            "backend_contract_baseline": "backend-api-owner",
+            "generated_markdown": "compiled-no-independent-authority"
+        }
+    }
+}

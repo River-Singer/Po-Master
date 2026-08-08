@@ -10,7 +10,7 @@ PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(PACKAGE_ROOT / "scripts"))
 
-from aggregate_maintenance_receipts import FIXED_COMPONENT_IDS, aggregate  # noqa: E402
+from aggregate_maintenance_receipts import FIXED_COMPONENT_IDS, _digest_value, aggregate  # noqa: E402
 
 
 V3_MARKERS = ["`prepare`", "`maintain`", "P0", "P1", "P2", "P3", "P4", "P5", "P6", "P7"]
@@ -66,7 +66,7 @@ class PoMasterLifecycleTests(unittest.TestCase):
         ).read_text(encoding="utf-8"))
         self.assertIn("outputs/frontend/10_working", json.dumps(legacy, ensure_ascii=False))
 
-    def test_five_component_receipts_close_the_native_trellis_sequence(self) -> None:
+    def test_five_component_receipts_aggregate_maintenance_without_authorizing_closeout(self) -> None:
         receipts = []
         for component_id in FIXED_COMPONENT_IDS:
             loaded = component_id in {"frontend-hard-spec", "what-bp-should-do", "what-frontend-coding-should-do"}
@@ -91,11 +91,65 @@ class PoMasterLifecycleTests(unittest.TestCase):
         self.assertTrue(result["ok"], result)
         self.assertTrue(result["execution_ok"], result)
         self.assertTrue(result["committed"], result)
-        self.assertEqual("complete", result["delivery_state"])
+        self.assertEqual("maintenance_complete", result["delivery_state"])
+        self.assertTrue(result["maintenance_complete"])
+        self.assertFalse(result["closeout_authorized"])
         self.assertEqual("07-15-consumer-smoke", result["task_id"])
         self.assertEqual("base..head", result["review_range"])
         self.assertEqual(FIXED_COMPONENT_IDS, [item["component_id"] for item in result["components"]])
         self.assertNotIn("placeholder", {item["load_state"] for item in result["components"]})
+
+        waiver = {
+            "schema_version": 1,
+            "document_type": "pomaster-closeout-waiver",
+            "check_id": "tester-quality",
+            "task_id": "07-15-consumer-smoke",
+            "review_range": "base..head",
+            "repository_revision": "abc123",
+            "owner": "QA accountable owner",
+            "reason": "typed test fixture waiver",
+        }
+        closeout_receipt = {
+            "schema_version": 1,
+            "document_type": "pomaster-closeout-receipt",
+            "task_id": "07-15-consumer-smoke",
+            "review_range": "base..head",
+            "repository_revision": "abc123",
+            "decision": "allow-closeout",
+            "semantic_completeness_sha256": "a" * 64,
+            "blocked_conditions": [],
+            "blockers": [],
+            "checks": {
+                "tester-quality": {"status": "waived"},
+                "spec-replay": {"status": "passed"},
+                "spec-intrusion": {"status": "passed"},
+                "spec-content-guard": {"status": "passed"},
+            },
+            "waivers": [waiver],
+            "evidence_bindings": [{
+                "type": "waiver",
+                "check_id": "tester-quality",
+                "sha256": _digest_value(waiver),
+            }],
+        }
+        closed = aggregate(receipts, closeout_receipt)
+        self.assertEqual("complete", closed["delivery_state"])
+        self.assertTrue(closed["closeout_authorized"])
+
+        blocked_receipts = json.loads(json.dumps(receipts))
+        blocked_receipts[0]["decision"] = "blocked"
+        blocked_receipts[0]["blockers"] = ["component blocker"]
+        blocked_receipts[0]["changed_outputs"] = []
+        blocked = aggregate(blocked_receipts, closeout_receipt)
+        self.assertEqual("blocked", blocked["delivery_state"])
+        self.assertFalse(blocked["closeout_authorized"])
+
+        missing_waiver = json.loads(json.dumps(closeout_receipt))
+        missing_waiver["waivers"] = []
+        missing_waiver["evidence_bindings"] = []
+        invalid = aggregate(receipts, missing_waiver)
+        self.assertEqual("invalid", invalid["delivery_state"])
+        self.assertFalse(invalid["closeout_authorized"])
 
         root_skill = (PACKAGE_ROOT / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("pomaster maintain", root_skill)
