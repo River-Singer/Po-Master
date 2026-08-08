@@ -689,7 +689,9 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
                      # PR3 i18n requirements.
                      "i18n-requirements.yaml",
                      # PR4 a11y requirements.
-                     "a11y-requirements.yaml"):
+                     "a11y-requirements.yaml",
+                     # PR7 gap checklist.
+                     "frontend-gap-checklist.yaml"):
             doc = docs[f"outputs/frontend/10_planned/{name}"]
             errors = vmod.validate_document(doc["document_type"], doc, contracts)
             self.assertEqual(errors, [], f"{name} failed validation: {errors}")
@@ -1044,8 +1046,8 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         # / negative-constraint / issue-register / business-rule-registry) + 1 PR5
         # performance-budget (page-type differentiated budgets) + 1 PR1
         # observability-requirements + 1 PR2 security-requirements + 1 PR3
-        # i18n-requirements + 1 PR4 a11y-requirements.
-        self.assertEqual(len(docs), 27)
+        # i18n-requirements + 1 PR4 a11y-requirements + 1 PR7 gap-checklist.
+        self.assertEqual(len(docs), 28)
         for path, doc in docs.items():
             self.assertEqual(doc["blueprint_sha256"], BASELINE_SHA)
         # PR1: observability-requirements scaffolds 6 shared rows when no screen-blueprints exist.
@@ -1110,7 +1112,7 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         payload = json.loads(result.stdout)
         self.assertTrue(payload["ok"])
         self.assertTrue(payload["dry_run"])
-        self.assertEqual(len(payload["changes"]), 27)
+        self.assertEqual(len(payload["changes"]), 28)
         self.assertTrue(all(c["status"] == "added" for c in payload["changes"]))
 
     def test_confirm_writes_twenty_five_files(self) -> None:
@@ -1128,8 +1130,9 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
                      "issue-register.yaml", "business-rule-registry.yaml",
                      # PR5 performance-budget.
                      "performance-budget.yaml",
-                     # PR1 observability + PR2 security + PR3 i18n + PR4 a11y.
-                     "observability-requirements.yaml", "security-requirements.yaml", "i18n-requirements.yaml", "a11y-requirements.yaml"):
+                     # PR1 observability + PR2 security + PR3 i18n + PR4 a11y + PR7 gap.
+                     "observability-requirements.yaml", "security-requirements.yaml", "i18n-requirements.yaml", "a11y-requirements.yaml",
+                     "frontend-gap-checklist.yaml"):
             self.assertTrue(self.fixture.governance_path(name).is_file(), name)
 
     def test_confirm_is_byte_identical_and_preserves_mtime(self) -> None:

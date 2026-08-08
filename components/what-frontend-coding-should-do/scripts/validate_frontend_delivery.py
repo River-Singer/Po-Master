@@ -1322,6 +1322,42 @@ def _cross_check_a11y(root: Path, documents: dict[str, dict[str, Any]]) -> list[
     return errors
 
 
+def _cross_check_gap_checklist(root: Path, documents: dict[str, dict[str, Any]]) -> list[str]:
+    """GAP checklist 门禁 cross-check (PR7).
+
+    Reads ``frontend-gap-checklist`` (opt-in via file presence). Fail-closed:
+    - ``status == not_filled`` and ``decision`` is empty/None -> BLOCKED.
+    - ``decision == defer`` and ``due_date`` is empty/None -> BLOCKED.
+
+    Silent when the checklist is absent so existing projects are not retroactively
+    blocked.
+    """
+    del root  # documents carries the loaded artifacts
+    checklist = next(
+        (d for d in documents.values() if isinstance(d, dict) and d.get("document_type") == "frontend-gap-checklist"),
+        None,
+    )
+    if not isinstance(checklist, dict):
+        return []
+    errors: list[str] = []
+    for item in checklist.get("items", []) or []:
+        if not isinstance(item, dict):
+            continue
+        status = item.get("status")
+        decision = item.get("decision")
+        due_date = item.get("due_date")
+        item_id = item.get("id", "<unknown>")
+        if status == "not_filled" and not decision:
+            errors.append(
+                f"frontend-gap-checklist: item {item_id!r} status=not_filled 但缺少 decision - 必须显式决策"
+            )
+        if decision == "defer" and not due_date:
+            errors.append(
+                f"frontend-gap-checklist: item {item_id!r} decision=defer 但缺少 due_date - 必须设定截止日期"
+            )
+    return errors
+
+
 def validate_project(root: Path, index: dict[str, Any], contracts: dict[str, Any]) -> list[str]:
     errors: list[str] = []
     documents: dict[str, dict[str, Any]] = {}
@@ -1374,6 +1410,7 @@ def validate_project(root: Path, index: dict[str, Any], contracts: dict[str, Any
     errors.extend(_cross_check_security(root, documents))
     errors.extend(_cross_check_i18n(root, documents))
     errors.extend(_cross_check_a11y(root, documents))
+    errors.extend(_cross_check_gap_checklist(root, documents))
     errors.extend(_cross_check_ai_coding_violations(root))
     errors.extend(_cross_check_migration_completion(root))
     brief = root / ".trellis/spec/guides/frontend/FRONTEND-IMPLEMENTATION-BRIEF.md"

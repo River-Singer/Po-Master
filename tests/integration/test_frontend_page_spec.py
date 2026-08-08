@@ -170,6 +170,12 @@ class _PageSpecFixture:
             "blueprint_sha256": BASELINE_SHA, "requirements": requirements,
         })
 
+    def write_gap_checklist(self, items: list[dict]) -> None:
+        _write(self.planned / "frontend-gap-checklist.yaml", {
+            "schema_version": 1, "document_type": "frontend-gap-checklist",
+            "blueprint_sha256": BASELINE_SHA, "items": items,
+        })
+
     @staticmethod
     def entry(page_id: str, status: str = "READY", booleans: dict | None = None,
               p0: int = 0, p1: int = 0) -> dict:
@@ -297,7 +303,7 @@ class PageSpecGateTests(unittest.TestCase):
         import re
         heads = re.findall(r"^## (.+)$", md_content, re.M)
         numbered = [int(h.split(".")[0]) for h in heads if h[0].isdigit()]
-        for section in range(0, 21):
+        for section in range(0, 22):
             self.assertIn(section, numbered, f"section §{section} missing from rendered MD")
         for appendix in ("附录A", "附录B", "附录C"):
             self.assertTrue(any(h.startswith(appendix) for h in heads), f"{appendix} missing")
@@ -537,6 +543,30 @@ class PageSpecDerivationTests(unittest.TestCase):
         self.assertFalse(readiness["api_complete"])
         self.assertFalse(readiness["state_complete"])
         self.assertFalse(readiness["data_complete"])
+
+    def test_section_21_renders_gap_checklist_with_todo_marker(self) -> None:
+        # PR7: §21 renders per-page gap checklist from frontend-gap-checklist.yaml.
+        self.fixture.write_gap_checklist([
+            {"id": "page.PAGE.X.PAGE.X.composition", "page_id": "PAGE.X", "scope_type": "page",
+             "scope_id": "PAGE.X", "dimension": "composition", "status": "not_filled",
+             "decision": "", "owner": "", "due_date": "", "rationale": "", "ai_drafted": True},
+            {"id": "page.PAGE.X.PAGE.X.api", "page_id": "PAGE.X", "scope_type": "page",
+             "scope_id": "PAGE.X", "dimension": "api", "status": "filled",
+             "decision": "accept", "owner": "alice", "due_date": "", "rationale": "ok", "ai_drafted": True},
+        ])
+        md = self._scaffold_md()
+        self.assertIn("## 21. GAP Checklist", md)
+        self.assertIn("frontend-gap-checklist", md)
+        self.assertIn("composition", md)
+        self.assertIn("**TODO**", md)
+        self.assertIn("filled", md)
+        self.assertIn("accept", md)
+        self.assertIn("alice", md)
+
+    def test_section_21_todo_placeholder_when_gap_checklist_absent(self) -> None:
+        md = self._scaffold_md()
+        self.assertIn("## 21. GAP Checklist", md)
+        self.assertIn("frontend-gap-checklist 暂无本页条目", md)
 
     # --- PR2: state_complete tightening + state pruning (items 6, 7) --------
 
@@ -981,7 +1011,7 @@ class PageSpecPR4SectionBindingTests(unittest.TestCase):
         import re
         heads = re.findall(r"^## (.+)$", md, re.M)
         numbered = [int(h.split(".")[0]) for h in heads if h[0].isdigit()]
-        for section in range(0, 21):
+        for section in range(0, 22):
             self.assertIn(section, numbered, f"section §{section} missing")
         for appendix in ("附录A", "附录B", "附录C"):
             self.assertTrue(any(h.startswith(appendix) for h in heads), f"{appendix} missing")

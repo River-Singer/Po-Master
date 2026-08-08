@@ -2786,6 +2786,37 @@
           "BLOCKED"
         ]
       }
+    },
+    "frontend-gap-checklist": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "blueprint_sha256",
+        "items"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "frontend-gap-checklist"
+        ],
+        "items[].scope_type": [
+          "page",
+          "component",
+          "api",
+          "state",
+          "interaction",
+          "cross_cutting"
+        ],
+        "items[].status": [
+          "filled",
+          "not_filled",
+          "na"
+        ],
+        "items[].ai_drafted": [
+          true,
+          false
+        ]
+      }
     }
   }
 }

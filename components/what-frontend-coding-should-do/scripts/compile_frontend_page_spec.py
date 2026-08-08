@@ -16,7 +16,7 @@ Two artifacts (research 08-05-per-page-tech-spec-governance, Approach A v2):
       planned-only constraint).
   outputs/frontend/30_generated/page-specs/<page-id>.md
       compiled human-readable MD view that renders the FULL template skeleton
-      (§0-§20 + 附录A/B/C) so a developer/AI never sees a section gap. Sections
+      (§0-§21 + 附录A/B/C) so a developer/AI never sees a section gap. Sections
       backed by an existing factsource render a reference pointer (§5 components,
       §6 data, §7 API, §8 state, ...) - they bind the stable ID, never rewrite
       the factsource body, per template 附录B. Sections with no derivable data
@@ -103,6 +103,8 @@ SECURITY_REQUIREMENTS_PATH = "outputs/frontend/10_planned/security-requirements.
 I18N_REQUIREMENTS_PATH = "outputs/frontend/10_planned/i18n-requirements.yaml"
 # PR4: a11y requirements bound to §12 (nonfunctional) via page_id.
 A11Y_REQUIREMENTS_PATH = "outputs/frontend/10_planned/a11y-requirements.yaml"
+# PR7: gap checklist bound to §21.
+GAP_CHECKLIST_PATH = "outputs/frontend/10_planned/frontend-gap-checklist.yaml"
 
 # Readiness dimensions (template §18.1). scene_denominator_complete is now
 # included (§2): it has no machine-derivable source (screen-blueprint has no
@@ -384,6 +386,8 @@ def _load_page_facts(root: Path) -> dict[str, dict[str, list[dict[str, Any]]]]:
     facts["i18n"] = _i18n_by_page(root)
     # PR4: a11y requirements grouped by scope_id where scope=page.
     facts["a11y"] = _a11y_by_page(root)
+    # PR7: gap checklist grouped by page_id for §21.
+    facts["gap_checklist"] = _gap_checklist_by_page(root)
 
     # §5 component: reuse the gate's collector + registered-id definition.
     component_registry = _load_json(root.joinpath(*Path(COMPONENT_REGISTRY_PATH).parts))
@@ -641,6 +645,26 @@ def _a11y_by_page(root: Path) -> dict[str, list[dict[str, Any]]]:
     return slice_map
 
 
+def _gap_checklist_by_page(root: Path) -> dict[str, list[dict[str, Any]]]:
+    """Load frontend-gap-checklist.yaml and group items by page_id.
+
+    PR7: each checklist item carries a ``page_id``; the per-page spec §21 renders
+    the items for that page in a decision table. Absent registry -> {} (opt-in).
+    """
+    registry = _load_json(root.joinpath(*Path(GAP_CHECKLIST_PATH).parts))
+    if not isinstance(registry, dict):
+        return {}
+    slice_map: dict[str, list[dict[str, Any]]] = {}
+    for item in registry.get("items", []) or []:
+        if not isinstance(item, dict):
+            continue
+        page_id = item.get("page_id")
+        if not isinstance(page_id, str) or not page_id:
+            continue
+        slice_map.setdefault(page_id, []).append(item)
+    return slice_map
+
+
 def _interaction_coverage(root: Path) -> dict[str, bool] | None:
     """Return {page_id: True} for pages with APPROVED interaction coverage, or
     ``None`` when interaction-contract-registry is absent (not adopted).
@@ -866,7 +890,7 @@ def _render_page_spec_md(
 ) -> str:
     """Render the per-page spec MD view as the FULL template skeleton.
 
-    Every section §0-§20 + 附录A/B/C is rendered so a developer/AI never sees a
+    Every section §0-§21 + 附录A/B/C is rendered so a developer/AI never sees a
     section gap. Three tiers, per template 附录B ("只引用/绑定 ID，不重写正文"):
 
       derived     - backed by a per-page factsource this compiler reads
@@ -920,6 +944,9 @@ def _render_page_spec_md(
     negative_constraint_rows = facts.get("negative_constraint", {}).get(page_id, [])
     issue_rows = facts.get("issue", {}).get(page_id, [])
     business_rule_rows = facts.get("business_rule", {}).get(page_id, [])
+
+    # PR7: gap checklist slice for §21.
+    gap_rows = facts.get("gap_checklist", {}).get(page_id, [])
 
     def _fmt(items: list[str]) -> str:
         return ", ".join(f"`{i}`" for i in items) or "TODO"
@@ -1519,6 +1546,38 @@ def _render_page_spec_md(
         "| 计划事实 | 实际证据 | 状态 | Drift ID |",
         "|---|---|---|---|",
         "| Page/Route | TODO | VERIFIED/MISSING/CONFLICTING/MOVED | TODO |",
+        "",
+        "## 21. GAP Checklist（引用 frontend-gap-checklist）",
+        "",
+    ])
+    if gap_rows:
+        lines.extend([
+            f"> 本页 GAP Checklist 绑定 `{page_id}`（frontend-gap-checklist.yaml 按 page_id 取）。",
+            "> 每项的 status/decision/owner/due_date/rationale 为人类决策字段；``ai_drafted=true`` 表示由编译器自动草拟。",
+            "> ``status=not_filled`` 且 decision 为空时标为 **TODO**，必须在开发前决策。",
+            "",
+            "| scope_type | scope_id | dimension | status | decision | owner | due_date | rationale |",
+            "|---|---|---|---|---|---|---|---|",
+        ])
+        for r in gap_rows:
+            status = r.get("status", "not_filled")
+            decision = r.get("decision", "")
+            todo_marker = " **TODO**" if status == "not_filled" and not decision else ""
+            lines.append(
+                f"| {_md_cell(r.get('scope_type'))} | {_md_cell(r.get('scope_id'))} | "
+                f"{_md_cell(r.get('dimension'))} | {_md_cell(status)}{todo_marker} | "
+                f"{_md_cell(decision)} | {_md_cell(r.get('owner'))} | "
+                f"{_md_cell(r.get('due_date'))} | {_md_cell(r.get('rationale'))} |"
+            )
+    else:
+        lines.extend([
+            "> frontend-gap-checklist 暂无本页条目 - 开发前须逐页逐维度显式化未填项（template §21）。",
+            "",
+            "| scope_type | scope_id | dimension | status | decision | owner | due_date | rationale |",
+            "|---|---|---|---|---|---|---|---|",
+            "| TODO | TODO | TODO | not_filled | | | | |",
+        ])
+    lines.extend([
         "",
         "## 附录A：最小事实追踪链",
         "",

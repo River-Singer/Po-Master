@@ -35,6 +35,11 @@ Outputs (JSON-formatted YAML, parsed by the gate via ``json.loads``):
   outputs/frontend/10_planned/issue-register.yaml             # PR4 §17 (blueprint unresolved + readiness counts)
   outputs/frontend/10_planned/business-rule-registry.yaml     # PR4 §10 (scaffold; no structured source)
   outputs/frontend/10_planned/performance-budget.yaml          # PR5 §21 (page-type differentiated budgets)
+  outputs/frontend/10_planned/observability-requirements.yaml  # PR1 §12 (per-page/action/API/shared)
+  outputs/frontend/10_planned/security-requirements.yaml      # PR2 §12 (per-page/action/API/component/global)
+  outputs/frontend/10_planned/i18n-requirements.yaml          # PR3 §12 (per-page/action/API/component/global)
+  outputs/frontend/10_planned/a11y-requirements.yaml          # PR4 §12 (per-page/action/API/component/global)
+  outputs/frontend/10_planned/frontend-gap-checklist.yaml     # PR7 §21 (AI-drafted; human decision fields)
 
 Derive + scaffold policy:
 - blueprint_sha256 is stamped from the baseline (the documents are blueprint-bound
@@ -122,6 +127,14 @@ DATA_MODEL_PATH = "outputs/frontend/10_planned/data-model-registry.yaml"
 SCREEN_BLUEPRINTS_DIR = "outputs/frontend/10_planned/screen-blueprints"
 API_REQUIREMENT_REGISTRY_PATH = "outputs/frontend/10_planned/api-requirement-registry.yaml"
 PAGE_READINESS_PATH = "outputs/frontend/10_planned/page-readiness-registry.yaml"
+# PR7: inputs for gap-checklist derivation (component demand is already derived
+# via _derive_demand_safe; state/interaction registries are read for per-page scope).
+STATE_OWNERSHIP_MATRIX_PATH = "outputs/frontend/10_planned/state-ownership-matrix.yaml"
+INTERACTION_CONTRACT_REGISTRY_PATH = "outputs/frontend/10_planned/interaction-contract-registry.yaml"
+# PR7: frontend-gap-checklist is derived from existing per-page factsources so AI
+# drafts the scaffold and humans only fill decision fields (status/decision/owner/
+# due_date/rationale). Merge-preserving by items[].id.
+GAP_CHECKLIST_PATH = "outputs/frontend/10_planned/frontend-gap-checklist.yaml"
 
 OUTPUTS: dict[str, str] = {
     "outputs/frontend/10_planned/component-selection-register.yaml": "component-selection-register",
@@ -1998,6 +2011,170 @@ def _derive_a11y_requirements(baseline_sha: str, root: Path) -> dict[str, Any]:
     }
 
 
+def _derive_gap_checklist(baseline_sha: str, root: Path) -> dict[str, Any]:
+    """Derive the frontend-gap-checklist from existing per-page factsources.
+
+    The checklist makes pre-development gaps explicit so AI cannot silently fill
+    them. Each item is AI-drafted (``ai_drafted: true``) with default
+    ``status: not_filled`` and empty human decision fields. Humans then set
+    ``status``/``decision``/``owner``/``due_date``/``rationale``; merge-preserving
+    keeps those decisions across re-prepare.
+    """
+    pages = _screen_blueprint_pages(root)
+    demand = _derive_demand_safe(root)
+
+    # Group component refs per page.
+    components_by_page: dict[str, list[str]] = {}
+    for row in demand:
+        if not isinstance(row, dict):
+            continue
+        page_id = row.get("page_id")
+        ref = row.get("component_ref")
+        if isinstance(page_id, str) and page_id and isinstance(ref, str) and ref:
+            components_by_page.setdefault(page_id, []).append(ref)
+
+    # Group state ids per page from state-ownership-matrix.
+    states_by_page: dict[str, list[str]] = {}
+    state_registry = _load_json(root.joinpath(*Path(STATE_OWNERSHIP_MATRIX_PATH).parts))
+    if isinstance(state_registry, dict):
+        for state in state_registry.get("states", []) or []:
+            if not isinstance(state, dict):
+                continue
+            page_id = state.get("page_id")
+            state_id = state.get("state_id")
+            if isinstance(page_id, str) and page_id and isinstance(state_id, str) and state_id:
+                states_by_page.setdefault(page_id, []).append(state_id)
+
+    # Group interaction ids per page from interaction-contract-registry.
+    interactions_by_page: dict[str, list[str]] = {}
+    interaction_registry = _load_json(root.joinpath(*Path(INTERACTION_CONTRACT_REGISTRY_PATH).parts))
+    if isinstance(interaction_registry, dict):
+        for inter in interaction_registry.get("interactions", []) or []:
+            if not isinstance(inter, dict):
+                continue
+            scope = inter.get("scope")
+            if not isinstance(scope, dict):
+                continue
+            page_id = scope.get("page_id")
+            inter_id = inter.get("id")
+            if isinstance(page_id, str) and page_id and isinstance(inter_id, str) and inter_id:
+                interactions_by_page.setdefault(page_id, []).append(inter_id)
+
+    items: list[dict[str, Any]] = []
+    seen: set[str] = set()
+
+    def _add(
+        scope_type: str,
+        page_id: str,
+        scope_id: str,
+        dimension: str,
+    ) -> None:
+        item_id = f"{scope_type}.{page_id}.{scope_id}.{dimension}"
+        if item_id in seen:
+            return
+        seen.add(item_id)
+        items.append({
+            "id": item_id,
+            "scope_type": scope_type,
+            "scope_id": scope_id,
+            "page_id": page_id,
+            "dimension": dimension,
+            "status": "not_filled",
+            "decision": "",
+            "owner": "",
+            "due_date": "",
+            "rationale": "",
+            "ai_drafted": True,
+        })
+
+    page_dimensions = (
+        "composition",
+        "interaction",
+        "component",
+        "state",
+        "data",
+        "api",
+        "permission",
+        "nonfunctional",
+        "test_material",
+        "implementation_boundary",
+    )
+    component_dimensions = (
+        "spec_source",
+        "vendor_api_ref",
+        "self_built_spec_url",
+        "stability",
+        "anti_patterns",
+    )
+    api_dimensions = (
+        "request_schema",
+        "response_schema",
+        "auth",
+        "caching",
+        "idempotency",
+        "error_mapping",
+        "migration_path",
+    )
+    state_dimensions = (
+        "owner",
+        "isolation_key",
+        "persistence_boundary",
+        "derived_from",
+        "recovery_point",
+    )
+    interaction_dimensions = (
+        "trigger",
+        "feedback",
+        "debounce",
+        "abort_on_retrigger",
+        "analytics",
+    )
+    cross_cutting_dimensions = (
+        "observability",
+        "security",
+        "i18n",
+        "a11y",
+        "performance",
+    )
+
+    for page_id, blueprint_doc in pages.items():
+        page = blueprint_doc.get("page", {}) if isinstance(blueprint_doc.get("page"), dict) else {}
+        label = page.get("id") or page_id
+
+        for dimension in page_dimensions:
+            _add("page", label, label, dimension)
+
+        for ref in components_by_page.get(page_id, []):
+            for dimension in component_dimensions:
+                _add("component", label, ref, dimension)
+
+        for req in page.get("api_requirements", []) or []:
+            req_id = req.get("id") if isinstance(req, dict) else str(req)
+            if not req_id:
+                continue
+            for dimension in api_dimensions:
+                _add("api", label, req_id, dimension)
+
+        for state_id in states_by_page.get(page_id, []):
+            for dimension in state_dimensions:
+                _add("state", label, state_id, dimension)
+
+        for inter_id in interactions_by_page.get(page_id, []):
+            for dimension in interaction_dimensions:
+                _add("interaction", label, inter_id, dimension)
+
+        for dimension in cross_cutting_dimensions:
+            _add("cross_cutting", label, label, dimension)
+
+    return {
+        "schema_version": 1,
+        "document_type": "frontend-gap-checklist",
+        "blueprint_sha256": baseline_sha,
+        "description": "开发前 GAP checklist — 逐维度显式化未填项，禁止 AI 静默补",
+        "items": items,
+    }
+
+
 def _load_contracts() -> dict[str, Any]:
     path = SCHEMA_ROOT / "document-contracts.json"
     try:
@@ -2058,6 +2235,8 @@ _MERGE_LIST_FIELDS: dict[str, dict[str, str]] = {
     "i18n-requirements": {"requirements": "id"},
     # PR4 a11y: merge-preserving so a human's owner / priority survive.
     "a11y-requirements": {"requirements": "id"},
+    # PR7 gap-checklist: merge-preserving so human status/decision survive.
+    "frontend-gap-checklist": {"items": "id"},
 }
 
 
@@ -2188,6 +2367,12 @@ def compile_governance_factsources(root: Path) -> dict[str, dict[str, Any]]:
     # owner/priority/status are human-filled and merge-preserving.
     documents.update({
         "outputs/frontend/10_planned/a11y-requirements.yaml": _derive_a11y_requirements(baseline_sha, root),
+    })
+    # PR7: derive the frontend-gap-checklist factsource. Per-page / per-scope
+    # dimensions seeded from existing factsources; human decision fields are
+    # merge-preserving, ai_drafted stays true for traceability.
+    documents.update({
+        "outputs/frontend/10_planned/frontend-gap-checklist.yaml": _derive_gap_checklist(baseline_sha, root),
     })
     # Merge-preserving: for each document, if the output file already exists,
     # preserve human-filled fields and only add new derived entries. This
