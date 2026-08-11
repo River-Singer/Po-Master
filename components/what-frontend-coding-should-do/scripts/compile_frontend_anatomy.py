@@ -318,6 +318,84 @@ def load_documents(root: Path) -> tuple[dict[str, dict[str, Any]], list[Path]]:
     return documents, paths
 
 
+def build_candidate_from_overlay(
+    root: Path,
+    overlay: dict[str, bytes],
+) -> tuple[bytes, dict[str, dict[str, Any]], str]:
+    """Compile Anatomy from one transaction overlay without persisting intermediates."""
+
+    def payload(relative: str) -> bytes:
+        value = overlay.get(relative)
+        path = root.joinpath(*Path(relative).parts)
+        if value is None and path.is_file():
+            value = path.read_bytes()
+        if value is None:
+            raise AnatomyV3Error(f"缺少正式 Anatomy 机器来源：{relative}")
+        return value
+
+    def document(relative: str) -> dict[str, Any]:
+        try:
+            value = json.loads(payload(relative).decode("utf-8"))
+        except (UnicodeError, json.JSONDecodeError) as exc:
+            raise AnatomyV3Error(f"Anatomy 机器来源不是 JSON-compatible YAML：{relative}") from exc
+        if not isinstance(value, dict):
+            raise AnatomyV3Error(f"Anatomy 机器来源根必须是对象：{relative}")
+        return value
+
+    baseline_relative = "outputs/frontend/00_input/blueprint-baseline.yaml"
+    verified_relatives = {
+        name: f"{VERIFIED_ROOT}/{name}"
+        for name in ("00_verification-snapshot.yaml", *SIDECAR_NAMES)
+    }
+    content_relative = CONTENT_TRUTH_PATH
+    documents: dict[str, dict[str, Any]] = {
+        "baseline": document(baseline_relative),
+        "snapshot": document(verified_relatives["00_verification-snapshot.yaml"]),
+        "content:truth-map": document(content_relative),
+    }
+    documents.update(
+        {name: document(verified_relatives[name]) for name in SIDECAR_NAMES}
+    )
+    source_relatives = {
+        baseline_relative,
+        *verified_relatives.values(),
+        content_relative,
+    }
+    for name in PLANNED_NAMES:
+        relative = f"outputs/frontend/10_planned/{name}"
+        if relative in overlay or root.joinpath(*Path(relative).parts).is_file():
+            documents[f"planned:{name}"] = document(relative)
+            source_relatives.add(relative)
+    backend_contract = "outputs/handoffs/frontend-to-backend/contract.yaml"
+    if backend_contract in overlay or root.joinpath(*Path(backend_contract).parts).is_file():
+        documents["backend:contract"] = document(backend_contract)
+        source_relatives.add(backend_contract)
+    backend_source = root / "outputs/handoffs/frontend-to-backend/source"
+    if backend_source.is_dir():
+        for path in sorted(backend_source.glob("*.yaml"), key=lambda item: item.name.casefold()):
+            relative = _safe_rel(path, root)
+            documents[f"backend:source:{path.name}"] = document(relative)
+            source_relatives.add(relative)
+    validate_sources(root, documents)
+    digest = hashlib.sha256()
+    for relative in sorted(source_relatives):
+        digest.update(relative.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(payload(relative))
+        digest.update(b"\0")
+    source_digest = digest.hexdigest()
+    body = _body(documents)
+    body_digest = hashlib.sha256(body.encode("utf-8")).hexdigest()
+    raw = (
+        f"{FRONTMATTER}{GENERATED_MARKER}\n{SOURCE_PREFIX}{source_digest} -->\n"
+        f"{BODY_PREFIX}{body_digest} -->\n{BODY_MARKER}{body}"
+    ).encode("utf-8")
+    issues = validate_bytes(raw, source_digest)
+    if issues:
+        raise AnatomyV3Error("候选 Anatomy 校验失败：" + "; ".join(issues))
+    return raw, documents, source_digest
+
+
 def _body(documents: dict[str, dict[str, Any]]) -> str:
     baseline = documents["baseline"]
     snapshot = documents["snapshot"]

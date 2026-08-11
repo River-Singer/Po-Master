@@ -281,8 +281,15 @@ def _module_results(
     return results
 
 
-def reconcile(root: Path, evidence: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    sidecars = load_sidecars(root)
+def reconcile(
+    root: Path,
+    evidence: dict[str, Any],
+    *,
+    sidecars: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Reconcile explicit evidence with persisted or caller-supplied scan outputs."""
+
+    sidecars = sidecars or load_sidecars(root)
     snapshot = sidecars["00_verification-snapshot.yaml"]
     _validate_metadata(snapshot, evidence, sidecars)
     promoted, verified_ids = _promote_collections(root, sidecars, evidence)

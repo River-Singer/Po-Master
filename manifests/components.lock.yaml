@@ -1957,10 +1957,10 @@
             "runtime_dependency": true,
             "authority": "package-internal-fork"
           },
-          "source_revision": "sha256-tree:d16e7fce5eacb2abdfd0630708fa8b77da24b15642386cdaf7ae9657774204e9",
+          "source_revision": "maintain-taskid-hash-v3",
           "file_count": 29,
-          "byte_count": 115552,
-          "tree_sha256": "d16e7fce5eacb2abdfd0630708fa8b77da24b15642386cdaf7ae9657774204e9",
+          "byte_count": 163732,
+          "tree_sha256": "64281ce274279e662c856d7ee3f5706786388647eab77cd312709fce576d0aed",
           "files": [
             {
               "path": "BACKLOG.md",
@@ -1969,8 +1969,8 @@
             },
             {
               "path": "SKILL.md",
-              "sha256": "70356a184609e19172543b27a1ffcc78f4e9478721bee13de056e55962c63741",
-              "size": 6988
+              "sha256": "fd61aa03453241123a51fe0e36e8a6d2336e3a9d659b98d25f659693808c1b5b",
+              "size": 7196
             },
             {
               "path": "agents/openai.yaml",
@@ -1994,8 +1994,8 @@
             },
             {
               "path": "references/bp-machine-contract-v1.md",
-              "sha256": "7365cc9ff5bebd92697874e602cd7d561b99513d304b7cd8addfd263c6790ade",
-              "size": 5795
+              "sha256": "c47d42bbfe1d242f4f103277e480b27417f281702ca7e5ffac4226472dd22456",
+              "size": 7296
             },
             {
               "path": "references/deep-dive-guide.md",
@@ -2084,8 +2084,8 @@
             },
             {
               "path": "scripts/bp_contract.py",
-              "sha256": "db5a8a716dcbe641f296cc0078266ecc047aa80d289093b55b121e7789e90a36",
-              "size": 39791
+              "sha256": "5c869ed3f61b98eaed04e7050924752c980cd3fa6aa5584a4a040af8579cf7ff",
+              "size": 66366
             },
             {
               "path": "scripts/compile_bp_blueprint.py",
@@ -2094,8 +2094,8 @@
             },
             {
               "path": "scripts/emit_bp_maintenance_receipt.py",
-              "sha256": "f6c330cc9820524736d3912736badc7962920f2fdd10f19d13363593605ee1eb",
-              "size": 2926
+              "sha256": "84edc42326dff62a3add012c7ebf19795dcc83d834179f65b412137a891abfb2",
+              "size": 3725
             },
             {
               "path": "scripts/validate_bp_decision_delta.py",
@@ -2104,8 +2104,8 @@
             },
             {
               "path": "tests/test_bp_machine_contract.py",
-              "sha256": "7f1ab11c7a4259d6fab67a86d0bdf795ebf37d3d77ce8ffe30119e5c3efa3d36",
-              "size": 20422
+              "sha256": "98d67cbd68c9f6f0c36b812499a1620c0146df7ce84f18549c589616a263aeba",
+              "size": 39519
             }
           ],
           "ignore_ephemeral": true

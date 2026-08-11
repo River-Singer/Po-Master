@@ -18,7 +18,13 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from hash_component_tree import TreeHashError, collect_tree, compare_manifests  # noqa: E402
+from hash_component_tree import (  # noqa: E402
+    IGNORED_NAMES,
+    IGNORED_SUFFIXES,
+    TreeHashError,
+    collect_tree,
+    compare_manifests,
+)
 from validate_output_ownership import load_manifest, validate_ownership  # noqa: E402
 
 
@@ -29,7 +35,13 @@ def _write_manifest_atomic(path: Path, manifest: dict[str, Any]) -> None:
     os.replace(temporary, path)
 
 
-def _copy_source(source: Path, stage: Path, target_relative: str | None) -> None:
+def _copy_source(
+    source: Path,
+    stage: Path,
+    target_relative: str | None,
+    *,
+    ignore_ephemeral: bool = False,
+) -> None:
     if source.is_symlink():
         raise TreeHashError(f"symlink source is not allowed: {source}")
     if source.is_file():
@@ -44,11 +56,17 @@ def _copy_source(source: Path, stage: Path, target_relative: str | None) -> None
     for current, dirnames, filenames in os.walk(source, followlinks=False):
         current_path = Path(current)
         relative = current_path.relative_to(source)
+        if ignore_ephemeral:
+            dirnames[:] = [name for name in dirnames if name not in IGNORED_NAMES]
         for dirname in dirnames:
             if (current_path / dirname).is_symlink():
                 raise TreeHashError(f"symlinked directory is not allowed: {current_path / dirname}")
         (stage / relative).mkdir(parents=True, exist_ok=True)
         for filename in filenames:
+            if ignore_ephemeral and (
+                filename in IGNORED_NAMES or Path(filename).suffix in IGNORED_SUFFIXES
+            ):
+                continue
             candidate = current_path / filename
             if candidate.is_symlink():
                 raise TreeHashError(f"symlinked file is not allowed: {candidate}")
@@ -117,9 +135,19 @@ def sync_component(
     target.parent.mkdir(parents=True, exist_ok=True)
     staged = Path(tempfile.mkdtemp(prefix=f".{target.name}.stage-", dir=target.parent))
     try:
-        _copy_source(source, staged, zone.get("source", {}).get("target_relative"))
-        incoming = collect_tree(staged)
-        current = collect_tree(target) if target.is_dir() else {"files": [], "tree_sha256": None}
+        ignore_ephemeral = bool(zone.get("ignore_ephemeral", False))
+        _copy_source(
+            source,
+            staged,
+            zone.get("source", {}).get("target_relative"),
+            ignore_ephemeral=ignore_ephemeral,
+        )
+        incoming = collect_tree(staged, ignore_ephemeral=ignore_ephemeral)
+        current = (
+            collect_tree(target, ignore_ephemeral=ignore_ephemeral)
+            if target.is_dir()
+            else {"files": [], "tree_sha256": None}
+        )
         diff = compare_manifests(current, incoming)
         metadata_changed = any(
             zone.get(key) != incoming.get(key) for key in ("file_count", "byte_count", "tree_sha256", "files")
@@ -143,8 +171,20 @@ def sync_component(
         zone.update({key: incoming[key] for key in ("file_count", "byte_count", "tree_sha256", "files")})
         zone["source_revision"] = source_revision or f"sha256-tree:{incoming['tree_sha256']}"
         zone_source = zone.setdefault("source", {})
-        zone_source["provenance_path"] = str(source)
-        zone_source["runtime_dependency"] = False
+        if source == target:
+            # An authoritative package-internal fork may be deliberately
+            # re-locked in place.  Do not degrade its portable package://
+            # provenance into a workstation path or mark its runtime source as
+            # external merely because the controlled sync source equals target.
+            zone_source.update({
+                "kind": "directory",
+                "provenance_path": f"package://{target.relative_to(package_root).as_posix()}",
+                "runtime_dependency": True,
+                "authority": zone_source.get("authority", "package-internal-fork"),
+            })
+        else:
+            zone_source["provenance_path"] = str(source)
+            zone_source["runtime_dependency"] = False
         ownership_errors = validate_ownership(manifest)
         if ownership_errors:
             raise ValueError("; ".join(ownership_errors))
@@ -152,7 +192,7 @@ def sync_component(
         def commit_metadata() -> None:
             try:
                 _write_manifest_atomic(manifest_path, manifest)
-                installed = collect_tree(target)
+                installed = collect_tree(target, ignore_ephemeral=ignore_ephemeral)
                 if installed["tree_sha256"] != incoming["tree_sha256"]:
                     raise RuntimeError("post-replacement content verification failed")
             except Exception:

@@ -1298,7 +1298,14 @@ def _normalize_evidence_results(
     return normalized, errors
 
 
-def _reconcile_v3(status: dict[str, Any], evidence: dict[str, Any], actor: str, reconciled_at: str) -> dict[str, Any]:
+def _reconcile_v3(
+    status: dict[str, Any],
+    evidence: dict[str, Any],
+    actor: str,
+    reconciled_at: str,
+    *,
+    allow_maintenance_task_rollover: bool = False,
+) -> dict[str, Any]:
     errors: list[str] = []
     tracks = _tracks(status)
     _parse_time(reconciled_at, "reconciled_at")
@@ -1319,15 +1326,26 @@ def _reconcile_v3(status: dict[str, Any], evidence: dict[str, Any], actor: str, 
         authorized_task_id = auth.get("task_id")
         if not isinstance(authorized_task_id, str) or not TASK_ID_RE.fullmatch(authorized_task_id):
             errors.append("implementation_authorization.task_id 缺失或无效")
-        elif evidence_task_id is not None and evidence_task_id != authorized_task_id:
+        elif (
+            evidence_task_id is not None
+            and evidence_task_id != authorized_task_id
+            and not (allow_maintenance_task_rollover and trigger == "change")
+        ):
             errors.append("evidence.task_id 与 implementation_authorization.task_id 不一致")
     evidence_scope = set(status.get("scope_ids", [])) if adoption else authorized
     if not adoption:
         if not authorized:
             errors.append("缺少有效 implementation_authorization")
-        elif _parse_time(auth.get("expires_at", ""), "implementation_authorization.expires_at") <= _parse_time(reconciled_at, "reconciled_at"):
+        elif (
+            not allow_maintenance_task_rollover
+            and _parse_time(auth.get("expires_at", ""), "implementation_authorization.expires_at")
+            <= _parse_time(reconciled_at, "reconciled_at")
+        ):
             errors.append("implementation authorization 已过期")
-        if tracks["implementation"]["state"] not in {"frontend-code-complete", "in-progress"}:
+        allowed_implementation_states = {"frontend-code-complete", "in-progress"}
+        if allow_maintenance_task_rollover:
+            allowed_implementation_states.add("verified")
+        if tracks["implementation"]["state"] not in allowed_implementation_states:
             errors.append("implementation 尚未进入 code-complete")
     if evidence.get("schema_version") not in {1, 3} or evidence.get("document_type") not in {
         "frontend-verification-evidence",
@@ -1363,7 +1381,12 @@ def _reconcile_v3(status: dict[str, Any], evidence: dict[str, Any], actor: str, 
     }
     updated["verification_reconciliation"] = {
         "state": "verified" if all_verified else "failed",
-        "task_id": evidence_task_id if adoption else auth.get("task_id"),
+        "task_id": (
+            evidence_task_id
+            if adoption or allow_maintenance_task_rollover
+            else auth.get("task_id")
+        ),
+        "implementation_origin_task_id": auth.get("task_id"),
         "actor": actor,
         "reconciled_at": reconciled_at,
         "review_range": review_range,
@@ -1417,8 +1440,25 @@ def _reconcile_v2(status: dict[str, Any], evidence: dict[str, Any], actor: str, 
     return updated
 
 
-def reconcile(status: dict[str, Any], evidence: dict[str, Any], actor: str, reconciled_at: str) -> dict[str, Any]:
-    return _reconcile_v3(status, evidence, actor, reconciled_at) if _is_v3(status) else _reconcile_v2(status, evidence, actor, reconciled_at)
+def reconcile(
+    status: dict[str, Any],
+    evidence: dict[str, Any],
+    actor: str,
+    reconciled_at: str,
+    *,
+    allow_maintenance_task_rollover: bool = False,
+) -> dict[str, Any]:
+    return (
+        _reconcile_v3(
+            status,
+            evidence,
+            actor,
+            reconciled_at,
+            allow_maintenance_task_rollover=allow_maintenance_task_rollover,
+        )
+        if _is_v3(status)
+        else _reconcile_v2(status, evidence, actor, reconciled_at)
+    )
 
 
 def _is_sha256(value: Any) -> bool:

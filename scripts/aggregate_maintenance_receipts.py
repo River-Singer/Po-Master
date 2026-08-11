@@ -28,6 +28,8 @@ LIST_FIELDS = {
     "evidence",
     "blockers",
 }
+SHA256_RE = re.compile(r"^[a-f0-9]{64}$")
+EVENT_ID_RE = re.compile(r"^ME-[A-F0-9]{32}$")
 
 
 def _digest_value(value: Any) -> str:
@@ -182,6 +184,7 @@ def aggregate(
             continue
         by_id[component_id] = receipt
     ordered: list[dict[str, Any]] = []
+    output_owners: dict[str, str] = {}
     for component_id in FIXED_COMPONENT_IDS:
         receipt = by_id.get(component_id)
         if receipt is None:
@@ -210,6 +213,36 @@ def aggregate(
             errors.append(f"{component_id}: only changed may list changed_outputs")
         if decision == "blocked" and not receipt.get("blockers"):
             errors.append(f"{component_id}: blocked requires blockers")
+        event_id = receipt.get("event_id")
+        if event_id is not None:
+            if not isinstance(event_id, str) or not EVENT_ID_RE.fullmatch(event_id):
+                errors.append(f"{component_id}: event_id must be a stable maintenance event id")
+            hashes = receipt.get("hashes")
+            if not isinstance(hashes, dict):
+                errors.append(f"{component_id}: event receipt requires hashes")
+            else:
+                for hash_name in (
+                    "authority_sha256",
+                    "facts_sha256",
+                    "artifact_sha256",
+                    "provenance_sha256",
+                ):
+                    if not SHA256_RE.fullmatch(str(hashes.get(hash_name) or "")):
+                        errors.append(f"{component_id}: {hash_name} must be lowercase sha256")
+            if not isinstance(receipt.get("event_ref"), str) or not receipt.get("event_ref"):
+                errors.append(f"{component_id}: event receipt requires event_ref")
+            if not SHA256_RE.fullmatch(str(receipt.get("event_sha256") or "")):
+                errors.append(f"{component_id}: event_sha256 must be lowercase sha256")
+        for raw_output in receipt.get("changed_outputs", []):
+            if not isinstance(raw_output, str) or not raw_output:
+                errors.append(f"{component_id}: changed_outputs entries must be non-empty strings")
+                continue
+            prior_owner = output_owners.setdefault(raw_output, str(component_id))
+            if prior_owner != component_id:
+                errors.append(
+                    f"output ownership conflict: {raw_output} claimed by "
+                    f"{prior_owner} and {component_id}"
+                )
         ordered.append(receipt)
     unknown = sorted(set(by_id) - set(FIXED_COMPONENT_IDS))
     if unknown:
@@ -229,7 +262,10 @@ def aggregate(
         errors.extend(closeout_errors)
     closeout_authorized = closeout_receipt is not None and not errors and not blocked
     execution_ok = not errors
-    committed = execution_ok
+    # This command is a pure validator/aggregator.  Only the root transaction
+    # committer may promote its result to committed=true after every component
+    # event, compatibility view, and current-state projection is durable.
+    committed = False
     delivery_state = (
         "invalid"
         if errors

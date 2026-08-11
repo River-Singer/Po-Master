@@ -8,11 +8,19 @@ and the two exact guide files:
 
 - `prepare`: initialize/validate editable backend sources and compile
   `.trellis/spec/guides/backend/BACKEND-IMPLEMENTATION-BRIEF.md`;
-- `maintain`: require complete verified sources, five typed original evidence
-  classes, and same-task/review/revision/BP receipt scope before compiling
+- `maintain`: require complete verified sources and five typed original
+  evidence classes; bind each immutable event to its task/review/revision/BP
+  scope plus a timezone-aware snapshot `验证时间` before compiling
   `.trellis/spec/guides/backend/BACKEND-ANATOMY.md`;
 - `closeout`: byte-check both guides, evidence digests, lifecycle state, and
   maintenance receipt.
+
+The latest receipt is a compatibility projection. Preserve immutable events
+under `outputs/backend/20_verified/receipts/events/**` and their typed immutable
+receipts under `outputs/backend/20_verified/maintenance-events/**`.
+An unchanged authority/facts/artifact bundle may advance provenance across
+tasks; authority changes require explicit `rebind`, untrusted legacy state
+requires explicit `takeover`, and content/evidence/CAS conflicts fail closed.
 
 Canonical guides are deterministic and read-only. The old Brief/Anatomy roots
 are migration-only; `migrate_backend_guides.py` is dry-run-first and may

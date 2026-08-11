@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import argparse
 import hashlib
+import importlib.util
 import json
 import sys
 import tempfile
@@ -23,6 +25,13 @@ import manage_backend_lifecycle as lifecycle  # noqa: E402
 import migrate_backend_guides as migration  # noqa: E402
 from backend_guide_contract import GUIDES, GuideContractError  # noqa: E402
 
+_ROOT_SPEC = importlib.util.spec_from_file_location(
+    "pomaster_cli_for_backend_tests", PACKAGE_ROOT / "scripts/pomaster.py"
+)
+assert _ROOT_SPEC is not None and _ROOT_SPEC.loader is not None
+_ROOT_CLI = importlib.util.module_from_spec(_ROOT_SPEC)
+_ROOT_SPEC.loader.exec_module(_ROOT_CLI)
+
 
 def pending_provider_report(*_args: object, **_kwargs: object) -> dict[str, object]:
     return {
@@ -36,12 +45,129 @@ def pending_provider_report(*_args: object, **_kwargs: object) -> dict[str, obje
     }
 
 
+def current_provider_report(*_args: object, **_kwargs: object) -> dict[str, object]:
+    return {
+        "ok": True,
+        "blocked": False,
+        "changed": False,
+        "dry_run": True,
+        "provider": "backend-hard-spec",
+        "provider_tree_sha256": "b" * 64,
+        "changed_protocol_files": [],
+    }
+
+
 class BackendLifecycleRegressionTests(unittest.TestCase):
+    EVIDENCE_PATHS = {
+        "repository-code": "src/service.py",
+        "migration-schema": "db/migrations/V001__orders.sql",
+        "api-contract": "contracts/openapi.yaml",
+        "tests": "reports/backend-tests.xml",
+        "runtime-deployment": "deploy/backend.yaml",
+    }
+
     def make_project(self) -> tuple[tempfile.TemporaryDirectory[str], Path]:
         temporary = tempfile.TemporaryDirectory()
         project = Path(temporary.name) / "project"
         project.mkdir()
         return temporary, project
+
+    def write_backend_project(
+        self,
+        project: Path,
+        *,
+        task_id: str = "task-a",
+        review_range: str = "base..a",
+        revision: str = "revision-a",
+    ) -> None:
+        for relative, template in lifecycle._template_manifest().items():
+            target = project / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(template.read_bytes())
+        for evidence_class, relative in self.EVIDENCE_PATHS.items():
+            target = project / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(
+                f"{evidence_class} current backend evidence\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+        scope = (
+            f"- Trellis task：{task_id}\n"
+            f"- review range：{review_range}\n"
+            f"- repository revision：{revision}\n"
+            "- BP baseline：BP-1\n"
+        )
+        scope += "- \u9a8c\u8bc1\u65f6\u95f4\uff1a2026-08-11T10:00:00+08:00\n"
+        for relative in sorted(lifecycle.REQUIRED_ANATOMY_SOURCE_FILES):
+            target = project / relative
+            typed_evidence = (
+                "".join(
+                    f"- evidence_path[{evidence_class}]: `{evidence_path}`\n"
+                    for evidence_class, evidence_path in self.EVIDENCE_PATHS.items()
+                )
+                if target.name == "00-verification-snapshot.md"
+                else ""
+            )
+            target.write_text(
+                "# 后端验证机器源\n\n"
+                "- 状态：verified\n"
+                + (scope if target.name == "00-verification-snapshot.md" else "")
+                + typed_evidence
+                + "- claim_id：BACKEND-CLAIM-1\n"
+                "- 证据说明：后端实现事实已由当前原始文件核验。\n"
+                "- evidence_path: `src/service.py`\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+
+    def update_snapshot_scope(
+        self,
+        project: Path,
+        *,
+        task_id: str,
+        review_range: str,
+        revision: str,
+        verified_at: str = "2026-08-12T10:00:00+08:00",
+    ) -> None:
+        snapshot = project / "outputs/backend/20_verified/00-verification-snapshot.md"
+        text = snapshot.read_text(encoding="utf-8")
+        text = lifecycle.re.sub(
+            r"^- Trellis task[：:].+$", f"- Trellis task：{task_id}", text, flags=lifecycle.re.M
+        )
+        text = lifecycle.re.sub(
+            r"^- review range[：:].+$", f"- review range：{review_range}", text, flags=lifecycle.re.M
+        )
+        text = lifecycle.re.sub(
+            r"^- repository revision[：:].+$",
+            f"- repository revision：{revision}",
+            text,
+            flags=lifecycle.re.M,
+        )
+        text = lifecycle.re.sub(
+            r"^- \u9a8c\u8bc1\u65f6\u95f4[\uFF1A:].+$",
+            f"- \u9a8c\u8bc1\u65f6\u95f4\uFF1A{verified_at}",
+            text,
+            flags=lifecycle.re.M,
+        )
+        snapshot.write_text(text, encoding="utf-8", newline="\n")
+
+    def commit_plan(
+        self,
+        project: Path,
+        task_id: str,
+        review_range: str,
+        payloads: dict[str, bytes],
+        metadata: dict[str, object],
+    ) -> dict[str, object]:
+        return lifecycle.commit_backend(
+            project,
+            task_id=task_id,
+            review_range=review_range,
+            payloads=payloads,
+            source_generation_sha256=str(metadata["source_generation_sha256"]),
+            read_set_sha256=metadata["read_set_sha256"],
+        )
 
     def test_temporary_compile_cannot_hide_root_level_legacy_guide(self) -> None:
         temporary, project = self.make_project()
@@ -93,6 +219,494 @@ class BackendLifecycleRegressionTests(unittest.TestCase):
                 "base..head",
                 governance_runner=pending_provider_report,
             )
+
+    def test_task_rollover_keeps_history_and_same_intent_is_idempotent(self) -> None:
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        self.write_backend_project(project)
+
+        payloads_a, metadata_a = lifecycle.plan_backend_command(
+            project,
+            "maintain",
+            "task-a",
+            "base..a",
+            governance_runner=current_provider_report,
+        )
+        transaction_a = self.commit_plan(
+            project, "task-a", "base..a", payloads_a, metadata_a
+        )
+        event_a_path = project / str(metadata_a["event_path"])
+        event_a_bytes = event_a_path.read_bytes()
+        event_receipt_a_path = project / str(metadata_a["event_receipt_path"])
+        event_receipt_a_bytes = event_receipt_a_path.read_bytes()
+        receipt_a_path = project / "outputs/backend/20_verified/receipts/task-a.verified.md"
+        receipt_a_bytes = receipt_a_path.read_bytes()
+        anatomy_path = project / lifecycle.GUIDES["anatomy"].target
+        anatomy_a_bytes = anatomy_path.read_bytes()
+        self.assertEqual("backend-anatomy", metadata_a["event"]["subject_id"])
+        self.assertEqual(
+            lifecycle.BACKEND_STATE_PATH,
+            json.loads(
+                (
+                    project
+                    / lifecycle.JOURNAL_ROOT
+                    / str(transaction_a["transaction_id"])
+                    / "journal.json"
+                ).read_text(encoding="utf-8")
+            )["entries"][-1]["path"],
+        )
+
+        # A changed bootstrap event must be exactly replayable. The immutable
+        # receipt decision comes from the event, not from today's target bytes.
+        repeated_a_payloads, repeated_a_metadata = lifecycle.plan_backend_command(
+            project,
+            "maintain",
+            "task-a",
+            "base..a",
+            governance_runner=current_provider_report,
+        )
+        repeated_a_transaction = self.commit_plan(
+            project, "task-a", "base..a", repeated_a_payloads, repeated_a_metadata
+        )
+        self.assertEqual(metadata_a["event_path"], repeated_a_metadata["event_path"])
+        self.assertEqual("already_current", repeated_a_transaction["decision"])
+        self.assertEqual(event_receipt_a_bytes, event_receipt_a_path.read_bytes())
+
+        self.update_snapshot_scope(
+            project,
+            task_id="task-b",
+            review_range="base..b",
+            revision="revision-b",
+        )
+        payloads_b, metadata_b = lifecycle.plan_backend_command(
+            project,
+            "maintain",
+            "task-b",
+            "base..b",
+            governance_runner=current_provider_report,
+        )
+        self.commit_plan(project, "task-b", "base..b", payloads_b, metadata_b)
+
+        self.assertNotEqual(metadata_a["event_path"], metadata_b["event_path"])
+        self.assertEqual(
+            metadata_a["event"]["event_id"],
+            metadata_b["event"]["previous_event_id"],
+        )
+        self.assertNotEqual(
+            metadata_a["event"]["maintained_at"],
+            metadata_b["event"]["maintained_at"],
+        )
+        self.assertEqual(
+            metadata_a["event"]["after"]["facts_sha256"],
+            metadata_b["event"]["after"]["facts_sha256"],
+        )
+        self.assertEqual(event_a_bytes, event_a_path.read_bytes())
+        self.assertEqual(event_receipt_a_bytes, event_receipt_a_path.read_bytes())
+        self.assertEqual(receipt_a_bytes, receipt_a_path.read_bytes())
+        self.assertEqual(anatomy_a_bytes, anatomy_path.read_bytes())
+        self.assertEqual(
+            metadata_b["event"]["event_id"],
+            json.loads((project / lifecycle.BACKEND_STATE_PATH).read_text(encoding="utf-8"))[
+                "latest_event_id"
+            ],
+        )
+        component_receipt = json.loads(
+            (project / str(metadata_b["receipt_path"])).read_text(encoding="utf-8")
+        )
+        self.assertEqual(metadata_b["event"]["event_id"], component_receipt["event_id"])
+        self.assertEqual("already_current", component_receipt["decision"])
+        self.assertEqual([], component_receipt["changed_outputs"])
+        self.assertIn(str(metadata_b["event_path"]), component_receipt["metadata_outputs"])
+        self.assertEqual(
+            hashlib.sha256(
+                (project / "outputs/backend/20_verified/00-verification-snapshot.md").read_bytes()
+            ).hexdigest(),
+            metadata_b["read_set_sha256"][
+                "outputs/backend/20_verified/00-verification-snapshot.md"
+            ],
+        )
+        self.assertEqual(
+            hashlib.sha256((project / "src/service.py").read_bytes()).hexdigest(),
+            metadata_b["read_set_sha256"]["src/service.py"],
+        )
+        self.assertIsNone(metadata_b["read_set_sha256"][str(metadata_b["event_path"])])
+        for field in (
+            "authority_sha256",
+            "facts_sha256",
+            "artifact_sha256",
+            "provenance_sha256",
+        ):
+            self.assertRegex(component_receipt[field], r"^[0-9a-f]{64}$")
+            self.assertEqual(component_receipt[field], component_receipt["hashes"][field])
+        immutable_receipt = json.loads(
+            (project / str(metadata_b["event_receipt_path"])).read_text(encoding="utf-8")
+        )
+        self.assertEqual(component_receipt, immutable_receipt)
+
+        repeated_payloads, repeated_metadata = lifecycle.plan_backend_command(
+            project,
+            "maintain",
+            "task-b",
+            "base..b",
+            governance_runner=current_provider_report,
+        )
+        repeated_transaction = self.commit_plan(
+            project, "task-b", "base..b", repeated_payloads, repeated_metadata
+        )
+        self.assertEqual(metadata_b["event_path"], repeated_metadata["event_path"])
+        self.assertEqual("already_current", repeated_metadata["event_decision"])
+        self.assertEqual("already_current", repeated_transaction["decision"])
+        self.assertEqual(
+            2,
+            len(list((project / lifecycle.BACKEND_EVENT_ROOT).glob("*.yaml"))),
+        )
+
+        event_b_bytes = (project / str(metadata_b["event_path"])).read_bytes()
+        event_receipt_b_path = project / str(metadata_b["event_receipt_path"])
+        event_receipt_b_bytes = event_receipt_b_path.read_bytes()
+        self.update_snapshot_scope(
+            project,
+            task_id="task-b",
+            review_range="b..b2",
+            revision="revision-b2",
+        )
+        payloads_b2, metadata_b2 = lifecycle.plan_backend_command(
+            project,
+            "maintain",
+            "task-b",
+            "b..b2",
+            governance_runner=current_provider_report,
+        )
+        self.commit_plan(project, "task-b", "b..b2", payloads_b2, metadata_b2)
+        self.assertEqual(event_b_bytes, (project / str(metadata_b["event_path"])).read_bytes())
+        self.assertEqual(event_receipt_b_bytes, event_receipt_b_path.read_bytes())
+        self.assertEqual(
+            3,
+            len(list((project / lifecycle.BACKEND_EVENT_ROOT).glob("*.yaml"))),
+        )
+        self.assertEqual(
+            metadata_b["event"]["event_id"],
+            metadata_b2["event"]["previous_event_id"],
+        )
+
+    def test_already_current_commit_still_validates_its_evidence_read_set(self) -> None:
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        self.write_backend_project(project)
+        payloads, metadata = lifecycle.plan_backend_command(
+            project,
+            "maintain",
+            "task-a",
+            "base..a",
+            governance_runner=current_provider_report,
+        )
+        self.commit_plan(project, "task-a", "base..a", payloads, metadata)
+        repeated_payloads, repeated_metadata = lifecycle.plan_backend_command(
+            project,
+            "maintain",
+            "task-a",
+            "base..a",
+            governance_runner=current_provider_report,
+        )
+        (project / "src/service.py").write_text(
+            "concurrent backend evidence\n", encoding="utf-8"
+        )
+
+        with self.assertRaises(lifecycle.MaintenanceError) as captured:
+            self.commit_plan(
+                project,
+                "task-a",
+                "base..a",
+                repeated_payloads,
+                repeated_metadata,
+            )
+
+        self.assertEqual("MAINTAIN_EVIDENCE_DRIFT", captured.exception.code)
+        self.assertEqual("src/service.py", captured.exception.conflict_object)
+
+    def test_bound_receiver_receipt_drift_is_not_silently_discarded(self) -> None:
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        self.write_backend_project(project)
+        receiver = (
+            project
+            / "outputs/handoffs/backend-to-frontend/sync-receipts/task-a.yaml"
+        )
+        receiver.parent.mkdir(parents=True, exist_ok=True)
+        receiver.write_text(
+            json.dumps({
+                "schema_version": 3,
+                "document_type": "backend-frontend-sync-receipt",
+                "task_id": "task-a",
+                "review_range": "base..a",
+                "decision": "already_current",
+            }, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+        payloads, metadata = lifecycle.plan_backend_command(
+            project,
+            "maintain",
+            "task-a",
+            "base..a",
+            governance_runner=current_provider_report,
+        )
+        self.commit_plan(project, "task-a", "base..a", payloads, metadata)
+        receiver.write_text("{\"tampered\": true}\n", encoding="utf-8")
+
+        with self.assertRaises(lifecycle.MaintenanceError) as captured:
+            lifecycle.plan_backend_command(
+                project,
+                "maintain",
+                "task-a",
+                "base..a",
+                governance_runner=current_provider_report,
+            )
+
+        self.assertEqual("MAINTAIN_EVIDENCE_DRIFT", captured.exception.code)
+        self.assertEqual(
+            "outputs/handoffs/backend-to-frontend/sync-receipts/task-a.yaml",
+            captured.exception.conflict_object,
+        )
+
+    def test_root_backend_maintenance_enforces_early_backend_gates(self) -> None:
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        self.write_backend_project(project)
+        args = argparse.Namespace(
+            command="maintain",
+            task_id="task-a",
+            review_range="base..a",
+            actor="BACKEND-OWNER",
+            reason="backend maintenance",
+        )
+        blocked = {
+            "blocked_gates": ["B1"],
+            "semantic_blockers": ["architecture evidence missing"],
+        }
+        with mock.patch.object(
+            _ROOT_CLI, "evaluate_backend_gates", return_value=blocked
+        ), mock.patch.object(_ROOT_CLI, "plan_backend_command") as planner:
+            with self.assertRaisesRegex(lifecycle.BackendLifecycleError, "B1"):
+                _ROOT_CLI._backend_component_plan(project, args)
+        planner.assert_not_called()
+
+    def test_root_backend_only_rollover_aggregates_without_frontend_p2(self) -> None:
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        self.write_backend_project(project)
+
+        def plan_with_current_provider(
+            root: Path,
+            command: str,
+            task_id: str,
+            review_range: str,
+            **kwargs: object,
+        ) -> tuple[dict[str, bytes], dict[str, object]]:
+            return lifecycle.plan_backend_command(
+                root,
+                command,
+                task_id,
+                review_range,
+                governance_runner=current_provider_report,
+                actor=str(kwargs.get("actor") or "BACKEND-OWNER"),
+                reason=str(kwargs.get("reason") or "backend maintenance"),
+            )
+
+        def root_args(task_id: str, review_range: str) -> argparse.Namespace:
+            return argparse.Namespace(
+                project_root=project,
+                command="maintain",
+                task_id=task_id,
+                review_range=review_range,
+                lane="backend",
+                reviewed_path=["outputs/backend"],
+                reviewed_at=None,
+                actor="BACKEND-OWNER",
+                reason="backend living manual maintenance",
+                compile_indexes=False,
+            )
+
+        gate_report = {"blocked_gates": [], "semantic_blockers": []}
+        with mock.patch.object(
+            _ROOT_CLI, "plan_backend_command", side_effect=plan_with_current_provider
+        ), mock.patch.object(_ROOT_CLI, "evaluate_backend_gates", return_value=gate_report):
+            payloads_a, metadata_a = _ROOT_CLI._plan(root_args("task-a", "base..a"))
+            transaction_a = _ROOT_CLI.commit(
+                project,
+                task_id="task-a",
+                review_range="base..a",
+                payloads=payloads_a,
+                source_generation_sha256=metadata_a["source_generation_sha256"],
+                read_set_sha256=metadata_a["read_set_sha256"],
+            )
+        self.assertTrue(transaction_a["committed"])
+        event_a = metadata_a["root_event"]
+        backend_component_a = next(
+            item for item in event_a["components"]
+            if item["component_id"] == "what-backend-coding-should-do"
+        )
+        backend_event_a_path = project / backend_component_a["event_ref"]
+        backend_event_a_bytes = backend_event_a_path.read_bytes()
+        self.assertFalse((project / "outputs/frontend").exists())
+        by_id_a = {
+            item["component_id"]: item
+            for item in metadata_a["component_aggregate"]["components"]
+        }
+        self.assertEqual("loaded", by_id_a["backend-hard-spec"]["load_state"])
+        self.assertEqual("loaded", by_id_a["what-backend-coding-should-do"]["load_state"])
+
+        self.update_snapshot_scope(
+            project,
+            task_id="task-b",
+            review_range="base..b",
+            revision="revision-b",
+        )
+        with mock.patch.object(
+            _ROOT_CLI, "plan_backend_command", side_effect=plan_with_current_provider
+        ), mock.patch.object(_ROOT_CLI, "evaluate_backend_gates", return_value=gate_report):
+            payloads_b, metadata_b = _ROOT_CLI._plan(root_args("task-b", "base..b"))
+            transaction_b = _ROOT_CLI.commit(
+                project,
+                task_id="task-b",
+                review_range="base..b",
+                payloads=payloads_b,
+                source_generation_sha256=metadata_b["source_generation_sha256"],
+                read_set_sha256=metadata_b["read_set_sha256"],
+            )
+        self.assertTrue(transaction_b["committed"])
+        self.assertEqual(event_a["event_id"], metadata_b["root_event"]["previous_event_id"])
+        self.assertEqual(backend_event_a_bytes, backend_event_a_path.read_bytes())
+        self.assertFalse((project / "outputs/frontend").exists())
+
+    def test_edited_immutable_event_returns_stable_collision(self) -> None:
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        self.write_backend_project(project)
+        payloads, metadata = lifecycle.plan_backend_command(
+            project,
+            "maintain",
+            "task-a",
+            "base..a",
+            governance_runner=current_provider_report,
+        )
+        self.commit_plan(project, "task-a", "base..a", payloads, metadata)
+        event_path = project / str(metadata["event_path"])
+        event = json.loads(event_path.read_text(encoding="utf-8"))
+        event["reason"] = "tampered history"
+        event_path.write_text(json.dumps(event), encoding="utf-8")
+
+        with self.assertRaises(lifecycle.MaintenanceError) as caught:
+            lifecycle.plan_backend_command(
+                project,
+                "maintain",
+                "task-a",
+                "base..a",
+                governance_runner=current_provider_report,
+            )
+
+        self.assertEqual("MAINTAIN_EVENT_COLLISION", caught.exception.code)
+        self.assertFalse(caught.exception.retryable)
+
+    def test_authority_change_requires_explicit_rebind(self) -> None:
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        self.write_backend_project(project)
+        payloads, metadata = lifecycle.plan_backend_command(
+            project,
+            "maintain",
+            "task-a",
+            "base..a",
+            governance_runner=current_provider_report,
+        )
+        self.commit_plan(project, "task-a", "base..a", payloads, metadata)
+        planned = project / "outputs/backend/10_planned/01-architecture-decision.md"
+        planned.write_text(
+            planned.read_text(encoding="utf-8") + "\n- 架构授权变更：采用新的受控边界。\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+        self.update_snapshot_scope(
+            project,
+            task_id="task-b",
+            review_range="a..b",
+            revision="revision-b",
+        )
+
+        with self.assertRaises(lifecycle.MaintenanceError) as caught:
+            lifecycle.plan_backend_command(
+                project,
+                "maintain",
+                "task-b",
+                "a..b",
+                governance_runner=current_provider_report,
+            )
+        self.assertEqual("MAINTAIN_REBIND_REQUIRED", caught.exception.code)
+        with self.assertRaisesRegex(lifecycle.BackendLifecycleError, "explicit"):
+            lifecycle.plan_backend_command(
+                project,
+                "rebind",
+                "task-b",
+                "a..b",
+                governance_runner=current_provider_report,
+            )
+
+        rebind_payloads, rebind_metadata = lifecycle.plan_backend_command(
+            project,
+            "rebind",
+            "task-b",
+            "a..b",
+            actor="backend-owner",
+            reason="approved backend authority change",
+            governance_runner=current_provider_report,
+        )
+
+        self.assertEqual("rebind", rebind_metadata["event_decision"])
+        self.assertTrue(rebind_metadata["event"]["event_type"].endswith(":rebind"))
+        self.assertEqual("already_current", rebind_metadata["aggregate_receipt"]["decision"])
+        self.assertEqual([], rebind_metadata["aggregate_receipt"]["changed_outputs"])
+        self.commit_plan(
+            project, "task-b", "a..b", rebind_payloads, rebind_metadata
+        )
+
+    def test_legacy_takeover_requires_explicit_actor_and_reason(self) -> None:
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        self.write_backend_project(project)
+        legacy_state = project / lifecycle.BACKEND_STATE_PATH
+        legacy_state.parent.mkdir(parents=True, exist_ok=True)
+        legacy_state.write_text(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "document_type": "backend-current-state",
+                    "task_id": "legacy-task",
+                    "review_range": "legacy-range",
+                }
+            ),
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(lifecycle.BackendLifecycleError, "explicit"):
+            lifecycle.plan_backend_command(
+                project,
+                "takeover",
+                "task-a",
+                "base..a",
+                governance_runner=current_provider_report,
+            )
+
+        payloads, metadata = lifecycle.plan_backend_command(
+            project,
+            "takeover",
+            "task-a",
+            "base..a",
+            actor="backend-owner",
+            reason="adopt verified legacy backend state",
+            governance_runner=current_provider_report,
+        )
+
+        self.assertEqual("takeover", metadata["event_decision"])
+        self.assertTrue(metadata["event"]["event_type"].endswith(":takeover"))
+        self.assertIn(metadata["event_receipt_path"], payloads)
 
     def test_rollback_rejects_unsafe_archive_path_before_payload_read(self) -> None:
         temporary, project = self.make_project()

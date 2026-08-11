@@ -79,6 +79,76 @@ class SyncAndPublishTests(unittest.TestCase):
             lock = manifest["components"][0]["content_locks"][0]
             self.assertEqual(collect_tree(source)["tree_sha256"], lock["tree_sha256"])
 
+    def test_in_place_internal_fork_relock_preserves_portable_provenance(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            package, manifest_path, _ = make_sync_fixture(Path(temporary))
+            target = package / "components/demo/original"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            lock = manifest["components"][0]["content_locks"][0]
+            lock["source"] = {
+                "kind": "directory",
+                "provenance_path": "package://components/demo/original",
+                "runtime_dependency": True,
+                "authority": "package-internal-fork",
+            }
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+            sync_module.sync_component(
+                package,
+                manifest_path,
+                "demo",
+                "original",
+                target,
+                True,
+                source_revision="internal-v2",
+            )
+
+            updated = json.loads(manifest_path.read_text(encoding="utf-8"))
+            updated_lock = updated["components"][0]["content_locks"][0]
+            self.assertEqual("internal-v2", updated_lock["source_revision"])
+            self.assertEqual(
+                {
+                    "kind": "directory",
+                    "provenance_path": "package://components/demo/original",
+                    "runtime_dependency": True,
+                    "authority": "package-internal-fork",
+                },
+                updated_lock["source"],
+            )
+
+    def test_internal_relock_ignores_and_removes_ephemeral_python_cache(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            package, manifest_path, _ = make_sync_fixture(Path(temporary))
+            target = package / "components/demo/original"
+            cache = target / "__pycache__/value.cpython-314.pyc"
+            cache.parent.mkdir(parents=True)
+            cache.write_bytes(b"ephemeral bytecode")
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            lock = manifest["components"][0]["content_locks"][0]
+            lock["ignore_ephemeral"] = True
+            lock["source"] = {
+                "kind": "directory",
+                "provenance_path": "package://components/demo/original",
+                "runtime_dependency": True,
+                "authority": "package-internal-fork",
+            }
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+            sync_module.sync_component(
+                package,
+                manifest_path,
+                "demo",
+                "original",
+                target,
+                True,
+                source_revision="internal-no-cache",
+            )
+
+            updated = json.loads(manifest_path.read_text(encoding="utf-8"))
+            updated_lock = updated["components"][0]["content_locks"][0]
+            self.assertEqual(1, updated_lock["file_count"])
+            self.assertFalse(cache.exists())
+
     def test_sync_metadata_failure_restores_old_zone_and_manifest(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             package, manifest_path, source = make_sync_fixture(Path(temporary))

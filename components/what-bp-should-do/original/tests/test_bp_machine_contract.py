@@ -18,21 +18,27 @@ sys.path.insert(0, str(SCRIPTS))
 
 from bp_contract import (  # noqa: E402
     BLUEPRINT_OUTPUT,
+    EVENT_ROOT,
     LEGACY_MANUAL_OUTPUT,
     MANUAL_OUTPUT,
     RECEIPT_OUTPUT,
     STATUS_FIELDS,
     WORKING_FILES,
     ContractError,
+    MaintenanceError,
+    atomic_write_set,
     compile_blueprint,
+    plan_bp_maintenance,
     validate_blueprint,
     validate_delta,
 )
+from aggregate_maintenance_receipts import FIXED_COMPONENT_IDS, aggregate  # noqa: E402
 
 
 COMPILE = SCRIPTS / "compile_bp_blueprint.py"
 DELTA = SCRIPTS / "validate_bp_decision_delta.py"
 RECEIPT = SCRIPTS / "emit_bp_maintenance_receipt.py"
+POMASTER = SKILL_ROOT.parents[2] / "scripts/pomaster.py"
 
 
 def write_json(path: Path, value: dict[str, Any]) -> None:
@@ -361,11 +367,17 @@ class BpMachineContractTests(unittest.TestCase):
         self.assertIn("outside BP-owned roots", outside.stdout)
 
     def test_maintenance_receipt_is_deterministic_and_never_writes_trellis(self) -> None:
+        write_working_sources(self.root, working_bundle())
+        self.cli(COMPILE, "--project-root", str(self.root), "--confirm")
+        changed_bundle = working_bundle()
+        changed_bundle["business-semantic-model"]["semantic_model"]["rules"][0]["name"] += "-updated"
+        write_working_sources(self.root, changed_bundle)
         args = (
             "--project-root", str(self.root),
             "--task-id", "TASK-BP-ORDER-1",
             "--review-range", "BP-ORDER@1.0.0..delta-1",
             "--reviewed-at", "2026-07-15T15:00:00+08:00",
+            "--actor", "BP-OWNER-ORDER",
             "--decision", "changed",
             "--reviewed-path", "outputs/bp/10_working/05_decision-register.yaml",
             "--affected-id", "RULE-ORDER-AUTHORITY",
@@ -384,21 +396,66 @@ class BpMachineContractTests(unittest.TestCase):
         self.assertEqual("what-bp-should-do", receipt["component_id"])
         self.assertEqual("changed", receipt["decision"])
         self.assertFalse(any(path.startswith(".trellis/") for path in receipt["reviewed_paths"]))
+        self.assertEqual("bp-blueprint", receipt["subject_id"])
+        self.assertEqual(receipt["event_id"], receipt["latest_event_id"])
+        self.assertEqual(receipt["event_ref"], f"{EVENT_ROOT}/{receipt['event_id']}.yaml")
+        for field in ("authority_sha256", "facts_sha256", "artifact_sha256", "provenance_sha256"):
+            self.assertEqual(64, len(receipt[field]))
+            self.assertEqual(receipt[field], receipt["hashes"][field])
+        aggregate_receipts = []
+        for component_id in FIXED_COMPONENT_IDS:
+            if component_id == "what-bp-should-do":
+                aggregate_receipts.append(receipt)
+            else:
+                aggregate_receipts.append({
+                    "schema_version": 1,
+                    "task_id": receipt["task_id"],
+                    "review_range": receipt["review_range"],
+                    "component_id": component_id,
+                    "load_state": "not_applicable",
+                    "decision": None,
+                    "reviewed_paths": [],
+                    "affected_stable_ids": [],
+                    "changed_outputs": [],
+                    "validations": [],
+                    "evidence": [],
+                    "reason": "BP-only aggregate fixture",
+                    "blockers": [],
+                })
+        aggregate_result = aggregate(aggregate_receipts)
+        self.assertTrue(aggregate_result["execution_ok"], aggregate_result)
+        event_path = self.root / receipt["event_ref"]
+        self.assertTrue(event_path.is_file())
+        event_first = event_path.read_bytes()
+        event_receipt_path = self.root / receipt["event_receipt_ref"]
+        event_receipt_first = event_receipt_path.read_bytes()
+        event_receipt = json.loads(event_receipt_first)
+        self.assertEqual("bp-maintenance-event-receipt", event_receipt["document_type"])
+        self.assertEqual(receipt["event_id"], event_receipt["event_id"])
+        self.assertEqual(hashlib.sha256(event_receipt_first).hexdigest(), receipt["event_receipt_sha256"])
         self.cli(RECEIPT, *args, "--confirm")
         self.assertEqual(first, receipt_path.read_bytes())
+        self.assertEqual(event_first, event_path.read_bytes())
+        self.assertEqual(event_receipt_first, event_receipt_path.read_bytes())
+        self.assertEqual(1, len([path for path in (self.root / EVENT_ROOT).glob("*.yaml") if not path.name.endswith(".receipt.yaml")]))
         blocked = self.cli(
             RECEIPT,
             "--project-root", str(self.root), "--task-id", "TASK-BP-ORDER-2", "--review-range", "x..y",
-            "--reviewed-at", "2026-07-15T15:00:00+08:00", "--decision", "blocked",
+            "--reviewed-at", "2026-07-15T15:00:00+08:00", "--actor", "BP-OWNER-ORDER", "--decision", "blocked",
             "--reviewed-path", ".trellis/spec/backend/index.md", "--reason", "forbidden ownership",
             expect=1,
         )
         self.assertIn("Trellis", blocked.stdout)
 
     def test_maintenance_receipt_allows_only_the_exact_canonical_bp_guide(self) -> None:
+        write_working_sources(self.root, working_bundle())
+        self.cli(COMPILE, "--project-root", str(self.root), "--confirm")
+        changed_bundle = working_bundle()
+        changed_bundle["business-semantic-model"]["semantic_model"]["rules"][0]["name"] += "-guide-refresh"
+        write_working_sources(self.root, changed_bundle)
         args = (
             "--project-root", str(self.root), "--task-id", "TASK-BP-GUIDE-1",
-            "--review-range", "BP-ORDER@1.0.0", "--reviewed-at", "2026-07-15T15:00:00+08:00",
+            "--review-range", "BP-ORDER@1.0.0", "--reviewed-at", "2026-07-15T15:00:00+08:00", "--actor", "BP-OWNER-ORDER",
             "--decision", "changed", "--reviewed-path", MANUAL_OUTPUT,
             "--affected-id", "RULE-ORDER-AUTHORITY", "--changed-output", MANUAL_OUTPUT,
             "--validation", "bp-guide-current", "--evidence", "APPROVAL-ORDER-1",
@@ -412,6 +469,279 @@ class BpMachineContractTests(unittest.TestCase):
             "--reason", "forbidden guide", expect=1,
         )
         self.assertIn("canonical BP guide", forbidden.stdout)
+
+    def test_cross_task_unchanged_facts_append_event_without_touching_blueprint_or_guide(self) -> None:
+        write_working_sources(self.root, working_bundle())
+        self.cli(COMPILE, "--project-root", str(self.root), "--confirm")
+        base = (
+            "--project-root", str(self.root),
+            "--reviewed-path", "outputs/bp/10_working/03_business-semantic-model.yaml",
+            "--affected-id", "RULE-ORDER-AUTHORITY",
+            "--validation", "bp-machine-contract-valid",
+            "--evidence", "EVIDENCE-ORDER-1",
+            "--decision", "already_current",
+            "--actor", "BP-OWNER-ORDER",
+        )
+        self.cli(
+            RECEIPT, *base,
+            "--task-id", "TASK-BP-A", "--review-range", "review-a",
+            "--reviewed-at", "2026-07-15T15:00:00+08:00", "--reason", "task A BP review",
+            "--confirm",
+        )
+        receipt_a = json.loads((self.root / RECEIPT_OUTPUT).read_text(encoding="utf-8"))
+        event_receipt_a_path = self.root / receipt_a["event_receipt_ref"]
+        event_receipt_a_bytes = event_receipt_a_path.read_bytes()
+        blueprint_path = self.root / BLUEPRINT_OUTPUT
+        guide_path = self.root / MANUAL_OUTPUT
+        before_bytes = {path: path.read_bytes() for path in (blueprint_path, guide_path)}
+        before_mtimes = {path: path.stat().st_mtime_ns for path in before_bytes}
+
+        self.cli(
+            RECEIPT, *base,
+            "--task-id", "TASK-BP-B", "--review-range", "review-b",
+            "--reviewed-at", "2026-07-16T15:00:00+08:00", "--reason", "task B BP review",
+            "--confirm",
+        )
+        receipt_b = json.loads((self.root / RECEIPT_OUTPUT).read_text(encoding="utf-8"))
+        event_b = json.loads((self.root / receipt_b["event_ref"]).read_text(encoding="utf-8"))
+        self.assertNotEqual(receipt_a["event_id"], receipt_b["event_id"])
+        self.assertEqual(receipt_a["event_id"], event_b["previous_event_id"])
+        self.assertEqual(receipt_a["facts_sha256"], receipt_b["facts_sha256"])
+        self.assertEqual(before_bytes, {path: path.read_bytes() for path in before_bytes})
+        self.assertEqual(before_mtimes, {path: path.stat().st_mtime_ns for path in before_mtimes})
+        self.assertEqual(event_receipt_a_bytes, event_receipt_a_path.read_bytes())
+        self.assertEqual(2, len([path for path in (self.root / EVENT_ROOT).glob("*.yaml") if not path.name.endswith(".receipt.yaml")]))
+        self.assertEqual(2, len(list((self.root / EVENT_ROOT).glob("*.receipt.yaml"))))
+
+    def test_changed_facts_bind_before_and_after_blueprint_and_guide_hashes(self) -> None:
+        first_bundle = working_bundle()
+        write_working_sources(self.root, first_bundle)
+        self.cli(COMPILE, "--project-root", str(self.root), "--confirm")
+        self.cli(
+            RECEIPT,
+            "--project-root", str(self.root), "--task-id", "TASK-BP-A", "--review-range", "review-a",
+            "--reviewed-at", "2026-07-15T15:00:00+08:00", "--actor", "BP-OWNER-ORDER",
+            "--decision", "already_current", "--reviewed-path", "outputs/bp/10_working/03_business-semantic-model.yaml",
+            "--affected-id", "ACTOR-OPS", "--validation", "bp-machine-contract-valid",
+            "--evidence", "EVIDENCE-ORDER-1", "--reason", "establish task A event", "--confirm",
+        )
+        receipt_a = json.loads((self.root / RECEIPT_OUTPUT).read_text(encoding="utf-8"))
+
+        changed_bundle = working_bundle()
+        changed_bundle["business-semantic-model"]["semantic_model"]["actors"][0]["name"] += "-updated"
+        write_working_sources(self.root, changed_bundle)
+        self.cli(
+            RECEIPT,
+            "--project-root", str(self.root), "--task-id", "TASK-BP-B", "--review-range", "review-b",
+            "--reviewed-at", "2026-07-16T15:00:00+08:00", "--actor", "BP-OWNER-ORDER",
+            "--decision", "changed", "--reviewed-path", "outputs/bp/10_working/03_business-semantic-model.yaml",
+            "--affected-id", "ACTOR-OPS", "--validation", "bp-machine-contract-valid",
+            "--evidence", "EVIDENCE-ORDER-1", "--reason", "actor facts changed", "--confirm",
+        )
+        receipt_b = json.loads((self.root / RECEIPT_OUTPUT).read_text(encoding="utf-8"))
+        event_b = json.loads((self.root / receipt_b["event_ref"]).read_text(encoding="utf-8"))
+        self.assertEqual(receipt_a["event_id"], event_b["previous_event_id"])
+        self.assertNotEqual(event_b["before"]["facts_sha256"], event_b["after"]["facts_sha256"])
+        self.assertNotEqual(event_b["before"]["blueprint_artifact_sha256"], event_b["after"]["blueprint_artifact_sha256"])
+        self.assertNotEqual(event_b["before"]["guide_body_sha256"], event_b["after"]["guide_body_sha256"])
+        self.assertNotEqual(event_b["before"]["guide_artifact_sha256"], event_b["after"]["guide_artifact_sha256"])
+        self.assertEqual({BLUEPRINT_OUTPUT, MANUAL_OUTPUT}, set(event_b["changed_outputs"]))
+        self.assertEqual(
+            event_b["after"]["facts_sha256"],
+            json.loads((self.root / BLUEPRINT_OUTPUT).read_text(encoding="utf-8"))["blueprint"]["sha256"],
+        )
+
+    def test_manual_guide_requires_explicit_takeover_and_authority_change_requires_rebind(self) -> None:
+        write_working_sources(self.root, working_bundle())
+        self.cli(COMPILE, "--project-root", str(self.root), "--confirm")
+        guide_path = self.root / MANUAL_OUTPUT
+        guide_path.write_text("manual guide\n", encoding="utf-8")
+        common = (
+            "--project-root", str(self.root), "--task-id", "TASK-BP-TAKEOVER", "--review-range", "review-takeover",
+            "--reviewed-at", "2026-07-15T15:00:00+08:00", "--actor", "BP-OWNER-ORDER",
+            "--decision", "changed", "--reviewed-path", "outputs/bp/10_working/03_business-semantic-model.yaml",
+            "--affected-id", "ACTOR-OPS", "--validation", "bp-machine-contract-valid",
+            "--evidence", "EVIDENCE-ORDER-1", "--reason", "adopt reviewed manual guide",
+        )
+        blocked = json.loads(self.cli(RECEIPT, *common, expect=1).stdout)
+        self.assertEqual("MAINTAIN_TAKEOVER_REQUIRED", blocked["error"]["code"])
+        self.cli(RECEIPT, *common, "--takeover", "--confirm")
+        takeover_receipt = json.loads((self.root / RECEIPT_OUTPUT).read_text(encoding="utf-8"))
+        self.assertEqual("takeover", takeover_receipt["event_type"])
+
+        rebound = working_bundle()
+        rebound["background-card"]["blueprint"]["issued_by"] = "BP-OWNER-ORDER-NEW"
+        write_working_sources(self.root, rebound)
+        rebind_args = (
+            "--project-root", str(self.root), "--task-id", "TASK-BP-REBIND", "--review-range", "review-rebind",
+            "--reviewed-at", "2026-07-16T15:00:00+08:00", "--actor", "BP-OWNER-ORDER-NEW",
+            "--decision", "changed", "--reviewed-path", "outputs/bp/10_working/01_background-card.yaml",
+            "--affected-id", "MODULE-ORDER", "--validation", "bp-machine-contract-valid",
+            "--evidence", "EVIDENCE-ORDER-1", "--reason", "BP issuing authority changed",
+        )
+        blocked_rebind = json.loads(self.cli(RECEIPT, *rebind_args, expect=1).stdout)
+        self.assertEqual("MAINTAIN_REBIND_REQUIRED", blocked_rebind["error"]["code"])
+        self.cli(RECEIPT, *rebind_args, "--rebind", "--confirm")
+        rebind_receipt = json.loads((self.root / RECEIPT_OUTPUT).read_text(encoding="utf-8"))
+        self.assertEqual("rebind", rebind_receipt["event_type"])
+        self.assertEqual(takeover_receipt["event_id"], rebind_receipt["previous_event_id"])
+
+    def test_combined_plan_cas_conflict_writes_no_event_or_receipt(self) -> None:
+        write_working_sources(self.root, working_bundle())
+        self.cli(COMPILE, "--project-root", str(self.root), "--confirm")
+        plan = plan_bp_maintenance(
+            self.root,
+            task_id="TASK-BP-CAS",
+            review_range="review-cas",
+            reviewed_at="2026-07-15T15:00:00+08:00",
+            actor="BP-OWNER-ORDER",
+            decision="already_current",
+            reviewed_paths=["outputs/bp/10_working/03_business-semantic-model.yaml"],
+            affected_ids=["ACTOR-OPS"],
+            changed_outputs=[],
+            validations=["bp-machine-contract-valid"],
+            evidence=["EVIDENCE-ORDER-1"],
+            reason="CAS test",
+            blockers=[],
+        )
+        (self.root / MANUAL_OUTPUT).write_bytes((self.root / MANUAL_OUTPUT).read_bytes() + b"\n")
+        with self.assertRaises(MaintenanceError) as raised:
+            atomic_write_set(
+                plan["files"], protect_generated=False, expected_sha256=plan["expected_sha256"]
+            )
+        self.assertEqual("MAINTAIN_CONTENT_CONFLICT", raised.exception.code)
+        self.assertFalse((self.root / plan["event_path"]).exists())
+        self.assertFalse((self.root / plan["event_receipt_path"]).exists())
+        self.assertFalse((self.root / RECEIPT_OUTPUT).exists())
+
+    def test_same_intent_event_path_with_different_payload_is_a_stable_collision(self) -> None:
+        write_working_sources(self.root, working_bundle())
+        self.cli(COMPILE, "--project-root", str(self.root), "--confirm")
+        kwargs = {
+            "task_id": "TASK-BP-COLLISION",
+            "review_range": "review-collision",
+            "reviewed_at": "2026-07-15T15:00:00+08:00",
+            "actor": "BP-OWNER-ORDER",
+            "decision": "already_current",
+            "reviewed_paths": ["outputs/bp/10_working/03_business-semantic-model.yaml"],
+            "affected_ids": ["ACTOR-OPS"],
+            "changed_outputs": [],
+            "validations": ["bp-machine-contract-valid"],
+            "evidence": ["EVIDENCE-ORDER-1"],
+            "reason": "collision test",
+            "blockers": [],
+        }
+        plan = plan_bp_maintenance(self.root, **kwargs)
+        collision_path = self.root / plan["event_path"]
+        write_json(collision_path, {"event_id": plan["event"]["event_id"], "different": True})
+        with self.assertRaises(MaintenanceError) as raised:
+            plan_bp_maintenance(self.root, **kwargs)
+        self.assertEqual("MAINTAIN_EVENT_COLLISION", raised.exception.code)
+        self.assertFalse((self.root / RECEIPT_OUTPUT).exists())
+
+    def test_root_bp_only_task_rollover_never_invokes_frontend_admission(self) -> None:
+        write_working_sources(self.root, working_bundle())
+        common = [
+            sys.executable, str(POMASTER), "--project-root", str(self.root),
+            "--lane", "bp", "--reviewed-path", "outputs/bp",
+            "--actor", "BP-OWNER-ORDER", "--reason", "BP living manual maintenance",
+        ]
+        first = subprocess.run(
+            [
+                *common, "--task-id", "TASK-BP-ROOT-A", "--review-range", "review-a",
+                "--reviewed-at", "2026-07-15T15:00:00+08:00", "--confirm", "maintain",
+            ],
+            cwd=self.root, text=True, encoding="utf-8", errors="replace",
+            capture_output=True, check=False,
+            env={**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1"},
+        )
+        self.assertEqual(0, first.returncode, first.stdout + first.stderr)
+        first_report = json.loads(first.stdout)
+        first_event = first_report["root_event"]
+        bp_component = first_report["component_aggregate"]["components"][2]
+        self.assertEqual("what-bp-should-do", bp_component["component_id"])
+        self.assertEqual("changed", bp_component["decision"])
+        self.assertFalse((self.root / "outputs/frontend").exists())
+        guide = self.root / MANUAL_OUTPUT
+        guide_bytes = guide.read_bytes()
+        guide_mtime = guide.stat().st_mtime_ns
+        event_receipt = self.root / first_report["root_event"]["components"][0]["receipt_ref"]
+        event_receipt_bytes = event_receipt.read_bytes()
+
+        repeated = subprocess.run(
+            [
+                *common, "--task-id", "TASK-BP-ROOT-A", "--review-range", "review-a",
+                "--reviewed-at", "2026-07-15T15:00:00+08:00", "--confirm", "maintain",
+            ],
+            cwd=self.root, text=True, encoding="utf-8", errors="replace",
+            capture_output=True, check=False,
+            env={**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1"},
+        )
+        self.assertEqual(0, repeated.returncode, repeated.stdout + repeated.stderr)
+        repeated_report = json.loads(repeated.stdout)
+        self.assertFalse(repeated_report["root_event_created"])
+        self.assertFalse(repeated_report["committed"])
+        self.assertEqual(event_receipt_bytes, event_receipt.read_bytes())
+
+        second = subprocess.run(
+            [
+                *common, "--task-id", "TASK-BP-ROOT-B", "--review-range", "review-b",
+                "--reviewed-at", "2026-07-16T15:00:00+08:00", "--confirm", "maintain",
+            ],
+            cwd=self.root, text=True, encoding="utf-8", errors="replace",
+            capture_output=True, check=False,
+            env={**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1"},
+        )
+        self.assertEqual(0, second.returncode, second.stdout + second.stderr)
+        second_report = json.loads(second.stdout)
+        self.assertEqual(first_event["event_id"], second_report["root_event"]["previous_event_id"])
+        self.assertEqual(guide_bytes, guide.read_bytes())
+        self.assertEqual(guide_mtime, guide.stat().st_mtime_ns)
+        self.assertEqual(event_receipt_bytes, event_receipt.read_bytes())
+        self.assertFalse((self.root / "outputs/frontend").exists())
+
+        status = subprocess.run(
+            [
+                sys.executable, str(POMASTER), "--project-root", str(self.root),
+                "--lane", "bp", "--task-id", "TASK-BP-ROOT-B",
+                "--review-range", "review-b", "status",
+            ],
+            cwd=self.root, text=True, encoding="utf-8", errors="replace",
+            capture_output=True, check=False,
+            env={**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1"},
+        )
+        self.assertEqual(0, status.returncode, status.stdout + status.stderr)
+        status_report = json.loads(status.stdout)
+        self.assertEqual("current", status_report["decision"])
+        self.assertEqual(
+            "pomaster-maintenance-current-state",
+            status_report["current_state"]["document_type"],
+        )
+        self.assertEqual(
+            second_report["root_event"]["event_id"],
+            status_report["current_state"]["latest_event_id"],
+        )
+
+        manual_scope = subprocess.run(
+            [
+                sys.executable, str(POMASTER), "--project-root", str(self.root),
+                "--lane", "bp", "--reviewed-path", MANUAL_OUTPUT,
+                "--actor", "BP-OWNER-ORDER", "--reason", "manual-only BP review",
+                "--task-id", "TASK-BP-MANUAL", "--review-range", "review-manual",
+                "--reviewed-at", "2026-07-17T15:00:00+08:00", "--confirm", "maintain",
+            ],
+            cwd=self.root, text=True, encoding="utf-8", errors="replace",
+            capture_output=True, check=False,
+            env={**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1"},
+        )
+        self.assertEqual(0, manual_scope.returncode, manual_scope.stdout + manual_scope.stderr)
+        manual_report = json.loads(manual_scope.stdout)
+        manual_component = next(
+            item
+            for item in manual_report["component_aggregate"]["components"]
+            if item["component_id"] == "what-bp-should-do"
+        )
+        self.assertEqual([MANUAL_OUTPUT], manual_component["reviewed_paths"])
 
 
 if __name__ == "__main__":

@@ -36,6 +36,23 @@ Receipt paths under `sync-receipts`, `lane-receipts`, and `receipts` are metadat
 
 Do not claim `changed` for planned writes, dry-run plans, or unchanged outputs. Every frontend code completion must return a backend-handoff decision, including no impact.
 
+## Cross-task lineage
+
+`frontend-delivery-current-state` is the stable subject. The implementation
+authorization task remains the immutable implementation origin; a later
+maintenance task does not need a replacement P2 receipt merely to refresh
+provenance. Verified sidecars use an explicit semantic projection that excludes
+only task/review/repository/time/trigger provenance. Raw sidecar bytes, snapshot
+source digest, referenced file SHA values, generated body bytes, and handoff
+artifacts are still validated and protected by the transaction read set.
+
+An unchanged task transition appends a `provenance-advance` and preserves its
+predecessor. Authority or scope changes require `rebind`. A stale file SHA,
+sidecar source digest, content-truth blocker, edited generated manual, stale lane
+receipt, or CAS drift is not provenance and remains fail closed. Existing
+`receipts/<task>.maintenance.yaml` files are compatibility views; immutable
+events and typed event receipts live under `20_verified/maintenance-events/`.
+
 ## New-developer audit
 
 Sample a critical journey from BP meaning through operation steps, pages/states, permissions, backend capability, exact code symbols, API use, tests, runtime acceptance, reverse impact, and known drift. A developer receiving only `FRONTEND-ANATOMY.md` plus the repository must be able to operate, locate, modify, and verify the current frontend without reading frontend-hard-spec正文.

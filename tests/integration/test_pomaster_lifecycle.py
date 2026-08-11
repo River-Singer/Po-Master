@@ -1,7 +1,12 @@
 from __future__ import annotations
 
+import argparse
+import importlib.util
 import json
+import os
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -12,11 +17,241 @@ sys.path.insert(0, str(PACKAGE_ROOT / "scripts"))
 
 from aggregate_maintenance_receipts import FIXED_COMPONENT_IDS, _digest_value, aggregate  # noqa: E402
 
+_POMASTER_SPEC = importlib.util.spec_from_file_location(
+    "pomaster_cli_for_lifecycle_tests", PACKAGE_ROOT / "scripts/pomaster.py"
+)
+assert _POMASTER_SPEC is not None and _POMASTER_SPEC.loader is not None
+_POMASTER_MODULE = importlib.util.module_from_spec(_POMASTER_SPEC)
+_POMASTER_SPEC.loader.exec_module(_POMASTER_MODULE)
+_classify_maintenance_components = _POMASTER_MODULE._classify_maintenance_components
+
 
 V3_MARKERS = ["`prepare`", "`maintain`", "P0", "P1", "P2", "P3", "P4", "P5", "P6", "P7"]
 
 
 class PoMasterLifecycleTests(unittest.TestCase):
+    @staticmethod
+    def _no_impact_args(root: Path, task_id: str, review_range: str) -> argparse.Namespace:
+        return argparse.Namespace(
+            project_root=root,
+            command="maintain",
+            task_id=task_id,
+            review_range=review_range,
+            lane="frontend",
+            reviewed_path=["docs/README.md"],
+            actor="POMASTER-OWNER",
+            reason="no-impact root maintenance",
+            maintained_at="2026-08-11T10:00:00+08:00",
+            reviewed_at=None,
+            compile_indexes=False,
+        )
+
+    def test_root_no_relevant_impact_commits_only_empty_aggregate_event(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            command = [
+                sys.executable, str(PACKAGE_ROOT / "scripts/pomaster.py"),
+                "--project-root", str(root), "--task-id", "TASK-DOCS-ONLY",
+                "--review-range", "docs-only", "--reviewed-path", "docs/README.md",
+                "--maintained-at", "2026-08-11T10:00:00+08:00",
+                "--confirm", "maintain",
+            ]
+            result = subprocess.run(
+                command, cwd=root, text=True, encoding="utf-8", errors="replace",
+                capture_output=True, check=False,
+                env={**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1"},
+            )
+            self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+            report = json.loads(result.stdout)
+            self.assertEqual([], report["relevant_components"])
+            self.assertEqual([], report["root_event"]["components"])
+            self.assertEqual(
+                "2026-08-11T10:00:00+08:00",
+                report["root_event"]["maintained_at"],
+            )
+            self.assertTrue(report["component_aggregate"]["execution_ok"])
+            self.assertFalse(report["component_aggregate"]["committed"])
+            self.assertTrue(report["committed"])
+            self.assertFalse((root / "outputs/frontend").exists())
+            self.assertFalse((root / "outputs/backend").exists())
+            self.assertFalse((root / "outputs/bp").exists())
+
+    def test_root_plan_binds_current_state_and_immutable_history_for_cas(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            payloads_a, metadata_a = _POMASTER_MODULE._plan(
+                self._no_impact_args(root, "TASK-ROOT-A", "base..a")
+            )
+            _POMASTER_MODULE.commit(
+                root,
+                task_id="TASK-ROOT-A",
+                review_range="base..a",
+                payloads=payloads_a,
+                source_generation_sha256=metadata_a["source_generation_sha256"],
+                read_set_sha256=metadata_a["read_set_sha256"],
+            )
+
+            payloads_b, metadata_b = _POMASTER_MODULE._plan(
+                self._no_impact_args(root, "TASK-ROOT-B", "a..b")
+            )
+            previous_event = metadata_a["root_event"]
+            previous_event_path = (
+                f"outputs/audit/maintenance-events/{previous_event['event_id']}.yaml"
+            )
+            self.assertIn(previous_event_path, metadata_b["read_set_sha256"])
+            state_path = root / "outputs/audit/maintenance-current-state.yaml"
+            state_path.write_bytes(b"concurrent root state\n")
+
+            with self.assertRaises(_POMASTER_MODULE.MaintenanceError) as captured:
+                _POMASTER_MODULE.commit(
+                    root,
+                    task_id="TASK-ROOT-B",
+                    review_range="a..b",
+                    payloads=payloads_b,
+                    source_generation_sha256=metadata_b["source_generation_sha256"],
+                    read_set_sha256=metadata_b["read_set_sha256"],
+                )
+
+            self.assertEqual("MAINTAIN_CONTENT_CONFLICT", captured.exception.code)
+            self.assertEqual(
+                "outputs/audit/maintenance-current-state.yaml",
+                captured.exception.conflict_object,
+            )
+
+    def test_read_only_relevance_classification_supports_mixed_lanes(self) -> None:
+        args = argparse.Namespace(
+            lane="frontend",
+            reviewed_path=[
+                "outputs/bp/10_working/05_decision-register.yaml",
+                "outputs/frontend/20_verified/00_verification-snapshot.yaml",
+                "outputs/backend/20_verified/00-verification-snapshot.md",
+                ".trellis/spec/backend/stacks/python/index.md",
+            ],
+        )
+        self.assertEqual(
+            {
+                "what-bp-should-do",
+                "what-frontend-coding-should-do",
+                "what-backend-coding-should-do",
+                "backend-hard-spec",
+            },
+            _classify_maintenance_components(args),
+        )
+
+    def test_relevance_classification_does_not_drop_product_source_paths(self) -> None:
+        self.assertEqual(
+            {"what-frontend-coding-should-do"},
+            _classify_maintenance_components(argparse.Namespace(
+                lane="frontend", reviewed_path=["src/pages/Order.tsx"],
+            )),
+        )
+        self.assertEqual(
+            {"what-backend-coding-should-do"},
+            _classify_maintenance_components(argparse.Namespace(
+                lane="backend", reviewed_path=["server/order_service.py"],
+            )),
+        )
+        self.assertEqual(
+            {"what-frontend-coding-should-do", "what-backend-coding-should-do"},
+            _classify_maintenance_components(argparse.Namespace(
+                lane="all", reviewed_path=["src/shared/domain.ts"],
+            )),
+        )
+        self.assertEqual(
+            set(),
+            _classify_maintenance_components(argparse.Namespace(
+                lane="frontend", reviewed_path=["docs/README.md"],
+            )),
+        )
+
+    def test_root_mixed_lane_envelope_references_three_typed_component_events(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            payloads: dict[str, bytes] = {}
+            component_plans = {}
+            for index, component_id in enumerate((
+                "what-bp-should-do",
+                "what-frontend-coding-should-do",
+                "what-backend-coding-should-do",
+            ), start=1):
+                hashes = {
+                    "authority_sha256": str(index) * 64,
+                    "facts_sha256": str(index + 3) * 64,
+                    "artifact_sha256": str(index + 6) * 64,
+                }
+                event = _POMASTER_MODULE.build_maintenance_event(
+                    component_id=component_id,
+                    subject_id=f"{component_id}-current-state",
+                    previous_event_id=None,
+                    task_id="TASK-MIXED",
+                    review_range="base..head",
+                    actor="ROOT-TEST",
+                    reason="mixed maintenance",
+                    maintained_at="2026-08-11T10:00:00+08:00",
+                    event_type="legacy-baseline-observed",
+                    before=hashes,
+                    after=hashes,
+                    evidence=[],
+                    changed_outputs=[f"outputs/mixed/{index}.yaml"],
+                    compatibility_view=f"outputs/mixed/{index}.compat.yaml",
+                )
+                event_path = f"outputs/mixed/events/{event['event_id']}.yaml"
+                event_payload = _POMASTER_MODULE.canonical(event)
+                receipt = {
+                    "schema_version": 1,
+                    "document_type": f"{component_id}-maintenance-event-receipt",
+                    "component_id": component_id,
+                    "load_state": "loaded",
+                    "task_id": "TASK-MIXED",
+                    "review_range": "base..head",
+                    "decision": "changed",
+                    "subject_id": event["subject_id"],
+                    "event_id": event["event_id"],
+                    "event_ref": event_path,
+                    "event_sha256": _POMASTER_MODULE.digest_bytes(event_payload),
+                    "hashes": {**hashes, "provenance_sha256": event["provenance_sha256"]},
+                    "reviewed_paths": [],
+                    "affected_stable_ids": [],
+                    "changed_outputs": [f"outputs/mixed/{index}.yaml"],
+                    "validations": ["typed-event-current"],
+                    "evidence": [],
+                    "reason": "mixed maintenance",
+                    "blockers": [],
+                }
+                receipt_path = f"outputs/mixed/events/{event['event_id']}.receipt.yaml"
+                receipt_payload = _POMASTER_MODULE.canonical(receipt)
+                payloads[event_path] = event_payload
+                payloads[receipt_path] = receipt_payload
+                component_plans[component_id] = {
+                    "aggregate_receipt": receipt,
+                    "component_event_path": event_path,
+                    "component_event_payload": event_payload,
+                    "component_receipt_path": receipt_path,
+                    "component_receipt_payload": receipt_payload,
+                }
+            args = argparse.Namespace(
+                task_id="TASK-MIXED",
+                review_range="base..head",
+                actor="ROOT-TEST",
+                reason="mixed maintenance",
+                maintained_at="2026-08-11T10:00:00+08:00",
+                reviewed_at=None,
+            )
+            metadata = _POMASTER_MODULE._plan_root_maintenance_event(
+                root, args, payloads, component_plans
+            )
+            self.assertEqual(3, len(metadata["root_event"]["components"]))
+            self.assertEqual(
+                {
+                    "what-bp-should-do",
+                    "what-frontend-coding-should-do",
+                    "what-backend-coding-should-do",
+                },
+                {item["component_id"] for item in metadata["root_event"]["components"]},
+            )
+            self.assertTrue(metadata["component_aggregate"]["execution_ok"])
+            self.assertEqual(5, len(metadata["component_aggregate"]["components"]))
+
     def test_component_exposes_v3_prepare_maintain_lifecycle_and_tool_surface(self) -> None:
         skill = (PACKAGE_ROOT / "components/what-frontend-coding-should-do/SKILL.md").read_text(encoding="utf-8")
         workflow = (PACKAGE_ROOT / "components/what-frontend-coding-should-do/references/workflow.md").read_text(
@@ -90,7 +325,7 @@ class PoMasterLifecycleTests(unittest.TestCase):
         result = aggregate(receipts)
         self.assertTrue(result["ok"], result)
         self.assertTrue(result["execution_ok"], result)
-        self.assertTrue(result["committed"], result)
+        self.assertFalse(result["committed"], result)
         self.assertEqual("maintenance_complete", result["delivery_state"])
         self.assertTrue(result["maintenance_complete"])
         self.assertFalse(result["closeout_authorized"])
@@ -215,7 +450,7 @@ class PoMasterLifecycleTests(unittest.TestCase):
         receipts[-1]["blockers"] = ["missing backend approval"]
         blocked = aggregate(receipts)
         self.assertTrue(blocked["execution_ok"])
-        self.assertTrue(blocked["committed"])
+        self.assertFalse(blocked["committed"])
         self.assertEqual("blocked", blocked["delivery_state"])
         self.assertTrue(blocked["summary"].startswith("本轮未完成"))
 
@@ -276,6 +511,57 @@ class PoMasterLifecycleTests(unittest.TestCase):
             any("backend-hard-spec: invalid load_state" in error for error in result["errors"]),
             result,
         )
+
+    def test_event_receipts_require_layered_hashes_and_unique_output_ownership(self) -> None:
+        receipts = []
+        for component_id in FIXED_COMPONENT_IDS:
+            receipts.append({
+                "schema_version": 1,
+                "task_id": "TASK-EVENT",
+                "review_range": "base..head",
+                "component_id": component_id,
+                "load_state": "not_applicable",
+                "decision": None,
+                "reviewed_paths": [],
+                "affected_stable_ids": [],
+                "changed_outputs": [],
+                "validations": [],
+                "evidence": [],
+                "reason": "event aggregation",
+                "blockers": [],
+            })
+        receipts[-1].update({
+            "load_state": "loaded",
+            "decision": "changed",
+            "event_id": "ME-" + "A" * 32,
+            "event_ref": "outputs/backend/maintenance-events/event.yaml",
+            "event_sha256": "b" * 64,
+            "hashes": {
+                "authority_sha256": "c" * 64,
+                "facts_sha256": "d" * 64,
+                "artifact_sha256": "e" * 64,
+                "provenance_sha256": "f" * 64,
+            },
+            "changed_outputs": ["outputs/backend/current.yaml"],
+        })
+        current = aggregate(receipts)
+        self.assertTrue(current["execution_ok"], current)
+        self.assertFalse(current["committed"], current)
+
+        receipts[-1]["hashes"]["facts_sha256"] = "not-a-hash"
+        invalid = aggregate(receipts)
+        self.assertFalse(invalid["execution_ok"], invalid)
+        self.assertTrue(any("facts_sha256" in error for error in invalid["errors"]), invalid)
+
+        receipts[-1]["hashes"]["facts_sha256"] = "d" * 64
+        receipts[-2].update({
+            "load_state": "loaded",
+            "decision": "changed",
+            "changed_outputs": ["outputs/backend/current.yaml"],
+        })
+        collision = aggregate(receipts)
+        self.assertFalse(collision["execution_ok"], collision)
+        self.assertTrue(any("output ownership conflict" in error for error in collision["errors"]), collision)
 
 
 if __name__ == "__main__":

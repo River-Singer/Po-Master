@@ -157,6 +157,22 @@ $pomaster maintain
 → trellis-finish-work
 ```
 
+Root `maintain` classifies repeated `--reviewed-path` values before domain
+admission and can route `--lane bp|frontend|backend|all`. It records stable
+subject current-state plus immutable per-component and root events. A task-only
+transition with unchanged authority/facts/artifacts is a provenance advance;
+authority changes require explicit `rebind`, and untrusted legacy state requires
+explicit `takeover`. Neither action waives evidence, generated-body, event
+collision, output-ownership, or transaction CAS gates.
+
+Frontend root maintenance runs the component's real scan → evidence reconcile
+→ UI-content truth → lifecycle → backend handoff → Anatomy pipeline in one
+transaction overlay. Use `--frontend-verification-evidence` when implementation
+facts changed, optional `--frontend-route-entry` / `--frontend-content-evidence`
+for current content proof, and `--maintained-at` when no component evidence
+already supplies a timezone-aware event time. Component and root events retain
+that time together with task, review, actor, reason, evidence, and target paths.
+
 The frontend component must produce same-task/same-review-range Anatomy and backend-handoff lane receipts. Its P7 documentation closeout needs both lanes current; P6 integration/release remains independent. `changed_outputs` lists only files actually rewritten.
 
 Direct native Trellis work must invoke `$pomaster maintain` explicitly when non-spec product or delivery knowledge may have changed. Do not modify, wrap, hook, shadow, or duplicate `trellis-finish-work`, `trellis-update-spec`, `.trellis/workflow.md`, commands, runtime, or configuration. The sole controlled exception is a user-approved `python scripts/install_spec_enforcement.py --project-root <consumer> --confirm`, whose marker-scoped Trellis runtime/hook patches follow the package upgrade-and-rollback contract.

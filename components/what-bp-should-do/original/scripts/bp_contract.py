@@ -8,11 +8,24 @@ import json
 import os
 import re
 import shutil
+import sys
 import tempfile
 from copy import deepcopy
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import Any, Iterable
+
+POMASTER_SCRIPTS = Path(__file__).resolve().parents[4] / "scripts"
+if str(POMASTER_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(POMASTER_SCRIPTS))
+
+from pomaster_transaction import (  # noqa: E402
+    MaintenanceError,
+    build_maintenance_event,
+    ensure_immutable_event,
+    event_id as maintenance_event_id,
+    verify_event_chain,
+)
 
 ID_RE = re.compile(r"^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -87,7 +100,11 @@ BLUEPRINT_OUTPUT = "outputs/bp/30_publish/bp-blueprint.yaml"
 MANUAL_OUTPUT = ".trellis/spec/guides/product/BP-BLUEPRINT.md"
 LEGACY_MANUAL_OUTPUT = "outputs/bp/BP-BLUEPRINT.md"
 RECEIPT_OUTPUT = "outputs/bp/30_publish/bp-maintenance-receipt.yaml"
+EVENT_ROOT = "outputs/bp/30_publish/maintenance-events"
+SUBJECT_ID = "bp-blueprint"
 MARKER = "<!-- POMASTER-GENERATED: BP-BLUEPRINT-V1; DO NOT EDIT -->"
+SOURCE_DIGEST_RE = re.compile(r"<!-- Source-Digest: ([0-9a-f]{64}) -->")
+BODY_DIGEST_RE = re.compile(r"<!-- Body-SHA256: ([0-9a-f]{64}) -->")
 
 
 class ContractError(ValueError):
@@ -637,11 +654,556 @@ def build_publish_outputs(project_root: Path) -> tuple[dict[Path, bytes], dict[s
     return {blueprint_target: canonical_bytes(document), manual_target: render_manual(document)}, document
 
 
-def atomic_write_set(files: dict[Path, bytes], *, protect_generated: bool = True) -> list[str]:
+def _bytes_sha256(value: bytes) -> str:
+    return hashlib.sha256(value).hexdigest()
+
+
+def _path_sha256(path: Path) -> str | None:
+    return _bytes_sha256(path.read_bytes()) if path.is_file() else None
+
+
+def blueprint_authority_sha256(document: dict[str, Any]) -> str:
+    """Hash only BP ownership/scope identity, never task or review provenance."""
+
+    validate_blueprint(document)
+    blueprint = document["blueprint"]
+    return digest({
+        "authority": document["authority"],
+        "blueprint_id": blueprint["id"],
+        "issued_by": blueprint["issued_by"],
+        "scope_ids": sorted(document["scope_ids"]),
+    })
+
+
+def blueprint_artifact_bindings(
+    document: dict[str, Any], blueprint_payload: bytes, guide_payload: bytes,
+) -> dict[str, str]:
+    """Return task-independent BP facts plus exact published artifact hashes."""
+
+    validate_blueprint(document)
+    try:
+        guide_text = guide_payload.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ContractError("canonical BP guide must be UTF-8") from exc
+    source_match = SOURCE_DIGEST_RE.search(guide_text)
+    body_match = BODY_DIGEST_RE.search(guide_text)
+    if source_match is None or body_match is None:
+        raise ContractError("canonical BP guide is missing Source-Digest or Body-SHA256")
+    if source_match.group(1) != document["blueprint"]["sha256"]:
+        raise ContractError("canonical BP guide Source-Digest does not bind the blueprint facts")
+    exact = {
+        "blueprint_artifact_sha256": _bytes_sha256(blueprint_payload),
+        "guide_source_sha256": source_match.group(1),
+        "guide_body_sha256": body_match.group(1),
+        "guide_artifact_sha256": _bytes_sha256(guide_payload),
+    }
+    return {
+        "authority_sha256": blueprint_authority_sha256(document),
+        "facts_sha256": document["blueprint"]["sha256"],
+        "artifact_sha256": digest(exact),
+        **exact,
+    }
+
+
+def _raw_artifact_bindings(
+    blueprint_payload: bytes | None, guide_payload: bytes | None,
+) -> dict[str, str | None]:
+    exact: dict[str, str | None] = {
+        "blueprint_artifact_sha256": _bytes_sha256(blueprint_payload) if blueprint_payload is not None else None,
+        "guide_source_sha256": None,
+        "guide_body_sha256": None,
+        "guide_artifact_sha256": _bytes_sha256(guide_payload) if guide_payload is not None else None,
+    }
+    if guide_payload is not None:
+        try:
+            guide_text = guide_payload.decode("utf-8")
+        except UnicodeDecodeError:
+            guide_text = ""
+        source_match = SOURCE_DIGEST_RE.search(guide_text)
+        body_match = BODY_DIGEST_RE.search(guide_text)
+        exact["guide_source_sha256"] = source_match.group(1) if source_match else None
+        exact["guide_body_sha256"] = body_match.group(1) if body_match else None
+    present_exact = {key: value for key, value in exact.items() if value is not None}
+    return {
+        "authority_sha256": None,
+        "facts_sha256": None,
+        "artifact_sha256": digest(present_exact) if present_exact else None,
+        **exact,
+    }
+
+
+def _maintenance_error(
+    code: str,
+    message: str,
+    *,
+    hash_type: str,
+    conflict_object: str,
+    expected: str | None,
+    actual: str | None,
+    retryable: bool,
+    recovery_action: str,
+) -> MaintenanceError:
+    return MaintenanceError(
+        code,
+        message,
+        hash_type=hash_type,
+        conflict_object=conflict_object,
+        expected=expected,
+        actual=actual,
+        retryable=retryable,
+        recovery_action=recovery_action,
+    )
+
+
+def _current_artifact_state(
+    root: Path, *, allow_takeover: bool,
+) -> tuple[dict[str, str | None], bool, dict[str, bytes | None]]:
+    blueprint_path, _ = project_path(root, BLUEPRINT_OUTPUT, ("outputs/bp",))
+    guide_path, _ = project_path(root, MANUAL_OUTPUT, (".trellis/spec/guides/product",))
+    blueprint_payload = blueprint_path.read_bytes() if blueprint_path.is_file() else None
+    guide_payload = guide_path.read_bytes() if guide_path.is_file() else None
+    raw = {"blueprint": blueprint_payload, "guide": guide_payload}
+    if blueprint_payload is None and guide_payload is None:
+        return _raw_artifact_bindings(None, None), True, raw
+    trusted = False
+    error_message = "current BP blueprint/guide pair is incomplete or untrusted"
+    try:
+        if blueprint_payload is None or guide_payload is None:
+            raise ContractError(error_message)
+        current_document = json.loads(blueprint_payload.decode("utf-8"))
+        if not isinstance(current_document, dict):
+            raise ContractError(error_message)
+        validate_blueprint(current_document)
+        if blueprint_payload != canonical_bytes(current_document):
+            raise ContractError("current BP blueprint is not canonical")
+        if guide_payload != render_manual(current_document):
+            raise ContractError("current BP guide is manual, stale, or not deterministically generated")
+        trusted = True
+        return blueprint_artifact_bindings(current_document, blueprint_payload, guide_payload), trusted, raw
+    except (ContractError, UnicodeError, json.JSONDecodeError, KeyError, TypeError) as exc:
+        if not allow_takeover:
+            raise _maintenance_error(
+                "MAINTAIN_TAKEOVER_REQUIRED",
+                str(exc) or error_message,
+                hash_type="artifact_sha256",
+                conflict_object=SUBJECT_ID,
+                expected="canonical bp-owner blueprint and deterministic BP guide",
+                actual=_raw_artifact_bindings(blueprint_payload, guide_payload)["artifact_sha256"],
+                retryable=False,
+                recovery_action="review the current artifacts, then rerun with --takeover, --actor, and --reason",
+            ) from exc
+        return _raw_artifact_bindings(blueprint_payload, guide_payload), trusted, raw
+
+
+def _source_read_set(root: Path) -> dict[str, str]:
+    result: dict[str, str] = {}
+    for relative in sorted(WORKING_FILES.values()):
+        path, _ = project_path(root, relative, ("outputs/bp",))
+        if not path.is_file():
+            raise ContractError(f"missing required BP machine source: {relative}")
+        result[relative] = _bytes_sha256(path.read_bytes())
+    return result
+
+
+def _load_previous_event(root: Path) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    receipt_path, _ = project_path(root, RECEIPT_OUTPUT, ("outputs/bp",))
+    if not receipt_path.is_file():
+        return None, None
+    receipt = load_object(receipt_path)
+    if receipt.get("document_type") != "bp-maintenance-receipt":
+        raise _maintenance_error(
+            "MAINTAIN_TAKEOVER_REQUIRED",
+            "singleton BP maintenance receipt is not a trusted compatibility view",
+            hash_type="artifact_sha256",
+            conflict_object=RECEIPT_OUTPUT,
+            expected="bp-maintenance-receipt",
+            actual=str(receipt.get("document_type")),
+            retryable=False,
+            recovery_action="review the legacy receipt and perform an explicit takeover",
+        )
+    latest_event_id = receipt.get("latest_event_id") or receipt.get("event_id")
+    if latest_event_id is None:
+        return None, receipt
+    if not isinstance(latest_event_id, str) or not latest_event_id:
+        raise _maintenance_error(
+            "MAINTAIN_EVENT_COLLISION",
+            "singleton BP receipt has an invalid latest event identity",
+            hash_type="event_sha256",
+            conflict_object=RECEIPT_OUTPUT,
+            expected="non-empty event ID",
+            actual=str(latest_event_id),
+            retryable=False,
+            recovery_action="restore the trusted compatibility receipt and immutable event",
+        )
+    event = verify_event_chain(
+        root,
+        event_root=EVENT_ROOT,
+        latest_event_id=latest_event_id,
+        event_receipt_root=EVENT_ROOT,
+    )
+    expected_ref = f"{EVENT_ROOT}/{latest_event_id}.yaml"
+    if receipt.get("event_ref") not in {None, expected_ref}:
+        raise _maintenance_error(
+            "MAINTAIN_EVENT_COLLISION",
+            "singleton BP receipt points at the wrong immutable event path",
+            hash_type="event_sha256",
+            conflict_object=RECEIPT_OUTPUT,
+            expected=expected_ref,
+            actual=str(receipt.get("event_ref")),
+            retryable=False,
+            recovery_action="restore the compatibility receipt from the immutable event",
+        )
+    return event, receipt
+
+
+def _same_maintenance_intent(
+    event: dict[str, Any] | None,
+    *,
+    task_id: str,
+    review_range: str,
+    reviewed_at: str,
+    actor: str,
+    reason: str,
+    decision: str,
+    evidence: list[dict[str, str]],
+    after: dict[str, str],
+    reviewed_paths: list[str],
+    affected_ids: list[str],
+    validations: list[str],
+    blockers: list[str],
+) -> bool:
+    if event is None:
+        return False
+    return (
+        event.get("task_id") == task_id
+        and event.get("review_range") == review_range
+        and event.get("reviewed_at") == reviewed_at
+        and event.get("actor") == actor
+        and event.get("reason") == reason
+        and (
+            event.get("decision") == decision
+            # The root derives ``changed`` from the pre-commit target bytes.
+            # On an exact retry those bytes are now current, so the derived
+            # result becomes ``already_current`` even though the business
+            # intent is identical.  Replay the first result instead of
+            # appending a duplicate provenance event.
+            or (event.get("decision"), decision) == ("changed", "already_current")
+        )
+        and event.get("evidence") == evidence
+        and isinstance(event.get("after"), dict)
+        and all(event["after"].get(key) == value for key, value in after.items())
+        and event.get("reviewed_paths") == sorted(set(reviewed_paths))
+        and event.get("affected_stable_ids") == sorted(set(affected_ids))
+        and event.get("validations") == sorted(set(validations))
+        and event.get("blockers") == sorted(set(blockers))
+    )
+
+
+def _ensure_immutable_event_receipt(
+    root: Path, *, relative: str, payload: bytes,
+) -> None:
+    target, _ = project_path(root, relative, (EVENT_ROOT,))
+    if not target.is_file():
+        return
+    current = target.read_bytes()
+    if current != payload:
+        raise _maintenance_error(
+            "MAINTAIN_EVENT_COLLISION",
+            "existing immutable BP event receipt has a different canonical payload",
+            hash_type="event_receipt_sha256",
+            conflict_object=relative,
+            expected=_bytes_sha256(payload),
+            actual=_bytes_sha256(current),
+            retryable=False,
+            recovery_action="preserve the existing event receipt and investigate the intent collision",
+        )
+
+
+def plan_bp_maintenance(
+    project_root: Path,
+    *,
+    task_id: str,
+    review_range: str,
+    reviewed_at: str,
+    actor: str,
+    decision: str,
+    reviewed_paths: list[str],
+    affected_ids: list[str],
+    changed_outputs: list[str],
+    validations: list[str],
+    evidence: list[str],
+    reason: str,
+    blockers: list[str],
+    allow_rebind: bool = False,
+    allow_takeover: bool = False,
+) -> dict[str, Any]:
+    """Build one BP-owned payload set for root collection or atomic BP-only commit."""
+
+    if not actor.strip():
+        raise ContractError("actor must be non-empty")
+    iso_time(reviewed_at, "reviewed_at")
+    for index, value in enumerate(reviewed_paths):
+        safe_relative(value, f"reviewed_paths[{index}]")
+        if value.startswith(".trellis/") and value != MANUAL_OUTPUT:
+            raise ContractError("BP maintenance must not own Trellis files")
+    for index, value in enumerate(changed_outputs):
+        safe_relative(value, f"changed_outputs[{index}]")
+        if value != MANUAL_OUTPUT and value != "outputs/bp" and not value.startswith("outputs/bp/"):
+            raise ContractError("changed_outputs must stay under outputs/bp or name the canonical BP guide")
+    root = project_root.resolve()
+    source_read_set = _source_read_set(root)
+    publish_files, document = build_publish_outputs(root)
+    observed_source_read_set = _source_read_set(root)
+    if observed_source_read_set != source_read_set:
+        raise _maintenance_error(
+            "MAINTAIN_EVIDENCE_DRIFT",
+            "BP working sources changed while planning maintenance",
+            hash_type="facts_sha256",
+            conflict_object="outputs/bp/10_working",
+            expected=digest(source_read_set),
+            actual=digest(observed_source_read_set),
+            retryable=True,
+            recovery_action="rerun the BP maintenance dry-run from current working sources",
+        )
+    blueprint_path, _ = project_path(root, BLUEPRINT_OUTPUT, ("outputs/bp",))
+    guide_path, _ = project_path(root, MANUAL_OUTPUT, (".trellis/spec/guides/product",))
+    candidate_bindings = blueprint_artifact_bindings(
+        document, publish_files[blueprint_path], publish_files[guide_path]
+    )
+    previous_event, _ = _load_previous_event(root)
+    before_bindings, trusted_current, raw_current = _current_artifact_state(
+        root, allow_takeover=allow_takeover
+    )
+    if previous_event is not None and trusted_current:
+        previous_after = previous_event.get("after")
+        if not isinstance(previous_after, dict):
+            raise _maintenance_error(
+                "MAINTAIN_TAKEOVER_REQUIRED",
+                "prior BP event has no trusted after-state",
+                hash_type="event_sha256",
+                conflict_object=str(previous_event.get("event_id")),
+                expected="layered after-state",
+                actual=None,
+                retryable=False,
+                recovery_action="perform an explicit takeover after reviewing the immutable history",
+            )
+        for hash_type in ("authority_sha256", "facts_sha256", "artifact_sha256"):
+            if previous_after.get(hash_type) != before_bindings.get(hash_type):
+                code = "MAINTAIN_REBIND_REQUIRED" if hash_type == "authority_sha256" else (
+                    "MAINTAIN_CONTENT_CONFLICT" if hash_type == "artifact_sha256" else "MAINTAIN_EVIDENCE_DRIFT"
+                )
+                raise _maintenance_error(
+                    code,
+                    "current BP artifacts do not match the immutable event chain tip",
+                    hash_type=hash_type,
+                    conflict_object=SUBJECT_ID,
+                    expected=str(previous_after.get(hash_type)) if previous_after.get(hash_type) is not None else None,
+                    actual=str(before_bindings.get(hash_type)) if before_bindings.get(hash_type) is not None else None,
+                    retryable=code == "MAINTAIN_CONTENT_CONFLICT",
+                    recovery_action="restore the event-bound artifacts or run the explicit recovery classification",
+                )
+
+    event_evidence = [{"ref": value} for value in sorted(set(evidence))]
+    if _same_maintenance_intent(
+        previous_event,
+        task_id=task_id,
+        review_range=review_range,
+        reviewed_at=reviewed_at,
+        actor=actor.strip(),
+        reason=reason.strip(),
+        decision=decision,
+        evidence=event_evidence,
+        after=candidate_bindings,
+        reviewed_paths=reviewed_paths,
+        affected_ids=affected_ids,
+        validations=validations,
+        blockers=blockers,
+    ):
+        event = previous_event
+        decision = str(event.get("decision", decision))
+        event_path = f"{EVENT_ROOT}/{event['event_id']}.yaml"
+        event_payload = canonical_bytes(event)
+    else:
+        if raw_current["blueprint"] is None and raw_current["guide"] is None:
+            event_type = "initial-publish"
+        elif trusted_current and before_bindings.get("authority_sha256") != candidate_bindings["authority_sha256"]:
+            if not allow_rebind:
+                raise _maintenance_error(
+                    "MAINTAIN_REBIND_REQUIRED",
+                    "BP owner, subject, or scope identity changed",
+                    hash_type="authority_sha256",
+                    conflict_object=SUBJECT_ID,
+                    expected=str(before_bindings.get("authority_sha256")),
+                    actual=candidate_bindings["authority_sha256"],
+                    retryable=False,
+                    recovery_action="review the authority change, then rerun with --rebind, --actor, and --reason",
+                )
+            event_type = "rebind"
+        elif not trusted_current:
+            event_type = "takeover"
+        elif previous_event is None:
+            event_type = "legacy-baseline-observed"
+        elif before_bindings.get("facts_sha256") != candidate_bindings["facts_sha256"]:
+            event_type = "facts-changed"
+        else:
+            event_type = "provenance-advance"
+
+        publish_changes = [
+            relative
+            for path, relative in ((blueprint_path, BLUEPRINT_OUTPUT), (guide_path, MANUAL_OUTPUT))
+            if _path_sha256(path) != _bytes_sha256(publish_files[path])
+        ]
+        unsupported_claims = sorted(set(changed_outputs) - set(publish_changes))
+        if unsupported_claims:
+            raise ContractError(
+                "changed_outputs are not changed payloads in the combined BP plan: "
+                + ", ".join(unsupported_claims)
+            )
+        all_changed_outputs = sorted(set(changed_outputs) | set(publish_changes))
+        if decision in {"already_current", "no_relevant_impact"} and all_changed_outputs:
+            raise ContractError(f"{decision} maintenance plan has changed BP outputs")
+        if decision == "changed" and not all_changed_outputs:
+            raise ContractError("changed maintenance plan requires changed_outputs")
+        provenance = {
+            "task_id": task_id,
+            "review_range": review_range,
+            "actor": actor.strip(),
+            "reason": reason.strip(),
+            "evidence": event_evidence,
+        }
+        provenance_sha256 = digest(provenance)
+        before = dict(before_bindings)
+        before["provenance_sha256"] = (
+            previous_event.get("provenance_sha256") if previous_event is not None else None
+        )
+        after: dict[str, str | None] = dict(candidate_bindings)
+        after["provenance_sha256"] = provenance_sha256
+        event = build_maintenance_event(
+            component_id="what-bp-should-do",
+            subject_id=SUBJECT_ID,
+            previous_event_id=previous_event.get("event_id") if previous_event is not None else None,
+            task_id=task_id,
+            review_range=review_range,
+            actor=actor.strip(),
+            reason=reason.strip(),
+            maintained_at=reviewed_at,
+            event_type=event_type,
+            before=before,
+            after=after,
+            evidence=event_evidence,
+            changed_outputs=all_changed_outputs,
+            compatibility_view=RECEIPT_OUTPUT,
+        )
+        event.update({
+            "reviewed_at": reviewed_at,
+            "decision": decision,
+            "reviewed_paths": sorted(set(reviewed_paths)),
+            "affected_stable_ids": sorted(set(affected_ids)),
+            "validations": sorted(set(validations)),
+            "blockers": sorted(set(blockers)),
+        })
+        unsigned = dict(event)
+        unsigned.pop("event_id", None)
+        event["event_id"] = maintenance_event_id(unsigned)
+        event_path, event_payload, _ = ensure_immutable_event(
+            root, event_root=EVENT_ROOT, event=event
+        )
+
+    current = dict(event["after"])
+    receipt = build_maintenance_receipt(
+        task_id=task_id,
+        review_range=review_range,
+        reviewed_at=reviewed_at,
+        actor=actor.strip(),
+        decision=decision,
+        reviewed_paths=reviewed_paths,
+        affected_ids=affected_ids,
+        changed_outputs=list(event.get("changed_outputs", [])),
+        validations=validations,
+        evidence=evidence,
+        reason=reason,
+        blockers=blockers,
+        subject_id=SUBJECT_ID,
+        event_type=str(event["event_type"]),
+        event_id=str(event["event_id"]),
+        event_ref=event_path,
+        event_sha256=_bytes_sha256(event_payload),
+        previous_event_id=event.get("previous_event_id"),
+        before_bindings=dict(event["before"]),
+        current_bindings=current,
+        provenance_sha256=str(event["provenance_sha256"]),
+    )
+    event_receipt = deepcopy(receipt)
+    event_receipt.update({
+        "document_type": "bp-maintenance-event-receipt",
+        "compatibility_view": RECEIPT_OUTPUT,
+        "immutable": True,
+    })
+    event_receipt_path = f"{EVENT_ROOT}/{event['event_id']}.receipt.yaml"
+    event_receipt_payload = canonical_bytes(event_receipt)
+    _ensure_immutable_event_receipt(
+        root, relative=event_receipt_path, payload=event_receipt_payload
+    )
+    receipt.update({
+        "event_receipt_ref": event_receipt_path,
+        "event_receipt_sha256": _bytes_sha256(event_receipt_payload),
+    })
+    receipt_path, _ = project_path(root, RECEIPT_OUTPUT, ("outputs/bp",))
+    receipt_payload = canonical_bytes(receipt)
+    files = {
+        **publish_files,
+        project_path(root, event_path, ("outputs/bp",))[0]: event_payload,
+        project_path(root, event_receipt_path, ("outputs/bp",))[0]: event_receipt_payload,
+        receipt_path: receipt_payload,
+    }
+    target_expected_sha256 = {path: _path_sha256(path) for path in files}
+    expected_sha256 = dict(target_expected_sha256)
+    expected_sha256.update({root / relative: value for relative, value in source_read_set.items()})
+    read_set_sha256: dict[str, str | None] = dict(source_read_set)
+    for path, expected in target_expected_sha256.items():
+        read_set_sha256[path.relative_to(root).as_posix()] = expected
+    payloads = {path.relative_to(root).as_posix(): payload for path, payload in files.items()}
+    return {
+        "payloads": payloads,
+        "files": files,
+        "expected_sha256": expected_sha256,
+        "read_set_sha256": read_set_sha256,
+        "event": event,
+        "event_path": event_path,
+        "event_payload": event_payload,
+        "event_receipt": event_receipt,
+        "event_receipt_path": event_receipt_path,
+        "event_receipt_payload": event_receipt_payload,
+        "compatibility_receipt": receipt,
+        "receipt_path": RECEIPT_OUTPUT,
+        "receipt_payload": receipt_payload,
+        "bindings": current,
+    }
+
+
+def atomic_write_set(
+    files: dict[Path, bytes],
+    *,
+    protect_generated: bool = True,
+    expected_sha256: dict[Path, str | None] | None = None,
+) -> list[str]:
     if not files:
         return []
     common = Path(os.path.commonpath([str(path.parent) for path in files]))
     common.mkdir(parents=True, exist_ok=True)
+    for path, expected in sorted((expected_sha256 or {}).items(), key=lambda item: str(item[0])):
+        actual = _path_sha256(path)
+        if actual != expected:
+            raise _maintenance_error(
+                "MAINTAIN_CONTENT_CONFLICT",
+                f"BP maintenance target changed after planning: {path}",
+                hash_type="artifact_sha256",
+                conflict_object=str(path),
+                expected=expected,
+                actual=actual,
+                retryable=True,
+                recovery_action="rerun the BP maintenance dry-run against current bytes",
+            )
     if protect_generated:
         for path in files:
             if not path.exists():
@@ -762,7 +1324,12 @@ def resolve_delta_output(project_root: Path, relative: str, delta_id: str) -> tu
 def build_maintenance_receipt(
     *, task_id: str, review_range: str, reviewed_at: str, decision: str, reviewed_paths: list[str],
     affected_ids: list[str], changed_outputs: list[str], validations: list[str], evidence: list[str],
-    reason: str, blockers: list[str],
+    reason: str, blockers: list[str], actor: str | None = None, subject_id: str | None = None,
+    event_type: str | None = None, event_id: str | None = None, event_ref: str | None = None,
+    event_sha256: str | None = None, previous_event_id: str | None = None,
+    before_bindings: dict[str, str | None] | None = None,
+    current_bindings: dict[str, str | None] | None = None,
+    provenance_sha256: str | None = None,
 ) -> dict[str, Any]:
     if not task_id.strip() or not review_range.strip() or not reason.strip():
         raise ContractError("task_id, review_range and reason must be non-empty")
@@ -784,7 +1351,7 @@ def build_maintenance_receipt(
         raise ContractError("blocked maintenance receipt requires blockers and evidence")
     if decision in {"already_current", "no_relevant_impact"} and changed_outputs:
         raise ContractError(f"{decision} receipt must not claim changed_outputs")
-    return {
+    receipt = {
         "schema_version": 1,
         "document_type": "bp-maintenance-receipt",
         "component_id": "what-bp-should-do",
@@ -801,3 +1368,45 @@ def build_maintenance_receipt(
         "reason": reason,
         "blockers": sorted(set(blockers)),
     }
+    event_fields = (event_id, event_ref, event_sha256, subject_id, event_type, current_bindings)
+    if any(value is not None for value in event_fields):
+        if not all(value is not None for value in event_fields):
+            raise ContractError("event-aware BP receipt requires event identity, subject, type and current bindings")
+        if actor is None or not actor.strip():
+            raise ContractError("event-aware BP receipt requires actor")
+        if not isinstance(current_bindings, dict):
+            raise ContractError("event-aware BP receipt requires current bindings")
+        for field in (
+            "authority_sha256", "facts_sha256", "artifact_sha256",
+            "blueprint_artifact_sha256", "guide_source_sha256", "guide_body_sha256",
+            "guide_artifact_sha256", "provenance_sha256",
+        ):
+            value = current_bindings.get(field)
+            if not isinstance(value, str) or not SHA256_RE.fullmatch(value):
+                raise ContractError(f"current bindings require {field}")
+        if not isinstance(event_sha256, str) or not SHA256_RE.fullmatch(event_sha256):
+            raise ContractError("event_sha256 must be lowercase SHA-256")
+        receipt.update({
+            "subject_id": subject_id,
+            "actor": actor.strip(),
+            "event_type": event_type,
+            "event_id": event_id,
+            "latest_event_id": event_id,
+            "event_ref": event_ref,
+            "event_sha256": event_sha256,
+            "previous_event_id": previous_event_id,
+            "authority_sha256": current_bindings["authority_sha256"],
+            "facts_sha256": current_bindings["facts_sha256"],
+            "artifact_sha256": current_bindings["artifact_sha256"],
+            "provenance_sha256": provenance_sha256 or current_bindings["provenance_sha256"],
+            "hashes": {
+                "authority_sha256": current_bindings["authority_sha256"],
+                "facts_sha256": current_bindings["facts_sha256"],
+                "artifact_sha256": current_bindings["artifact_sha256"],
+                "provenance_sha256": provenance_sha256 or current_bindings["provenance_sha256"],
+            },
+            "before": dict(before_bindings or {}),
+            "after": dict(current_bindings),
+            "current_artifact_bindings": dict(current_bindings),
+        })
+    return receipt

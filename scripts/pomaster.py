@@ -8,13 +8,17 @@ import hashlib
 import json
 import re
 import sys
+from copy import deepcopy
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 FRONTEND_SCRIPTS = PACKAGE_ROOT / "components/what-frontend-coding-should-do/scripts"
 BACKEND_SCRIPTS = PACKAGE_ROOT / "components/what-backend-coding-should-do/scripts"
+BP_SCRIPTS = PACKAGE_ROOT / "components/what-bp-should-do/original/scripts"
 sys.path.insert(0, str(FRONTEND_SCRIPTS))
+sys.path.insert(0, str(BP_SCRIPTS))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from delivery_truth_contract import (  # noqa: E402
@@ -59,16 +63,55 @@ from compile_frontend_page_spec import (  # noqa: E402
     PageSpecError,
     scaffold_page_spec,
 )
+from scan_frontend_implementation import (  # noqa: E402
+    SIDECAR_NAMES as FRONTEND_SIDECAR_NAMES,
+    ScanError as FrontendScanError,
+    load_object as load_frontend_object,
+    load_sidecars as load_frontend_sidecars,
+    compute_sidecar_digest,
+    scan_repository as scan_frontend_repository,
+)
+from reconcile_frontend_verification import (  # noqa: E402
+    ReconcileError as FrontendReconcileError,
+    reconcile as reconcile_frontend_verification,
+)
+from scan_ui_content_truth import (  # noqa: E402
+    OUTPUT_PATH as CONTENT_TRUTH_PATH,
+    _evidence_projection as content_evidence_projection,
+    build_document as build_content_truth_document,
+)
+from compile_frontend_anatomy import (  # noqa: E402
+    RECEIPT_ROOT as FRONTEND_ANATOMY_RECEIPT_ROOT,
+    AnatomyV3Error,
+    build_candidate_from_overlay as build_frontend_anatomy_from_overlay,
+    plan_anatomy_apply,
+    receipt_document as frontend_anatomy_receipt_document,
+)
 from frontend_backend_contract import validate_backend_response  # noqa: E402
-from manage_frontend_lifecycle import LifecycleError, closeout as lifecycle_closeout  # noqa: E402
+from manage_frontend_lifecycle import (  # noqa: E402
+    LifecycleError,
+    closeout as lifecycle_closeout,
+    reconcile as lifecycle_reconcile,
+)
 from pomaster_transaction import (  # noqa: E402
     JOURNAL_ROOT,
     STATE_PATH,
+    MaintenanceError,
     TransactionError,
     active_journals,
+    build_maintenance_event,
     canonical,
+    classify_maintenance_admission,
     commit,
+    ensure_immutable_event,
+    event_id,
     recover,
+    sha256,
+    verify_event_chain,
+)
+from aggregate_maintenance_receipts import (  # noqa: E402
+    FIXED_COMPONENT_IDS,
+    aggregate as aggregate_maintenance_receipts,
 )
 from compile_indexes import (  # noqa: E402
     IndexCompiler,
@@ -84,11 +127,34 @@ import code_check  # noqa: E402
 sys.path.insert(0, str(BACKEND_SCRIPTS))
 from manage_backend_lifecycle import (  # noqa: E402
     BackendLifecycleError,
+    evaluate_backend_gates,
     execute_backend_command,
+    plan_backend_command,
+)
+from bp_contract import (  # noqa: E402
+    BLUEPRINT_OUTPUT as BP_BLUEPRINT_OUTPUT,
+    MANUAL_OUTPUT as BP_MANUAL_OUTPUT,
+    ContractError as BpContractError,
+    build_publish_outputs as build_bp_publish_outputs,
+    plan_bp_maintenance,
 )
 
 
 TASK_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+PRODUCT_SOURCE_SUFFIXES = frozenset({
+    ".c", ".cc", ".cpp", ".cs", ".css", ".go", ".graphql", ".h", ".hpp",
+    ".html", ".java", ".js", ".jsx", ".kt", ".kts", ".less", ".php",
+    ".proto", ".prisma", ".ps1", ".py", ".rb", ".rs", ".scss", ".sh",
+    ".sql", ".svelte", ".ts", ".tsx", ".vue",
+})
+PRODUCT_SOURCE_ROOTS = frozenset({
+    "api", "app", "apps", "backend", "client", "components", "database", "db",
+    "frontend", "migrations", "packages", "pages", "routes", "server", "services",
+    "src", "test", "tests", "ui", "web",
+})
+PRODUCT_SOURCE_FILENAMES = frozenset({
+    "package.json", "pyproject.toml", "requirements.txt", "tsconfig.json",
+})
 
 
 def _configure_utf8_console() -> None:
@@ -112,6 +178,46 @@ BACKEND_RESPONSE_MARKDOWN_PATH = "outputs/handoffs/backend-to-frontend/BACKEND-T
 BACKEND_RESPONSE_RECEIPTS_ROOT = "outputs/handoffs/backend-to-frontend/sync-receipts"
 LIFECYCLE_PATH = "outputs/frontend/10_planned/00_lifecycle.yaml"
 MAINTENANCE_RECEIPT_ROOT = "outputs/frontend/20_verified/receipts"
+FRONTEND_EVENT_ROOT = "outputs/frontend/20_verified/maintenance-events"
+FRONTEND_ANATOMY_PATH = ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md"
+ROOT_EVENT_ROOT = "outputs/audit/maintenance-events"
+ROOT_MAINTENANCE_STATE = "outputs/audit/maintenance-current-state.yaml"
+FRONTEND_SUBJECT_ID = "frontend-delivery-current-state"
+FRONTEND_FACT_FIELDS: dict[str, tuple[str, ...]] = {
+    "00_verification-snapshot.yaml": (
+        "schema_version", "document_type", "blueprint_sha256",
+        "repository_tree_digest", "evidence_state", "counts",
+        "verified_module_ids", "module_results",
+    ),
+    "01_code-anatomy.yaml": (
+        "schema_version", "document_type", "blueprint_sha256",
+        "repository_tree_digest", "modules", "coordinates", "routes",
+    ),
+    "02_runtime-build-map.yaml": (
+        "schema_version", "document_type", "blueprint_sha256",
+        "repository_tree_digest", "entries",
+    ),
+    "03_api-integration-map.yaml": (
+        "schema_version", "document_type", "blueprint_sha256",
+        "repository_tree_digest", "operations",
+    ),
+    "04_test-acceptance-map.yaml": (
+        "schema_version", "document_type", "blueprint_sha256",
+        "repository_tree_digest", "acceptances",
+    ),
+    "05_traceability-impact-graph.yaml": (
+        "schema_version", "document_type", "blueprint_sha256",
+        "repository_tree_digest", "nodes", "edges",
+    ),
+    "06_drift-register.yaml": (
+        "schema_version", "document_type", "blueprint_sha256",
+        "repository_tree_digest", "items",
+    ),
+    "07_ui-content-truth-map.yaml": (
+        "schema_version", "document_type", "blueprint_sha256",
+        "extractor_profile", "coverage", "items", "blockers", "evidence_state",
+    ),
+}
 
 
 class PomasterError(ValueError):
@@ -160,6 +266,8 @@ def _current_matrix_projection(root: Path, overlay: dict[str, bytes]) -> tuple[d
 
 def _current_handoff_projection(
     root: Path, task_id: str, review_range: str, matrix: dict[str, Any] | None,
+    *,
+    allow_stale: bool = False,
 ) -> tuple[dict[str, Any] | None, dict[str, bytes], str | None]:
     outputs = {
         DEFAULT_CONTRACT: b"",
@@ -206,11 +314,11 @@ def _current_handoff_projection(
         _current_openapi, openapi_bytes = _load_optional(root, DEFAULT_OPENAPI)
         _current_markdown_path = root.joinpath(*Path(DEFAULT_MARKDOWN).parts)
         markdown_bytes = _current_markdown_path.read_bytes() if _current_markdown_path.is_file() else None
-        if current_contract != contract or contract_bytes != contract_payload:
+        if not allow_stale and (current_contract != contract or contract_bytes != contract_payload):
             raise PomasterError("frontend backend proposal is stale against current source bundle")
-        if openapi_bytes != openapi_payload:
+        if not allow_stale and openapi_bytes != openapi_payload:
             raise PomasterError("candidate OpenAPI is stale against current source bundle")
-        if markdown_bytes != markdown_payload:
+        if not allow_stale and markdown_bytes != markdown_payload:
             raise PomasterError("frontend-to-backend Markdown is stale against current source bundle")
         return contract, outputs, None if not blockers else "; ".join(item["message"] for item in blockers)
     except (DeliveryTruthError, PomasterError, OSError, UnicodeError, ValueError, KeyError) as exc:
@@ -298,9 +406,1428 @@ def _condition(
     }
 
 
+def _payload_binding(
+    root: Path,
+    relative: str,
+    overlay: dict[str, bytes],
+) -> dict[str, str] | None:
+    payload = overlay.get(relative)
+    path = root.joinpath(*Path(relative).parts)
+    if payload is None and path.is_file():
+        payload = path.read_bytes()
+    if payload is None:
+        return None
+    return {"path": relative, "sha256": digest_bytes(payload)}
+
+
+def _layer_digest(bindings: list[dict[str, str]]) -> str:
+    # read_sha256/projection describe the evidence transport.  A layer hash is
+    # deliberately only the stable semantic path -> digest mapping.
+    projected = [
+        {"path": item["path"], "sha256": item["sha256"]}
+        for item in bindings
+    ]
+    return digest_value(sorted(projected, key=lambda item: item["path"]))
+
+
+FRONTEND_ARTIFACT_PROVENANCE_KEYS = frozenset({
+    "task_id",
+    "review_range",
+    "repository_revision",
+    "verified_at",
+})
+
+
+def _without_artifact_provenance(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {
+            key: _without_artifact_provenance(item)
+            for key, item in value.items()
+            if key not in FRONTEND_ARTIFACT_PROVENANCE_KEYS
+        }
+    if isinstance(value, list):
+        return [_without_artifact_provenance(item) for item in value]
+    return value
+
+
+def _semantic_frontend_artifact_binding(
+    root: Path,
+    relative: str,
+    overlay: dict[str, bytes],
+) -> dict[str, str] | None:
+    raw = overlay.get(relative)
+    path = root.joinpath(*Path(relative).parts)
+    if raw is None and path.is_file():
+        raw = path.read_bytes()
+    if raw is None:
+        return None
+    if relative.endswith((".yaml", ".json")):
+        try:
+            value = json.loads(raw.decode("utf-8"))
+        except (UnicodeError, json.JSONDecodeError) as exc:
+            raise MaintenanceError(
+                "MAINTAIN_EVIDENCE_DRIFT",
+                "frontend deterministic artifact is unreadable",
+                hash_type="artifact_sha256",
+                conflict_object=relative,
+                actual=str(exc),
+                retryable=False,
+                recovery_action="recompile the deterministic Frontend artifact",
+            ) from exc
+        semantic_sha = digest_value(_without_artifact_provenance(value))
+    else:
+        try:
+            text_value = raw.decode("utf-8")
+        except UnicodeError as exc:
+            raise MaintenanceError(
+                "MAINTAIN_EVIDENCE_DRIFT",
+                "frontend deterministic Markdown artifact is not UTF-8",
+                hash_type="artifact_sha256",
+                conflict_object=relative,
+                actual=str(exc),
+                retryable=False,
+                recovery_action="recompile the deterministic Frontend artifact",
+            ) from exc
+        text_value = re.sub(
+            r"<!-- (?:(?:Sources|Body)-SHA256|Source-Digest): [0-9a-f]{64} -->\r?\n?",
+            "",
+            text_value,
+        )
+        provenance_values: dict[str, str] = {}
+        for source_relative in (
+            "outputs/frontend/20_verified/00_verification-snapshot.yaml",
+            DEFAULT_CONTRACT,
+        ):
+            document, _payload = _read_overlay_json(root, source_relative, overlay)
+            if not isinstance(document, dict):
+                continue
+            for key in FRONTEND_ARTIFACT_PROVENANCE_KEYS:
+                candidate = document.get(key)
+                if isinstance(candidate, str) and candidate:
+                    provenance_values[candidate] = key
+        for candidate in sorted(provenance_values, key=len, reverse=True):
+            text_value = text_value.replace(candidate, f"<{provenance_values[candidate]}>")
+        semantic_sha = digest_bytes(text_value.encode("utf-8"))
+    return {
+        "path": relative,
+        "sha256": semantic_sha,
+        "read_sha256": digest_bytes(raw),
+        "projection": "frontend-artifact-without-event-provenance-v1",
+    }
+
+
+def _semantic_frontend_fact_binding(
+    root: Path,
+    relative: str,
+    overlay: dict[str, bytes],
+) -> dict[str, str] | None:
+    payload = overlay.get(relative)
+    path = root.joinpath(*Path(relative).parts)
+    if payload is None and path.is_file():
+        payload = path.read_bytes()
+    if payload is None:
+        return None
+    try:
+        document = json.loads(payload.decode("utf-8"))
+    except (UnicodeError, json.JSONDecodeError) as exc:
+        raise MaintenanceError(
+            "MAINTAIN_EVIDENCE_DRIFT",
+            "frontend verified fact is not canonical JSON-compatible YAML",
+            hash_type="facts_sha256",
+            conflict_object=relative,
+            actual=str(exc),
+            retryable=False,
+            recovery_action="regenerate and reconcile the verified frontend sidecars",
+        ) from exc
+    if not isinstance(document, dict):
+        raise MaintenanceError(
+            "MAINTAIN_EVIDENCE_DRIFT",
+            "frontend verified fact root must be an object",
+            hash_type="facts_sha256",
+            conflict_object=relative,
+            retryable=False,
+            recovery_action="regenerate and reconcile the verified frontend sidecars",
+        )
+    fields = FRONTEND_FACT_FIELDS[Path(relative).name]
+    projection = {field: document[field] for field in fields if field in document}
+    return {
+        "path": relative,
+        "sha256": digest_value(projection),
+        "read_sha256": digest_bytes(payload),
+        "projection": "frontend-verified-facts-v1",
+    }
+
+
+def _validate_frontend_fact_documents(
+    root: Path,
+    overlay: dict[str, bytes],
+    facts_paths: tuple[str, ...],
+    *,
+    require_content_truth: bool = True,
+) -> None:
+    documents: dict[str, dict[str, Any]] = {}
+    for relative in facts_paths:
+        document, payload = _read_overlay_json(root, relative, overlay)
+        if document is not None and payload is not None:
+            documents[Path(relative).name] = document
+    if not documents:
+        return
+    required = {"00_verification-snapshot.yaml", *FRONTEND_SIDECAR_NAMES}
+    if require_content_truth:
+        required.add("07_ui-content-truth-map.yaml")
+    missing = sorted(required - set(documents))
+    if missing:
+        raise MaintenanceError(
+            "MAINTAIN_EVIDENCE_DRIFT",
+            "frontend verified sidecar set is incomplete",
+            hash_type="facts_sha256",
+            conflict_object="outputs/frontend/20_verified",
+            expected=", ".join(sorted(required)),
+            actual=", ".join(missing),
+            retryable=False,
+            recovery_action="run the complete scan and reconciliation flow before maintenance",
+        )
+    snapshot = documents["00_verification-snapshot.yaml"]
+    sidecars = {name: documents[name] for name in FRONTEND_SIDECAR_NAMES}
+    actual_source_digest = compute_sidecar_digest(sidecars)
+    if (
+        snapshot.get("evidence_state") != "verified"
+        or snapshot.get("source_digest") != actual_source_digest
+    ):
+        raise MaintenanceError(
+            "MAINTAIN_EVIDENCE_DRIFT",
+            "frontend verification snapshot is not verified against the exact sidecar bytes",
+            hash_type="facts_sha256",
+            conflict_object="outputs/frontend/20_verified/00_verification-snapshot.yaml",
+            expected=actual_source_digest,
+            actual=str(snapshot.get("source_digest")),
+            retryable=False,
+            recovery_action="reconcile the current scan with explicit verification evidence",
+        )
+
+    stack: list[Any] = list(sidecars.values())
+    while stack:
+        value = stack.pop()
+        if isinstance(value, list):
+            stack.extend(value)
+            continue
+        if not isinstance(value, dict):
+            continue
+        stack.extend(value.values())
+        relative = value.get("file_path")
+        expected = value.get("file_sha256")
+        if not isinstance(relative, str) or not isinstance(expected, str):
+            continue
+        try:
+            source = root.joinpath(*Path(relative).parts)
+            source.resolve(strict=False).relative_to(root.resolve())
+        except (OSError, ValueError) as exc:
+            raise MaintenanceError(
+                "MAINTAIN_EVIDENCE_DRIFT",
+                "frontend verified file binding escapes the project root",
+                hash_type="facts_sha256",
+                conflict_object=relative,
+                expected=expected,
+                actual=None,
+                retryable=False,
+                recovery_action="regenerate verified sidecars from project-local sources",
+            ) from exc
+        actual = digest_bytes(source.read_bytes()) if source.is_file() else None
+        if actual != expected:
+            raise MaintenanceError(
+                "MAINTAIN_EVIDENCE_DRIFT",
+                "frontend verified file binding is stale",
+                hash_type="facts_sha256",
+                conflict_object=relative,
+                expected=expected,
+                actual=actual,
+                retryable=False,
+                recovery_action="rerun scan and reconcile before maintenance",
+            )
+    content_truth = documents.get("07_ui-content-truth-map.yaml")
+    if content_truth is not None and (
+        content_truth.get("evidence_state") != "verified"
+        or content_truth.get("coverage", {}).get("coverage_state") != "complete"
+        or content_truth.get("blockers")
+    ):
+        raise MaintenanceError(
+            "MAINTAIN_EVIDENCE_DRIFT",
+            "frontend UI content truth evidence is incomplete",
+            hash_type="facts_sha256",
+            conflict_object="outputs/frontend/20_verified/07_ui-content-truth-map.yaml",
+            retryable=False,
+            recovery_action="run UI content truth discovery and evidence reconciliation",
+        )
+
+
+def _frontend_implementation_origin(
+    root: Path,
+    overlay: dict[str, bytes],
+    *,
+    allow_takeover: bool,
+) -> tuple[str | None, list[dict[str, str]]]:
+    lifecycle, _payload = _read_overlay_json(root, LIFECYCLE_PATH, overlay)
+    authorization = (
+        lifecycle.get("implementation_authorization")
+        if isinstance(lifecycle, dict)
+        else None
+    )
+    origin_task = authorization.get("task_id") if isinstance(authorization, dict) else None
+    binding = authorization.get("p2_receipt") if isinstance(authorization, dict) else None
+    receipt_ref = binding.get("receipt_ref") if isinstance(binding, dict) else None
+    if not isinstance(origin_task, str) or not TASK_ID_RE.fullmatch(origin_task):
+        if allow_takeover:
+            return None, []
+        raise MaintenanceError(
+            "MAINTAIN_TAKEOVER_REQUIRED",
+            "frontend implementation origin is missing or untrusted",
+            hash_type="authority_sha256",
+            conflict_object=LIFECYCLE_PATH,
+            expected="authorized implementation origin",
+            actual=str(origin_task) if origin_task is not None else None,
+            retryable=False,
+            recovery_action="run takeover as a separate dry-run-first action with actor and reason",
+        )
+    actual_ref = (
+        receipt_ref
+        if isinstance(receipt_ref, str) and receipt_ref
+        else f"outputs/frontend/10_planned/authorizations/{origin_task}.p2.yaml"
+    )
+    if not actual_ref.startswith("outputs/frontend/10_planned/authorizations/"):
+        raise MaintenanceError(
+            "MAINTAIN_TAKEOVER_REQUIRED",
+            "frontend implementation origin receipt path is outside the authority root",
+            hash_type="authority_sha256",
+            conflict_object=actual_ref,
+            expected="outputs/frontend/10_planned/authorizations/<task>.p2.yaml",
+            actual=actual_ref,
+            retryable=False,
+            recovery_action="restore the exact origin receipt or run explicit takeover",
+        )
+    receipt, receipt_payload = _read_overlay_json(root, actual_ref, overlay)
+    expected_receipt_sha = binding.get("sha256") if isinstance(binding, dict) else None
+    actual_receipt_sha = digest_bytes(receipt_payload) if receipt_payload is not None else None
+    if (
+        receipt is None
+        or receipt_payload is None
+        or receipt.get("task_id") != origin_task
+        or receipt_payload != pretty_bytes(receipt)
+        or expected_receipt_sha != actual_receipt_sha
+    ):
+        if allow_takeover:
+            return origin_task, []
+        raise MaintenanceError(
+            "MAINTAIN_TAKEOVER_REQUIRED",
+            "frontend implementation origin receipt is missing, edited, or unbound",
+            hash_type="authority_sha256",
+            conflict_object=actual_ref,
+            expected=str(expected_receipt_sha) if expected_receipt_sha is not None else None,
+            actual=actual_receipt_sha,
+            retryable=False,
+            recovery_action="restore the exact immutable origin receipt or run explicit takeover",
+        )
+    try:
+        verify_current_p2_authorization(root, origin_task)
+    except DeliveryTruthError as exc:
+        raise MaintenanceError(
+            "MAINTAIN_REBIND_REQUIRED",
+            "frontend implementation authority inputs changed after P2 authorization",
+            hash_type="authority_sha256",
+            conflict_object=actual_ref,
+            expected=actual_receipt_sha,
+            actual=str(exc),
+            retryable=False,
+            recovery_action=(
+                "rebuild confirmation/matrix authority, authorize the intended implementation task, "
+                "then run explicit rebind"
+            ),
+        ) from exc
+    canonical_receipt = receipt_payload
+    return origin_task, [{"path": actual_ref, "sha256": digest_bytes(canonical_receipt)}]
+
+
+def _frontend_hash_bundle(
+    root: Path,
+    overlay: dict[str, bytes],
+    *,
+    allow_takeover: bool = False,
+    require_complete: bool = True,
+) -> tuple[dict[str, str | None], list[dict[str, str]], str | None]:
+    origin_task, origin_bindings = _frontend_implementation_origin(
+        root, overlay, allow_takeover=allow_takeover
+    )
+    authority_paths = (
+        "outputs/frontend/00_input/blueprint-baseline.yaml",
+        MATRIX_PATH,
+        CONFIRMATION_PATH,
+    )
+    facts_paths = (
+        "outputs/frontend/20_verified/00_verification-snapshot.yaml",
+        "outputs/frontend/20_verified/01_code-anatomy.yaml",
+        "outputs/frontend/20_verified/02_runtime-build-map.yaml",
+        "outputs/frontend/20_verified/03_api-integration-map.yaml",
+        "outputs/frontend/20_verified/04_test-acceptance-map.yaml",
+        "outputs/frontend/20_verified/05_traceability-impact-graph.yaml",
+        "outputs/frontend/20_verified/06_drift-register.yaml",
+        "outputs/frontend/20_verified/07_ui-content-truth-map.yaml",
+    )
+    artifact_paths = (
+        ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md",
+        DEFAULT_CONTRACT,
+        DEFAULT_OPENAPI,
+        DEFAULT_MARKDOWN,
+    )
+    _validate_frontend_fact_documents(
+        root,
+        overlay,
+        facts_paths,
+        require_content_truth=require_complete,
+    )
+    authority = [
+        binding
+        for relative in authority_paths
+        if (binding := _payload_binding(root, relative, overlay)) is not None
+    ] + origin_bindings
+    facts = [
+        binding
+        for relative in facts_paths
+        if (binding := _semantic_frontend_fact_binding(root, relative, overlay)) is not None
+    ]
+    lifecycle, _lifecycle_payload = _read_overlay_json(root, LIFECYCLE_PATH, overlay)
+    reconciliation = (
+        lifecycle.get("verification_reconciliation")
+        if isinstance(lifecycle, dict)
+        else None
+    )
+    modules = reconciliation.get("modules", []) if isinstance(reconciliation, dict) else []
+    for module in modules if isinstance(modules, list) else []:
+        evidence_map = module.get("evidence") if isinstance(module, dict) else None
+        if not isinstance(evidence_map, dict):
+            continue
+        for values in evidence_map.values():
+            if not isinstance(values, list):
+                continue
+            for raw in values:
+                candidate = str(raw).split("#", 1)[0]
+                if not candidate or candidate.startswith(("test:", "runtime:", "command:", "browser:")):
+                    continue
+                path = root.joinpath(*Path(candidate).parts)
+                try:
+                    path.resolve(strict=False).relative_to(root.resolve())
+                except (OSError, ValueError):
+                    continue
+                if path.is_file() and not candidate.startswith(("outputs/", ".trellis/")):
+                    facts.append({"path": candidate, "sha256": digest_bytes(path.read_bytes())})
+    artifact_evidence = [
+        binding
+        for relative in artifact_paths
+        if (binding := _payload_binding(root, relative, overlay)) is not None
+    ]
+    artifacts = [
+        binding
+        for relative in artifact_paths
+        if (
+            binding := _semantic_frontend_artifact_binding(
+                root,
+                relative,
+                overlay,
+            )
+        ) is not None
+    ]
+    if not authority and not allow_takeover:
+        raise MaintenanceError(
+            "MAINTAIN_TAKEOVER_REQUIRED",
+            "frontend authority inputs are missing",
+            hash_type="authority_sha256",
+            conflict_object=FRONTEND_SUBJECT_ID,
+            expected="verifiable blueprint, planned authority, and implementation origin",
+            actual=None,
+            retryable=False,
+            recovery_action="restore canonical authority inputs or run explicit takeover",
+        )
+    missing_artifacts = [
+        relative
+        for relative in artifact_paths
+        if _payload_binding(root, relative, overlay) is None
+    ]
+    if (
+        (require_complete and (len(facts) != len(facts_paths) or missing_artifacts))
+        or (not require_complete and (not facts or not artifacts))
+    ):
+        raise MaintenanceError(
+            "MAINTAIN_EVIDENCE_DRIFT",
+            "frontend verified facts or deterministic artifacts are incomplete",
+            hash_type=(
+                "facts_sha256"
+                if not facts or (require_complete and len(facts) != len(facts_paths))
+                else "artifact_sha256"
+            ),
+            conflict_object=FRONTEND_SUBJECT_ID,
+            expected="complete 00-07 verified facts and Anatomy/handoff artifacts",
+            actual=", ".join(missing_artifacts) if missing_artifacts else str(len(facts)),
+            retryable=False,
+            recovery_action="run scan/reconcile and compile the current handoff or Anatomy artifacts",
+        )
+    all_bindings = sorted(
+        {
+            item["path"]: item
+            for item in [*authority, *facts, *artifact_evidence]
+        }.values(),
+        key=lambda item: item["path"],
+    )
+    return {
+        "authority_sha256": _layer_digest(authority),
+        "facts_sha256": _layer_digest(facts),
+        "artifact_sha256": _layer_digest(artifacts),
+    }, all_bindings, origin_task
+
+
+def _load_frontend_event_tip(root: Path) -> tuple[str | None, dict[str, Any] | None]:
+    state, _payload = _load_optional(root, STATE_PATH)
+    latest = state.get("latest_event_id") if isinstance(state, dict) else None
+    if latest is not None and not isinstance(latest, str):
+        raise MaintenanceError(
+            "MAINTAIN_EVIDENCE_DRIFT",
+            "frontend current-state latest_event_id is invalid",
+            hash_type="event_sha256",
+            conflict_object=STATE_PATH,
+            expected="string event id or null",
+            actual=str(latest),
+            retryable=False,
+            recovery_action="restore the current-state projection or perform explicit takeover",
+        )
+    return latest, verify_event_chain(
+        root,
+        event_root=FRONTEND_EVENT_ROOT,
+        latest_event_id=latest,
+        event_receipt_root=FRONTEND_EVENT_ROOT,
+    )
+
+
+def _frontend_compatibility_receipt(
+    *,
+    task_id: str,
+    review_range: str,
+    event: dict[str, Any],
+    event_path: str,
+    event_payload: bytes,
+    origin_task: str | None,
+) -> dict[str, Any]:
+    return {
+        "schema_version": 3,
+        "document_type": "frontend-maintenance-receipt",
+        "component_id": "what-frontend-coding-should-do",
+        "load_state": "loaded",
+        "task_id": task_id,
+        "review_range": review_range,
+        "maintained_at": event["maintained_at"],
+        "decision": "changed" if event.get("changed_outputs") else "already_current",
+        "subject_id": FRONTEND_SUBJECT_ID,
+        "event_id": event["event_id"],
+        "previous_event_id": event.get("previous_event_id"),
+        "event_type": event["event_type"],
+        "implementation_origin_task_id": origin_task,
+        "hashes": event["after"],
+        "reviewed_paths": [item["path"] for item in event.get("evidence", [])],
+        "affected_stable_ids": [],
+        "changed_outputs": list(event.get("changed_outputs", [])),
+        "metadata_outputs": [event_path],
+        "validations": [
+            "implementation-origin-current",
+            "authority-facts-artifact-layered",
+            "append-only-event-lineage",
+        ],
+        "evidence": [f"{event_path}#sha256={digest_bytes(event_payload)}"],
+        "reason": event["reason"],
+        "blockers": [],
+        "effective_code": {"statements": "no-runtime-data", "source": None, "tool": "none"},
+    }
+
+
+def _frontend_event_receipt(
+    *,
+    task_id: str,
+    review_range: str,
+    event: dict[str, Any],
+    event_path: str,
+    event_payload: bytes,
+    origin_task: str | None,
+) -> dict[str, Any]:
+    hashes = dict(event["after"])
+    hashes["provenance_sha256"] = event["provenance_sha256"]
+    return {
+        "schema_version": 1,
+        "document_type": "frontend-maintenance-event-receipt",
+        "component_id": "what-frontend-coding-should-do",
+        "load_state": "loaded",
+        "task_id": task_id,
+        "review_range": review_range,
+        "maintained_at": event["maintained_at"],
+        "decision": "changed" if event.get("changed_outputs") else "already_current",
+        "subject_id": FRONTEND_SUBJECT_ID,
+        "event_id": event["event_id"],
+        "event_ref": event_path,
+        "event_sha256": digest_bytes(event_payload),
+        "previous_event_id": event.get("previous_event_id"),
+        "event_type": event["event_type"],
+        "implementation_origin_task_id": origin_task,
+        "hashes": hashes,
+        "reviewed_paths": [item["path"] for item in event.get("evidence", [])],
+        "affected_stable_ids": [],
+        "changed_outputs": list(event.get("changed_outputs", [])),
+        "validations": [
+            "implementation-origin-current",
+            "authority-facts-artifact-layered",
+            "append-only-event-lineage",
+        ],
+        "evidence": [f"{event_path}#sha256={digest_bytes(event_payload)}"],
+        "reason": event["reason"],
+        "blockers": [],
+    }
+
+
+def _ensure_immutable_payload(root: Path, relative: str, payload: bytes) -> None:
+    target = root.joinpath(*Path(relative).parts)
+    if target.is_file() and target.read_bytes() != payload:
+        raise MaintenanceError(
+            "MAINTAIN_EVENT_COLLISION",
+            "immutable maintenance receipt path already contains different bytes",
+            hash_type="event_sha256",
+            conflict_object=relative,
+            expected=digest_bytes(target.read_bytes()),
+            actual=digest_bytes(payload),
+            retryable=False,
+            recovery_action="preserve the original immutable receipt and investigate the collision",
+        )
+
+
+def _load_project_evidence(root: Path, requested: Path, label: str) -> dict[str, Any]:
+    path = requested if requested.is_absolute() else root / requested
+    try:
+        resolved = path.resolve(strict=True)
+        resolved.relative_to(root.resolve())
+    except (OSError, ValueError) as exc:
+        raise MaintenanceError(
+            "MAINTAIN_EVIDENCE_DRIFT",
+            f"{label} must be an existing project-local file",
+            hash_type="facts_sha256",
+            conflict_object=str(requested),
+            retryable=False,
+            recovery_action=f"provide a project-local canonical {label} file",
+        ) from exc
+    try:
+        value = json.loads(resolved.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise MaintenanceError(
+            "MAINTAIN_EVIDENCE_DRIFT",
+            f"{label} is unreadable",
+            hash_type="facts_sha256",
+            conflict_object=resolved.relative_to(root).as_posix(),
+            actual=str(exc),
+            retryable=False,
+            recovery_action=f"regenerate canonical {label}",
+        ) from exc
+    if not isinstance(value, dict):
+        raise MaintenanceError(
+            "MAINTAIN_EVIDENCE_DRIFT",
+            f"{label} root must be an object",
+            hash_type="facts_sha256",
+            conflict_object=resolved.relative_to(root).as_posix(),
+            retryable=False,
+            recovery_action=f"regenerate canonical {label}",
+        )
+    return value
+
+
+def _frontend_records(sidecars: dict[str, dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    code = sidecars["01_code-anatomy.yaml"]
+    return {
+        "code": [*code.get("coordinates", []), *code.get("routes", [])],
+        "api": list(sidecars["03_api-integration-map.yaml"].get("operations", [])),
+        "test": list(sidecars["04_test-acceptance-map.yaml"].get("acceptances", [])),
+        "runtime": list(sidecars["02_runtime-build-map.yaml"].get("entries", [])),
+    }
+
+
+def _reusable_frontend_evidence(
+    previous: dict[str, dict[str, Any]],
+    scanned: dict[str, dict[str, Any]],
+    *,
+    task_id: str,
+    review_range: str,
+    verified_at: str | None,
+) -> dict[str, Any]:
+    old_records = _frontend_records(previous)
+    new_records = _frontend_records(scanned)
+    categories: dict[str, list[dict[str, Any]]] = {}
+    for category in ("code", "api", "test", "runtime"):
+        old_index = {
+            str(item.get("id")): item
+            for item in old_records[category]
+            if isinstance(item, dict) and isinstance(item.get("id"), str)
+        }
+        new_index = {
+            str(item.get("id")): item
+            for item in new_records[category]
+            if isinstance(item, dict) and isinstance(item.get("id"), str)
+        }
+        old_projection = {
+            identity: (item.get("file_path"), item.get("file_sha256"))
+            for identity, item in old_index.items()
+        }
+        new_projection = {
+            identity: (item.get("file_path"), item.get("file_sha256"))
+            for identity, item in new_index.items()
+            if item.get("evidence_state") != "missing"
+        }
+        if not old_projection or old_projection != new_projection:
+            raise MaintenanceError(
+                "MAINTAIN_EVIDENCE_DRIFT",
+                "frontend scan differs from the last explicitly verified evidence",
+                hash_type="facts_sha256",
+                conflict_object=f"frontend-verification:{category}",
+                expected=digest_value(old_projection),
+                actual=digest_value(new_projection),
+                retryable=False,
+                recovery_action=(
+                    "supply --frontend-verification-evidence after verifying the new scan; "
+                    "code/scope changes also require current P2 authorization"
+                ),
+            )
+        proofs: list[dict[str, Any]] = []
+        verified_identities = sorted(
+            identity
+            for identity, item in old_index.items()
+            if item.get("evidence_state") == "verified"
+        )
+        if not verified_identities:
+            raise MaintenanceError(
+                "MAINTAIN_EVIDENCE_DRIFT",
+                "previous frontend verification has no reusable verified records",
+                hash_type="facts_sha256",
+                conflict_object=f"frontend-verification:{category}",
+                expected="at least one verified record",
+                actual=None,
+                retryable=False,
+                recovery_action="supply --frontend-verification-evidence for this event",
+            )
+        for identity in verified_identities:
+            item = old_index[identity]
+            snapshot = item.get("verification_snapshot")
+            if not isinstance(snapshot, dict):
+                raise MaintenanceError(
+                    "MAINTAIN_EVIDENCE_DRIFT",
+                    "previous frontend verification lacks reusable explicit evidence",
+                    hash_type="facts_sha256",
+                    conflict_object=identity,
+                    retryable=False,
+                    recovery_action="supply --frontend-verification-evidence for this event",
+                )
+            proof = {
+                "id": identity,
+                "file_path": item.get("file_path"),
+                "file_sha256": item.get("file_sha256"),
+                "evidence_refs": list(snapshot.get("evidence_refs", [])),
+            }
+            if category in {"test", "runtime"}:
+                proof["result"] = snapshot.get("result")
+            proofs.append(proof)
+        categories[category] = proofs
+    snapshot = scanned["00_verification-snapshot.yaml"]
+    prior_snapshot = previous["00_verification-snapshot.yaml"]
+    modules = deepcopy(previous["01_code-anatomy.yaml"].get("modules", []))
+    return {
+        "schema_version": 3,
+        "document_type": "frontend-verification-evidence",
+        "blueprint_sha256": snapshot.get("blueprint_sha256"),
+        "task_id": task_id,
+        "review_range": review_range,
+        "repository_revision": snapshot.get("repository_revision"),
+        "verified_at": verified_at or prior_snapshot.get("verified_at"),
+        "categories": categories,
+        "modules": modules,
+        "drift_items": deepcopy(previous["06_drift-register.yaml"].get("items", [])),
+    }
+
+
+def _plan_frontend_flow(root: Path, args: argparse.Namespace, payloads: dict[str, bytes]) -> None:
+    """Run scan -> reconcile -> content truth -> handoff -> Anatomy in one overlay."""
+
+    try:
+        previous = load_frontend_sidecars(root)
+        baseline = load_frontend_object(
+            root / "outputs/frontend/00_input/blueprint-baseline.yaml"
+        )
+        scanned, repository = scan_frontend_repository(
+            root,
+            baseline,
+            args.task_id,
+            args.review_range,
+            "maintenance",
+            args.repository_revision,
+            args.frontend_max_files,
+            previous,
+        )
+        if args.frontend_verification_evidence is not None:
+            verification_evidence = _load_project_evidence(
+                root,
+                args.frontend_verification_evidence,
+                "frontend verification evidence",
+            )
+            unchanged = False
+        else:
+            verification_evidence = _reusable_frontend_evidence(
+                previous,
+                scanned,
+                task_id=args.task_id,
+                review_range=args.review_range,
+                verified_at=args.maintained_at,
+            )
+            unchanged = True
+        verified = reconcile_frontend_verification(
+            root,
+            verification_evidence,
+            sidecars=scanned,
+        )
+        for name, document in verified.items():
+            payloads[f"outputs/frontend/20_verified/{name}"] = canonical(document)
+
+        content_relative = CONTENT_TRUTH_PATH
+        previous_content = load_frontend_object(root / content_relative)
+        route_entries = list(args.frontend_route_entry)
+        if not route_entries:
+            coverage = previous_content.get("coverage")
+            route_entries = list(
+                coverage.get("production_route_entries", [])
+                if isinstance(coverage, dict)
+                else []
+            )
+        if args.frontend_content_evidence is not None:
+            content_evidence = _load_project_evidence(
+                root,
+                args.frontend_content_evidence,
+                "frontend content truth evidence",
+            )
+        else:
+            content_evidence = content_evidence_projection(previous_content)
+            content_evidence.update({
+                "task_id": args.task_id,
+                "review_range": args.review_range,
+                "repository_revision": repository["repository_revision"],
+            })
+        content_args = argparse.Namespace(
+            project_root=root,
+            task_id=args.task_id,
+            review_range=args.review_range,
+            repository_revision=repository["repository_revision"],
+            route_entry=route_entries,
+            evidence=None,
+        )
+        content_document = build_content_truth_document(
+            content_args,
+            evidence_document=content_evidence,
+        )
+        if content_document.get("evidence_state") != "verified" or content_document.get("blockers"):
+            raise MaintenanceError(
+                "MAINTAIN_EVIDENCE_DRIFT",
+                "frontend UI content truth scan is not verified and complete",
+                hash_type="facts_sha256",
+                conflict_object=content_relative,
+                actual=str(content_document.get("blockers")),
+                retryable=False,
+                recovery_action="supply current route entries and --frontend-content-evidence",
+            )
+        payloads[content_relative] = canonical(content_document)
+
+        lifecycle, lifecycle_payload = _read_overlay_json(root, LIFECYCLE_PATH, payloads)
+        if lifecycle is None or lifecycle_payload is None:
+            raise LifecycleError(["frontend lifecycle is missing"])
+        verified_snapshot = verified["00_verification-snapshot.yaml"]
+        reconciled_at = args.maintained_at or str(verified_snapshot.get("verified_at") or "")
+        payloads[LIFECYCLE_PATH] = canonical(
+            lifecycle_reconcile(
+                lifecycle,
+                verified_snapshot,
+                args.actor,
+                reconciled_at,
+                allow_maintenance_task_rollover=unchanged,
+            )
+        )
+
+        matrix, _matrix_bytes, matrix_error = _current_matrix_projection(root, payloads)
+        if matrix is None:
+            raise PomasterError(f"frontend responsibility matrix is not current: {matrix_error}")
+        contract, handoff_outputs, handoff_error = _current_handoff_projection(
+            root,
+            args.task_id,
+            args.review_range,
+            matrix,
+            allow_stale=True,
+        )
+        if contract is None or handoff_error is not None:
+            raise PomasterError(f"frontend backend handoff projection failed: {handoff_error}")
+        payloads.update(handoff_outputs)
+
+        anatomy, anatomy_documents, source_digest = build_frontend_anatomy_from_overlay(
+            root,
+            payloads,
+        )
+        anatomy_target = root.joinpath(*Path(FRONTEND_ANATOMY_PATH).parts)
+        anatomy_payloads, anatomy_changed = plan_anatomy_apply(
+            root,
+            anatomy_target,
+            anatomy,
+            args.command == "takeover",
+        )
+        for path, value in anatomy_payloads.items():
+            payloads[path.relative_to(root).as_posix()] = value
+        anatomy_decision = "changed" if anatomy_changed else "already_current"
+        anatomy_receipt = frontend_anatomy_receipt_document(
+            anatomy_documents,
+            decision=anatomy_decision,
+            source_digest=source_digest,
+            anatomy_sha256=digest_bytes(anatomy),
+            changed_outputs=anatomy_changed,
+        )
+        payloads[
+            f"{FRONTEND_ANATOMY_RECEIPT_ROOT}/{args.task_id}.yaml"
+        ] = canonical(anatomy_receipt)
+    except MaintenanceError:
+        raise
+    except (
+        FrontendScanError,
+        FrontendReconcileError,
+        DeliveryTruthError,
+        AnatomyV3Error,
+        LifecycleError,
+        OSError,
+        UnicodeError,
+        json.JSONDecodeError,
+        KeyError,
+        ValueError,
+    ) as exc:
+        raise MaintenanceError(
+            "MAINTAIN_EVIDENCE_DRIFT",
+            "frontend maintenance orchestration failed",
+            hash_type="facts_sha256",
+            conflict_object="what-frontend-coding-should-do",
+            expected="complete current Frontend maintenance evidence",
+            actual=str(exc),
+            retryable=False,
+            recovery_action=(
+                "repair the reported scan/reconcile/content/handoff/Anatomy evidence and rerun dry-run"
+            ),
+        ) from exc
+
+
+def _root_event_envelope(
+    *,
+    task_id: str,
+    review_range: str,
+    actor: str,
+    reason: str,
+    maintained_at: str,
+    previous_event_id: str | None,
+    components: list[dict[str, str]],
+) -> dict[str, Any]:
+    components = sorted(components, key=lambda item: item["component_id"])
+    body: dict[str, Any] = {
+        "schema_version": 1,
+        "document_type": "pomaster-maintenance-event",
+        "subject_id": "pomaster-delivery-current-state",
+        "previous_event_id": previous_event_id,
+        "task_id": task_id,
+        "review_range": review_range,
+        "actor": actor,
+        "reason": reason,
+        "maintained_at": maintained_at,
+        "components": components,
+        "provenance_sha256": sha256(canonical({
+            "task_id": task_id,
+            "review_range": review_range,
+            "actor": actor,
+            "reason": reason,
+            "maintained_at": maintained_at,
+            "components": components,
+        })),
+    }
+    body["event_id"] = event_id(body)
+    return body
+
+
+def _plan_frontend_maintenance_event(
+    root: Path,
+    args: argparse.Namespace,
+    payloads: dict[str, bytes],
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    allow_rebind = args.command == "rebind"
+    allow_takeover = args.command == "takeover"
+    observed, evidence, origin_task = _frontend_hash_bundle(
+        root,
+        payloads,
+        allow_takeover=allow_takeover,
+        require_complete=args.command != "closeout",
+    )
+    snapshot, _snapshot_payload = _read_overlay_json(
+        root, "outputs/frontend/20_verified/00_verification-snapshot.yaml", payloads
+    )
+    maintained_at = args.maintained_at or (
+        snapshot.get("verified_at") if isinstance(snapshot, dict) else None
+    )
+    if not isinstance(maintained_at, str) or not maintained_at.strip():
+        raise MaintenanceError(
+            "MAINTAIN_EVIDENCE_DRIFT",
+            "frontend maintenance has no verified event time",
+            hash_type="provenance_sha256",
+            conflict_object="outputs/frontend/20_verified/00_verification-snapshot.yaml",
+            expected="timezone-aware verified_at or --maintained-at",
+            actual=str(maintained_at),
+            retryable=False,
+            recovery_action="reconcile timestamped verification evidence or pass --maintained-at",
+        )
+    maintained_at = maintained_at.strip()
+    try:
+        parsed_maintained_at = datetime.fromisoformat(
+            maintained_at.replace("Z", "+00:00")
+        )
+    except ValueError as exc:
+        raise MaintenanceError(
+            "MAINTAIN_EVIDENCE_DRIFT",
+            "frontend maintenance time is not valid ISO-8601",
+            hash_type="provenance_sha256",
+            conflict_object="pomaster-delivery-current-state",
+            expected="timezone-aware ISO-8601 maintained_at",
+            actual=maintained_at,
+            retryable=False,
+            recovery_action="rerun with a valid --maintained-at timezone offset",
+        ) from exc
+    if parsed_maintained_at.tzinfo is None:
+        raise MaintenanceError(
+            "MAINTAIN_EVIDENCE_DRIFT",
+            "frontend maintenance time must include a timezone",
+            hash_type="provenance_sha256",
+            conflict_object="pomaster-delivery-current-state",
+            expected="timezone-aware ISO-8601 maintained_at",
+            actual=maintained_at,
+            retryable=False,
+            recovery_action="rerun with a valid --maintained-at timezone offset",
+        )
+    domain_changed_outputs = sorted(
+        relative
+        for relative, candidate in payloads.items()
+        if not relative.startswith(f"{FRONTEND_EVENT_ROOT}/")
+        and relative != STATE_PATH
+        and (
+            not root.joinpath(*Path(relative).parts).is_file()
+            or root.joinpath(*Path(relative).parts).read_bytes() != candidate
+        )
+    )
+    try:
+        latest_event_id, previous_event = _load_frontend_event_tip(root)
+    except MaintenanceError:
+        if not allow_takeover:
+            raise
+        # A takeover is a new trust genesis.  Retaining the unverified claimed
+        # tip as previous_event_id would make every later full-chain check walk
+        # straight back into the corrupt lineage that takeover was meant to
+        # isolate.
+        latest_event_id = None
+        previous_event = None
+    same_intent = bool(
+        previous_event
+        and previous_event.get("task_id") == args.task_id
+        and previous_event.get("review_range") == args.review_range
+        and previous_event.get("actor") == args.actor
+        and previous_event.get("reason") == args.reason
+        and previous_event.get("maintained_at") == maintained_at
+        and previous_event.get("after") == observed
+    )
+    receipt_relative = f"{MAINTENANCE_RECEIPT_ROOT}/{args.task_id}.maintenance.yaml"
+    if same_intent:
+        event = previous_event
+        assert event is not None
+        event_path = f"{FRONTEND_EVENT_ROOT}/{event['event_id']}.yaml"
+        event_payload = canonical(event)
+        event_created = False
+        event_type = str(event["event_type"])
+    else:
+        event_type = classify_maintenance_admission(
+            subject_id=FRONTEND_SUBJECT_ID,
+            previous_event=previous_event,
+            observed=observed,
+            allow_rebind=allow_rebind,
+            allow_takeover=allow_takeover,
+        )
+        before = (
+            dict(previous_event["after"])
+            if previous_event and isinstance(previous_event.get("after"), dict)
+            else dict(observed)
+        )
+        event = build_maintenance_event(
+            component_id="what-frontend-coding-should-do",
+            subject_id=FRONTEND_SUBJECT_ID,
+            previous_event_id=latest_event_id,
+            task_id=args.task_id,
+            review_range=args.review_range,
+            actor=args.actor,
+            reason=args.reason,
+            maintained_at=maintained_at,
+            event_type=event_type,
+            before=before,
+            after=dict(observed),
+            evidence=evidence,
+            changed_outputs=domain_changed_outputs,
+            compatibility_view=receipt_relative,
+        )
+        event_path, event_payload, event_created = ensure_immutable_event(
+            root, event_root=FRONTEND_EVENT_ROOT, event=event
+        )
+        payloads[event_path] = event_payload
+
+    compatibility = _frontend_compatibility_receipt(
+        task_id=args.task_id,
+        review_range=args.review_range,
+        event=event,
+        event_path=event_path,
+        event_payload=event_payload,
+        origin_task=origin_task,
+    )
+    if args.command == "closeout" and receipt_relative in payloads:
+        domain_receipt = json.loads(payloads[receipt_relative].decode("utf-8"))
+        domain_receipt.update({
+            "event_id": event["event_id"],
+            "previous_event_id": event.get("previous_event_id"),
+            "event_type": event_type,
+            "subject_id": FRONTEND_SUBJECT_ID,
+            "implementation_origin_task_id": origin_task,
+            "hashes": observed,
+        })
+        domain_receipt["metadata_outputs"] = sorted(set([
+            *domain_receipt.get("metadata_outputs", []), event_path,
+        ]))
+        receipt_payload = canonical(domain_receipt)
+        compatibility = domain_receipt
+    else:
+        receipt_payload = canonical(compatibility)
+    payloads[receipt_relative] = receipt_payload
+    event_receipt = _frontend_event_receipt(
+        task_id=args.task_id,
+        review_range=args.review_range,
+        event=event,
+        event_path=event_path,
+        event_payload=event_payload,
+        origin_task=origin_task,
+    )
+    event_receipt_path = f"{FRONTEND_EVENT_ROOT}/{event['event_id']}.receipt.yaml"
+    event_receipt_payload = canonical(event_receipt)
+    _ensure_immutable_payload(root, event_receipt_path, event_receipt_payload)
+    payloads[event_receipt_path] = event_receipt_payload
+
+    prior_state, _prior_state_payload = _load_optional(root, STATE_PATH)
+    superseded = list(prior_state.get("superseded_receipts", [])) if isinstance(prior_state, dict) else []
+    if (
+        previous_event
+        and previous_event.get("task_id") != args.task_id
+        and isinstance(previous_event.get("task_id"), str)
+    ):
+        superseded.append(
+            f"{MAINTENANCE_RECEIPT_ROOT}/{previous_event['task_id']}.maintenance.yaml"
+        )
+    current_state = build_current_state(
+        root,
+        args.task_id,
+        args.review_range,
+        overlay=payloads,
+        latest_event_id=event["event_id"],
+        latest_event_ref=event_path,
+        latest_maintained_at=str(event["maintained_at"]),
+        implementation_origin_task_id=origin_task,
+        superseded_receipts=superseded,
+    )
+    payloads[STATE_PATH] = canonical(current_state)
+    read_set = {
+        item["path"]: item.get("read_sha256", item["sha256"])
+        for item in evidence
+    }
+    for relative in (LIFECYCLE_PATH, STATE_PATH):
+        source = root.joinpath(*Path(relative).parts)
+        read_set[relative] = digest_bytes(source.read_bytes()) if source.is_file() else None
+    chain_event = previous_event
+    while isinstance(chain_event, dict):
+        chain_id = chain_event.get("event_id")
+        if not isinstance(chain_id, str):
+            break
+        for relative in (
+            f"{FRONTEND_EVENT_ROOT}/{chain_id}.yaml",
+            f"{FRONTEND_EVENT_ROOT}/{chain_id}.receipt.yaml",
+        ):
+            source = root.joinpath(*Path(relative).parts)
+            read_set[relative] = digest_bytes(source.read_bytes()) if source.is_file() else None
+        previous_id = chain_event.get("previous_event_id")
+        if not isinstance(previous_id, str):
+            break
+        previous_path = root.joinpath(*Path(f"{FRONTEND_EVENT_ROOT}/{previous_id}.yaml").parts)
+        chain_event = (
+            json.loads(previous_path.read_text(encoding="utf-8"))
+            if previous_path.is_file()
+            else None
+        )
+    return current_state, {
+        "admission": {
+            "code": "MAINTAIN_PROVENANCE_ADVANCE"
+            if event_type == "provenance-advance"
+            else event_type.upper().replace("-", "_"),
+            "event_type": event_type,
+            "event_id": event["event_id"],
+            "previous_event_id": event.get("previous_event_id"),
+            "event_created": event_created,
+            "authority_sha256": observed["authority_sha256"],
+            "facts_sha256": observed["facts_sha256"],
+            "artifact_sha256": observed["artifact_sha256"],
+        },
+        "component_receipt": compatibility,
+        "aggregate_receipt": event_receipt,
+        "component_event": event,
+        "component_event_path": event_path,
+        "component_event_payload": event_payload,
+        "component_receipt_path": event_receipt_path,
+        "component_receipt_payload": event_receipt_payload,
+        "read_set_sha256": dict(sorted(read_set.items())),
+    }
+
+
+def _no_impact_receipt(
+    component_id: str,
+    *,
+    task_id: str,
+    review_range: str,
+    reason: str,
+) -> dict[str, Any]:
+    return {
+        "schema_version": 1,
+        "component_id": component_id,
+        "task_id": task_id,
+        "review_range": review_range,
+        "load_state": "not_applicable",
+        "decision": None,
+        "reviewed_paths": [],
+        "affected_stable_ids": [],
+        "changed_outputs": [],
+        "validations": [],
+        "evidence": [],
+        "reason": reason,
+        "blockers": [],
+    }
+
+
+def _plan_root_maintenance_event(
+    root: Path,
+    args: argparse.Namespace,
+    payloads: dict[str, bytes],
+    component_plans: dict[str, dict[str, Any]],
+) -> dict[str, Any]:
+    receipts: list[dict[str, Any]] = []
+    component_refs: list[dict[str, str]] = []
+    component_states: list[dict[str, Any]] = []
+    for component_id in FIXED_COMPONENT_IDS:
+        plan = component_plans.get(component_id)
+        if plan is None:
+            receipts.append(_no_impact_receipt(
+                component_id,
+                task_id=args.task_id,
+                review_range=args.review_range,
+                reason="no relevant paths for this maintenance event",
+            ))
+            continue
+        receipt = plan["aggregate_receipt"]
+        receipts.append(receipt)
+        if not plan.get("component_event_path"):
+            continue
+        receipt_path = str(plan["component_receipt_path"])
+        receipt_payload = bytes(plan["component_receipt_payload"])
+        event_path = str(plan["component_event_path"])
+        event_payload = bytes(plan["component_event_payload"])
+        component_refs.append({
+            "component_id": component_id,
+            "event_ref": event_path,
+            "event_sha256": digest_bytes(event_payload),
+            "receipt_ref": receipt_path,
+            "receipt_sha256": digest_bytes(receipt_payload),
+        })
+        hashes = receipt.get("hashes", {})
+        component_states.append({
+            "component_id": component_id,
+            "subject_id": receipt.get("subject_id"),
+            "event_id": receipt.get("event_id"),
+            "event_ref": event_path,
+            "receipt_ref": receipt_path,
+            "authority_sha256": hashes.get("authority_sha256"),
+            "facts_sha256": hashes.get("facts_sha256"),
+            "artifact_sha256": hashes.get("artifact_sha256"),
+        })
+
+    aggregation = aggregate_maintenance_receipts(receipts)
+    if not aggregation.get("execution_ok"):
+        raise MaintenanceError(
+            "MAINTAIN_EVIDENCE_DRIFT",
+            "component maintenance receipts failed same-event aggregation",
+            hash_type="event_sha256",
+            conflict_object="pomaster-delivery-current-state",
+            expected="five valid component receipts for one task/review",
+            actual="; ".join(str(item) for item in aggregation.get("errors", [])),
+            retryable=False,
+            recovery_action="repair the component receipt or output ownership conflict and re-plan",
+        )
+    component_times = sorted({
+        str(plan["component_event"].get("maintained_at"))
+        for plan in component_plans.values()
+        if isinstance(plan.get("component_event"), dict)
+        and plan["component_event"].get("maintained_at")
+    })
+    maintained_at = (
+        getattr(args, "maintained_at", None)
+        or getattr(args, "reviewed_at", None)
+        or (component_times[-1] if component_times else None)
+    )
+    if not isinstance(maintained_at, str) or not maintained_at.strip():
+        raise MaintenanceError(
+            "MAINTAIN_EVIDENCE_DRIFT",
+            "root maintenance event has no auditable time",
+            hash_type="provenance_sha256",
+            conflict_object="pomaster-delivery-current-state",
+            expected="--maintained-at, --reviewed-at, or a timestamped component event",
+            actual=str(maintained_at),
+            retryable=False,
+            recovery_action="rerun with --maintained-at using a timezone-aware ISO-8601 value",
+        )
+    maintained_at = maintained_at.strip()
+    try:
+        parsed_root_time = datetime.fromisoformat(
+            maintained_at.replace("Z", "+00:00")
+        )
+    except ValueError as exc:
+        raise MaintenanceError(
+            "MAINTAIN_EVIDENCE_DRIFT",
+            "root maintenance time is not valid ISO-8601",
+            hash_type="provenance_sha256",
+            conflict_object="pomaster-delivery-current-state",
+            expected="timezone-aware ISO-8601 maintained_at",
+            actual=maintained_at,
+            retryable=False,
+            recovery_action="rerun with a valid --maintained-at timezone offset",
+        ) from exc
+    if parsed_root_time.tzinfo is None:
+        raise MaintenanceError(
+            "MAINTAIN_EVIDENCE_DRIFT",
+            "root maintenance time must include a timezone",
+            hash_type="provenance_sha256",
+            conflict_object="pomaster-delivery-current-state",
+            expected="timezone-aware ISO-8601 maintained_at",
+            actual=maintained_at,
+            retryable=False,
+            recovery_action="rerun with a valid --maintained-at timezone offset",
+        )
+
+    root_state, root_state_payload = _load_optional(root, ROOT_MAINTENANCE_STATE)
+    root_read_set: dict[str, str | None] = {
+        ROOT_MAINTENANCE_STATE: (
+            digest_bytes(root_state_payload) if root_state_payload is not None else None
+        )
+    }
+    previous_root_event_id = (
+        root_state.get("latest_event_id") if isinstance(root_state, dict) else None
+    )
+    existing_root_event: dict[str, Any] | None = None
+    if isinstance(previous_root_event_id, str):
+        existing_root_event = verify_event_chain(
+            root, event_root=ROOT_EVENT_ROOT, latest_event_id=previous_root_event_id
+        )
+        current_event: dict[str, Any] | None = existing_root_event
+        while isinstance(current_event, dict):
+            current_id = current_event.get("event_id")
+            if not isinstance(current_id, str):
+                break
+            relative = f"{ROOT_EVENT_ROOT}/{current_id}.yaml"
+            source = root.joinpath(*Path(relative).parts)
+            root_read_set[relative] = (
+                digest_bytes(source.read_bytes()) if source.is_file() else None
+            )
+            previous_id = current_event.get("previous_event_id")
+            if not isinstance(previous_id, str):
+                break
+            previous_path = root.joinpath(
+                *Path(f"{ROOT_EVENT_ROOT}/{previous_id}.yaml").parts
+            )
+            current_event = (
+                json.loads(previous_path.read_text(encoding="utf-8"))
+                if previous_path.is_file()
+                else None
+            )
+    if (
+        existing_root_event
+        and existing_root_event.get("task_id") == args.task_id
+        and existing_root_event.get("review_range") == args.review_range
+        and existing_root_event.get("actor") == args.actor
+        and existing_root_event.get("reason") == args.reason
+        and existing_root_event.get("maintained_at") == maintained_at
+        and existing_root_event.get("components") == sorted(
+            component_refs, key=lambda item: item["component_id"]
+        )
+    ):
+        root_event = existing_root_event
+        root_event_path = f"{ROOT_EVENT_ROOT}/{root_event['event_id']}.yaml"
+        root_event_payload = canonical(root_event)
+        root_event_created = False
+    else:
+        root_event = _root_event_envelope(
+            task_id=args.task_id,
+            review_range=args.review_range,
+            actor=args.actor,
+            reason=args.reason,
+            maintained_at=maintained_at,
+            previous_event_id=(
+                previous_root_event_id if isinstance(previous_root_event_id, str) else None
+            ),
+            components=component_refs,
+        )
+        root_event_path, root_event_payload, root_event_created = ensure_immutable_event(
+            root, event_root=ROOT_EVENT_ROOT, event=root_event
+        )
+        payloads[root_event_path] = root_event_payload
+
+    root_current_state: dict[str, Any] = {
+        "schema_version": 1,
+        "document_type": "pomaster-maintenance-current-state",
+        "subject_id": "pomaster-delivery-current-state",
+        "latest_event_id": root_event["event_id"],
+        "latest_event_ref": root_event_path,
+        "task_id": args.task_id,
+        "review_range": args.review_range,
+        "maintained_at": maintained_at,
+        "component_states": sorted(component_states, key=lambda item: item["component_id"]),
+        "aggregate_delivery_state": aggregation["delivery_state"],
+        "delivery_state": aggregation["delivery_state"],
+        "execution_ok": bool(aggregation["execution_ok"]),
+    }
+    root_current_state["observed_generation_sha256"] = digest_value(root_current_state)
+    payloads[ROOT_MAINTENANCE_STATE] = canonical(root_current_state)
+    return {
+        "component_aggregate": aggregation,
+        "root_event": root_event,
+        "root_event_created": root_event_created,
+        "root_current_state": root_current_state,
+        "read_set_sha256": dict(sorted(root_read_set.items())),
+    }
+
+
 def build_current_state(
     root: Path, task_id: str, review_range: str,
     *, overlay: dict[str, bytes] | None = None,
+    latest_event_id: str | None = None,
+    latest_event_ref: str | None = None,
+    latest_maintained_at: str | None = None,
+    implementation_origin_task_id: str | None = None,
+    superseded_receipts: list[str] | None = None,
 ) -> dict[str, Any]:
     overlay = overlay or {}
     baseline, baseline_bytes = _read_overlay_json(root, "outputs/frontend/00_input/blueprint-baseline.yaml", overlay)
@@ -417,6 +1944,7 @@ def build_current_state(
     return {
         "schema_version": 3,
         "document_type": "frontend-current-state",
+        "subject_id": FRONTEND_SUBJECT_ID,
         "task_id": task_id,
         "review_range": review_range,
         "observed_generation_sha256": generation,
@@ -431,7 +1959,11 @@ def build_current_state(
         }),
         "current_closeout_basis_sha256": component_receipt.get("closeout_basis_sha256") if component_receipt else None,
         "domain_receipt_id": domain_receipt.get("document_type") if domain_receipt else None,
-        "superseded_receipts": [],
+        "implementation_origin_task_id": implementation_origin_task_id,
+        "latest_event_id": latest_event_id,
+        "latest_event_ref": latest_event_ref,
+        "maintained_at": latest_maintained_at,
+        "superseded_receipts": sorted(set(superseded_receipts or [])),
     }
 
 
@@ -442,10 +1974,203 @@ def _validate_scope(args: argparse.Namespace) -> None:
         raise PomasterError("--review-range must be non-empty")
 
 
+def _looks_like_product_source(relative: str) -> bool:
+    normalized = relative.replace("\\", "/").strip("/")
+    path = Path(normalized)
+    first = normalized.split("/", 1)[0].lower() if normalized else ""
+    name = path.name.lower()
+    return (
+        path.suffix.lower() in PRODUCT_SOURCE_SUFFIXES
+        or first in PRODUCT_SOURCE_ROOTS
+        or name in PRODUCT_SOURCE_FILENAMES
+        or name.startswith(("vite.config.", "next.config.", "nuxt.config."))
+    )
+
+
+def _classify_maintenance_components(args: argparse.Namespace) -> set[str]:
+    reviewed_paths = [str(value).replace("\\", "/") for value in args.reviewed_path]
+    if reviewed_paths:
+        relevant: set[str] = set()
+        for path in reviewed_paths:
+            matched = False
+            if path == "outputs/bp" or path.startswith("outputs/bp/") or path == BP_MANUAL_OUTPUT:
+                relevant.add("what-bp-should-do")
+                matched = True
+            if (
+                path == "outputs/frontend"
+                or path.startswith("outputs/frontend/")
+                or path.startswith("outputs/handoffs/frontend-to-")
+                or path == ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md"
+            ):
+                relevant.add("what-frontend-coding-should-do")
+                matched = True
+            if (
+                path == "outputs/backend"
+                or path.startswith("outputs/backend/")
+                or path.startswith("outputs/handoffs/backend-to-")
+                or path.startswith(".trellis/spec/guides/backend/")
+            ):
+                relevant.add("what-backend-coding-should-do")
+                matched = True
+            if path == ".trellis/spec/frontend" or path.startswith(".trellis/spec/frontend/"):
+                relevant.add("frontend-hard-spec")
+                matched = True
+            if path == ".trellis/spec/backend" or path.startswith(".trellis/spec/backend/"):
+                relevant.add("backend-hard-spec")
+                matched = True
+            if not matched and _looks_like_product_source(path):
+                if args.lane == "frontend":
+                    relevant.add("what-frontend-coding-should-do")
+                elif args.lane == "backend":
+                    relevant.add("what-backend-coding-should-do")
+                elif args.lane == "bp":
+                    # Repository implementation is evidence for downstream
+                    # lanes, never BP business authority.
+                    continue
+                elif args.lane == "all":
+                    # An unowned repository coordinate is conservatively
+                    # reviewed by both implementation lanes. Domain planners
+                    # then fail closed if their evidence is incomplete.
+                    relevant.update({
+                        "what-frontend-coding-should-do",
+                        "what-backend-coding-should-do",
+                    })
+        return relevant
+    if args.lane == "all":
+        return {
+            "what-bp-should-do",
+            "what-frontend-coding-should-do",
+            "what-backend-coding-should-do",
+        }
+    if args.lane == "bp":
+        return {"what-bp-should-do"}
+    if args.lane == "backend":
+        return {"what-backend-coding-should-do", "backend-hard-spec"}
+    return {"what-frontend-coding-should-do"}
+
+
+def _loaded_no_impact_receipt(
+    component_id: str,
+    *,
+    task_id: str,
+    review_range: str,
+    reviewed_paths: list[str],
+    reason: str,
+) -> dict[str, Any]:
+    return {
+        "schema_version": 1,
+        "component_id": component_id,
+        "task_id": task_id,
+        "review_range": review_range,
+        "load_state": "loaded",
+        "decision": "no_relevant_impact",
+        "reviewed_paths": reviewed_paths,
+        "affected_stable_ids": [],
+        "changed_outputs": [],
+        "validations": ["relevance-classified-before-domain-admission"],
+        "evidence": [],
+        "reason": reason,
+        "blockers": [],
+    }
+
+
+def _bp_component_plan(root: Path, args: argparse.Namespace) -> dict[str, Any]:
+    if not args.reviewed_at:
+        raise PomasterError("BP maintenance requires explicit --reviewed-at")
+    publish_files, _document = build_bp_publish_outputs(root)
+    changed_outputs = sorted(
+        relative
+        for relative, path in (
+            (BP_BLUEPRINT_OUTPUT, root.joinpath(*Path(BP_BLUEPRINT_OUTPUT).parts)),
+            (BP_MANUAL_OUTPUT, root.joinpath(*Path(BP_MANUAL_OUTPUT).parts)),
+        )
+        if not path.is_file() or path.read_bytes() != publish_files[path]
+    )
+    plan = plan_bp_maintenance(
+        root,
+        task_id=args.task_id,
+        review_range=args.review_range,
+        reviewed_at=args.reviewed_at,
+        actor=args.actor,
+        decision="changed" if changed_outputs else "already_current",
+        reviewed_paths=(
+            [
+                path
+                for path in args.reviewed_path
+                if path == "outputs/bp"
+                or path.startswith("outputs/bp/")
+                or path == BP_MANUAL_OUTPUT
+            ]
+            or ["outputs/bp"]
+        ),
+        affected_ids=[],
+        changed_outputs=changed_outputs,
+        validations=["bp-machine-contract-valid", "bp-guide-byte-contract-current"],
+        evidence=[f"review-range:{args.review_range}"],
+        reason=args.reason,
+        blockers=[],
+        allow_rebind=args.command == "rebind",
+        allow_takeover=args.command == "takeover",
+    )
+    event_receipt_path = str(plan.get("event_receipt_path") or plan["receipt_path"])
+    event_receipt_payload = bytes(plan.get("event_receipt_payload") or plan["receipt_payload"])
+    return {
+        "aggregate_receipt": plan["compatibility_receipt"],
+        "component_event": plan["event"],
+        "component_event_path": plan["event_path"],
+        "component_event_payload": plan["event_payload"],
+        "component_receipt_path": event_receipt_path,
+        "component_receipt_payload": event_receipt_payload,
+        "payloads": plan["payloads"],
+        "read_set_sha256": plan["read_set_sha256"],
+        "compatibility_receipt_path": plan["receipt_path"],
+    }
+
+
+def _backend_component_plan(root: Path, args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, Any]]:
+    gate_report = evaluate_backend_gates(root)
+    early_blocked = [
+        gate for gate in gate_report["blocked_gates"] if gate in ("B0", "B1", "B2")
+    ]
+    if early_blocked:
+        raise BackendLifecycleError(
+            f"backend gate evaluation blocked: {', '.join(early_blocked)}; "
+            f"semantic_blockers: {'; '.join(gate_report['semantic_blockers'])}"
+        )
+    payloads, metadata = plan_backend_command(
+        root,
+        args.command if args.command in {"rebind", "takeover"} else "maintain",
+        args.task_id,
+        args.review_range,
+        actor=args.actor,
+        reason=args.reason,
+        maintained_at=getattr(args, "maintained_at", None),
+    )
+    metadata["backend_gates"] = gate_report
+    event_receipt_path = str(metadata.get("event_receipt_path") or metadata["receipt_path"])
+    event_receipt_payload = bytes(
+        metadata.get("event_receipt_payload") or metadata["receipt_payload"]
+    )
+    plan = {
+        "aggregate_receipt": metadata["aggregate_receipt"],
+        "component_event": metadata["event"],
+        "component_event_path": metadata["event_path"],
+        "component_event_payload": metadata["event_payload"],
+        "component_receipt_path": event_receipt_path,
+        "component_receipt_payload": event_receipt_payload,
+        "payloads": payloads,
+        "read_set_sha256": metadata["read_set_sha256"],
+        "compatibility_receipt_path": metadata["receipt_path"],
+    }
+    return plan, metadata
+
+
 def _plan(args: argparse.Namespace) -> tuple[dict[str, bytes], dict[str, Any]]:
     root = args.project_root.resolve()
     payloads: dict[str, bytes] = {}
     index_metadata: dict[str, Any] | None = None
+    maintenance_metadata: dict[str, Any] = {}
+    current_state: dict[str, Any] | None = None
     if args.command == "prepare":
         existing_matrix, _existing_matrix_bytes = _load_optional(root, MATRIX_PATH)
         matrix = reconcile_matrix(root, existing_matrix)
@@ -482,12 +2207,37 @@ def _plan(args: argparse.Namespace) -> tuple[dict[str, bytes], dict[str, Any]]:
                     payloads[rel_path] = canonical(document)
             for rel_path, md_bytes in page_spec_result.get("md", {}).items():
                 payloads[rel_path] = md_bytes
-    elif args.command in {"maintain", "closeout"}:
-        try:
-            verify_current_p2_authorization(root, args.task_id)
-        except DeliveryTruthError as exc:
-            raise PomasterError(f"current P2 authorization is required: {exc}") from exc
-        if args.command == "closeout":
+    elif args.command in {"maintain", "closeout", "rebind", "takeover"}:
+        relevant = _classify_maintenance_components(args)
+        domain_components = relevant & {
+            "what-bp-should-do",
+            "what-frontend-coding-should-do",
+            "what-backend-coding-should-do",
+        }
+        if args.command in {"rebind", "takeover"} and not domain_components:
+            raise PomasterError(f"{args.command} requires a relevant living-manual component")
+        if args.command == "closeout" and relevant != {"what-frontend-coding-should-do"}:
+            raise PomasterError("root closeout currently requires a Frontend-only classified scope")
+
+        component_plans: dict[str, dict[str, Any]] = {}
+        combined_read_set: dict[str, str | None] = {}
+        frontend_metadata: dict[str, Any] | None = None
+        backend_metadata: dict[str, Any] | None = None
+
+        if (
+            "what-frontend-coding-should-do" in relevant
+            and args.command in {"maintain", "rebind", "takeover"}
+        ):
+            # Validate the implementation-origin authority before deriving any
+            # downstream scan/artifact diagnostics so an authority delta keeps
+            # its stable REBIND_REQUIRED classification.
+            _frontend_implementation_origin(
+                root,
+                payloads,
+                allow_takeover=args.command == "takeover",
+            )
+            _plan_frontend_flow(root, args, payloads)
+        if "what-frontend-coding-should-do" in relevant and args.command == "closeout":
             projected_lifecycle, domain_receipt, _component_receipt, closeout_error = _closeout_projection(
                 root, args.task_id, args.review_range
             )
@@ -495,8 +2245,147 @@ def _plan(args: argparse.Namespace) -> tuple[dict[str, bytes], dict[str, Any]]:
                 raise PomasterError(f"frontend lifecycle closeout projection failed: {closeout_error}")
             payloads[LIFECYCLE_PATH] = canonical(projected_lifecycle)
             payloads[f"{MAINTENANCE_RECEIPT_ROOT}/{args.task_id}.maintenance.yaml"] = canonical(domain_receipt)
-    current_state = build_current_state(root, args.task_id, args.review_range, overlay=payloads)
-    payloads[STATE_PATH] = canonical(current_state)
+        if "what-frontend-coding-should-do" in relevant:
+            current_state, frontend_metadata = _plan_frontend_maintenance_event(
+                root, args, payloads
+            )
+            component_plans["what-frontend-coding-should-do"] = frontend_metadata
+            combined_read_set.update(frontend_metadata["read_set_sha256"])
+
+        if "what-bp-should-do" in relevant:
+            bp_plan = _bp_component_plan(root, args)
+            for relative, value in bp_plan["payloads"].items():
+                if relative in payloads and payloads[relative] != value:
+                    raise MaintenanceError(
+                        "MAINTAIN_CONTENT_CONFLICT",
+                        "component planners produced different bytes for the same target",
+                        hash_type="artifact_sha256",
+                        conflict_object=relative,
+                        expected=digest_bytes(payloads[relative]),
+                        actual=digest_bytes(value),
+                        retryable=False,
+                        recovery_action="resolve output ownership before rerunning root maintenance",
+                    )
+                payloads[relative] = value
+            component_plans["what-bp-should-do"] = bp_plan
+            for relative, expected in bp_plan["read_set_sha256"].items():
+                if relative in combined_read_set and combined_read_set[relative] != expected:
+                    raise MaintenanceError(
+                        "MAINTAIN_EVIDENCE_DRIFT",
+                        "component planners observed different evidence bytes",
+                        hash_type="facts_sha256",
+                        conflict_object=relative,
+                        expected=combined_read_set[relative],
+                        actual=expected,
+                        retryable=True,
+                        recovery_action="rerun all component scans against one stable project snapshot",
+                    )
+                combined_read_set[relative] = expected
+
+        if "what-backend-coding-should-do" in relevant:
+            backend_plan, backend_metadata = _backend_component_plan(root, args)
+            for relative, value in backend_plan["payloads"].items():
+                if relative in payloads and payloads[relative] != value:
+                    raise MaintenanceError(
+                        "MAINTAIN_CONTENT_CONFLICT",
+                        "component planners produced different bytes for the same target",
+                        hash_type="artifact_sha256",
+                        conflict_object=relative,
+                        expected=digest_bytes(payloads[relative]),
+                        actual=digest_bytes(value),
+                        retryable=False,
+                        recovery_action="resolve output ownership before rerunning root maintenance",
+                    )
+                payloads[relative] = value
+            component_plans["what-backend-coding-should-do"] = backend_plan
+            provider_receipt = backend_metadata.get("provider_receipt")
+            if isinstance(provider_receipt, dict):
+                component_plans["backend-hard-spec"] = {
+                    "aggregate_receipt": provider_receipt,
+                }
+            backend_read_set = backend_plan["read_set_sha256"]
+            if not isinstance(backend_read_set, dict):
+                raise PomasterError("backend planner did not return an exact path read-set")
+            for relative, expected in backend_read_set.items():
+                if relative in combined_read_set and combined_read_set[relative] != expected:
+                    raise MaintenanceError(
+                        "MAINTAIN_EVIDENCE_DRIFT",
+                        "component planners observed different evidence bytes",
+                        hash_type="facts_sha256",
+                        conflict_object=relative,
+                        expected=combined_read_set[relative],
+                        actual=expected,
+                        retryable=True,
+                        recovery_action="rerun all component scans against one stable project snapshot",
+                    )
+                combined_read_set[relative] = expected
+
+        for provider_id, prefix in (
+            ("frontend-hard-spec", ".trellis/spec/frontend"),
+            ("backend-hard-spec", ".trellis/spec/backend"),
+        ):
+            if provider_id in relevant and provider_id not in component_plans:
+                component_plans[provider_id] = {
+                    "aggregate_receipt": _loaded_no_impact_receipt(
+                        provider_id,
+                        task_id=args.task_id,
+                        review_range=args.review_range,
+                        reviewed_paths=[
+                            path for path in args.reviewed_path if path.startswith(prefix)
+                        ] or [prefix],
+                        reason="provider path classified; provider authority is maintained by governance sync",
+                    )
+                }
+
+        root_metadata = _plan_root_maintenance_event(
+            root,
+            args,
+            payloads,
+            component_plans,
+        )
+        for relative, expected in root_metadata["read_set_sha256"].items():
+            if relative in combined_read_set and combined_read_set[relative] != expected:
+                raise MaintenanceError(
+                    "MAINTAIN_EVIDENCE_DRIFT",
+                    "root and component planners observed different evidence bytes",
+                    hash_type="event_sha256",
+                    conflict_object=relative,
+                    expected=combined_read_set[relative],
+                    actual=expected,
+                    retryable=True,
+                    recovery_action="rerun all planners against one stable project snapshot",
+                )
+            combined_read_set[relative] = expected
+        # Bind every write target to the bytes observed while this plan was
+        # assembled, including newly-created immutable events and aggregate
+        # current-state.  commit() uses these values as target CAS baselines.
+        for relative in sorted(payloads):
+            target = root.joinpath(*Path(relative).parts)
+            expected = digest_bytes(target.read_bytes()) if target.is_file() else None
+            # A component may describe the candidate bytes of one of its own
+            # outputs in its evidence bundle.  The root target CAS must instead
+            # retain the pre-plan persisted bytes (or absence) as its baseline.
+            combined_read_set[relative] = expected
+        if current_state is None:
+            current_state = root_metadata["root_current_state"]
+        if frontend_metadata is not None:
+            frontend_metadata.pop("component_event_payload", None)
+            frontend_metadata.pop("component_receipt_payload", None)
+        maintenance_metadata = {
+            **(frontend_metadata or {}),
+            **root_metadata,
+            "relevant_components": sorted(relevant),
+            "read_set_sha256": combined_read_set,
+        }
+        if backend_metadata is not None:
+            maintenance_metadata["backend_current_state"] = backend_metadata["current_state"]
+    else:
+        current_state = build_current_state(root, args.task_id, args.review_range, overlay=payloads)
+        payloads[STATE_PATH] = canonical(current_state)
+
+    if current_state is None:
+        current_state = build_current_state(root, args.task_id, args.review_range, overlay=payloads)
+        payloads[STATE_PATH] = canonical(current_state)
 
     if getattr(args, "compile_indexes", False):
         try:
@@ -516,7 +2405,11 @@ def _plan(args: argparse.Namespace) -> tuple[dict[str, bytes], dict[str, Any]]:
         "review_range": args.review_range,
         "outputs": [{"path": path, "sha256": digest_bytes(payload)} for path, payload in sorted(payloads.items())],
     })
-    metadata: dict[str, Any] = {"current_state": current_state, "source_generation_sha256": source_generation}
+    metadata: dict[str, Any] = {
+        "current_state": current_state,
+        "source_generation_sha256": source_generation,
+        **maintenance_metadata,
+    }
     if index_metadata is not None:
         metadata["index_compilation"] = index_metadata
     return payloads, metadata
@@ -530,11 +2423,49 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--review-range", default="working-tree")
     parser.add_argument(
         "--lane",
-        choices=("frontend", "backend", "architect", "designer", "documenter"),
+        choices=("frontend", "backend", "bp", "all", "architect", "designer", "documenter"),
         default="frontend",
         help="Lifecycle lane; frontend remains the backward-compatible default",
     )
     parser.add_argument("--confirm", action="store_true")
+    parser.add_argument("--actor", help="Maintenance actor; required explicitly for rebind/takeover.")
+    parser.add_argument("--reason", help="Maintenance reason; required explicitly for rebind/takeover.")
+    parser.add_argument(
+        "--reviewed-path",
+        action="append",
+        default=[],
+        help="Project-relative path used for read-only component relevance classification.",
+    )
+    parser.add_argument(
+        "--reviewed-at",
+        help="Timezone-aware BP review time; required when BP is a relevant component.",
+    )
+    parser.add_argument(
+        "--maintained-at",
+        help="Stable timezone-aware Frontend reconciliation time; defaults to verified evidence time.",
+    )
+    parser.add_argument(
+        "--frontend-verification-evidence",
+        type=Path,
+        help="Project-local explicit evidence for a changed Frontend scan.",
+    )
+    parser.add_argument(
+        "--frontend-route-entry",
+        action="append",
+        default=[],
+        help="Production Frontend route entry; defaults to the prior verified content-truth coverage.",
+    )
+    parser.add_argument(
+        "--frontend-content-evidence",
+        type=Path,
+        help="Project-local explicit semantic/source evidence for current UI content.",
+    )
+    parser.add_argument(
+        "--frontend-max-files",
+        type=int,
+        default=2000,
+        help="Fail-closed maximum number of files for the Frontend maintenance scan.",
+    )
     parser.add_argument(
         "--compile-indexes",
         action="store_true",
@@ -561,7 +2492,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--waiver-owner")
     parser.add_argument("--waiver-reason")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("prepare", "maintain", "closeout", "status", "recover", "semantic-completeness"):
+    for name in (
+        "prepare", "maintain", "closeout", "rebind", "takeover",
+        "status", "recover", "semantic-completeness",
+    ):
         sub.add_parser(name)
     check_parser = sub.add_parser("check")
     check_parser.add_argument(
@@ -583,6 +2517,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Optional project-local path for one unified JSON receipt",
     )
     args = parser.parse_args(argv)
+    if args.command in {"rebind", "takeover"} and (
+        not args.actor or not args.actor.strip() or not args.reason or not args.reason.strip()
+    ):
+        parser.error(f"{args.command} requires explicit --actor and --reason")
+    args.actor = (args.actor or f"trellis-task:{args.task_id}").strip()
+    args.reason = (args.reason or "maintain current verified delivery facts").strip()
     try:
         root = args.project_root.resolve()
         if args.command == "check":
@@ -636,10 +2576,11 @@ def main(argv: list[str] | None = None) -> int:
                 waived_checks=args.waive_closeout_check,
                 waiver_owner=args.waiver_owner,
                 waiver_reason=args.waiver_reason,
+                maintained_at=args.maintained_at,
             )
             print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
             return 0 if result["ok"] else 1
-        if args.lane == "backend":
+        if args.lane == "backend" and args.command not in {"maintain", "rebind", "takeover"}:
             result = execute_backend_command(
                 root,
                 args.command,
@@ -676,8 +2617,43 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         _validate_scope(args)
         if args.command == "status":
-            current = build_current_state(root, args.task_id, args.review_range)
+            if args.lane in {"bp", "all"}:
+                persisted, persisted_bytes = _load_optional(root, ROOT_MAINTENANCE_STATE)
+                latest = persisted.get("latest_event_id") if isinstance(persisted, dict) else None
+                if isinstance(latest, str):
+                    verify_event_chain(
+                        root,
+                        event_root=ROOT_EVENT_ROOT,
+                        latest_event_id=latest,
+                    )
+                response = {
+                    "ok": True,
+                    "dry_run": True,
+                    "decision": (
+                        "current"
+                        if isinstance(persisted, dict) and persisted_bytes == canonical(persisted)
+                        else "missing" if persisted is None else "stale"
+                    ),
+                    "current_state": persisted,
+                    "active_journals": [
+                        path.relative_to(root).as_posix() for path in active_journals(root)
+                    ],
+                }
+                print(json.dumps(response, ensure_ascii=False, indent=2, sort_keys=True))
+                return 0
             persisted, persisted_bytes = _load_optional(root, STATE_PATH)
+            current = build_current_state(
+                root,
+                args.task_id,
+                args.review_range,
+                latest_event_id=(persisted or {}).get("latest_event_id"),
+                latest_event_ref=(persisted or {}).get("latest_event_ref"),
+                latest_maintained_at=(persisted or {}).get("maintained_at"),
+                implementation_origin_task_id=(persisted or {}).get(
+                    "implementation_origin_task_id"
+                ),
+                superseded_receipts=list((persisted or {}).get("superseded_receipts", [])),
+            )
             response = {
                 "ok": True,
                 "dry_run": True,
@@ -753,6 +2729,7 @@ def main(argv: list[str] | None = None) -> int:
                 root, task_id=args.task_id, review_range=args.review_range,
                 payloads=payloads,
                 source_generation_sha256=metadata["source_generation_sha256"],
+                read_set_sha256=metadata.get("read_set_sha256"),
             )
             if args.confirm else {
                 "committed": False,
@@ -778,6 +2755,7 @@ def main(argv: list[str] | None = None) -> int:
     except (
         PomasterError,
         BackendLifecycleError,
+        BpContractError,
         TransactionError,
         DeliveryTruthError,
         CompileIndexError,
@@ -786,6 +2764,7 @@ def main(argv: list[str] | None = None) -> int:
         ValueError,
         KeyError,
     ) as exc:
+        stable_error = exc.as_dict() if isinstance(exc, MaintenanceError) else None
         print(json.dumps({
             "ok": False,
             "dry_run": not args.confirm,
@@ -793,6 +2772,7 @@ def main(argv: list[str] | None = None) -> int:
             "committed": False,
             "delivery_state": "unknown",
             "errors": [str(exc)],
+            "error": stable_error,
             "valid_command_example": (
                 "python pomaster/scripts/pomaster.py --project-root . --task-id TASK-ID "
                 "--review-range BASE..HEAD --confirm prepare"

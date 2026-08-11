@@ -200,6 +200,44 @@ class BackendGuideTests(unittest.TestCase):
         self.assertEqual(2, result.returncode)
         self.assertIn("范围不一致", result.stderr)
 
+    def test_anatomy_uses_only_current_task_receipt_and_preserves_history(self) -> None:
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        self.write_anatomy_sources(project)
+        snapshot = project / "outputs/backend/20_verified/00-verification-snapshot.md"
+        snapshot.write_text(
+            snapshot.read_text(encoding="utf-8").replace(
+                "- Trellis task：task-1", "- Trellis task：task-2"
+            ),
+            encoding="utf-8",
+            newline="\n",
+        )
+        receipts = project / "outputs/backend/20_verified/receipts"
+        historical = receipts / "task-1.md"
+        historical_bytes = historical.read_bytes()
+        active = receipts / "task-2.verified.md"
+        active.write_text(
+            "# 后端维护收据\n\n"
+            "- 状态：verified\n"
+            "- Trellis task：task-2\n"
+            "- review range：base..head\n"
+            "- repository revision：abc123\n"
+            "- BP baseline：BP-1\n"
+            "- 结论：changed\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+
+        result = self.run_compiler(project, "anatomy", "--confirm")
+
+        self.assertEqual(0, result.returncode, result.stderr)
+        anatomy = (project / GUIDES.GUIDES["anatomy"].target).read_text(
+            encoding="utf-8"
+        )
+        self.assertNotIn("outputs/backend/20_verified/receipts/task-2.verified.md", anatomy)
+        self.assertNotIn("outputs/backend/20_verified/receipts/task-1.md", anatomy)
+        self.assertEqual(historical_bytes, historical.read_bytes())
+
     def test_anatomy_requires_receipt_and_all_five_distinct_evidence_classes(self) -> None:
         temporary, project = self.make_project()
         self.addCleanup(temporary.cleanup)

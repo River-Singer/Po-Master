@@ -13,12 +13,16 @@ from unittest import mock
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = PACKAGE_ROOT / "components/what-frontend-coding-should-do/scripts"
+ROOT_SCRIPTS = PACKAGE_ROOT / "scripts"
 MATRIX_CLI = SCRIPTS / "manage_frontend_action_responsibility.py"
 HANDOFF_CLI = SCRIPTS / "compile_frontend_backend_handoff.py"
 CONTENT_CLI = SCRIPTS / "scan_ui_content_truth.py"
 CONFIRMATION_CLI = SCRIPTS / "compile_predevelopment_confirmation.py"
 POMASTER_CLI = PACKAGE_ROOT / "scripts/pomaster.py"
 sys.path.insert(0, str(SCRIPTS))
+sys.path.insert(0, str(ROOT_SCRIPTS))
+
+from pomaster_transaction import MaintenanceError, commit  # noqa: E402
 
 
 class ActionResponsibilityGateTests(unittest.TestCase):
@@ -956,6 +960,39 @@ class PomasterAtomicCliTests(unittest.TestCase):
         self.assertEqual(tracked, {path: path.read_bytes() for path in tracked})
         recovered = self.cli("recover", "--confirm")
         self.assertEqual("nothing_to_recover", recovered["decision"])
+
+    def test_confirm_rejects_post_plan_target_drift_with_stable_content_conflict(self) -> None:
+        event_relative = "outputs/audit/maintenance-events/ME-CAS.yaml"
+        state_relative = "outputs/audit/maintenance-current-state.yaml"
+        event_target = self.root / event_relative
+        event_target.parent.mkdir(parents=True, exist_ok=True)
+        original_lock = __import__("pomaster_transaction")._lock
+
+        def mutate_before_lock(root: Path):
+            event_target.write_bytes(b"concurrent-writer\n")
+            return original_lock(root)
+
+        with mock.patch("pomaster_transaction._lock", side_effect=mutate_before_lock):
+            with self.assertRaises(MaintenanceError) as captured:
+                commit(
+                    self.root,
+                    task_id="TASK-CAS",
+                    review_range="base..head",
+                    payloads={
+                        event_relative: b"planned-event\n",
+                        state_relative: b"planned-state\n",
+                    },
+                    source_generation_sha256="a" * 64,
+                    read_set_sha256={event_relative: None},
+                )
+
+        error = captured.exception.as_dict()
+        self.assertEqual("MAINTAIN_CONTENT_CONFLICT", error["code"])
+        self.assertEqual("artifact_sha256", error["hash_type"])
+        self.assertEqual(event_relative, error["conflict_object"])
+        self.assertTrue(error["retryable"])
+        self.assertEqual(b"concurrent-writer\n", event_target.read_bytes())
+        self.assertFalse((self.root / state_relative).exists())
 
     def test_status_recomputes_current_matrix_instead_of_trusting_old_passed_state(self) -> None:
         self.cli("prepare", "--confirm")

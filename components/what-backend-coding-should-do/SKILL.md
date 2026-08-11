@@ -79,13 +79,28 @@ Run `maintain` after implementation:
 
 1. Promote the complete fixed `20_verified/**` source set only after every
    document has real evidence and no placeholder.
-2. Bind a verified maintenance receipt to the same Trellis task, review
-   range, repository revision, and BP baseline as the verification snapshot.
+2. Bind each verified maintenance event strictly to its Trellis task, review
+   range, repository revision, and BP baseline. A later task may advance the
+   same stable backend subject when authority, facts, and generated artifacts
+   are unchanged; it appends an immutable event instead of rewriting history.
+   The verification snapshot must also record a timezone-aware ISO-8601
+   `验证时间`; it is event provenance and is excluded from long-lived facts and
+   Anatomy content hashes.
 3. Bind five different original files with
    `evidence_path[repository-code]`,
    `evidence_path[migration-schema]`, `evidence_path[api-contract]`,
    `evidence_path[tests]`, and `evidence_path[runtime-deployment]`.
 4. Compile `.trellis/spec/guides/backend/BACKEND-ANATOMY.md`.
+
+The latest component receipt remains the fixed-slot aggregate compatibility
+view. Immutable events live under
+`outputs/backend/20_verified/receipts/events/<event-id>.yaml`; their typed
+immutable receipts live under
+`outputs/backend/20_verified/maintenance-events/<event-id>.receipt.yaml`.
+Authority or scope changes require explicit `rebind`; legacy
+or otherwise untrusted state requires explicit `takeover`. Evidence drift,
+generated-content drift, event collisions, and read-set/target CAS conflicts
+remain fail-closed and cannot be waived by either action.
 
 Run `closeout` by checking both guides byte-for-byte, revalidating evidence
 digests and scope, and returning `changed`, `already_current`,

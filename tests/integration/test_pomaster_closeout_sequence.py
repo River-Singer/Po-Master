@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 import subprocess
 import sys
@@ -14,6 +15,9 @@ COMPONENT_SCRIPTS = PACKAGE_ROOT / "components/what-frontend-coding-should-do/sc
 LIFECYCLE_CLI = COMPONENT_SCRIPTS / "manage_frontend_lifecycle.py"
 SOURCE_MANAGER = COMPONENT_SCRIPTS / "manage_frontend_backend_source.py"
 HANDOFF_COMPILER = COMPONENT_SCRIPTS / "compile_frontend_backend_handoff.py"
+FRONTEND_SCAN = COMPONENT_SCRIPTS / "scan_frontend_implementation.py"
+FRONTEND_RECONCILE = COMPONENT_SCRIPTS / "reconcile_frontend_verification.py"
+CONTENT_TRUTH = COMPONENT_SCRIPTS / "scan_ui_content_truth.py"
 POMASTER_CLI = PACKAGE_ROOT / "scripts/pomaster.py"
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(COMPONENT_SCRIPTS))
@@ -31,8 +35,6 @@ from delivery_truth_contract import (  # noqa: E402
     reconcile_matrix,
     render_predevelopment_confirmation,
 )
-
-
 SHA = "a" * 64
 MODULE = "MODULE-ORDER"
 TASK = "TASK-CLOSEOUT-ORDER"
@@ -54,11 +56,28 @@ class PoMasterCloseoutSequenceTests(unittest.TestCase):
         source = self.root / "src/order.ts"
         source.parent.mkdir(parents=True)
         source.write_text("export const order = 1;\n", encoding="utf-8")
-        self.git("add", "src/order.ts")
+        (self.root / "src/App.tsx").write_text(
+            "export interface Order { id: string; status: string }\n"
+            "export function useOrders() { return fetch('/api/orders') }\n"
+            "export function App() { useOrders(); return <main><h1>Orders</h1></main> }\n"
+            "export const routes = [{ path: '/orders' }]\n",
+            encoding="utf-8",
+        )
+        (self.root / "src/App.test.tsx").write_text(
+            "export function orderFixture() { return { id: '1', status: 'new' } }\n"
+            "test('loads order list', () => orderFixture())\n",
+            encoding="utf-8",
+        )
+        write(self.root / "package.json", {
+            "name": "frontend-consumer",
+            "private": True,
+            "scripts": {"build": "vite build", "dev": "vite", "test": "vitest run"},
+        })
+        self.git("add", ".")
         self.git("commit", "-m", "base")
         self.base = self.git("rev-parse", "HEAD").stdout.strip()
         source.write_text("export const order = 2;\n", encoding="utf-8")
-        self.git("add", "src/order.ts")
+        self.git("add", ".")
         self.git("commit", "-m", "frontend implementation")
         self.head = self.git("rev-parse", "HEAD").stdout.strip()
         self.review_range = f"{self.base}..{self.head}"
@@ -217,6 +236,139 @@ class PoMasterCloseoutSequenceTests(unittest.TestCase):
 
     def tearDown(self) -> None:
         self.temp.cleanup()
+
+    def seed_verified_frontend(
+        self,
+        *,
+        task_id: str = TASK,
+        review_range: str | None = None,
+        verified_at: str = "2026-07-15T13:00:00+08:00",
+    ) -> None:
+        review_range = review_range or self.review_range
+        env = {
+            **os.environ,
+            "PYTHONUTF8": "1",
+            "PYTHONIOENCODING": "utf-8",
+            "PYTHONDONTWRITEBYTECODE": "1",
+        }
+        scan = subprocess.run(
+            [
+                sys.executable, str(FRONTEND_SCAN), "--project-root", str(self.root),
+                "--task-id", task_id, "--review-range", review_range,
+                "--repository-revision", self.head, "--trigger", "maintenance", "--confirm",
+            ],
+            text=True, encoding="utf-8", capture_output=True, check=False, env=env,
+        )
+        self.assertEqual(0, scan.returncode, scan.stdout + scan.stderr)
+        verified = self.root / "outputs/frontend/20_verified"
+
+        def loaded(name: str) -> dict:
+            return json.loads((verified / name).read_text(encoding="utf-8"))
+
+        code = loaded("01_code-anatomy.yaml")
+        api = loaded("03_api-integration-map.yaml")
+        tests = loaded("04_test-acceptance-map.yaml")
+        runtime = loaded("02_runtime-build-map.yaml")
+        route = code["routes"][0]
+        coordinate = next(item for item in code["coordinates"] if item["symbol"] == "App")
+        operation = api["operations"][0]
+        acceptance = tests["acceptances"][0]
+        runtime_entry = next(item for item in runtime["entries"] if item["purpose"] == "build")
+
+        def proof(item: dict, reference: str, *, result: str | None = None) -> dict:
+            value = {
+                "id": item["id"],
+                "file_path": item["file_path"],
+                "file_sha256": item["file_sha256"],
+                "evidence_refs": [reference],
+            }
+            if result is not None:
+                value["result"] = result
+            return value
+
+        evidence = {
+            "schema_version": 3,
+            "document_type": "frontend-verification-evidence",
+            "blueprint_sha256": SHA,
+            "task_id": task_id,
+            "review_range": review_range,
+            "repository_revision": self.head,
+            "verified_at": verified_at,
+            "categories": {
+                "code": [proof(route, "browser:/orders"), proof(coordinate, "review:App")],
+                "api": [proof(operation, "contract-test:orders")],
+                "test": [proof(acceptance, "command:test", result="passed")],
+                "runtime": [proof(runtime_entry, "command:build", result="passed")],
+            },
+            "modules": [{
+                "id": MODULE,
+                "business_ids": ["ACTION-ORDER-READ"],
+                "task_ids": ["TASK-ORDER"],
+                "page_ids": ["PAGE-ORDER"],
+                "state_ids": ["STATE-ORDER-LOADED"],
+                "route_ids": [route["id"]],
+                "code_ids": [coordinate["id"]],
+                "api_ids": [operation["id"]],
+                "test_ids": [acceptance["id"]],
+                "runtime_ids": [runtime_entry["id"]],
+            }],
+            "drift_items": [],
+        }
+        evidence_path = self.root / "frontend-verification-evidence.json"
+        write(evidence_path, evidence)
+        reconciled = subprocess.run(
+            [
+                sys.executable, str(FRONTEND_RECONCILE), "--project-root", str(self.root),
+                "--evidence", str(evidence_path), "--confirm",
+            ],
+            text=True, encoding="utf-8", capture_output=True, check=False, env=env,
+        )
+        self.assertEqual(0, reconciled.returncode, reconciled.stdout + reconciled.stderr)
+
+        content_base = [
+            sys.executable, str(CONTENT_TRUTH), "--project-root", str(self.root),
+            "scan", "--task-id", task_id, "--review-range", review_range,
+            "--repository-revision", self.head, "--route-entry", "src/App.tsx",
+        ]
+        preview = subprocess.run(
+            content_base,
+            text=True, encoding="utf-8", capture_output=True, check=False, env=env,
+        )
+        self.assertNotEqual(0, preview.returncode, preview.stdout + preview.stderr)
+        preview_document = json.loads(preview.stdout)["document"]
+        content_evidence = {
+            "schema_version": 3,
+            "document_type": "frontend-content-truth-evidence",
+            "task_id": task_id,
+            "review_range": review_range,
+            "repository_revision": self.head,
+            "items": [{
+                "id": item["id"],
+                "page_ids": ["PAGE-ORDER"],
+                "action_ids": ["ACTION-ORDER-READ"],
+                "acceptance_ids": ["ACCEPTANCE-ORDER"],
+                "semantic_class": "business-guidance",
+                "claim_kind": "none",
+                "authority_class": "bp-baseline",
+                "data_origin": "static-copy",
+                "origin_refs": ["ACTION-ORDER-READ"],
+                "evidence_refs": ["EVIDENCE-ORDER-CONTENT"],
+                "isolation_evidence": [],
+                "completion_evidence": None,
+            } for item in preview_document["items"]],
+        }
+        content_path = self.root / "frontend-content-evidence.json"
+        write(content_path, content_evidence)
+        content = subprocess.run(
+            [
+                sys.executable, str(CONTENT_TRUTH), "--project-root", str(self.root),
+                "--confirm", "scan", "--task-id", task_id, "--review-range", review_range,
+                "--repository-revision", self.head, "--route-entry", "src/App.tsx",
+                "--evidence", str(content_path),
+            ],
+            text=True, encoding="utf-8", capture_output=True, check=False, env=env,
+        )
+        self.assertEqual(0, content.returncode, content.stdout + content.stderr)
 
     def git(self, *args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
@@ -408,7 +560,8 @@ class PoMasterCloseoutSequenceTests(unittest.TestCase):
         result = subprocess.run(
             [
                 sys.executable, str(POMASTER_CLI), "--project-root", str(self.root),
-                "--task-id", TASK, "--review-range", self.review_range, "closeout",
+                "--task-id", TASK, "--review-range", self.review_range,
+                "--maintained-at", "2026-07-15T13:00:00+08:00", "closeout",
             ],
             cwd=self.root,
             text=True,
@@ -431,7 +584,8 @@ class PoMasterCloseoutSequenceTests(unittest.TestCase):
         confirmed = subprocess.run(
             [
                 sys.executable, str(POMASTER_CLI), "--project-root", str(self.root),
-                "--task-id", TASK, "--review-range", self.review_range, "--confirm", "closeout",
+                "--task-id", TASK, "--review-range", self.review_range,
+                "--maintained-at", "2026-07-15T13:00:00+08:00", "--confirm", "closeout",
             ],
             cwd=self.root,
             text=True,
@@ -450,12 +604,14 @@ class PoMasterCloseoutSequenceTests(unittest.TestCase):
         )
         self.assertFalse(confirmed_report["committed"])
 
-    def test_root_maintain_cannot_write_p7_or_closeout_receipt(self) -> None:
+    def test_root_maintain_rolls_task_a_to_b_without_new_p2_and_keeps_p7_closed(self) -> None:
         status_path = self.root / "outputs/frontend/10_planned/00_lifecycle.yaml"
         write(status_path, self.ready_lifecycle())
+        self.seed_verified_frontend()
+        verified = self.root / "outputs/frontend/20_verified"
         before = status_path.read_bytes()
 
-        result = subprocess.run(
+        task_a = subprocess.run(
             [
                 sys.executable,
                 str(POMASTER_CLI),
@@ -477,16 +633,312 @@ class PoMasterCloseoutSequenceTests(unittest.TestCase):
             env={**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"},
         )
 
-        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        report = json.loads(result.stdout)
-        self.assertEqual("not_evaluated", report["semantic_completeness"]["status"])
-        self.assertEqual(before, status_path.read_bytes())
-        self.assertFalse((
+        self.assertEqual(0, task_a.returncode, task_a.stdout + task_a.stderr)
+        report_a = json.loads(task_a.stdout)
+        self.assertEqual("not_evaluated", report_a["semantic_completeness"]["status"])
+        self.assertNotEqual(before, status_path.read_bytes())
+        lifecycle_after_a = json.loads(status_path.read_text(encoding="utf-8"))
+        self.assertEqual(TASK, lifecycle_after_a["verification_reconciliation"]["task_id"])
+        self.assertNotEqual("passed", lifecycle_after_a["gates"]["P7"]["state"])
+        event_a_id = report_a["admission"]["event_id"]
+        event_a_path = self.root / f"outputs/frontend/20_verified/maintenance-events/{event_a_id}.yaml"
+        event_a_bytes = event_a_path.read_bytes()
+        receipt_a = json.loads((
             self.root / f"outputs/frontend/20_verified/receipts/{TASK}.maintenance.yaml"
-        ).exists())
+        ).read_text(encoding="utf-8"))
+        self.assertEqual(event_a_id, receipt_a["event_id"])
+        self.assertEqual("legacy-baseline-observed", receipt_a["event_type"])
+
+        task_b_id = "TASK-CLOSEOUT-ORDER-FOLLOWUP"
+        task_b = subprocess.run(
+            [
+                sys.executable,
+                str(POMASTER_CLI),
+                "--project-root",
+                str(self.root),
+                "--task-id",
+                task_b_id,
+                "--review-range",
+                "followup-review",
+                "--confirm",
+                "maintain",
+            ],
+            cwd=self.root,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            capture_output=True,
+            check=False,
+            env={**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"},
+        )
+        self.assertEqual(0, task_b.returncode, task_b.stdout + task_b.stderr)
+        report_b = json.loads(task_b.stdout)
+        self.assertEqual("MAINTAIN_PROVENANCE_ADVANCE", report_b["admission"]["code"])
+        self.assertEqual(event_a_id, report_b["admission"]["previous_event_id"])
+        self.assertEqual(event_a_bytes, event_a_path.read_bytes())
+        event_b_id = report_b["admission"]["event_id"]
+        event_b = json.loads((
+            self.root / f"outputs/frontend/20_verified/maintenance-events/{event_b_id}.yaml"
+        ).read_text(encoding="utf-8"))
+        self.assertEqual(task_b_id, event_b["task_id"])
+        self.assertEqual("2026-07-15T13:00:00+08:00", event_b["maintained_at"])
+        self.assertEqual(event_a_id, event_b["previous_event_id"])
+        snapshot_b = json.loads((
+            verified / "00_verification-snapshot.yaml"
+        ).read_text(encoding="utf-8"))
+        self.assertEqual(task_b_id, snapshot_b["task_id"])
+        self.assertEqual("followup-review", snapshot_b["review_range"])
+        content_b = json.loads((
+            verified / "07_ui-content-truth-map.yaml"
+        ).read_text(encoding="utf-8"))
+        self.assertEqual(task_b_id, content_b["task_id"])
+        self.assertEqual("followup-review", content_b["review_range"])
+        lifecycle_b = json.loads(status_path.read_text(encoding="utf-8"))
+        self.assertEqual(
+            task_b_id,
+            lifecycle_b["verification_reconciliation"]["task_id"],
+        )
+        self.assertEqual(
+            TASK,
+            lifecycle_b["implementation_authorization"]["task_id"],
+        )
+        anatomy_receipt_b = json.loads((
+            verified / f"lane-receipts/anatomy/{task_b_id}.yaml"
+        ).read_text(encoding="utf-8"))
+        handoff_receipt_b = json.loads((
+            self.root
+            / f"outputs/handoffs/frontend-to-backend/sync-receipts/{task_b_id}.yaml"
+        ).read_text(encoding="utf-8"))
+        for lane_receipt in (anatomy_receipt_b, handoff_receipt_b):
+            self.assertEqual(task_b_id, lane_receipt["task_id"])
+            self.assertEqual("followup-review", lane_receipt["review_range"])
+        self.assertTrue((
+            self.root / ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md"
+        ).is_file())
+        current_state = json.loads((
+            self.root / "outputs/frontend/20_verified/08_current-state.yaml"
+        ).read_text(encoding="utf-8"))
+        self.assertEqual("frontend-delivery-current-state", current_state["subject_id"])
+        self.assertEqual(TASK, current_state["implementation_origin_task_id"])
+        self.assertEqual(event_b_id, current_state["latest_event_id"])
+        self.assertIn(
+            f"outputs/frontend/20_verified/receipts/{TASK}.maintenance.yaml",
+            current_state["superseded_receipts"],
+        )
+
+        events_before_rerun = sorted(
+            path.read_bytes()
+            for path in (self.root / "outputs/frontend/20_verified/maintenance-events").glob("*.yaml")
+        )
+        rerun = subprocess.run(
+            [
+                sys.executable,
+                str(POMASTER_CLI),
+                "--project-root",
+                str(self.root),
+                "--task-id",
+                task_b_id,
+                "--review-range",
+                "followup-review",
+                "--confirm",
+                "maintain",
+            ],
+            cwd=self.root,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            capture_output=True,
+            check=False,
+            env={**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"},
+        )
+        self.assertEqual(0, rerun.returncode, rerun.stdout + rerun.stderr)
+        self.assertFalse(json.loads(rerun.stdout)["admission"]["event_created"])
+        self.assertEqual(
+            events_before_rerun,
+            sorted(
+                path.read_bytes()
+                for path in (self.root / "outputs/frontend/20_verified/maintenance-events").glob("*.yaml")
+            ),
+        )
         self.assertFalse((
             self.root / f"outputs/.pomaster/closeout-receipts/{TASK}.json"
         ).exists())
+
+        event_a_receipt_path = (
+            self.root
+            / f"outputs/frontend/20_verified/maintenance-events/{event_a_id}.receipt.yaml"
+        )
+        event_a_receipt_bytes = event_a_receipt_path.read_bytes()
+        event_a_receipt_path.unlink()
+        missing_ancestor_receipt = subprocess.run(
+            [
+                sys.executable, str(POMASTER_CLI), "--project-root", str(self.root),
+                "--task-id", "TASK-MISSING-ANCESTOR-RECEIPT",
+                "--review-range", "ancestor-receipt-review",
+                "maintain",
+            ],
+            cwd=self.root, text=True, encoding="utf-8", errors="replace",
+            capture_output=True, check=False,
+            env={**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"},
+        )
+        self.assertNotEqual(
+            0, missing_ancestor_receipt.returncode, missing_ancestor_receipt.stdout
+        )
+        self.assertEqual(
+            "MAINTAIN_EVIDENCE_DRIFT",
+            json.loads(missing_ancestor_receipt.stdout)["error"]["code"],
+        )
+        event_a_receipt_path.write_bytes(event_a_receipt_bytes)
+
+        event_a = json.loads(event_a_bytes)
+        event_a["reason"] = "tampered ancestor after commit"
+        write(event_a_path, event_a)
+        forged_ancestor = subprocess.run(
+            [
+                sys.executable, str(POMASTER_CLI), "--project-root", str(self.root),
+                "--task-id", "TASK-FORGED-ANCESTOR", "--review-range", "forged-review",
+                "maintain",
+            ],
+            cwd=self.root, text=True, encoding="utf-8", errors="replace",
+            capture_output=True, check=False,
+            env={**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"},
+        )
+        self.assertNotEqual(0, forged_ancestor.returncode, forged_ancestor.stdout)
+        self.assertEqual(
+            "MAINTAIN_EVENT_COLLISION",
+            json.loads(forged_ancestor.stdout)["error"]["code"],
+        )
+
+        takeover = subprocess.run(
+            [
+                sys.executable, str(POMASTER_CLI), "--project-root", str(self.root),
+                "--task-id", "TASK-EXPLICIT-TAKEOVER", "--review-range", "takeover-review",
+                "--actor", "frontend-owner", "--reason", "replace corrupt historical lineage",
+                "--confirm", "takeover",
+            ],
+            cwd=self.root, text=True, encoding="utf-8", errors="replace",
+            capture_output=True, check=False,
+            env={**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"},
+        )
+        self.assertEqual(0, takeover.returncode, takeover.stdout + takeover.stderr)
+        takeover_report = json.loads(takeover.stdout)
+        takeover_event = json.loads((
+            self.root
+            / "outputs/frontend/20_verified/maintenance-events"
+            / f"{takeover_report['admission']['event_id']}.yaml"
+        ).read_text(encoding="utf-8"))
+        self.assertEqual("takeover", takeover_event["event_type"])
+        self.assertIsNone(takeover_event["previous_event_id"])
+
+        post_takeover = subprocess.run(
+            [
+                sys.executable, str(POMASTER_CLI), "--project-root", str(self.root),
+                "--task-id", "TASK-POST-TAKEOVER", "--review-range", "post-takeover-review",
+                "maintain",
+            ],
+            cwd=self.root, text=True, encoding="utf-8", errors="replace",
+            capture_output=True, check=False,
+            env={**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"},
+        )
+        self.assertEqual(
+            0, post_takeover.returncode, post_takeover.stdout + post_takeover.stderr
+        )
+
+    def test_root_maintain_fails_closed_for_fact_drift_and_requires_rebind_for_authority(self) -> None:
+        write(self.root / "outputs/frontend/10_planned/00_lifecycle.yaml", self.ready_lifecycle())
+        self.seed_verified_frontend()
+        command = [
+            sys.executable, str(POMASTER_CLI), "--project-root", str(self.root),
+            "--task-id", TASK, "--review-range", self.review_range, "--confirm", "maintain",
+        ]
+        env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
+        baseline = subprocess.run(
+            command, cwd=self.root, text=True, encoding="utf-8", errors="replace",
+            capture_output=True, check=False, env=env,
+        )
+        self.assertEqual(0, baseline.returncode, baseline.stdout + baseline.stderr)
+
+        source = self.root / "src/order.ts"
+        source.write_text("export const order = 3;\n", encoding="utf-8")
+        drift = subprocess.run(
+            [*command[:-2], "maintain"], cwd=self.root, text=True, encoding="utf-8",
+            errors="replace", capture_output=True, check=False, env=env,
+        )
+        self.assertNotEqual(0, drift.returncode, drift.stdout)
+        self.assertEqual("MAINTAIN_EVIDENCE_DRIFT", json.loads(drift.stdout)["error"]["code"])
+
+        # Restore facts, then change the BP authority baseline. Normal maintain
+        # must stop at the explicit authority boundary; rebind records consent.
+        source.write_text("export const order = 2;\n", encoding="utf-8")
+        baseline_path = self.root / "outputs/frontend/00_input/blueprint-baseline.yaml"
+        authority = json.loads(baseline_path.read_text(encoding="utf-8"))
+        authority["authority_note"] = "reviewed scope revision"
+        write(baseline_path, authority)
+        blocked = subprocess.run(
+            [*command[:-2], "maintain"], cwd=self.root, text=True, encoding="utf-8",
+            errors="replace", capture_output=True, check=False, env=env,
+        )
+        self.assertNotEqual(0, blocked.returncode, blocked.stdout)
+        self.assertEqual("MAINTAIN_REBIND_REQUIRED", json.loads(blocked.stdout)["error"]["code"])
+
+        stale_rebind = subprocess.run(
+            [
+                *command[:-2], "--actor", "BP-OWNER", "--reason", "approved scope rebind",
+                "rebind",
+            ],
+            cwd=self.root, text=True, encoding="utf-8", errors="replace",
+            capture_output=True, check=False, env=env,
+        )
+        self.assertNotEqual(0, stale_rebind.returncode, stale_rebind.stdout)
+        self.assertEqual(
+            "MAINTAIN_REBIND_REQUIRED",
+            json.loads(stale_rebind.stdout)["error"]["code"],
+        )
+
+        # Explicit rebind is an admission boundary, not a substitute for
+        # rebuilding the changed authority chain. Reconcile the matrix and
+        # confirmation, then issue a fresh P2 bound to those canonical bytes.
+        planned = self.root / "outputs/frontend/10_planned"
+        matrix_path = planned / "10_action-responsibility-matrix.yaml"
+        current_matrix = json.loads(matrix_path.read_text(encoding="utf-8"))
+        matrix_path.write_bytes(truth_pretty_bytes(reconcile_matrix(self.root, current_matrix)))
+        confirmation = build_predevelopment_confirmation(self.root)
+        (planned / "11_predevelopment-confirmation.yaml").write_bytes(
+            truth_pretty_bytes(confirmation)
+        )
+        confirmation_markdown = (
+            self.root
+            / "outputs/frontend/30_generated/FRONTEND-PREDEVELOPMENT-CONFIRMATION.md"
+        )
+        confirmation_markdown.write_bytes(render_predevelopment_confirmation(confirmation))
+        lifecycle_path = planned / "00_lifecycle.yaml"
+        lifecycle = json.loads(lifecycle_path.read_text(encoding="utf-8"))
+        authorization = lifecycle["implementation_authorization"]
+        p2_receipt = build_p2_authorization_receipt(
+            self.root,
+            task_id=TASK,
+            actor="USER-OWNER",
+            authorized_at="2026-07-15T10:00:00+08:00",
+            expires_at="2026-07-17T10:00:00+08:00",
+            hard_spec_context=authorization["hard_spec_context"],
+            backend_attestation=authorization["backend_proposal_attestation"],
+        )
+        p2_path = self.root / authorization["p2_receipt"]["receipt_ref"]
+        p2_payload = truth_pretty_bytes(p2_receipt)
+        p2_path.write_bytes(p2_payload)
+        authorization["p2_receipt"]["sha256"] = hashlib.sha256(p2_payload).hexdigest()
+        lifecycle_path.write_bytes(truth_pretty_bytes(lifecycle))
+
+        rebound = subprocess.run(
+            [
+                *command[:-2], "--actor", "BP-OWNER", "--reason", "approved scope rebind",
+                "rebind",
+            ],
+            cwd=self.root, text=True, encoding="utf-8", errors="replace",
+            capture_output=True, check=False, env=env,
+        )
+        self.assertEqual(0, rebound.returncode, rebound.stdout + rebound.stderr)
+        self.assertEqual("rebind", json.loads(rebound.stdout)["admission"]["event_type"])
 
 
 if __name__ == "__main__":

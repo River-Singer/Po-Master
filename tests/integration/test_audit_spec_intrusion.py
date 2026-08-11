@@ -183,6 +183,24 @@ class AuditSpecIntrusionTest(unittest.TestCase):
             code, out = _run(root)
             self.assertEqual(code, 0, msg=out)
 
+    def test_long_hash_with_provider_or_human_tree_hash_context_is_allowed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _make_spec(
+                root,
+                {
+                    "pomaster/structure-history.md": (
+                        "# Structure history\n\n"
+                        "- provider_sha256 `" + "a" * 64 + "`\n"
+                        "- canonical tree hash changes from `"
+                        + "b" * 64 + "` to `" + "c" * 64 + "`\n"
+                        "- tree_sha256\n  `" + "d" * 64 + "`\n"
+                    ),
+                },
+            )
+            code, out = _run(root)
+            self.assertEqual(code, 0, msg=out)
+
     def test_session_context_warning_only(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -329,6 +347,26 @@ class AuditSpecIntrusionTest(unittest.TestCase):
             self.assertEqual(1, len(report.violations))
             self.assertEqual("normative_protocol", report.violations[0].profile)
             self.assertEqual("todo_fixme", report.violations[0].category)
+
+    def test_content_guard_allows_compiler_generated_brief_v3_marker(self) -> None:
+        """The POMASTER-FRONTEND-IMPLEMENTATION-BRIEF-V3 marker is compiler-generated
+        and required by validate_frontend_delivery.py; content-guard must not flag it
+        as a version_marker violation."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _make_spec(
+                root,
+                {
+                    "frontend/brief.md": (
+                        "<!-- POMASTER-FRONTEND-IMPLEMENTATION-BRIEF-V3 -->\n"
+                        "# Brief\n\nStable content.\n"
+                    ),
+                },
+            )
+
+            report = audit.content_guard(root)
+
+            self.assertEqual([], report.violations, report)
 
     def test_content_guard_review_range_only_checks_changed_lines(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -52,6 +52,7 @@ SCOPE_LABELS = (
     "repository revision",
     "BP baseline",
 )
+EVENT_TIME_LABEL = "验证时间"
 REQUIRED_BRIEF_SOURCE_FILES = frozenset(
     relative
     for relative in REQUIRED_RELATIVE_FILES
@@ -237,7 +238,26 @@ def _evidence_bindings(text: str) -> list[tuple[str | None, str]]:
     return bindings
 
 
-def _validate_receipt_scope(records: Sequence[SourceRecord]) -> None:
+def _receipt_task_from_path(relative_path: str) -> str | None:
+    """Return the task encoded by a task-scoped Markdown compatibility view."""
+
+    name = PurePosixPath(relative_path).name
+    if name == "receipt-template.md" or not name.endswith(".md"):
+        return None
+    stem = name[:-3]
+    if stem.endswith(".verified"):
+        stem = stem[: -len(".verified")]
+    return stem or None
+
+
+def _validate_receipt_scope(records: Sequence[SourceRecord]) -> str:
+    """Validate every receipt, but bind Anatomy to the current task view only.
+
+    Historical task receipts are compatibility views and remain independently
+    self-consistent.  They must not be compared with the one current snapshot
+    or included in the current living-manual source digest.
+    """
+
     snapshot = next(
         (
             record
@@ -256,6 +276,8 @@ def _validate_receipt_scope(records: Sequence[SourceRecord]) -> None:
         PLACEHOLDER_RE.search(value) for value in expected.values()
     ):
         raise GuideContractError("验证快照缺少可核验的 task/review/revision/BP scope")
+    active: SourceRecord | None = None
+    expected_task = expected["Trellis task"]
     for receipt in receipts:
         text = receipt.raw.decode("utf-8")
         if STATUS_RE.findall(text) != ["verified"] or PLACEHOLDER_RE.search(text):
@@ -263,10 +285,32 @@ def _validate_receipt_scope(records: Sequence[SourceRecord]) -> None:
                 f"receipt 尚未 verified 或仍含占位：{receipt.relative_path}"
             )
         actual = _scope_fields(text)
-        if actual != expected:
+        if len(actual) != len(SCOPE_LABELS):
             raise GuideContractError(
-                f"receipt 与验证快照范围不一致：{receipt.relative_path}"
+                f"receipt 缺少完整 task/review/revision/BP scope：{receipt.relative_path}"
             )
+        path_task = _receipt_task_from_path(receipt.relative_path)
+        if path_task is not None and actual["Trellis task"] != path_task:
+            raise GuideContractError(
+                f"receipt 路径 task 与正文范围不一致：{receipt.relative_path}"
+            )
+        if path_task == expected_task:
+            if active is not None:
+                raise GuideContractError(
+                    "当前验证快照存在多份 active receipt："
+                    f"{active.relative_path}、{receipt.relative_path}"
+                )
+            active = receipt
+    if active is None:
+        raise GuideContractError(
+            f"Anatomy 缺少当前 task 的 active verified receipt：{expected_task}"
+        )
+    active_scope = _scope_fields(active.raw.decode("utf-8"))
+    if active_scope != expected:
+        raise GuideContractError(
+            f"receipt 与验证快照范围不一致：{active.relative_path}"
+        )
+    return active.relative_path
 
 
 def _validate_anatomy_sources(records: Sequence[SourceRecord]) -> None:
@@ -310,6 +354,34 @@ def _validate_anatomy_sources(records: Sequence[SourceRecord]) -> None:
         raise GuideContractError("五类原始证据必须绑定五个不同文件")
 
 
+def _current_fact_record(record: SourceRecord) -> SourceRecord:
+    """Exclude snapshot event provenance from the long-lived facts view."""
+
+    if not record.relative_path.endswith("/20_verified/00-verification-snapshot.md"):
+        return record
+    text = record.raw.decode("utf-8")
+    for label in SCOPE_LABELS:
+        text = re.sub(
+            rf"^- {re.escape(label)}[：:]\s*.+?\s*$\n?",
+            "",
+            text,
+            flags=re.M,
+        )
+    text = re.sub(
+        rf"^- {EVENT_TIME_LABEL}[：:]\s*.+?\s*$\n?",
+        "",
+        text,
+        flags=re.M,
+    )
+    raw = text.encode("utf-8")
+    return SourceRecord(
+        record.relative_path,
+        raw,
+        hashlib.sha256(raw).hexdigest(),
+        record.role,
+    )
+
+
 def collect_sources(root: Path, spec: GuideSpec) -> tuple[SourceRecord, ...]:
     records: list[SourceRecord] = []
     for relative_root in spec.source_roots:
@@ -347,6 +419,14 @@ def collect_sources(root: Path, spec: GuideSpec) -> tuple[SourceRecord, ...]:
     if spec.kind == "anatomy":
         _validate_receipt_scope(records)
         _validate_anatomy_sources(records)
+        # The active receipt is an admission gate, not living-manual content.
+        # All receipt provenance belongs to immutable maintenance events, and
+        # snapshot task/review/revision/BP scope is likewise event provenance.
+        records = [
+            _current_fact_record(record)
+            for record in records
+            if record.role != "receipt"
+        ]
         evidence_records: list[SourceRecord] = []
         seen_bindings: set[tuple[str, str]] = set()
         for record in records:

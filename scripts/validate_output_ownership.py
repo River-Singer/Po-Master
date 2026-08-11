@@ -105,7 +105,15 @@ def validate_guides_frontmatter(project_root: Path, manifest: dict) -> list[str]
             root_owner[root] = cid
     # Locate the frontmatter helper (either component copy - identical bytes).
     import importlib.util
+    # The script may run from the package source tree (pomaster/scripts/) or from
+    # a skill mirror (.claude/skills/pomaster/scripts/ / .agents/skills/pomaster/scripts/).
+    # Resolve the helper relative to this script first, then fall back to the legacy
+    # project_root/pomaster/ layout for direct source-tree runs.
+    script_dir = Path(__file__).resolve().parent
     fm_paths = [
+        script_dir.parents[0] / "components" / "what-backend-coding-should-do" / "scripts" / "_guide_frontmatter.py",
+        script_dir.parents[0] / "components" / "what-frontend-coding-should-do" / "scripts" / "_guide_frontmatter.py",
+        # Legacy layout fallback.
         project_root / "pomaster" / "components" / "what-backend-coding-should-do" / "scripts" / "_guide_frontmatter.py",
         project_root / "pomaster" / "components" / "what-frontend-coding-should-do" / "scripts" / "_guide_frontmatter.py",
         project_root / "pomaster" / "components" / "what-bp-should-do" / "original" / "scripts" / "_guide_frontmatter.py",

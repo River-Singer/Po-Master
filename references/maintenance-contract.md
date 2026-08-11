@@ -1,6 +1,6 @@
 # Maintenance contract
 
-Run maintenance from current Trellis task facts and an explicit diff/review range, not chat memory. Each component receipt records `schema_version`, `task_id`, `review_range`, `component_id`, `load_state`, nullable `decision`, `reviewed_paths`, `affected_stable_ids`, `changed_outputs`, `validations`, `evidence`, `reason`, and `blockers`. It may additionally carry a nullable `effective_code` block with the shape `{ statements: <int or "no-runtime-data">, source: <coverage-summary-path or null>, tool: <c8|istanbul|pytest-cov|jacoco|none> }`. `effective_code.statements` is taken from the coverage tool's own statements count (c8/istanbul for JS/TS, pytest-cov for Python, JaCoCo for Java) with declaration-class files excluded per `components/what-tester-should-do/skills/quality-architecture-gate/references/coverage-policy.md §3`; when a maintenance run has no coverage summary available, record `no-runtime-data` rather than estimating. Older receipts without an `effective_code` field remain valid and are treated as `effective_code: null`.
+Run maintenance from current Trellis task facts and an explicit diff/review range, not chat memory. Each component receipt records `schema_version`, `task_id`, `review_range`, an auditable timezone-aware `maintained_at` (BP retains the equivalent `reviewed_at`), `component_id`, `load_state`, nullable `decision`, `reviewed_paths`, `affected_stable_ids`, `changed_outputs`, `validations`, `evidence`, `reason`, and `blockers`. It may additionally carry a nullable `effective_code` block with the shape `{ statements: <int or "no-runtime-data">, source: <coverage-summary-path or null>, tool: <c8|istanbul|pytest-cov|jacoco|none> }`. `effective_code.statements` is taken from the coverage tool's own statements count (c8/istanbul for JS/TS, pytest-cov for Python, JaCoCo for Java) with declaration-class files excluded per `components/what-tester-should-do/skills/quality-architecture-gate/references/coverage-policy.md §3`; when a maintenance run has no coverage summary available, record `no-runtime-data` rather than estimating. Older receipts without an `effective_code` field remain valid and are treated as `effective_code: null`.
 
 Only a loaded component has a decision. Preserve unchanged human-confirmed content and stable IDs. Update existing authoritative artifacts in place; do not create parallel BP, anatomy, API, or issue ledgers.
 
@@ -24,8 +24,57 @@ The backend receiver is loaded independently when the task includes accountable 
 
 Frontend `maintain` starts from the current task and explicit diff/review range. It reconciles affected sources under `outputs/frontend/20_verified/**`, the frontend-to-backend handoff lane, and `.trellis/spec/guides/frontend/FRONTEND-ANATOMY.md`. The Anatomy lane and backend-handoff lane each return a receipt bound to the same `task_id` and `review_range`; missing, stale, mismatched, or blocked lane evidence blocks P7 closeout. Static code discovery alone is not verification. The frontend maintenance receipt MUST populate `effective_code` with the coverage-summary-derived statements total or `"no-runtime-data"` when no coverage summary is available.
 
+Root Frontend maintenance executes the real component pipeline in one overlay:
+repository scan, explicit evidence reconciliation, production UI-content truth,
+lifecycle reconciliation, frontend-to-backend handoff compilation, and Anatomy
+compilation. Changed source facts require `--frontend-verification-evidence`;
+content evidence or route overrides use `--frontend-content-evidence` and
+`--frontend-route-entry`. An unchanged complete scan may reuse the previously
+verified evidence while advancing task/review provenance. Root never fabricates
+sidecars, lane receipts, or Anatomy hashes.
+
 P3 frontend code completion, P6 integration/release readiness, and P5 Anatomy currency are independent. In `contract-first-parallel` mode, P3 and P7 may pass while P6 remains blocked by an unconfirmed backend baseline or missing integration evidence. Every frontend code completion still synchronizes the backend handoff or records `no_relevant_impact`. Legacy v1/v2 content is reviewed only for an explicit migration.
 
 For the BP component, maintenance reviews only affected business working sources and incoming directional feedback. Recompile the canonical business payload and `.trellis/spec/guides/product/BP-BLUEPRINT.md` when business facts changed; otherwise run the compiler freshness check. Preserve the BP payload hash for delta binding. The receipt emitter itself writes neither Trellis nor a consumer acceptance receipt; only the BP compiler owns the exact canonical guide write.
 
 PoMaster maintenance covers non-spec BP, anatomy, handoff, and navigation artifacts. `.trellis/spec/{frontend,backend}/` are writable project spec directories: the hard-spec providers seed only missing universal protocol files there (an optional, non-locking, non-destructive seed that never overwrites an existing protocol), while native `trellis-update-spec` maintains the project's spec by editing those numbered protocol files in place rather than creating parallel project files and stable project knowledge in `.trellis/spec/guides/**` where no component owns an exact generated guide file. The living manuals under `.trellis/spec/guides/{product,frontend,backend}/` are compiled by their component owner via the maintenance-contract's per-component receipt path; native `trellis-update-spec` still owns the thinking guides at `.trellis/spec/guides/*.md`, `.trellis/spec/guides/GUIDES-GOVERNANCE.md`, `.trellis/spec/guides/pomaster/**`, and `.trellis/spec/pomaster/**`. Closeout order remains `pomaster maintain -> trellis-update-spec -> commit -> trellis-finish-work`; PoMaster never hooks or edits Trellis runtime.
+
+## Stable subjects and immutable maintenance events
+
+A living manual has a stable `subject_id`. A Trellis `task_id` and
+`review_range` identify one maintenance event; they never become the permanent
+identity or authority of the manual. Every loaded living-manual component
+appends an immutable event and typed event receipt in its owned output root.
+Existing task receipts and the singleton BP receipt remain compatibility views,
+not historical authority.
+
+Every event separates `authority_sha256`, `facts_sha256`,
+`artifact_sha256`, and `provenance_sha256`. A new task may append a
+`provenance-advance` when authority, verified facts, and deterministic
+artifacts are unchanged. Authority or scope changes require an explicit,
+dry-run-first `rebind`; missing or untrusted legacy lineage requires explicit
+`takeover`. A takeover starts a new trusted genesis (`previous_event_id: null`)
+and never links the replacement chain back to an unverified claimed tip.
+Evidence drift, edited generated artifacts, immutable event
+collisions, and plan/confirm CAS drift remain fail closed.
+
+Root `maintain` classifies relevant components before any domain admission. It
+aggregates exactly one same-task/same-review receipt per fixed slot, rejects
+output-owner conflicts, then commits component events, compatibility views,
+the root envelope, component states, and
+`outputs/audit/maintenance-current-state.yaml` in one transaction. The
+aggregate helper is a validator and always reports `committed: false`; only the
+root transaction result may report a commit.
+
+Every current-state pointer is verified through the complete predecessor chain,
+not only the tip. Component chains also verify each canonical typed immutable
+receipt. Every source read and target before-hash is retained through confirm;
+target overlap reports `MAINTAIN_CONTENT_CONFLICT`, while non-target evidence
+drift reports `MAINTAIN_EVIDENCE_DRIFT`. Frontend state, Backend state, then the
+aggregate root state are terminal writes, with the aggregate state always last.
+
+Stable failures are `MAINTAIN_REBIND_REQUIRED`,
+`MAINTAIN_TAKEOVER_REQUIRED`, `MAINTAIN_CONTENT_CONFLICT`,
+`MAINTAIN_EVIDENCE_DRIFT`, and `MAINTAIN_EVENT_COLLISION`. Their envelope
+includes the hash type, conflict object, expected/actual digests, retryability,
+and recovery action.

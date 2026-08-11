@@ -126,6 +126,8 @@ _HASH_ALLOW_HINT = re.compile(
         |canonical[_-]?tree[_-]?sha256
         |content[_-]?hash
         |source[_-]?revision
+        |provider[_-]?sha256
+        |(?:canonical\s+)?tree\s+hash
         |blob
         |commit
         |integrity
@@ -168,7 +170,14 @@ CONTENT_GUARD_ABSOLUTE_PATH = re.compile(
     r"(?:\b[A-Za-z]:\\[^\s`]+|(?<![\w.])/Users/[^\s`]+|(?<![\w.])/home/[^\s`]+)"
 )
 CONTENT_GUARD_TRANSCRIPT_PATH = re.compile(r"\b(?:doc/)?log-20\d{2}[^\s`]*", re.IGNORECASE)
+CONTENT_GUARD_VERSION = re.compile(r"\b(structure_version|v\d+)\b", re.IGNORECASE)
 
+# Compiler-generated version markers that are intentionally embedded in spec files.
+# These are not human-authored version drift; removing them would break downstream
+# validators that rely on the marker to detect file format/version.
+_CONTENT_GUARD_VERSION_MARKER_ALLOWLIST = {
+    "POMASTER-FRONTEND-IMPLEMENTATION-BRIEF-V3",
+}
 
 CONTENT_GUARD_CATEGORIES = {
     "session_log_reference": CONTENT_GUARD_SESSION_LOG,
@@ -176,6 +185,7 @@ CONTENT_GUARD_CATEGORIES = {
     "absolute_workstation_path": CONTENT_GUARD_ABSOLUTE_PATH,
     "transcript_path": CONTENT_GUARD_TRANSCRIPT_PATH,
     "todo_fixme": CONTENT_GUARD_TODO_FIXME,
+    "version_marker": CONTENT_GUARD_VERSION,
 }
 
 CONTENT_GUARD_PROFILE_CATEGORIES = {
@@ -329,8 +339,13 @@ def _scan_build_metric(rel_posix: str, lineno: int, line: str) -> list[Finding]:
     return findings
 
 
-def _scan_long_hash(rel_posix: str, lineno: int, line: str) -> list[Finding]:
-    if _HASH_ALLOW_HINT.search(line):
+def _scan_long_hash(
+    rel_posix: str,
+    lineno: int,
+    line: str,
+    context: str | None = None,
+) -> list[Finding]:
+    if _HASH_ALLOW_HINT.search(context or line):
         return []
     findings: list[Finding] = []
     for match in LONG_HASH.finditer(line):
@@ -545,7 +560,8 @@ def audit(project_root: Path, component_owner: str | None = None) -> AuditReport
             lineno = idx + 1
             hard_fail.extend(_scan_secret_line(rel_posix, lineno, line))
             hard_fail.extend(_scan_build_metric(rel_posix, lineno, line))
-            hard_fail.extend(_scan_long_hash(rel_posix, lineno, line))
+            hash_context = f"{lines[idx - 1]} {line}" if idx else line
+            hard_fail.extend(_scan_long_hash(rel_posix, lineno, line, hash_context))
             warning.extend(_scan_warning_line(rel_posix, lineno, line))
             if _is_universal_baseline(rel_posix):
                 warning.extend(_scan_baseline_pollution(rel_posix, lineno, line))
@@ -629,6 +645,23 @@ def _scan_content_guard_line(
         if category not in enabled:
             continue
         for match in pattern.finditer(line):
+            if category == "version_marker":
+                # Skip matches that fall inside a compiler-generated marker.
+                skip = False
+                for marker in _CONTENT_GUARD_VERSION_MARKER_ALLOWLIST:
+                    start = 0
+                    while True:
+                        idx = line.find(marker, start)
+                        if idx == -1:
+                            break
+                        if idx <= match.start() and match.end() <= idx + len(marker):
+                            skip = True
+                            break
+                        start = idx + 1
+                    if skip:
+                        break
+                if skip:
+                    continue
             violations.append(
                 ContentGuardViolation(
                     file=rel_posix,

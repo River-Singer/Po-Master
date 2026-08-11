@@ -94,13 +94,21 @@ This command publishes the approved BP delta only. Any consumer acceptance recei
 
 ## BP maintenance receipt
 
-`emit_bp_maintenance_receipt.py` deterministically writes only:
+`emit_bp_maintenance_receipt.py` treats the singleton receipt as the latest compatibility view and plans one BP-owned write set:
 
 ```text
+outputs/bp/30_publish/maintenance-events/<event-id>.yaml
+outputs/bp/30_publish/maintenance-events/<event-id>.receipt.yaml
 outputs/bp/30_publish/bp-maintenance-receipt.yaml
+outputs/bp/30_publish/bp-blueprint.yaml
+.trellis/spec/guides/product/BP-BLUEPRINT.md
 ```
 
-It records the explicit task, review range, review time, decision, reviewed paths, affected stable IDs, changed BP outputs, validations, evidence, reason, and blockers. It rejects Trellis-owned review paths and never modifies `.trellis/**`.
+The compiler candidate remains task-independent. The immutable component event records the stable `bp-blueprint` subject, predecessor, explicit task/review/actor/reason, layered authority/facts/artifact/provenance hashes, and before/after exact blueprint and guide bindings. Its sibling `<event-id>.receipt.yaml` is the immutable typed aggregate component receipt for that event. The singleton receipt preserves its schema-version-1 aggregate fields as a latest compatibility view and adds references to both immutable files. Same-intent retries reuse both immutable payloads; either stable path containing different canonical bytes is a hard collision.
+
+The default command is a no-write combined plan. `--confirm` applies the candidate blueprint, canonical guide, immutable event, and compatibility receipt as one rollback-protected set. Unchanged BP facts leave blueprint and guide bytes/mtime unchanged while a new task may append a provenance event. Changed working facts compile normal before/after artifacts. An untrusted/manual current guide requires explicit `--takeover`; BP owner/subject/scope identity drift requires explicit `--rebind`. Both require an explicit actor and reason. The plan API `plan_bp_maintenance(...)` exposes all payloads and exact read-set hashes for the root PoMaster transaction.
+
+It rejects Trellis-owned review paths other than the exact canonical BP guide and never creates a consumer acceptance receipt.
 
 ```powershell
 python <what-bp-should-do>/scripts/emit_bp_maintenance_receipt.py `
@@ -108,6 +116,7 @@ python <what-bp-should-do>/scripts/emit_bp_maintenance_receipt.py `
   --task-id TASK-BP-ORDER-1 `
   --review-range BP-ORDER@1.0.0..delta-1 `
   --reviewed-at 2026-07-15T15:00:00+08:00 `
+  --actor BP-OWNER-ORDER `
   --decision changed `
   --reviewed-path outputs/bp/10_working/05_decision-register.yaml `
   --affected-id RULE-ORDER-AUTHORITY `
