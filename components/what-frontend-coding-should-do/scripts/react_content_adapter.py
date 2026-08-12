@@ -8,7 +8,13 @@ import re
 from pathlib import Path
 from typing import Any, Iterable
 
+import content_attribute_surfaces
 import script_content_extractor
+from content_attribute_surfaces import (
+    UNREGISTERED_ATTRIBUTE_CODE,
+    surface_for,
+    unregistered_copy_attribute,
+)
 from script_content_extractor import (
     SCRIPT_SURFACE,
     SURFACE_NOT_INFERABLE,
@@ -26,19 +32,11 @@ TREE_SITTER_TYPESCRIPT_VERSION = "0.23.2"
 # why `.ts` stays on the TypeScript grammar — but that syntax is TypeScript-only
 # and cannot appear in a valid `.js`/`.mjs`/`.cjs` file. It was the only
 # divergence found when the two grammars of the pinned
-# tree-sitter-typescript==0.23.2 were probed against JSX, plain-JS and TS-only
-# constructs (comparisons, generic calls, regex, class fields, CJS/ESM, JSDoc
-# casts, template tags).
+# tree-sitter-typescript==0.23.2 were probed against 63 JSX, plain-JS and TS-only
+# snippets (comparisons, shifts, generic calls and the generic-call/comparison
+# ambiguity, regex, private class fields, CJS/ESM, dynamic import, JSDoc casts,
+# template tags, decorators, enums, namespaces, conditional and mapped types).
 TSX_GRAMMAR_EXTENSIONS = {".tsx", ".jsx", ".js", ".mjs", ".cjs"}
-CONTENT_ATTRIBUTES = {
-    "title": "title",
-    "placeholder": "placeholder",
-    "alt": "alt",
-    "aria-label": "aria-label",
-    "aria-description": "aria-description",
-    "aria-labelledby": "aria-reference",
-    "aria-describedby": "aria-reference",
-}
 TEXT_SURFACES = {
     "a": "link",
     "button": "button",
@@ -70,15 +68,21 @@ class ReactContentAdapterError(ValueError):
     pass
 
 
+_EXTRACTION_MODULES = (content_attribute_surfaces, script_content_extractor)
+
+
 def adapter_sha256() -> str:
     """Digest of everything that decides what this adapter extracts.
 
-    The shared script-content path lives in its own module, so hashing this
-    file alone would let extraction behaviour change without the recorded
-    `extractor_profile.adapter_sha256` moving.
+    The shared content-recognition paths live in their own modules, so hashing
+    this file alone would let extraction behaviour change without the recorded
+    `extractor_profile.adapter_sha256` moving. `_EXTRACTION_MODULES` is checked
+    against this adapter's transitive local import closure by a test, so a module
+    added later cannot silently stay outside the digest.
     """
     digest = hashlib.sha256(Path(__file__).read_bytes())
-    digest.update(Path(script_content_extractor.__file__).read_bytes())
+    for module in _EXTRACTION_MODULES:
+        digest.update(Path(module.__file__).read_bytes())
     return digest.hexdigest()
 
 
@@ -348,10 +352,23 @@ def extract(path: str, source: bytes, file_sha256: str, route_ids: list[str], su
             child for child in node.named_children
             if child != opening and child.type != "jsx_closing_element"
         ] if node.type == "jsx_element" else []
-        for attribute, surface in CONTENT_ATTRIBUTES.items():
-            if attribute not in attributes:
+        for attribute, (kind, value) in attributes.items():
+            surface = surface_for(attribute)
+            if surface is None:
+                # Layer 2: a custom component's prop set is open-ended, so an
+                # unregistered name carrying copy must block rather than
+                # disappear. `<Empty description="暂无数据" />` used to produce
+                # neither an item nor a blocker.
+                if custom and kind == "literal" and unregistered_copy_attribute(attribute, value):
+                    blockers.append({
+                        "code": UNREGISTERED_ATTRIBUTE_CODE, "object": f"{path}:{node_slot}",
+                        "message": (
+                            f"custom component {tag_name} carries user-visible copy in "
+                            f"unregistered attribute {attribute!r}; register its content surface "
+                            "or adjudicate the attribute"
+                        ),
+                    })
                 continue
-            kind, value = attributes[attribute]
             if kind == "boolean":
                 continue
             items.append(_item(
@@ -359,7 +376,7 @@ def extract(path: str, source: bytes, file_sha256: str, route_ids: list[str], su
                 slot=f"{node_slot}/attribute[{attribute}]", value_kind=kind, value=value,
                 route_ids=route_ids,
             ))
-        if custom and (spread or any(attribute in CONTENT_ATTRIBUTES for attribute in attributes)):
+        if custom and (spread or any(surface_for(attribute) is not None for attribute in attributes)):
             blockers.append({
                 "code": "COMPONENT-CONTENT-ADAPTER-REQUIRED", "object": f"{path}:{node_slot}",
                 "message": f"custom component {tag_name} exposes content props without a registered adapter",

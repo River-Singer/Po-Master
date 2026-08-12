@@ -1487,6 +1487,436 @@ const total = routes.length * RATE
         )
         self.assertIn("UI-CONTENT-TRUTH-FAILED", json.dumps(report, ensure_ascii=False))
 
+    def test_copy_in_an_unrecognised_react_prop_is_no_longer_invisible(self) -> None:
+        """The reported false green: neither an item nor a blocker.
+
+        Only `title` used to produce an item on this page. `okText`, `cancelText`
+        and `description` produced none, and `<Empty />` — self-closing, with no
+        recognised prop — produced no `COMPONENT-CONTENT-ADAPTER-REQUIRED` either,
+        so its copy was invisible to the whole gate.
+        """
+        self.source(
+            "src/routes/Orders.tsx",
+            """export function Orders() {
+  return <main>
+    <h1>成本核算</h1>
+    <Modal okText="确认删除" cancelText={'取消'} title="删除确认" />
+    <Empty description="暂无数据" />
+  </main>;
+}
+""",
+        )
+        report = self.scan("src/routes/Orders.tsx", "rev-unregistered-react")
+        by_text = {item["normalized_text"]: item for item in report["document"]["items"]}
+        self.assertEqual(
+            {"成本核算", "删除确认", "确认删除", "取消", "暂无数据"}, set(by_text),
+        )
+        self.assertEqual("button", by_text["确认删除"]["surface"])
+        self.assertEqual("button", by_text["取消"]["surface"])
+        self.assertEqual("body", by_text["暂无数据"]["surface"])
+        # The registered names keep a real surface instead of being routed
+        # through the script path, which would label them `script-config` and
+        # claim the surface was not inferable.
+        for text in ("确认删除", "取消", "暂无数据"):
+            self.assertNotIn(
+                "SCRIPT-SURFACE-NOT-INFERABLE", by_text[text]["candidate_reasons"], text,
+            )
+        blockers = json.dumps(report["blockers"], ensure_ascii=False)
+        self.assertIn("custom component Empty", blockers)
+
+    def test_copy_in_an_unrecognised_vue_prop_is_no_longer_invisible(self) -> None:
+        """Same widening on the Vue path, so neither stack looks solved alone.
+
+        Vue already blocked a custom element carrying any prop, so this was not a
+        false green there — but the copy still reached no item, which leaves it
+        out of the content map and therefore out of every wording adjudication.
+        """
+        self.source(
+            "src/routes/Page.vue",
+            """<template>
+  <main>
+    <AEmpty description="暂无数据" />
+    <AModal ok-text="确认删除" :cancel-text="cancelLabel" />
+  </main>
+</template>
+<script setup lang="ts">
+const cancelLabel = '取消'
+</script>
+""",
+        )
+        report = self.scan("src/routes/Page.vue", "rev-unregistered-vue")
+        by_slot = {
+            item["coordinate"]["ast_slot"]: item for item in report["document"]["items"]
+        }
+        literals = {
+            item["normalized_text"]: item["surface"]
+            for item in by_slot.values() if item["value_kind"] == "literal"
+        }
+        self.assertEqual("body", literals["暂无数据"])
+        self.assertEqual("button", literals["确认删除"])
+        # A kebab-case bound prop reaches the same registry entry as its
+        # camelCase JSX spelling, and keeps its dynamic-expression value kind.
+        bound = next(
+            item for item in by_slot.values()
+            if item["coordinate"]["ast_slot"].endswith("attribute[:cancel-text]")
+        )
+        self.assertEqual("button", bound["surface"])
+        self.assertEqual("dynamic-expression", bound["value_kind"])
+
+    # Two names no registry entry covers, standing in for the next prop a
+    # project invents.
+    _UNKNOWN_ATTRIBUTES = ("mysteryProp", "gridFooterCopy")
+
+    def _copy_attribute_corpus(self) -> list[str]:
+        import content_attribute_surfaces as registry
+        import script_content_extractor as script
+
+        return sorted(
+            {*registry.ATTRIBUTE_SURFACES, *script.UI_FIELD_NAMES}
+            | set(registry.SURFACE_AMBIGUOUS_ATTRIBUTES)
+            | set(self._UNKNOWN_ATTRIBUTES)
+        )
+
+    def _assert_never_silent(self, report: dict, names: list[str], texts: dict[str, str]) -> None:
+        import content_attribute_surfaces as registry
+
+        items = {item["normalized_text"]: item for item in report["document"]["items"]}
+        blocked = {
+            name for name in names
+            for blocker in report["blockers"]
+            if blocker["code"] == registry.UNREGISTERED_ATTRIBUTE_CODE
+            and repr(name) in blocker["message"]
+        }
+        for name in names:
+            with self.subTest(attribute=name):
+                surface = registry.surface_for(name)
+                item = items.get(texts[name])
+                if surface is None:
+                    # Layer 2: unregistered, so it must be named in a blocker.
+                    self.assertIn(name, blocked)
+                else:
+                    # Layer 1: registered, so it must be an item on that surface.
+                    self.assertIsNotNone(item)
+                    self.assertEqual(surface, item["surface"])
+                # The claim this whole PR exists for: never neither.
+                self.assertTrue(item is not None or name in blocked)
+
+    def test_no_copy_bearing_react_prop_can_be_silently_invisible(self) -> None:
+        """The central claim, checked over every name either layer knows.
+
+        A registered name must produce an item on its registered surface; an
+        unregistered one must produce a blocker naming it. "Neither" is the
+        failure this batch exists to eliminate, so it is asserted for every name
+        rather than for the two that happened to be reported.
+        """
+        names = self._copy_attribute_corpus()
+        texts = {name: f"订单文案{index}" for index, name in enumerate(names)}
+        elements = "\n".join(
+            f'    <Widget{index} {name}="{texts[name]}" />'
+            for index, name in enumerate(names)
+        )
+        self.source(
+            "src/routes/Corpus.tsx",
+            "export function Corpus() {\n  return <main>\n" + elements + "\n  </main>;\n}\n",
+        )
+        report = self.scan("src/routes/Corpus.tsx", "rev-corpus-react")
+        self.assertNotIn("UI-CONTENT-TRUTH-FAILED", json.dumps(report, ensure_ascii=False))
+        self._assert_never_silent(report, names, texts)
+
+    def test_no_copy_bearing_vue_prop_can_be_silently_invisible(self) -> None:
+        names = self._copy_attribute_corpus()
+        texts = {name: f"订单文案{index}" for index, name in enumerate(names)}
+        elements = "\n".join(
+            f'    <a-widget{index} {name}="{texts[name]}" />'
+            for index, name in enumerate(names)
+        )
+        self.source(
+            "src/routes/Corpus.vue",
+            "<template>\n  <main>\n" + elements + "\n  </main>\n</template>\n",
+        )
+        report = self.scan("src/routes/Corpus.vue", "rev-corpus-vue")
+        self.assertNotIn("UI-CONTENT-TRUTH-FAILED", json.dumps(report, ensure_ascii=False))
+        self._assert_never_silent(report, names, texts)
+
+    def test_structural_props_are_still_not_treated_as_copy(self) -> None:
+        """Negative control, so the two claims above are not vacuous.
+
+        A backstop that fires on every attribute would satisfy "never neither"
+        while making the gate useless. Identity-bearing attributes stay out of
+        both layers even when their value is CJK, and the single definition of
+        "user-visible copy" is the one the script layer already uses.
+        """
+        for suffix, template in (
+            (
+                "tsx",
+                """export function Orders() {
+  return <main>
+    <Widget className="订单-容器" data-testid="订单表格" href="/订单" type="订单" icon="订单" />
+    <Widget field="partNumber" testId="grid" style="width:1px" />
+  </main>;
+}
+""",
+            ),
+            (
+                "vue",
+                """<template>
+  <main>
+    <a-widget class="订单-容器" data-testid="订单表格" href="/订单" type="订单" icon="订单" />
+    <a-widget field="partNumber" style="width:1px" />
+  </main>
+</template>
+""",
+            ),
+        ):
+            with self.subTest(stack=suffix):
+                entry = f"src/routes/Structural.{suffix}"
+                self.source(entry, template)
+                report = self.scan(entry, f"rev-structural-{suffix}")
+                self.assertEqual([], report["document"]["items"])
+                codes = {blocker["code"] for blocker in report["blockers"]}
+                self.assertNotIn("UNREGISTERED-CONTENT-ATTRIBUTE", codes)
+
+    def test_a_dynamic_vue_directive_argument_claims_no_surface(self) -> None:
+        """`:[key]="x"` binds a name only known at runtime.
+
+        The registry normalises names by dropping punctuation, so without an
+        explicit guard `:[title]` would read as the `title` surface and publish an
+        item claiming a position that may never render.
+        """
+        self.source(
+            "src/routes/Dynamic.vue",
+            """<template><main><div :[title]="hint">订单</div></main></template>
+<script setup lang="ts">const hint = '订单说明'
+const title = 'title'
+</script>
+""",
+        )
+        report = self.scan("src/routes/Dynamic.vue", "rev-dynamic-argument")
+        surfaces = {item["surface"] for item in report["document"]["items"]}
+        self.assertNotIn("title", surfaces)
+        self.assertIn("UNSUPPORTED-VUE-DIRECTIVE", {b["code"] for b in report["blockers"]})
+
+    def test_jsx_in_a_javascript_module_inside_a_vue_closure_is_not_an_abort(self) -> None:
+        """`.js` with JSX aborted the whole scan when the closure was a Vue one.
+
+        The React adapter had already moved onto the TSX grammar, but the Vue
+        adapter parsed pure script modules through its own TypeScript path, so
+        `CONTENT-PARSER-FAILED: ERROR@src/routes/legacy.js:1:1` still killed the
+        scan. Parsing it is only half the fix: the Vue adapter has no JSX visitor,
+        so the markup copy it cannot see has to be fail-closed rather than
+        silently skipped.
+        """
+        for suffix in (".js", ".mjs", ".cjs"):
+            with self.subTest(suffix=suffix):
+                module = f"src/routes/legacy{suffix.lstrip('.')}{suffix}"
+                self.source(
+                    module,
+                    "export const Legacy = () => <div>历史页面提示</div>;\n"
+                    "export const columnDefs = [{ field: 'partNumber', headerName: '零件号' }];\n",
+                )
+                self.source(
+                    "src/routes/Shell.vue",
+                    "<template><main><h1>订单台账</h1></main></template>\n"
+                    '<script setup lang="ts">\n'
+                    f"import {{ Legacy }} from './legacy{suffix.lstrip('.')}'\n"
+                    "const view = Legacy\n"
+                    "</script>\n",
+                )
+                report = self.scan("src/routes/Shell.vue", f"rev-vue-jsx{suffix}")
+                payload = json.dumps(report, ensure_ascii=False)
+                self.assertNotIn("CONTENT-PARSER-FAILED", payload)
+                self.assertNotIn("UI-CONTENT-TRUTH-FAILED", payload)
+                self.assertEqual("vue3-sfc", report["document"]["extractor_profile"]["framework"])
+                texts = self.texts(report)
+                self.assertIn("零件号", texts)
+                self.assertIn("订单台账", texts)
+                # No render adapter covers the JSX markup here, so it must block
+                # instead of passing as scanned-and-empty.
+                self.assertNotIn("历史页面提示", texts)
+                self.assertIn(
+                    ("UNRESOLVED-RENDER-BOUNDARY", module),
+                    {(blocker["code"], blocker["object"]) for blocker in report["blockers"]},
+                )
+                self.assertIn(module, report["document"]["coverage"]["unresolved_render_boundaries"])
+
+    def test_typescript_keeps_its_grammar_in_a_vue_closure_and_in_an_sfc(self) -> None:
+        """`<T>expr` is the one construct TSX rejects and TypeScript accepts.
+
+        Re-probed against the pinned tree-sitter-typescript==0.23.2 over 63 JSX,
+        plain-JS and TypeScript-only snippets: the angle-bracket type assertion
+        is the only divergence, which is why widening the TSX suffixes must stop
+        before `.ts` and before every SFC `<script>` block.
+        """
+        self.source(
+            "src/routes/labels.ts",
+            "const raw: unknown = '零件号';\nexport const label = <string>raw;\n",
+        )
+        self.source(
+            "src/routes/Assert.vue",
+            """<template><main><h1>订单台账</h1></main></template>
+<script setup lang="ts">
+import { label } from './labels'
+const raw: unknown = '整车成本'
+const heading = <string>raw
+const shown = label + heading
+</script>
+""",
+        )
+        report = self.scan("src/routes/Assert.vue", "rev-vue-type-assertion")
+        payload = json.dumps(report, ensure_ascii=False)
+        self.assertNotIn("CONTENT-PARSER-FAILED", payload)
+        self.assertNotIn("UI-CONTENT-TRUTH-FAILED", payload)
+        texts = self.texts(report)
+        self.assertIn("零件号", texts)
+        self.assertIn("整车成本", texts)
+
+
+class ContentAttributeRegistryTests(unittest.TestCase):
+    """The registry's own invariants, machine-checked rather than restated.
+
+    Widening the recognised attribute names is only safe while three claims hold:
+    the seven names that existed before the registry keep their surfaces, no
+    registered name invents a surface value downstream consumers have never seen,
+    and the two layers of the design (registered surface / fail-closed backstop)
+    between them account for every name the script layer already calls copy.
+    """
+
+    # The mapping both adapters carried before `content_attribute_surfaces`
+    # existed, spelled exactly as it was written then. Hardcoded here rather than
+    # imported, so this is an independent record and not a tautology.
+    _LEGACY_ATTRIBUTE_SURFACES = {
+        "title": "title",
+        "placeholder": "placeholder",
+        "alt": "alt",
+        "aria-label": "aria-label",
+        "aria-description": "aria-description",
+        "aria-labelledby": "aria-reference",
+        "aria-describedby": "aria-reference",
+    }
+
+    def test_the_seven_legacy_attribute_surfaces_are_unchanged(self) -> None:
+        import content_attribute_surfaces as registry
+
+        for name, surface in self._LEGACY_ATTRIBUTE_SURFACES.items():
+            with self.subTest(attribute=name):
+                self.assertEqual(surface, registry.surface_for(name))
+
+    def test_no_registered_name_invents_a_new_surface_value(self) -> None:
+        import content_attribute_surfaces as registry
+        import react_content_adapter as react
+        import vue_content_adapter as vue
+
+        # Both adapters must agree on the element vocabulary too: the batch's own
+        # lesson is that fixing one stack and leaving the other makes the other
+        # look solved.
+        self.assertEqual(react.TEXT_SURFACES, vue.TEXT_SURFACES)
+        known = set(react.TEXT_SURFACES.values()) | set(self._LEGACY_ATTRIBUTE_SURFACES.values())
+        self.assertEqual(set(), set(registry.ATTRIBUTE_SURFACES.values()) - known)
+
+    def test_every_registry_key_is_already_normalized(self) -> None:
+        import content_attribute_surfaces as registry
+
+        # An unnormalized key is dead weight that `surface_for` can never reach,
+        # and a duplicate spelling of a key would be silently dropped by the dict
+        # literal.
+        for key in registry.ATTRIBUTE_SURFACES:
+            with self.subTest(key=key):
+                self.assertEqual(key, registry.normalize(key))
+        self.assertEqual(
+            set(),
+            set(registry.ATTRIBUTE_SURFACES) & {
+                registry.normalize(name) for name in registry.SURFACE_AMBIGUOUS_ATTRIBUTES
+            },
+        )
+
+    def test_every_copy_bearing_field_name_reaches_one_of_the_two_layers(self) -> None:
+        """A name cannot be copy for the script layer and unknown to the render layer.
+
+        `UI_FIELD_NAMES` is the script layer's answer to "does this name carry
+        copy even when the value is plain ASCII". Anything in it must therefore
+        either have a registered render surface or be explicitly routed to the
+        fail-closed backstop; otherwise adding a name to one layer silently
+        leaves the other blind, which is how this whole defect class started.
+        """
+        import content_attribute_surfaces as registry
+        import script_content_extractor as script
+
+        accounted = set(registry.ATTRIBUTE_SURFACES) | {
+            registry.normalize(name) for name in registry.SURFACE_AMBIGUOUS_ATTRIBUTES
+        }
+        missing = sorted(
+            name for name in script.UI_FIELD_NAMES if registry.normalize(name) not in accounted
+        )
+        self.assertEqual([], missing)
+
+    @staticmethod
+    def _local_import_closure(entry: Path) -> set[str]:
+        import ast
+
+        seen: set[str] = set()
+        queue = [entry]
+        while queue:
+            path = queue.pop()
+            if path.name in seen:
+                continue
+            seen.add(path.name)
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                names: list[str] = []
+                if isinstance(node, ast.Import):
+                    names = [alias.name for alias in node.names]
+                elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+                    names = [node.module]
+                for name in names:
+                    candidate = entry.parent / f"{name}.py"
+                    if candidate.is_file():
+                        queue.append(candidate)
+        return seen
+
+    def test_adapter_digest_covers_every_local_module_it_imports(self) -> None:
+        """`adapter_sha256` claims to digest everything that decides extraction.
+
+        The claim was already wrong once, when the shared script path moved into
+        its own module and the digest kept hashing the adapter alone. It is now
+        derived from `_EXTRACTION_MODULES`, so the way it rots again is a fourth
+        module joining the import closure without joining the tuple. That is the
+        thing worth checking, not the sentence in the docstring.
+        """
+        import hashlib
+
+        import react_content_adapter as react
+        import vue_content_adapter as vue
+
+        for adapter in (react, vue):
+            with self.subTest(adapter=adapter.ADAPTER_ID):
+                entry = Path(adapter.__file__)
+                closure = self._local_import_closure(entry) - {entry.name}
+                declared = {Path(module.__file__).name for module in adapter._EXTRACTION_MODULES}
+                self.assertEqual(closure, declared)
+                expected = hashlib.sha256(entry.read_bytes())
+                for module in adapter._EXTRACTION_MODULES:
+                    expected.update(Path(module.__file__).read_bytes())
+                self.assertEqual(expected.hexdigest(), adapter.adapter_sha256())
+
+    def test_both_adapters_choose_the_same_grammar_for_a_pure_script_file(self) -> None:
+        """One pure script module, one grammar, whichever closure reaches it.
+
+        A `.js` module is parsed by the React adapter for imports and by the Vue
+        adapter for content when the closure is a Vue one. Two different grammar
+        choices for the same file is how `.js` kept aborting inside a Vue closure
+        after the React path had already been fixed.
+        """
+        import react_content_adapter as react
+        import scan_ui_content_truth as scanner
+        import vue_content_adapter as vue
+
+        self.assertEqual(scanner.PURE_SCRIPT_EXTENSIONS, vue.SCRIPT_FILE_SUFFIXES)
+        for suffix in sorted(scanner.PURE_SCRIPT_EXTENSIONS):
+            with self.subTest(suffix=suffix):
+                self.assertEqual(
+                    suffix in react.TSX_GRAMMAR_EXTENSIONS,
+                    suffix in vue.SCRIPT_TSX_SUFFIXES,
+                )
+
 
 class AnatomySourceDigestGateTests(unittest.TestCase):
     def setUp(self) -> None:

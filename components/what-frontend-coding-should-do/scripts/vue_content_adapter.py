@@ -10,7 +10,13 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any, Iterable
 
+import content_attribute_surfaces
 import script_content_extractor
+from content_attribute_surfaces import (
+    UNREGISTERED_ATTRIBUTE_CODE,
+    surface_for,
+    unregistered_copy_attribute,
+)
 from script_content_extractor import (
     SCRIPT_SURFACE,
     SURFACE_NOT_INFERABLE,
@@ -23,15 +29,20 @@ ADAPTER_VERSION = "1.0.0"
 TREE_SITTER_VERSION = "0.25.2"
 TREE_SITTER_HTML_VERSION = "0.23.2"
 TREE_SITTER_TYPESCRIPT_VERSION = "0.23.2"
-CONTENT_ATTRIBUTES = {
-    "title": "title",
-    "placeholder": "placeholder",
-    "alt": "alt",
-    "aria-label": "aria-label",
-    "aria-description": "aria-description",
-    "aria-labelledby": "aria-reference",
-    "aria-describedby": "aria-reference",
-}
+# Pure `.js`/`.mjs`/`.cjs` modules inside a Vue closure are parsed with the TSX
+# grammar. JSX in a `.js` file is mainstream source and the TypeScript grammar
+# rejects it outright, so one such file aborted the whole scan here even after
+# the React adapter had been moved onto TSX. `.ts` and every SFC `<script>` block
+# stay on the TypeScript grammar: `<T>expr` type assertions are legal there, and
+# they are the only construct the TSX grammar rejects while the TypeScript one
+# accepts — re-probed across 63 JSX, plain-JS and TS-only snippets against the
+# pinned tree-sitter-typescript==0.23.2. A test pins that both adapters pick the
+# same grammar for the same pure-script suffix.
+SCRIPT_TSX_SUFFIXES = {".js", ".mjs", ".cjs"}
+SCRIPT_FILE_SUFFIXES = {".ts", *SCRIPT_TSX_SUFFIXES}
+_JSX_NODE_TYPES = frozenset({
+    "jsx_element", "jsx_self_closing_element", "jsx_fragment", "jsx_opening_element",
+})
 TEXT_SURFACES = {
     "a": "link", "button": "button", "div": "body", "p": "body", "span": "body",
     "main": "body", "section": "body", "article": "body", "aside": "body", "nav": "body",
@@ -69,15 +80,21 @@ class VueContentAdapterError(ValueError):
     pass
 
 
+_EXTRACTION_MODULES = (content_attribute_surfaces, script_content_extractor)
+
+
 def adapter_sha256() -> str:
     """Digest of everything that decides what this adapter extracts.
 
-    The shared script-content path lives in its own module, so hashing this
-    file alone would let extraction behaviour change without the recorded
-    `extractor_profile.adapter_sha256` moving.
+    The shared content-recognition paths live in their own modules, so hashing
+    this file alone would let extraction behaviour change without the recorded
+    `extractor_profile.adapter_sha256` moving. `_EXTRACTION_MODULES` is checked
+    against this adapter's transitive local import closure by a test, so a module
+    added later cannot silently stay outside the digest.
     """
     digest = hashlib.sha256(Path(__file__).read_bytes())
-    digest.update(Path(script_content_extractor.__file__).read_bytes())
+    for module in _EXTRACTION_MODULES:
+        digest.update(Path(module.__file__).read_bytes())
     return digest.hexdigest()
 
 
@@ -118,9 +135,13 @@ def _html_parser() -> Any:
     return Parser(Language(tree_sitter_html.language()))
 
 
-def _typescript_parser() -> Any:
+def _typescript_parser(grammar: str = "typescript") -> Any:
     Language, Parser, _, tree_sitter_typescript = _dependency_modules()
-    return Parser(Language(tree_sitter_typescript.language_typescript()))
+    capsule = (
+        tree_sitter_typescript.language_tsx() if grammar == "tsx"
+        else tree_sitter_typescript.language_typescript()
+    )
+    return Parser(Language(capsule))
 
 
 def _walk(node: Any) -> Iterable[Any]:
@@ -145,8 +166,11 @@ def _syntax_errors(root: Any) -> list[Any]:
     return [node for node in _walk(root) if node.type == "ERROR" or node.is_missing]
 
 
-def _parse_typescript(source: bytes, path: str, base_line: int = 1, base_column: int = 1) -> Any:
-    tree = _typescript_parser().parse(source)
+def _parse_typescript(
+    source: bytes, path: str, base_line: int = 1, base_column: int = 1,
+    grammar: str = "typescript",
+) -> Any:
+    tree = _typescript_parser(grammar).parse(source)
     if tree.root_node.has_error:
         errors = []
         for node in _syntax_errors(tree.root_node)[:20]:
@@ -756,20 +780,28 @@ def extract(
             blockers.extend(directive_blockers)
             directive_kinds.add(kind)
             attribute_name = argument if kind == "bind" else name.lower()
+            # `:[key]="x"` binds a name computed at runtime, so no static surface
+            # can be claimed for it. It already raises UNSUPPORTED-VUE-DIRECTIVE;
+            # without this guard the registry's name normalisation would strip the
+            # brackets and read `:[title]` as the `title` surface.
+            dynamic_argument = kind == "bind" and (argument or "").startswith("[")
+            attribute_surface = (
+                None if dynamic_argument or not attribute_name else surface_for(attribute_name)
+            )
             if (kind == "bind" and argument == "is") or (
                 kind == "attribute" and name.lower() == "is" and value is not None
             ):
                 render_target_boundary = True
-            if kind == "attribute" and attribute_name in CONTENT_ATTRIBUTES and value is not None:
+            if kind == "attribute" and attribute_surface is not None and value is not None:
                 items.append(_item(
-                    path=path, file_sha256=file_sha256, surface=CONTENT_ATTRIBUTES[attribute_name],
+                    path=path, file_sha256=file_sha256, surface=attribute_surface,
                     slot=f"{node_slot}/attribute[{name}]", value_kind="literal", value=value,
                     route_ids=route_ids,
                 ))
                 content_prop = True
-            elif kind == "bind" and argument in CONTENT_ATTRIBUTES and value is not None:
+            elif kind == "bind" and attribute_surface is not None and value is not None:
                 items.append(_item(
-                    path=path, file_sha256=file_sha256, surface=CONTENT_ATTRIBUTES[argument],
+                    path=path, file_sha256=file_sha256, surface=attribute_surface,
                     slot=f"{node_slot}/attribute[{name}]", value_kind="dynamic-expression",
                     value=html.unescape(value).strip(), route_ids=route_ids,
                 ))
@@ -783,6 +815,18 @@ def extract(
             elif custom and kind in {"attribute", "bind", "bind-object", "unsupported"}:
                 if name.lower() not in {"class", "style", "id", "key", "ref"}:
                     content_prop = True
+                # Layer 2, same backstop as the React path: name the attribute
+                # that carries the copy instead of only reporting that this
+                # component crosses an unverified boundary.
+                if kind == "attribute" and value is not None and unregistered_copy_attribute(name, value):
+                    blockers.append({
+                        "code": UNREGISTERED_ATTRIBUTE_CODE, "object": object_ref,
+                        "message": (
+                            f"custom component {tag} carries user-visible copy in "
+                            f"unregistered attribute {name!r}; register its content surface "
+                            "or adjudicate the attribute"
+                        ),
+                    })
         if lower_tag == "component":
             blockers.append({"code": "UNRESOLVED-RENDER-BOUNDARY", "object": object_ref,
                              "message": "dynamic <component> render target cannot be closed"})
@@ -849,19 +893,39 @@ def extract_script_file(
     items, which decoupled the coverage number from mapping completeness — the
     hardest form of this defect to notice. A pure script module is legal in both
     stacks, so it never participates in the mixed-stack framework decision.
+
+    `.js`/`.mjs`/`.cjs` are parsed with the TSX grammar (see
+    `SCRIPT_TSX_SUFFIXES`), which stops such a file from aborting the scan. The
+    Vue adapter has no JSX visitor, so any JSX markup that then parses is
+    reported as an unresolved render boundary: the copy in its markup is outside
+    this adapter's reach, and turning the previous hard abort into a silent pass
+    would trade one failure mode for a worse one.
     """
-    if suffix.lower() not in {".ts", ".js", ".mjs", ".cjs"}:
+    suffix_lower = suffix.lower()
+    if suffix_lower not in SCRIPT_FILE_SUFFIXES:
         raise VueContentAdapterError(
             f"CONTENT-SFC-UNSUPPORTED: Vue adapter cannot extract script {suffix}"
         )
-    tree = _parse_typescript(source, path)
+    tree = _parse_typescript(
+        source, path,
+        grammar="tsx" if suffix_lower in SCRIPT_TSX_SUFFIXES else "typescript",
+    )
     items = _script_items(
         path=path, file_sha256=file_sha256, route_ids=route_ids,
         script=source, root=tree.root_node, slot_prefix="script",
     )
+    blockers: list[dict[str, str]] = []
+    if any(node.type in _JSX_NODE_TYPES for node in _walk(tree.root_node)):
+        blockers.append({
+            "code": "UNRESOLVED-RENDER-BOUNDARY", "object": path,
+            "message": (
+                "JSX render markup in a Vue closure has no render adapter here; "
+                "copy inside its markup is outside the content map"
+            ),
+        })
     by_id: dict[str, dict[str, Any]] = {}
     for item in items:
         if item["id"] in by_id and by_id[item["id"]] != item:
             raise VueContentAdapterError(f"content ID collision: {item['id']}")
         by_id[item["id"]] = item
-    return sorted(by_id.values(), key=lambda item: item["id"]), []
+    return sorted(by_id.values(), key=lambda item: item["id"]), blockers

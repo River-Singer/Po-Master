@@ -48,6 +48,10 @@ SURFACE_NOT_INFERABLE = "SCRIPT-SURFACE-NOT-INFERABLE"
 # `name` is deliberately absent: `{ name: 'OrdersRoute' }` is a component/route
 # identity far more often than it is copy, and CJK copy under `name` (menu
 # tables) is already caught by the non-ASCII criterion below.
+# Adding a name here also obliges the render side: a test requires every entry to
+# be either registered in `content_attribute_surfaces.ATTRIBUTE_SURFACES` or
+# listed in its `SURFACE_AMBIGUOUS_ATTRIBUTES`, so the two layers cannot disagree
+# about which names carry copy.
 UI_FIELD_NAMES = frozenset({
     "headerName", "header", "headerText", "columnTitle",
     "title", "label", "text", "message", "tooltip", "placeholder",
@@ -169,22 +173,19 @@ def _is_already_a_jsx_item(node: Any) -> bool:
     whole attribute value (`title="x"`) or the whole expression container
     (`{'x'}`, `title={'x'}`) belongs to the render adapter's traversal, so this
     module must not emit a second item for it. A string nested deeper inside an
-    expression — `columns={[{headerName:'x'}]}` — does not: no
-    `CONTENT_ATTRIBUTES` entry covers `columns`, so before this change it
-    escaped entirely. Those are extracted here.
+    expression — `columns={[{headerName:'x'}]}` — does not: no registered
+    attribute surface covers `columns`, so it is extracted here.
 
-    KNOWN RESIDUAL GAP (pre-existing, deliberately not closed here): the render
-    adapter only emits an item for the seven names in
-    ``react_content_adapter.CONTENT_ATTRIBUTES``. Copy in any other JSX
-    attribute — ``<Empty description="暂无数据" />``, ``<Modal okText="确认" />``
-    — is owned by the JSX position yet emitted by nobody, and a custom component
-    only raises ``COMPONENT-CONTENT-ADAPTER-REQUIRED`` when it *also* carries a
-    content attribute or children. Widening ``CONTENT_ATTRIBUTES`` (where the
-    surface is genuinely inferable from the element) is the correct home for
-    that fix, not this module, which would have to label such copy
-    ``script-config`` / surface-not-inferable and so misreport a surface it
-    could have derived. Do not read this predicate as "everything in JSX is
-    already covered".
+    The React adapter answers every attribute position it owns: a registered name
+    (`content_attribute_surfaces.ATTRIBUTE_SURFACES`) becomes an item with a real
+    surface, and an unregistered name carrying copy on a custom component becomes
+    an `UNREGISTERED-CONTENT-ATTRIBUTE` blocker. Two positions this predicate
+    claims are owned are still answered by nobody, both of them knowingly:
+    an unregistered copy-bearing attribute on a *native* element, whose attribute
+    vocabulary is the closed HTML set and therefore belongs in the registry
+    rather than in a runtime blocker; and JSX inside a `.js` module reached from
+    a *Vue* closure, where there is no JSX visitor at all — `extract_script_file`
+    blocks that whole file as an unresolved render boundary instead.
     """
     parent = node.parent
     if parent is None:
