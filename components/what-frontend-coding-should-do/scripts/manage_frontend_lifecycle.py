@@ -190,6 +190,34 @@ def _atomic_write(path: Path, payload: bytes) -> bool:
     return True
 
 
+def _restore_backups(backups: dict[Path, Path]) -> list[str]:
+    """Restore every backup, keeping on disk the ones that could not be restored.
+
+    A backup that fails to move back is the only remaining copy of the prior
+    bytes, so it is dropped from *backups* to take it out of the caller's
+    cleanup set.  Returns one description per stranded original.
+    """
+
+    stranded: list[str] = []
+    for target, backup in list(backups.items()):
+        if not backup.exists():
+            continue
+        try:
+            os.replace(backup, target)
+        except OSError as restore_error:
+            backups.pop(target, None)
+            stranded.append(f"{target.absolute()} <- {backup.absolute()} ({restore_error})")
+    return stranded
+
+
+def _stranded_message(stranded: list[str]) -> str:
+    return (
+        "回滚失败：原件未能移回，但字节完好保存在下列备份路径，请手工移回后再重试"
+        "（the prior bytes survive at the listed backup paths; restore it manually "
+        "before retrying, and do not delete them）: " + "; ".join(stranded)
+    )
+
+
 def _atomic_write_many(payloads: dict[Path, bytes]) -> list[Path]:
     changed = {path: payload for path, payload in payloads.items() if not path.is_file() or path.read_bytes() != payload}
     if not changed:
@@ -219,12 +247,12 @@ def _atomic_write_many(payloads: dict[Path, bytes]) -> list[Path]:
         for backup in backups.values():
             backup.unlink(missing_ok=True)
         return sorted(changed, key=lambda value: value.as_posix())
-    except BaseException:
+    except BaseException as exc:
         for target in reversed(replaced):
             target.unlink(missing_ok=True)
-        for target, backup in backups.items():
-            if backup.exists():
-                os.replace(backup, target)
+        stranded = _restore_backups(backups)
+        if stranded:
+            raise LifecycleError(_stranded_message(stranded)) from exc
         raise
     finally:
         for path in staged.values():

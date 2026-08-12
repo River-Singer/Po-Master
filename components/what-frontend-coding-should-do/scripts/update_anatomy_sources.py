@@ -156,14 +156,25 @@ def _change_report(before: dict[str, bytes], after: dict[str, bytes]) -> dict[st
 def _atomic_replace_directory(stage: Path, destination: Path) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
     backup = destination.parent / f".{destination.name}.rollback-{uuid.uuid4().hex}"
-    had_destination = destination.exists()
+    # Explicit transaction state: the prior directory is only ever deleted via
+    # the successful-commit branch, never by inference from destination.exists().
+    moved_to_backup = False
     try:
-        if had_destination:
+        if destination.exists():
             os.replace(destination, backup)
+            moved_to_backup = True
         os.replace(stage, destination)
-    except BaseException:
-        if had_destination and backup.exists() and not destination.exists():
-            os.replace(backup, destination)
+    except BaseException as exc:
+        if moved_to_backup and backup.exists() and not destination.exists():
+            try:
+                os.replace(backup, destination)
+            except OSError as restore_error:
+                raise RuntimeError(
+                    "回滚失败：原目录未能移回，但字节完好保存在 "
+                    f"{backup.absolute()}，请手工移回到 {destination.absolute()} 后再重试"
+                    "（the prior bytes survive at that backup path; restore it manually "
+                    f"before retrying, and do not delete it）: {restore_error!r}"
+                ) from exc
         raise
     else:
         if backup.exists():

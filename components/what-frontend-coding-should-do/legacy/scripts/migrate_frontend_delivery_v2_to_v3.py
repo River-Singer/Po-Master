@@ -292,6 +292,7 @@ def _apply_plan(plan: dict[str, Any], replace: Callable[[str | Path, str | Path]
     stage_outputs = stage_parent / "outputs"
     moved_old = False
     installed_new = False
+    preserve_stage_parent = False
     try:
         shutil.copytree(outputs, stage_outputs, copy_function=shutil.copy2)
         frontend = stage_outputs / "frontend"
@@ -329,16 +330,29 @@ def _apply_plan(plan: dict[str, Any], replace: Callable[[str | Path, str | Path]
         installed_new = True
         shutil.rmtree(backup)
         moved_old = False
-    except BaseException:
+    except BaseException as exc:
         if installed_new and outputs.exists():
             shutil.rmtree(outputs)
             installed_new = False
         if moved_old and backup.exists():
-            replace(backup, outputs)
+            try:
+                replace(backup, outputs)
+            except OSError as restore_error:
+                # The backup lives inside stage_parent, which the finally block
+                # deletes: keep it, because it is now the only copy of the
+                # prior outputs tree.
+                preserve_stage_parent = True
+                raise MigrationError(
+                    "回滚失败：原 outputs 树未能移回，但字节完好保存在备份目录 "
+                    f"{backup.absolute()}，请手工移回到 {outputs.absolute()} 后再重试"
+                    "（the prior bytes survive at that backup path; restore it manually "
+                    f"before retrying, and do not delete it）: {restore_error!r}"
+                ) from exc
             moved_old = False
         raise
     finally:
-        shutil.rmtree(stage_parent, ignore_errors=True)
+        if not preserve_stage_parent:
+            shutil.rmtree(stage_parent, ignore_errors=True)
 
 
 def migrate(

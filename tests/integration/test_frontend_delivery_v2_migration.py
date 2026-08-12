@@ -222,6 +222,39 @@ class FrontendDeliveryV2MigrationTests(unittest.TestCase):
         }
         self.assertEqual(outputs_before, outputs_after)
 
+    def test_rollback_failure_preserves_and_names_the_backup(self) -> None:
+        """Failure point 4: the backup lives inside the stage root the finally deletes."""
+
+        outputs = self.root / "outputs"
+        outputs_before = {
+            path.relative_to(outputs).as_posix(): path.read_bytes()
+            for path in outputs.rglob("*")
+            if path.is_file()
+        }
+
+        def replace_failing_on_outputs(source: str | Path, target: str | Path) -> None:
+            # Fails the install (stage -> outputs) and then the rollback
+            # (backup -> outputs); the move-aside targets "backup-outputs".
+            if Path(target).name == "outputs":
+                raise OSError("injected failure writing outputs")
+            os.replace(source, target)
+
+        with self.assertRaises(Exception) as raised:
+            migrate(self.root, confirm=True, replace=replace_failing_on_outputs)
+
+        stage_roots = list(self.root.glob(".pomaster-v2-v3-stage-*"))
+        self.assertEqual(1, len(stage_roots), "the only copy of the prior outputs tree was deleted")
+        backup = (stage_roots[0] / "backup-outputs").resolve()
+        surviving = {
+            path.relative_to(backup).as_posix(): path.read_bytes()
+            for path in backup.rglob("*")
+            if path.is_file()
+        }
+        self.assertEqual(outputs_before, surviving)
+        message = str(raised.exception)
+        self.assertIn(str(backup.absolute()), message)
+        self.assertIn("restore it manually", message)
+
 
 if __name__ == "__main__":
     unittest.main()

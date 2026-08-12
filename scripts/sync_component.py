@@ -85,17 +85,35 @@ def transactional_replace_directory(
     if staged.parent != target.parent:
         raise ValueError("staging and target must share a parent for atomic replacement")
     backup = target.with_name(f".{target.name}.backup-{uuid.uuid4().hex}")
-    had_target = target.exists()
+    # Explicit transaction state.  Inferring "the target is the staged copy I
+    # just installed" from target.exists() is wrong when the move-aside itself
+    # fails: the target is then still the original zone, and deleting it
+    # destroys the very thing this function promises to protect.
+    moved_to_backup = False
+    staged_installed = False
     try:
-        if had_target:
-            os.replace(target, backup)
-        os.replace(staged, target)
-        commit_metadata()
-    except Exception:
         if target.exists():
-            shutil.rmtree(target)
-        if had_target and backup.exists():
-            os.replace(backup, target)
+            os.replace(target, backup)
+            moved_to_backup = True
+        os.replace(staged, target)
+        staged_installed = True
+        commit_metadata()
+    except Exception as exc:
+        try:
+            if staged_installed and target.exists():
+                shutil.rmtree(target)
+            if moved_to_backup and backup.exists():
+                os.replace(backup, target)
+        except OSError as rollback_error:
+            if moved_to_backup and backup.exists():
+                raise RuntimeError(
+                    "staged replacement failed and the rollback could not put the prior zone back. "
+                    f"The prior zone survives intact at: {backup.absolute()} -- "
+                    f"restore it manually by moving that directory back to {target.absolute()}, "
+                    "and do not delete it before you do. "
+                    f"original failure: {exc!r}; rollback failure: {rollback_error!r}"
+                ) from rollback_error
+            raise
         raise
     else:
         if backup.exists():

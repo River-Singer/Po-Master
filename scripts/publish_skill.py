@@ -59,19 +59,43 @@ def _copy_package(source: Path, stage: Path) -> None:
             shutil.copyfile(candidate, stage / relative / filename)
 
 
+def _stranded_original(destination: Path, backup: Path, cause: Exception, rollback_error: Exception) -> RuntimeError:
+    """Error that carries the exact location of the un-restored prior destination."""
+
+    return RuntimeError(
+        "staged replacement failed and the rollback could not put the prior destination back. "
+        f"The prior destination survives intact at: {backup.absolute()} -- "
+        f"restore it manually by moving that directory back to {destination.absolute()}, "
+        "and do not delete it before you do. "
+        f"original failure: {cause!r}; rollback failure: {rollback_error!r}"
+    )
+
+
 def _replace_destination(destination: Path, staged: Path, post_validate) -> None:
     backup = destination.with_name(f".{destination.name}.backup-{uuid.uuid4().hex}")
-    had_destination = destination.exists()
+    # Explicit transaction state.  Inferring "the destination is the staged copy
+    # I just installed" from destination.exists() is wrong when the move-aside
+    # itself fails: the destination is then still the original, and deleting it
+    # destroys the very thing this function promises to protect.
+    moved_to_backup = False
+    staged_installed = False
     try:
-        if had_destination:
-            _retry_windows_lock_violation(os.replace, destination, backup)
-        _retry_windows_lock_violation(os.replace, staged, destination)
-        post_validate()
-    except Exception:
         if destination.exists():
-            _retry_windows_lock_violation(shutil.rmtree, destination)
-        if had_destination and backup.exists():
-            _retry_windows_lock_violation(os.replace, backup, destination)
+            _retry_windows_lock_violation(os.replace, destination, backup)
+            moved_to_backup = True
+        _retry_windows_lock_violation(os.replace, staged, destination)
+        staged_installed = True
+        post_validate()
+    except Exception as exc:
+        try:
+            if staged_installed and destination.exists():
+                _retry_windows_lock_violation(shutil.rmtree, destination)
+            if moved_to_backup and backup.exists():
+                _retry_windows_lock_violation(os.replace, backup, destination)
+        except OSError as rollback_error:
+            if moved_to_backup and backup.exists():
+                raise _stranded_original(destination, backup, exc, rollback_error) from rollback_error
+            raise
         raise
     else:
         if backup.exists():

@@ -300,6 +300,7 @@ def _cutover(project_root: Path, stage_root: Path, v1_root: Path, simulate_failu
     v1_backup = backup_root / "frontend-anatomy"
     frontend_installed = False
     anatomy_installed = False
+    preserve_backup_root = False
     try:
         if target_anatomy.exists():
             os.replace(target_anatomy, anatomy_backup)
@@ -319,18 +320,33 @@ def _cutover(project_root: Path, stage_root: Path, v1_root: Path, simulate_failu
         current_issues = validate_bytes(target_anatomy.read_bytes())
         if current_issues:
             raise MigrationError("cutover 后 Anatomy 校验失败：" + "; ".join(current_issues))
-    except BaseException:
+    except BaseException as exc:
         if anatomy_installed:
             target_anatomy.unlink(missing_ok=True)
-        if anatomy_backup.exists():
-            os.replace(anatomy_backup, target_anatomy)
         if frontend_installed:
             shutil.rmtree(target_frontend, ignore_errors=True)
-        if v1_backup.exists():
-            os.replace(v1_backup, v1_root)
+        stranded: list[str] = []
+        for backup, restore_target in ((anatomy_backup, target_anatomy), (v1_backup, v1_root)):
+            if not backup.exists():
+                continue
+            try:
+                os.replace(backup, restore_target)
+            except OSError as restore_error:
+                stranded.append(f"{restore_target.absolute()} <- {backup.absolute()} ({restore_error})")
+        if stranded:
+            # The backup root now holds the only copy of the prior bytes; the
+            # finally block must not delete it.
+            preserve_backup_root = True
+            raise MigrationError(
+                "cutover 回滚失败：原件未能移回，但字节完好保存在备份根目录 "
+                f"{backup_root.absolute()}，请手工移回后再重试"
+                "（the prior bytes survive under that backup root; restore it manually "
+                "before retrying, and do not delete it）: " + "; ".join(stranded)
+            ) from exc
         raise
     finally:
-        shutil.rmtree(backup_root, ignore_errors=True)
+        if not preserve_backup_root:
+            shutil.rmtree(backup_root, ignore_errors=True)
 
 
 def main() -> int:

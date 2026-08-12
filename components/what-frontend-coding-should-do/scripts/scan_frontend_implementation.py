@@ -546,6 +546,34 @@ def load_sidecars(root: Path) -> dict[str, dict[str, Any]]:
     return result
 
 
+def _restore_backups(backups: dict[Path, Path]) -> list[str]:
+    """Restore every backup, keeping on disk the ones that could not be restored.
+
+    A backup that fails to move back is the only remaining copy of the prior
+    bytes, so it is dropped from *backups* to take it out of the caller's
+    cleanup set.  Returns one description per stranded original.
+    """
+
+    stranded: list[str] = []
+    for target, backup in list(backups.items()):
+        if not backup.exists():
+            continue
+        try:
+            os.replace(backup, target)
+        except OSError as restore_error:
+            backups.pop(target, None)
+            stranded.append(f"{target.absolute()} <- {backup.absolute()} ({restore_error})")
+    return stranded
+
+
+def _stranded_message(stranded: list[str]) -> str:
+    return (
+        "回滚失败：原件未能移回，但字节完好保存在下列备份路径，请手工移回后再重试"
+        "（the prior bytes survive at the listed backup paths; restore it manually "
+        "before retrying, and do not delete them）: " + "; ".join(stranded)
+    )
+
+
 def atomic_write_set(root: Path, documents: dict[str, dict[str, Any]], confirm: bool) -> tuple[str, list[str]]:
     targets: dict[Path, bytes] = {}
     rel_by_path: dict[Path, str] = {}
@@ -588,12 +616,12 @@ def atomic_write_set(root: Path, documents: dict[str, dict[str, Any]], confirm: 
             os.replace(stages[target], target)
             replaced.append(target)
         return "changed", sorted(rel_by_path[path] for path in changed)
-    except Exception:
+    except Exception as exc:
         for target in reversed(replaced):
             target.unlink(missing_ok=True)
-        for target, backup in backups.items():
-            if backup.exists():
-                os.replace(backup, target)
+        stranded = _restore_backups(backups)
+        if stranded:
+            raise ScanError(_stranded_message(stranded)) from exc
         raise
     finally:
         for stage in stages.values():

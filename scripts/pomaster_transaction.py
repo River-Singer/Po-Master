@@ -715,6 +715,7 @@ def commit(
             "stage": stage.relative_to(root).as_posix(),
             "backup": (backup_root / f"{index:04d}.before").relative_to(root).as_posix(),
             "replaced": False,
+            "backed_up": False,
         })
     journal = {
         "schema_version": 1,
@@ -774,6 +775,10 @@ def commit(
             backup.parent.mkdir(parents=True, exist_ok=True)
             if target.is_file():
                 os.replace(target, backup)
+                # Recorded before the install so a failed install still rolls
+                # the prior bytes back instead of stranding them in the backup
+                # root under a journal stamped "rolled_back".
+                entry["backed_up"] = True
             target.parent.mkdir(parents=True, exist_ok=True)
             os.replace(safe_target(root, entry["stage"]), target)
             entry["replaced"] = True
@@ -790,7 +795,7 @@ def commit(
         }
     except BaseException:
         for entry in reversed(entries):
-            if not entry["replaced"]:
+            if not entry["replaced"] and not entry.get("backed_up"):
                 continue
             target = safe_target(root, entry["path"])
             backup = safe_target(root, entry["backup"])
@@ -799,6 +804,7 @@ def commit(
                 target.parent.mkdir(parents=True, exist_ok=True)
                 os.replace(backup, target)
             entry["replaced"] = False
+            entry["backed_up"] = False
         journal["state"] = "rolled_back"
         _write_journal(journal_path, journal)
         raise
