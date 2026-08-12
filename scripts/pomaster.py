@@ -470,6 +470,7 @@ def _semantic_frontend_artifact_binding(
                 "frontend deterministic artifact is unreadable",
                 hash_type="artifact_sha256",
                 conflict_object=relative,
+                expected="UTF-8 JSON-compatible deterministic artifact bytes",
                 actual=str(exc),
                 retryable=False,
                 recovery_action="recompile the deterministic Frontend artifact",
@@ -484,6 +485,7 @@ def _semantic_frontend_artifact_binding(
                 "frontend deterministic Markdown artifact is not UTF-8",
                 hash_type="artifact_sha256",
                 conflict_object=relative,
+                expected="UTF-8 decodable deterministic Markdown artifact bytes",
                 actual=str(exc),
                 retryable=False,
                 recovery_action="recompile the deterministic Frontend artifact",
@@ -535,6 +537,7 @@ def _semantic_frontend_fact_binding(
             "frontend verified fact is not canonical JSON-compatible YAML",
             hash_type="facts_sha256",
             conflict_object=relative,
+            expected="UTF-8 canonical JSON-compatible verified fact bytes",
             actual=str(exc),
             retryable=False,
             recovery_action="regenerate and reconcile the verified frontend sidecars",
@@ -545,6 +548,8 @@ def _semantic_frontend_fact_binding(
             "frontend verified fact root must be an object",
             hash_type="facts_sha256",
             conflict_object=relative,
+            expected="object",
+            actual=type(document).__name__,
             retryable=False,
             recovery_action="regenerate and reconcile the verified frontend sidecars",
         )
@@ -655,6 +660,12 @@ def _validate_frontend_fact_documents(
             "frontend UI content truth evidence is incomplete",
             hash_type="facts_sha256",
             conflict_object="outputs/frontend/20_verified/07_ui-content-truth-map.yaml",
+            expected="evidence_state=verified; coverage_state=complete; blockers=0",
+            actual=(
+                f"evidence_state={content_truth.get('evidence_state')}; "
+                f"coverage_state={content_truth.get('coverage', {}).get('coverage_state')}; "
+                f"blockers={len(content_truth.get('blockers') or [])}"
+            ),
             retryable=False,
             recovery_action="run UI content truth discovery and evidence reconciliation",
         )
@@ -1012,6 +1023,8 @@ def _load_project_evidence(root: Path, requested: Path, label: str) -> dict[str,
             f"{label} must be an existing project-local file",
             hash_type="facts_sha256",
             conflict_object=str(requested),
+            expected="existing project-local evidence file inside the project root",
+            actual=str(exc),
             retryable=False,
             recovery_action=f"provide a project-local canonical {label} file",
         ) from exc
@@ -1023,6 +1036,7 @@ def _load_project_evidence(root: Path, requested: Path, label: str) -> dict[str,
             f"{label} is unreadable",
             hash_type="facts_sha256",
             conflict_object=resolved.relative_to(root).as_posix(),
+            expected="UTF-8 canonical JSON-compatible evidence bytes",
             actual=str(exc),
             retryable=False,
             recovery_action=f"regenerate canonical {label}",
@@ -1033,6 +1047,8 @@ def _load_project_evidence(root: Path, requested: Path, label: str) -> dict[str,
             f"{label} root must be an object",
             hash_type="facts_sha256",
             conflict_object=resolved.relative_to(root).as_posix(),
+            expected="object",
+            actual=type(value).__name__,
             retryable=False,
             recovery_action=f"regenerate canonical {label}",
         )
@@ -1120,6 +1136,8 @@ def _reusable_frontend_evidence(
                     "previous frontend verification lacks reusable explicit evidence",
                     hash_type="facts_sha256",
                     conflict_object=identity,
+                    expected="verification_snapshot object",
+                    actual=type(snapshot).__name__,
                     retryable=False,
                     recovery_action="supply --frontend-verification-evidence for this event",
                 )
@@ -1233,7 +1251,18 @@ def _plan_frontend_flow(root: Path, args: argparse.Namespace, payloads: dict[str
                 "frontend UI content truth scan is not verified and complete",
                 hash_type="facts_sha256",
                 conflict_object=content_relative,
-                actual=str(content_document.get("blockers")),
+                expected="evidence_state=verified; blockers=0",
+                # Bounded on purpose (same shape as the sibling site in
+                # `_validate_frontend_fact_documents`): script-layer copy is now
+                # visible to the content scanner, so an un-adjudicated consumer
+                # produces hundreds of blockers. Interpolating the list would
+                # make this stable-contract message grow without bound. The
+                # count plus `recovery_action` (rerun the scan, which prints the
+                # full enumerable list) is the actionable form.
+                actual=(
+                    f"evidence_state={content_document.get('evidence_state')}; "
+                    f"blockers={len(content_document.get('blockers') or [])}"
+                ),
                 retryable=False,
                 recovery_action="supply current route entries and --frontend-content-evidence",
             )

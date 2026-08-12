@@ -30,7 +30,9 @@ lifecycle reconciliation, frontend-to-backend handoff compilation, and Anatomy
 compilation. Changed source facts require `--frontend-verification-evidence`;
 content evidence or route overrides use `--frontend-content-evidence` and
 `--frontend-route-entry`. An unchanged complete scan may reuse the previously
-verified evidence while advancing task/review provenance. Root never fabricates
+verified evidence while advancing task/review provenance; that reuse is per item
+and only while the adjudicated wording is unchanged, because a content item's
+stable ID is copy-insensitive by design. Root never fabricates
 sidecars, lane receipts, or Anatomy hashes.
 
 P3 frontend code completion, P6 integration/release readiness, and P5 Anatomy currency are independent. In `contract-first-parallel` mode, P3 and P7 may pass while P6 remains blocked by an unconfirmed backend baseline or missing integration evidence. Every frontend code completion still synchronizes the backend handoff or records `no_relevant_impact`. Legacy v1/v2 content is reviewed only for an explicit migration.

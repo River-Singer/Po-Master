@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import traceback
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -321,6 +322,7 @@ class UiContentTruthGateTests(unittest.TestCase):
             )
             items.append({
                 "id": item["id"],
+                "wording_digest": item["wording_digest"],
                 "semantic_class": semantic_class,
                 "claim_kind": "none",
                 "authority_class": "frontend-engineering",
@@ -331,7 +333,7 @@ class UiContentTruthGateTests(unittest.TestCase):
                 "completion_evidence": None,
             })
         self.write(evidence, {
-            "schema_version": 3,
+            "schema_version": 4,
             "document_type": "frontend-content-truth-evidence",
             "task_id": "truth-content", "review_range": "base..head",
             "repository_revision": "rev-1", "items": items,
@@ -363,6 +365,132 @@ class UiContentTruthGateTests(unittest.TestCase):
         route.write_text(route.read_text(encoding="utf-8").replace("</main>", "<p>新增提示</p></main>"), encoding="utf-8")
         stale = self.cli("audit", expected=1)
         self.assertIn("stale against current production sources", json.dumps(stale, ensure_ascii=False))
+
+    _PARTIAL_ROUTE = """export function Orders() {
+  return <main>
+    <h1>订单维护</h1>
+    <div role="status">已保存全部订单</div>
+    <button>保存订单</button>
+  </main>;
+}
+"""
+
+    def _adjudicated_entry(self, item: dict) -> dict:
+        return {
+            "id": item["id"],
+            "wording_digest": item["wording_digest"],
+            "semantic_class": "business-action" if item["surface"] == "button" else "business-guidance",
+            "claim_kind": "none",
+            "authority_class": "business-content-owner",
+            "data_origin": "static-copy",
+            "origin_refs": ["DECISION-ORDER-COPY"],
+            "evidence_refs": ["EVIDENCE-ORDER-COPY-REVIEW"],
+            "isolation_evidence": [],
+            "completion_evidence": None,
+        }
+
+    def test_absent_content_evidence_blocks_every_item_with_candidate_reasons(self) -> None:
+        (self.root / self.route).write_text(self._PARTIAL_ROUTE, encoding="utf-8")
+        report = self.cli(
+            "scan", "--task-id", "truth-absent", "--review-range", "base..head",
+            "--repository-revision", "rev-absent", "--route-entry", self.route,
+            expected=1,
+        )
+        items = report["document"]["items"]
+        self.assertEqual(3, len(items))
+        blockers = {(item["code"], item["object"]) for item in report["blockers"]}
+        for item in items:
+            self.assertIn(("CONTENT-EVIDENCE-MISSING", item["id"]), blockers)
+            self.assertEqual("discovered", item["evidence_state"])
+            for reason in item["candidate_reasons"]:
+                self.assertIn((reason, item["id"]), blockers)
+        pending = next(item for item in items if item["surface"] == "live-region")
+        self.assertEqual(["COMPLETION-EVIDENCE-REQUIRED"], pending["candidate_reasons"])
+        self.assertEqual("blocked", report["document"]["coverage"]["coverage_state"])
+        self.assertEqual("failed", report["document"]["evidence_state"])
+
+    def test_partial_content_evidence_blocks_per_item_instead_of_aborting(self) -> None:
+        (self.root / self.route).write_text(self._PARTIAL_ROUTE, encoding="utf-8")
+        preview = self.cli(
+            "scan", "--task-id", "truth-partial", "--review-range", "base..head",
+            "--repository-revision", "rev-partial", "--route-entry", self.route,
+            expected=1,
+        )
+        items = preview["document"]["items"]
+        self.assertEqual(3, len(items))
+        pending = next(item for item in items if item["surface"] == "live-region")
+        adjudicated = [item for item in items if item["id"] != pending["id"]]
+        self.assertEqual(["COMPLETION-EVIDENCE-REQUIRED"], pending["candidate_reasons"])
+
+        evidence = self.root / "partial-content-evidence.yaml"
+        self.write(evidence, {
+            "schema_version": 4,
+            "document_type": "frontend-content-truth-evidence",
+            "task_id": "truth-partial", "review_range": "base..head",
+            "repository_revision": "rev-partial",
+            "items": [self._adjudicated_entry(item) for item in adjudicated],
+        })
+        report = self.cli(
+            "--confirm", "scan", "--task-id", "truth-partial", "--review-range", "base..head",
+            "--repository-revision", "rev-partial", "--route-entry", self.route,
+            "--evidence", str(evidence),
+            expected=1,
+        )
+        payload = json.dumps(report, ensure_ascii=False)
+        self.assertNotIn("UI-CONTENT-TRUTH-FAILED", payload)
+        self.assertNotIn("content evidence set mismatch", payload)
+
+        blockers = {(item["code"], item["object"]) for item in report["blockers"]}
+        self.assertIn(("CONTENT-EVIDENCE-MISSING", pending["id"]), blockers)
+        self.assertIn(("COMPLETION-EVIDENCE-REQUIRED", pending["id"]), blockers)
+        for item in adjudicated:
+            self.assertNotIn(("CONTENT-EVIDENCE-MISSING", item["id"]), blockers)
+
+        document = report["document"]
+        by_id = {item["id"]: item for item in document["items"]}
+        self.assertEqual("discovered", by_id[pending["id"]]["evidence_state"])
+        self.assertEqual("unknown", by_id[pending["id"]]["semantic_class"])
+        self.assertEqual([], by_id[pending["id"]]["evidence_refs"])
+        for item in adjudicated:
+            self.assertEqual("verified", by_id[item["id"]]["evidence_state"])
+            self.assertEqual(["EVIDENCE-ORDER-COPY-REVIEW"], by_id[item["id"]]["evidence_refs"])
+            self.assertEqual("business-content-owner", by_id[item["id"]]["authority_class"])
+
+        self.assertEqual("blocked", document["coverage"]["coverage_state"])
+        self.assertEqual("failed", document["evidence_state"])
+        self.assertFalse(report["ok"])
+        self.assertEqual([], report["changed_outputs"])
+        self.assertFalse((self.root / "outputs/frontend/20_verified/07_ui-content-truth-map.yaml").exists())
+
+    def test_orphan_content_evidence_still_aborts_without_reporting_missing(self) -> None:
+        (self.root / self.route).write_text(self._PARTIAL_ROUTE, encoding="utf-8")
+        preview = self.cli(
+            "scan", "--task-id", "truth-orphan", "--review-range", "base..head",
+            "--repository-revision", "rev-orphan", "--route-entry", self.route,
+            expected=1,
+        )
+        entries = [self._adjudicated_entry(item) for item in preview["document"]["items"]]
+        orphan_id = "CONTENT-FFFFFFFFFFFFFFFFFFFF"
+        orphan_entry = dict(entries[0], id=orphan_id)
+        evidence = self.root / "orphan-content-evidence.yaml"
+        self.write(evidence, {
+            "schema_version": 4,
+            "document_type": "frontend-content-truth-evidence",
+            "task_id": "truth-orphan", "review_range": "base..head",
+            "repository_revision": "rev-orphan",
+            "items": [*entries, orphan_entry],
+        })
+        report = self.cli(
+            "scan", "--task-id", "truth-orphan", "--review-range", "base..head",
+            "--repository-revision", "rev-orphan", "--route-entry", self.route,
+            "--evidence", str(evidence),
+            expected=1,
+        )
+        payload = json.dumps(report, ensure_ascii=False)
+        self.assertIn("UI-CONTENT-TRUTH-FAILED", payload)
+        self.assertIn("content evidence set mismatch", payload)
+        self.assertIn(orphan_id, payload)
+        self.assertNotIn("missing=", payload)
 
     def test_ast_walk_covers_nested_jsx_and_ignores_faux_jsx_text(self) -> None:
         route = self.root / self.route
@@ -529,13 +657,14 @@ const save = (value: string) => value
 
         evidence = self.root / "vue-content-evidence.yaml"
         self.write(evidence, {
-            "schema_version": 3,
+            "schema_version": 4,
             "document_type": "frontend-content-truth-evidence",
             "task_id": "truth-vue",
             "review_range": "base..head",
             "repository_revision": "rev-vue",
             "items": [{
                 "id": item["id"],
+                "wording_digest": item["wording_digest"],
                 "semantic_class": "business-action" if item["surface"] == "button" else "business-guidance",
                 "claim_kind": "none",
                 "authority_class": "frontend-engineering",
@@ -702,6 +831,661 @@ const loader = import(`../components/${name}.vue`)
                 with mock.patch.object(adapter.metadata, "version", side_effect=missing):
                     with self.assertRaisesRegex(adapter.VueContentAdapterError, "CONTENT-EXTRACTOR-UNAVAILABLE"):
                         adapter.import_specifiers(source, ".vue", "src/routes/Orders.vue")
+
+
+class ScriptContentTruthTests(unittest.TestCase):
+    """User-visible copy that lives in script config, not in render markup.
+
+    `columnDefs`-style UI (AG Grid, tables, chart/route/menu tables) carries the
+    densest business terminology of a project and never appears in `<template>`
+    or JSX. Before this change all three extraction paths assumed the opposite,
+    so such copy entered `coverage.scanned_file_count` but produced zero items.
+    """
+
+    write = staticmethod(UiContentTruthGateTests.write)
+    cli = UiContentTruthGateTests.cli
+
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        (self.root / "src/routes").mkdir(parents=True)
+
+    def tearDown(self) -> None:
+        self.temp.cleanup()
+
+    def source(self, relative: str, text: str) -> Path:
+        path = self.root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8", newline="\n")
+        return path
+
+    def scan(self, entry: str, revision: str, *extra: str, expected: int = 1) -> dict:
+        return self.cli(
+            "scan", "--task-id", "truth-script", "--review-range", "base..head",
+            "--repository-revision", revision, "--route-entry", entry, *extra,
+            expected=expected,
+        )
+
+    @staticmethod
+    def texts(report: dict) -> set[str | None]:
+        return {item.get("normalized_text") for item in report["document"]["items"]}
+
+    _THIN_VUE_PAGE = """<template>
+  <main><MasterEditableGrid :columns="columnDefs" /></main>
+</template>
+<script setup lang="ts">
+const columnDefs = [
+  { field: 'recordNo', headerName: '记录编号' },
+  { field: 'partNumber', headerName: '零件号' },
+  { field: 'vsiUnitPrice', headerName: '单件VSI A价' },
+  { field: 'vsiVehiclePrice', headerName: '整车VSI A价' },
+]
+</script>
+"""
+
+    def test_vue_thin_template_still_exposes_every_script_column_header(self) -> None:
+        self.source("src/routes/CalcVehicleParts.vue", self._THIN_VUE_PAGE)
+        report = self.scan("src/routes/CalcVehicleParts.vue", "rev-thin-vue")
+        document = report["document"]
+        # The template contributes no content sink at all: one custom element,
+        # no text run, no content attribute. Every item below comes from script.
+        self.assertEqual(4, len(document["items"]))
+        self.assertEqual(
+            {"记录编号", "零件号", "单件VSI A价", "整车VSI A价"},
+            self.texts(report),
+        )
+        self.assertEqual({"script-config"}, {item["surface"] for item in document["items"]})
+        self.assertEqual("vue3-sfc", document["extractor_profile"]["framework"])
+
+    def test_vue_script_slots_are_readable_and_keyed_by_a_sibling_field(self) -> None:
+        self.source("src/routes/CalcVehicleParts.vue", self._THIN_VUE_PAGE)
+        report = self.scan("src/routes/CalcVehicleParts.vue", "rev-slot-vue")
+        slots = {
+            item["normalized_text"]: item["coordinate"]["ast_slot"]
+            for item in report["document"]["items"]
+        }
+        self.assertEqual(
+            "script[setup]/columnDefs[field=partNumber]/headerName",
+            slots["零件号"],
+        )
+
+    def test_script_stable_ids_survive_array_insertion_and_reordering(self) -> None:
+        """R6: index-based slots would orphan every later item on a routine edit.
+
+        `apply_evidence` still raises on orphan evidence, so an ID that shifts
+        when a column is inserted at the head of `columnDefs` would turn a
+        one-line edit into a hard scan abort.
+        """
+        page = self.source("src/routes/CalcVehicleParts.vue", self._THIN_VUE_PAGE)
+        before = {
+            item["normalized_text"]: item["id"]
+            for item in self.scan("src/routes/CalcVehicleParts.vue", "rev-order-1")["document"]["items"]
+        }
+
+        page.write_text(
+            self._THIN_VUE_PAGE
+            .replace(
+                "  { field: 'recordNo', headerName: '记录编号' },",
+                "  { field: 'sequence', headerName: '序号' },\n"
+                "  { field: 'recordNo', headerName: '记录编号' },",
+            )
+            .replace(
+                "  { field: 'vsiUnitPrice', headerName: '单件VSI A价' },\n"
+                "  { field: 'vsiVehiclePrice', headerName: '整车VSI A价' },",
+                "  { field: 'vsiVehiclePrice', headerName: '整车VSI A价' },\n"
+                "  { field: 'vsiUnitPrice', headerName: '单件VSI A价' },",
+            ),
+            encoding="utf-8", newline="\n",
+        )
+        after = {
+            item["normalized_text"]: item["id"]
+            for item in self.scan("src/routes/CalcVehicleParts.vue", "rev-order-2")["document"]["items"]
+        }
+        self.assertEqual("序号", next(text for text in after if text not in before))
+        for text, item_id in before.items():
+            self.assertEqual(item_id, after[text], text)
+
+    def test_script_stable_ids_survive_a_comment_added_inside_the_array(self) -> None:
+        """R6, second-order: tree-sitter reports a comment as a *named* child.
+
+        Annotating a column array is a routine one-line edit. If the comment
+        counts as an element it both disqualifies the array from sibling-key
+        naming and shifts every index, so every previously adjudicated ID
+        vanishes and reappears as `orphan` evidence — a hard scan abort from a
+        comment.
+        """
+        page = self.source("src/routes/CalcVehicleParts.vue", self._THIN_VUE_PAGE)
+        before = {
+            item["normalized_text"]: (item["id"], item["coordinate"]["ast_slot"])
+            for item in self.scan("src/routes/CalcVehicleParts.vue", "rev-comment-1")["document"]["items"]
+        }
+        page.write_text(
+            self._THIN_VUE_PAGE.replace(
+                "const columnDefs = [\n",
+                "const columnDefs = [\n  // 成本核算列口径\n",
+            ).replace(
+                "  { field: 'vsiUnitPrice',",
+                "  /* 单件与整车只差一个乘数量 */\n  { field: 'vsiUnitPrice',",
+            ),
+            encoding="utf-8", newline="\n",
+        )
+        after = {
+            item["normalized_text"]: (item["id"], item["coordinate"]["ast_slot"])
+            for item in self.scan("src/routes/CalcVehicleParts.vue", "rev-comment-2")["document"]["items"]
+        }
+        self.assertEqual(before, after)
+        self.assertIn("script[setup]/columnDefs[field=partNumber]/headerName", {slot for _, slot in after.values()})
+
+    _PAGE = "src/routes/CalcVehicleParts.vue"
+    _TARGET = "outputs/frontend/20_verified/07_ui-content-truth-map.yaml"
+    # Same column shape as `_THIN_VUE_PAGE`, without the custom grid element:
+    # `COMPONENT-CONTENT-ADAPTER-REQUIRED` would keep that page permanently
+    # blocked, and these tests need a map that legitimately reaches `complete`
+    # before anything is reworded.
+    _WORDING_PAGE = """<template><main><h1>整车成本台账</h1></main></template>
+<script setup lang="ts">
+const columnDefs = [
+  { field: 'partNumber', headerName: '零件号' },
+  { field: 'vsiUnitPrice', headerName: '单件VSI A价' },
+  { field: 'vsiVehiclePrice', headerName: '整车VSI A价' },
+]
+</script>
+"""
+    _REWORDED_VEHICLE_PRICE = _WORDING_PAGE.replace(
+        "{ field: 'vsiUnitPrice', headerName: '单件VSI A价' },",
+        "{ field: 'vsiUnitPrice', headerName: '整车VSI A价' },",
+    )
+    _UNIT_PRICE_SLOT = "script[setup]/columnDefs[field=vsiUnitPrice]/headerName"
+
+    def confirm(self, entry: str, revision: str, *extra: str, expected: int = 0) -> dict:
+        return self.cli(
+            "--confirm", "scan", "--task-id", "truth-script", "--review-range", "base..head",
+            "--repository-revision", revision, "--route-entry", entry, *extra,
+            expected=expected,
+        )
+
+    def adjudicate(
+        self, items: list[dict], revision: str, *,
+        name: str = "wording-evidence.yaml", schema_version: int = 4, record_wording: bool = True,
+    ) -> Path:
+        entries = []
+        for item in items:
+            entry = {
+                "id": item["id"],
+                "semantic_class": "business-fact",
+                "claim_kind": "none",
+                "authority_class": "bp-baseline",
+                "data_origin": "static-copy",
+                "origin_refs": ["DECISION-LEDGER-COPY"],
+                "evidence_refs": ["EVIDENCE-LEDGER-COPY-REVIEW"],
+                "isolation_evidence": [],
+                "completion_evidence": None,
+            }
+            if record_wording:
+                entry["wording_digest"] = item["wording_digest"]
+            entries.append(entry)
+        path = self.root / name
+        self.write(path, {
+            "schema_version": schema_version,
+            "document_type": "frontend-content-truth-evidence",
+            "task_id": "truth-script", "review_range": "base..head",
+            "repository_revision": revision,
+            "items": entries,
+        })
+        return path
+
+    def test_rewording_a_stable_slot_re_enters_discovered_and_blocks(self) -> None:
+        """The slot survives the rewrite (R6); the adjudication must not.
+
+        `单件VSI A价` -> `整车VSI A价` keeps the sibling key `vsiUnitPrice`, so it
+        keeps the slot, the stable ID and every field the evidence overlay is
+        keyed on. One character moved the business meaning by a multiplier, so the
+        item has to go back through review instead of inheriting `bp-baseline`.
+        """
+        page = self.source(self._PAGE, self._WORDING_PAGE)
+        items = self.scan(self._PAGE, "rev-wording")["document"]["items"]
+        before = next(item for item in items if item["coordinate"]["ast_slot"] == self._UNIT_PRICE_SLOT)
+        self.assertEqual("单件VSI A价", before["normalized_text"])
+        evidence = self.adjudicate(items, "rev-wording")
+        confirmed = self.confirm(self._PAGE, "rev-wording", "--evidence", str(evidence))
+        self.assertEqual("complete", confirmed["coverage_state"])
+        target = self.root / self._TARGET
+        persisted = target.read_bytes()
+
+        page.write_text(self._REWORDED_VEHICLE_PRICE, encoding="utf-8", newline="\n")
+        report = self.confirm(self._PAGE, "rev-wording", "--evidence", str(evidence), expected=1)
+        payload = json.dumps(report, ensure_ascii=False)
+        self.assertNotIn("UI-CONTENT-TRUTH-FAILED", payload)
+        after = {item["coordinate"]["ast_slot"]: item for item in report["document"]["items"]}
+        reworded = after[self._UNIT_PRICE_SLOT]
+        # R6 still holds: the slot and therefore the ID are copy-insensitive.
+        self.assertEqual(before["id"], reworded["id"])
+        self.assertEqual("整车VSI A价", reworded["normalized_text"])
+        self.assertNotEqual(before["wording_digest"], reworded["wording_digest"])
+        blockers = {(item["code"], item["object"]) for item in report["blockers"]}
+        self.assertIn(("CONTENT-EVIDENCE-WORDING-STALE", before["id"]), blockers)
+        self.assertEqual("discovered", reworded["evidence_state"])
+        self.assertEqual("unknown", reworded["authority_class"])
+        self.assertEqual([], reworded["evidence_refs"])
+        # Scoped per item, so this is not a blanket invalidation: every column
+        # whose wording did not move keeps its adjudication.
+        for slot, item in after.items():
+            if slot == self._UNIT_PRICE_SLOT:
+                continue
+            self.assertEqual("verified", item["evidence_state"], slot)
+            self.assertEqual("bp-baseline", item["authority_class"], slot)
+        self.assertEqual("blocked", report["document"]["coverage"]["coverage_state"])
+        self.assertEqual("failed", report["document"]["evidence_state"])
+        self.assertEqual([], report["changed_outputs"])
+        self.assertEqual(persisted, target.read_bytes())
+        self.assertIn("单件VSI A价", target.read_text(encoding="utf-8"))
+
+    def test_previous_adjudication_is_not_reused_across_a_rewording(self) -> None:
+        """Root maintenance reuses the previous map when no
+        `--frontend-content-evidence` is given: `pomaster.py` builds the overlay
+        from `_evidence_projection(previous_content)`. That reuse is keyed on the
+        stable ID, so without the wording dimension a rewrite silently inherits
+        the previous `authority_class` with zero blockers.
+        """
+        import argparse
+
+        import scan_ui_content_truth as scanner
+
+        page = self.source(self._PAGE, self._WORDING_PAGE)
+        items = self.scan(self._PAGE, "rev-reuse")["document"]["items"]
+        evidence = self.adjudicate(items, "rev-reuse")
+        self.confirm(self._PAGE, "rev-reuse", "--evidence", str(evidence))
+        target = self.root / self._TARGET
+        persisted = json.loads(target.read_text(encoding="utf-8"))
+        stale_id = next(
+            item["id"] for item in persisted["items"]
+            if item["coordinate"]["ast_slot"] == self._UNIT_PRICE_SLOT
+        )
+        args = argparse.Namespace(
+            project_root=self.root, task_id="truth-script", review_range="base..head",
+            repository_revision="rev-reuse", route_entry=[self._PAGE], evidence=None,
+        )
+        projection = scanner._evidence_projection(persisted)
+        self.assertEqual(4, projection["schema_version"])
+
+        # Control, so the refusal below cannot be a blanket one: unchanged
+        # sources still reuse the previous adjudication.
+        reused = scanner.build_document(args, evidence_document=projection)
+        self.assertEqual("verified", reused["evidence_state"])
+        self.assertEqual([], reused["blockers"])
+
+        # A map written before `wording_digest` existed still projects the
+        # wording it was adjudicated against, so no consumer has to re-author an
+        # evidence file just to keep the reuse path working.
+        legacy = json.loads(target.read_text(encoding="utf-8"))
+        for item in legacy["items"]:
+            item.pop("wording_digest")
+        legacy_reuse = scanner.build_document(
+            args, evidence_document=scanner._evidence_projection(legacy),
+        )
+        self.assertEqual("verified", legacy_reuse["evidence_state"])
+        self.assertEqual([], legacy_reuse["blockers"])
+
+        page.write_text(self._REWORDED_VEHICLE_PRICE, encoding="utf-8", newline="\n")
+        blocked = scanner.build_document(args, evidence_document=projection)
+        self.assertEqual("failed", blocked["evidence_state"])
+        self.assertEqual("blocked", blocked["coverage"]["coverage_state"])
+        self.assertIn(
+            ("CONTENT-EVIDENCE-WORDING-STALE", stale_id),
+            {(item["code"], item["object"]) for item in blocked["blockers"]},
+        )
+        self.assertEqual(
+            [stale_id],
+            [item["id"] for item in blocked["items"] if item["evidence_state"] == "discovered"],
+        )
+
+    def test_evidence_without_a_recorded_wording_blocks_each_item(self) -> None:
+        """D1 shape for the migration: an overlay that never recorded which
+        wording it adjudicated is un-reviewed debt. It enumerates per item and
+        stays actionable, rather than aborting the scan or passing silently.
+        """
+        self.source(self._PAGE, self._WORDING_PAGE)
+        items = self.scan(self._PAGE, "rev-unrecorded")["document"]["items"]
+        for schema_version in (3, 4):
+            with self.subTest(schema_version=schema_version):
+                evidence = self.adjudicate(
+                    items, "rev-unrecorded", name=f"unrecorded-{schema_version}.yaml",
+                    schema_version=schema_version, record_wording=False,
+                )
+                report = self.scan(self._PAGE, "rev-unrecorded", "--evidence", str(evidence))
+                payload = json.dumps(report, ensure_ascii=False)
+                self.assertNotIn("UI-CONTENT-TRUTH-FAILED", payload)
+                self.assertNotIn("wrong schema/document_type", payload)
+                blockers = {(item["code"], item["object"]) for item in report["blockers"]}
+                for item in report["document"]["items"]:
+                    self.assertIn(("CONTENT-EVIDENCE-WORDING-UNRECORDED", item["id"]), blockers)
+                    self.assertEqual("discovered", item["evidence_state"])
+                    self.assertEqual("unknown", item["authority_class"])
+                self.assertEqual("blocked", report["document"]["coverage"]["coverage_state"])
+                self.assertEqual("failed", report["document"]["evidence_state"])
+
+        # The version gate itself is unchanged: only 3 and 4 are readable.
+        stray = self.adjudicate(items, "rev-unrecorded", name="unrecorded-5.yaml", schema_version=5)
+        rejected = self.scan(self._PAGE, "rev-unrecorded", "--evidence", str(stray))
+        self.assertIn("wrong schema/document_type", json.dumps(rejected, ensure_ascii=False))
+
+        # A mistyped digest recorded no readable wording either, so it lands on
+        # the same blocker rather than being read as "some other wording".
+        mistyped = self.adjudicate(items, "rev-unrecorded", name="mistyped.yaml")
+        value = json.loads(mistyped.read_text(encoding="utf-8"))
+        value["items"][0]["wording_digest"] = "not-a-digest"
+        self.write(mistyped, value)
+        report = self.scan(self._PAGE, "rev-unrecorded", "--evidence", str(mistyped))
+        self.assertIn(
+            ("CONTENT-EVIDENCE-WORDING-UNRECORDED", value["items"][0]["id"]),
+            {(item["code"], item["object"]) for item in report["blockers"]},
+        )
+
+        # Control: recording the digest is the whole migration.
+        recorded = self.adjudicate(items, "rev-unrecorded", name="recorded.yaml")
+        cleared = self.scan(self._PAGE, "rev-unrecorded", "--evidence", str(recorded), expected=0)
+        self.assertEqual("complete", cleared["coverage_state"])
+        self.assertEqual([], cleared["blockers"])
+
+    def test_jsx_in_a_plain_javascript_file_is_extracted_not_a_parser_abort(self) -> None:
+        """`.js`/`.mjs`/`.cjs` carrying JSX is mainstream React source.
+
+        The TypeScript grammar rejects it outright, so one legacy `.js` component
+        used to abort the whole scan with `CONTENT-PARSER-FAILED` — first while
+        parsing imports, and since `.js` entered extraction, a second time there.
+        """
+        for suffix in (".js", ".mjs", ".cjs"):
+            with self.subTest(suffix=suffix):
+                entry = f"src/routes/Legacy{suffix.upper().lstrip('.')}{suffix}"
+                self.source(
+                    entry,
+                    "export const Legacy = () => <div>历史页面提示</div>;\n"
+                    "export const columnDefs = [{ field: 'partNumber', headerName: '零件号' }];\n",
+                )
+                report = self.scan(entry, f"rev-jsx{suffix}")
+                payload = json.dumps(report, ensure_ascii=False)
+                self.assertNotIn("CONTENT-PARSER-FAILED", payload)
+                self.assertNotIn("UI-CONTENT-TRUTH-FAILED", payload)
+                texts = self.texts(report)
+                self.assertIn("历史页面提示", texts)
+                self.assertIn("零件号", texts)
+                surfaces = {
+                    item["normalized_text"]: item["surface"]
+                    for item in report["document"]["items"]
+                }
+                # The JSX position keeps its inferable DOM surface; only the
+                # script-config value is the one a human must classify.
+                self.assertEqual("body", surfaces["历史页面提示"])
+                self.assertEqual("script-config", surfaces["零件号"])
+
+    def test_typescript_files_keep_the_typescript_grammar_for_type_assertions(self) -> None:
+        """`<T>expr` is why `.js` and `.ts` cannot share one grammar.
+
+        It is valid TypeScript and rejected by the TSX grammar, so widening the
+        TSX extension set must stop before `.ts`. This test fails if it does not.
+        """
+        entry = "src/routes/labels.ts"
+        self.source(
+            entry,
+            "const raw: unknown = '零件号';\nexport const label = <string>raw;\n",
+        )
+        report = self.scan(entry, "rev-ts-assertion")
+        self.assertNotIn("CONTENT-PARSER-FAILED", json.dumps(report, ensure_ascii=False))
+        self.assertIn("零件号", self.texts(report))
+
+    _TS_ROUTE_TABLE = """export const routes = [
+  { path: '/vehicle-cost', title: '整车成本分析' },
+  { path: '/parts-list', title: '全系零件清单' },
+]
+"""
+
+    def _vue_entry_importing_route_table(self) -> str:
+        self.source("src/routes/routes.ts", self._TS_ROUTE_TABLE)
+        self.source(
+            "src/routes/Shell.vue",
+            """<template><main><h1>订单台账</h1></main></template>
+<script setup lang="ts">
+import { routes } from './routes'
+const total = routes.length
+</script>
+""",
+        )
+        return "src/routes/Shell.vue"
+
+    def test_pure_typescript_route_table_titles_stop_escaping_extraction(self) -> None:
+        entry = self._vue_entry_importing_route_table()
+        report = self.scan(entry, "rev-ts-table")
+        document = report["document"]
+        self.assertEqual(2, document["coverage"]["scanned_file_count"])
+        self.assertIn("整车成本分析", self.texts(report))
+        self.assertIn("全系零件清单", self.texts(report))
+        self.assertIn(
+            "src/routes/routes.ts",
+            {item["coordinate"]["file_path"] for item in document["items"]},
+        )
+        script_items = [
+            item for item in document["items"]
+            if item["coordinate"]["file_path"] == "src/routes/routes.ts"
+        ]
+        self.assertEqual(2, len(script_items))
+        self.assertEqual(
+            "script/routes[path=/vehicle-cost]/title",
+            next(item for item in script_items if item["normalized_text"] == "整车成本分析")["coordinate"]["ast_slot"],
+        )
+
+    def test_pure_typescript_never_participates_in_the_mixed_stack_decision(self) -> None:
+        entry = self._vue_entry_importing_route_table()
+        report = self.scan(entry, "rev-ts-stack")
+        payload = json.dumps(report, ensure_ascii=False)
+        self.assertNotIn("CONTENT-EXTRACTOR-MIXED-STACK", payload)
+        self.assertNotIn("CONTENT-EXTRACTOR-UNSUPPORTED", payload)
+        self.assertEqual("vue3-sfc", report["document"]["extractor_profile"]["framework"])
+        self.assertEqual(
+            "CONTENT-EXTRACTOR-VUE3-TREE-SITTER",
+            report["document"]["extractor_profile"]["id"],
+        )
+
+    def test_react_copy_outside_jsx_is_extracted_too(self) -> None:
+        self.source(
+            "src/routes/Orders.tsx",
+            """const columnDefs = [
+  { field: 'partNumber', headerName: '零件号' },
+  { field: 'targetPrice', headerName: '整车目标A价' },
+];
+const MESSAGES = { emptyText: '暂无成本数据' };
+export function Orders() {
+  return <main><h1>成本核算</h1><OrderGrid columns={columnDefs} /></main>;
+}
+""",
+        )
+        report = self.scan("src/routes/Orders.tsx", "rev-react-script")
+        document = report["document"]
+        self.assertEqual("react-jsx-tsx", document["extractor_profile"]["framework"])
+        self.assertTrue(
+            {"零件号", "整车目标A价", "暂无成本数据", "成本核算"}.issubset(self.texts(report)),
+            self.texts(report),
+        )
+        by_text = {item["normalized_text"]: item for item in document["items"]}
+        self.assertEqual("script-config", by_text["零件号"]["surface"])
+        self.assertEqual("heading", by_text["成本核算"]["surface"])
+        self.assertEqual(
+            "script/columnDefs[field=partNumber]/headerName",
+            by_text["零件号"]["coordinate"]["ast_slot"],
+        )
+        self.assertEqual("script/MESSAGES/emptyText", by_text["暂无成本数据"]["coordinate"]["ast_slot"])
+
+    def test_import_paths_selectors_and_identifier_tokens_are_not_content(self) -> None:
+        self.source("src/routes/helper.ts", "export const helper = 1;\n")
+        self.source(
+            "src/routes/Orders.tsx",
+            """import { helper } from './helper';
+const layout = {
+  title: '/api/orders',
+  label: 'order-table__cell',
+  message: 'ORDER_SAVE_FAILED',
+  tooltip: 'orders.save.tooltip',
+};
+const columns = [{ field: 'partNumber', key: 'grid-key', headerName: '零件号' }];
+export function Orders() {
+  return <main><h1>订单</h1></main>;
+}
+""",
+        )
+        report = self.scan("src/routes/Orders.tsx", "rev-negative")
+        texts = self.texts(report)
+        self.assertTrue({"订单", "零件号"}.issubset(texts), texts)
+        for noise in (
+            "./helper", "/api/orders", "order-table__cell",
+            "ORDER_SAVE_FAILED", "orders.save.tooltip", "grid-key", "partNumber",
+        ):
+            self.assertNotIn(noise, texts)
+
+    def test_no_identifier_heuristic_can_silence_readable_non_ascii_copy(self) -> None:
+        """The module's central honesty claim, machine-checked.
+
+        Every "this is machine identity, not copy" rule is ASCII-only by
+        construction so that it can never drop CJK copy. That was asserted in a
+        comment while `protocol-ish` (`[a-z]+:[^\\s]*`) actually matched any
+        non-whitespace, silently swallowing `'tip:请稍候'` — the same
+        comment-lies-about-code failure mode as defect 01. A heuristic that
+        drops readable copy is a false green; a heuristic that keeps noise is
+        only an enumerable item a human clears.
+        """
+        self.source(
+            "src/routes/Orders.tsx",
+            """const config = {
+  tooltip: 'tip:请稍候',
+  message: 'note:必填',
+  hint: 'https://example.invalid/docs',
+  helperText: 'mailto:ops@example.invalid',
+};
+export function Orders() {
+  return <main><h1>订单</h1></main>;
+}
+""",
+        )
+        texts = self.texts(self.scan("src/routes/Orders.tsx", "rev-ascii-only"))
+        self.assertTrue({"tip:请稍候", "note:必填"}.issubset(texts), texts)
+        for ascii_token in ("https://example.invalid/docs", "mailto:ops@example.invalid"):
+            self.assertNotIn(ascii_token, texts)
+
+    _CLEARABLE_VUE_PAGE = """<template><main><h1>订单台账</h1></main></template>
+<script setup lang="ts">
+const columnDefs = [{ field: 'partNumber', headerName: '零件号' }]
+</script>
+"""
+
+    def test_script_surface_is_declared_uninferable_and_clears_on_adjudication(self) -> None:
+        """R7: script has no DOM context, so the surface is a human decision.
+
+        The blocker must be clearable through the evidence overlay; an
+        unconditional blocker would leave a project with script copy no path to
+        a complete truth map at all.
+        """
+        self.source("src/routes/Ledger.vue", self._CLEARABLE_VUE_PAGE)
+        report = self.scan("src/routes/Ledger.vue", "rev-surface")
+        items = report["document"]["items"]
+        script_item = next(item for item in items if item["surface"] == "script-config")
+        self.assertEqual("零件号", script_item["normalized_text"])
+        self.assertIn("SCRIPT-SURFACE-NOT-INFERABLE", script_item["candidate_reasons"])
+        blockers = {(item["code"], item["object"]): item["message"] for item in report["blockers"]}
+        self.assertIn(("SCRIPT-SURFACE-NOT-INFERABLE", script_item["id"]), blockers)
+        self.assertIn("not inferable", blockers[("SCRIPT-SURFACE-NOT-INFERABLE", script_item["id"])])
+        heading = next(item for item in items if item["surface"] == "heading")
+        self.assertNotIn("SCRIPT-SURFACE-NOT-INFERABLE", heading["candidate_reasons"])
+
+        evidence = self.root / "script-evidence.yaml"
+        self.write(evidence, {
+            "schema_version": 4,
+            "document_type": "frontend-content-truth-evidence",
+            "task_id": "truth-script", "review_range": "base..head",
+            "repository_revision": "rev-surface",
+            "items": [{
+                "id": item["id"],
+                "wording_digest": item["wording_digest"],
+                "semantic_class": "business-fact",
+                "claim_kind": "none",
+                "authority_class": "business-content-owner",
+                "data_origin": "static-copy",
+                "origin_refs": ["DECISION-LEDGER-COPY"],
+                "evidence_refs": ["EVIDENCE-LEDGER-COPY-REVIEW"],
+                "isolation_evidence": [],
+                "completion_evidence": None,
+            } for item in items],
+        })
+        confirmed = self.scan(
+            "src/routes/Ledger.vue", "rev-surface", "--evidence", str(evidence), expected=0,
+        )
+        self.assertEqual("complete", confirmed["coverage_state"])
+        self.assertEqual([], confirmed["blockers"])
+
+    def test_coverage_exposes_the_extraction_ratio_that_makes_a_blindspot_visible(self) -> None:
+        entry = self._vue_entry_importing_route_table()
+        coverage = self.scan(entry, "rev-ratio-1")["document"]["coverage"]
+        self.assertEqual(2, coverage["scanned_file_count"])
+        self.assertEqual(2, coverage["content_source_file_count"])
+        self.assertEqual(1.0, coverage["content_extraction_ratio"])
+        self.assertEqual([], coverage["content_silent_files"])
+
+        self.source("src/routes/units.ts", "export const RATE = 1.25;\n")
+        self.source(
+            "src/routes/Shell.vue",
+            """<template><main><h1>订单台账</h1></main></template>
+<script setup lang="ts">
+import { routes } from './routes'
+import { RATE } from './units'
+const total = routes.length * RATE
+</script>
+""",
+        )
+        coverage = self.scan(entry, "rev-ratio-2")["document"]["coverage"]
+        self.assertEqual(3, coverage["scanned_file_count"])
+        self.assertEqual(2, coverage["content_source_file_count"])
+        self.assertEqual(0.6667, coverage["content_extraction_ratio"])
+        self.assertEqual(["src/routes/units.ts"], coverage["content_silent_files"])
+
+    def test_empty_evidence_item_list_blocks_per_item_instead_of_aborting(self) -> None:
+        """D1 consistency: "created the file but filled nothing" == "no file".
+
+        Both are un-adjudicated states, so both must enumerate
+        `CONTENT-EVIDENCE-MISSING` rather than abort the scan.
+        """
+        self.source("src/routes/Ledger.vue", self._CLEARABLE_VUE_PAGE)
+        preview = self.scan("src/routes/Ledger.vue", "rev-empty-evidence")
+        evidence = self.root / "empty-evidence.yaml"
+        self.write(evidence, {
+            "schema_version": 4,
+            "document_type": "frontend-content-truth-evidence",
+            "task_id": "truth-script", "review_range": "base..head",
+            "repository_revision": "rev-empty-evidence",
+            "items": [],
+        })
+        report = self.scan(
+            "src/routes/Ledger.vue", "rev-empty-evidence", "--evidence", str(evidence),
+        )
+        payload = json.dumps(report, ensure_ascii=False)
+        self.assertNotIn("UI-CONTENT-TRUTH-FAILED", payload)
+        self.assertNotIn("must be a non-empty object list", payload)
+        blockers = {(item["code"], item["object"]) for item in report["blockers"]}
+        for item in preview["document"]["items"]:
+            self.assertIn(("CONTENT-EVIDENCE-MISSING", item["id"]), blockers)
+            self.assertEqual("discovered", item["evidence_state"])
+        self.assertEqual("blocked", report["document"]["coverage"]["coverage_state"])
+        self.assertEqual("failed", report["document"]["evidence_state"])
+
+    def test_evidence_file_without_an_items_key_is_still_a_malformed_abort(self) -> None:
+        self.source("src/routes/Ledger.vue", self._CLEARABLE_VUE_PAGE)
+        evidence = self.root / "malformed-evidence.yaml"
+        self.write(evidence, {
+            "schema_version": 4,
+            "document_type": "frontend-content-truth-evidence",
+            "task_id": "truth-script", "review_range": "base..head",
+            "repository_revision": "rev-malformed",
+        })
+        report = self.scan(
+            "src/routes/Ledger.vue", "rev-malformed", "--evidence", str(evidence),
+        )
+        self.assertIn("UI-CONTENT-TRUTH-FAILED", json.dumps(report, ensure_ascii=False))
 
 
 class AnatomySourceDigestGateTests(unittest.TestCase):
@@ -1032,6 +1816,167 @@ class PomasterAtomicCliTests(unittest.TestCase):
         self.cli("prepare", "--confirm")
         after = {name: (self.root / "outputs/frontend/10_planned" / name).read_bytes() for name in gov_names}
         self.assertEqual(before, after)
+
+
+class PartialContentEvidenceCloseoutGateTests(unittest.TestCase):
+    """A partially adjudicated UI content truth map must never reach closeout.
+
+    Splitting `missing` out of the evidence-set-mismatch raise converts an abort
+    into an enumerable blocker list; it must not convert it into a false green.
+    """
+
+    FACTS_PATHS = (
+        "outputs/frontend/20_verified/00_verification-snapshot.yaml",
+        "outputs/frontend/20_verified/01_code-anatomy.yaml",
+        "outputs/frontend/20_verified/02_runtime-build-map.yaml",
+        "outputs/frontend/20_verified/03_api-integration-map.yaml",
+        "outputs/frontend/20_verified/04_test-acceptance-map.yaml",
+        "outputs/frontend/20_verified/05_traceability-impact-graph.yaml",
+        "outputs/frontend/20_verified/06_drift-register.yaml",
+        "outputs/frontend/20_verified/07_ui-content-truth-map.yaml",
+    )
+
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name).resolve()
+        self.route = "src/routes/Orders.tsx"
+        route = self.root / self.route
+        route.parent.mkdir(parents=True)
+        route.write_text(
+            """export function Orders() {
+  return <main>
+    <h1>订单维护</h1>
+    <button>保存订单</button>
+  </main>;
+}
+""",
+            encoding="utf-8",
+        )
+
+    def tearDown(self) -> None:
+        self.temp.cleanup()
+
+    def _evidence_document(self, items: list[dict]) -> dict:
+        return {
+            "schema_version": 4,
+            "document_type": "frontend-content-truth-evidence",
+            "task_id": "truth-closeout",
+            "review_range": "base..head",
+            "repository_revision": "rev-closeout",
+            "items": [{
+                "id": item["id"],
+                "wording_digest": item["wording_digest"],
+                "semantic_class": "business-action" if item["surface"] == "button" else "business-guidance",
+                "claim_kind": "none",
+                "authority_class": "business-content-owner",
+                "data_origin": "static-copy",
+                "origin_refs": ["DECISION-ORDER-COPY"],
+                "evidence_refs": ["EVIDENCE-ORDER-COPY-REVIEW"],
+                "isolation_evidence": [],
+                "completion_evidence": None,
+            } for item in items],
+        }
+
+    def _build(self, adjudicated: list[dict] | None) -> dict:
+        import argparse
+
+        import scan_ui_content_truth as scanner
+
+        args = argparse.Namespace(
+            project_root=self.root,
+            task_id="truth-closeout",
+            review_range="base..head",
+            repository_revision="rev-closeout",
+            route_entry=[self.route],
+            evidence=None,
+        )
+        evidence = None if adjudicated is None else self._evidence_document(adjudicated)
+        return scanner.build_document(args, evidence_document=evidence)
+
+    def _write_facts(self, content_truth: dict) -> None:
+        from scan_frontend_implementation import SIDECAR_NAMES, compute_sidecar_digest
+
+        verified = self.root / "outputs/frontend/20_verified"
+        verified.mkdir(parents=True, exist_ok=True)
+        sidecars = {
+            name: {"schema_version": 3, "document_type": name.split("_", 1)[1].removesuffix(".yaml")}
+            for name in SIDECAR_NAMES
+        }
+        for name, document in sidecars.items():
+            ActionResponsibilityGateTests.write(verified / name, document)
+        ActionResponsibilityGateTests.write(verified / "00_verification-snapshot.yaml", {
+            "schema_version": 3,
+            "document_type": "frontend-verification-snapshot",
+            "evidence_state": "verified",
+            "source_digest": compute_sidecar_digest(sidecars),
+        })
+        ActionResponsibilityGateTests.write(verified / "07_ui-content-truth-map.yaml", content_truth)
+
+    def _validate(self) -> None:
+        import pomaster
+
+        pomaster._validate_frontend_fact_documents(self.root, {}, self.FACTS_PATHS)
+
+    def test_fully_adjudicated_content_truth_passes_the_closeout_fact_gate(self) -> None:
+        items = self._build(None)["items"]
+        document = self._build(items)
+        self.assertEqual([], document["blockers"])
+        self.assertEqual("complete", document["coverage"]["coverage_state"])
+        self.assertEqual("verified", document["evidence_state"])
+        self._write_facts(document)
+        self._validate()
+
+    def test_partially_adjudicated_content_truth_fails_the_closeout_fact_gate(self) -> None:
+        items = self._build(None)["items"]
+        self.assertGreaterEqual(len(items), 2)
+        pending, *adjudicated = items
+        document = self._build(adjudicated)
+
+        by_id = {item["id"]: item for item in document["items"]}
+        self.assertNotEqual("verified", by_id[pending["id"]]["evidence_state"])
+        self.assertIn(
+            ("CONTENT-EVIDENCE-MISSING", pending["id"]),
+            {(item["code"], item["object"]) for item in document["blockers"]},
+        )
+        self.assertEqual("blocked", document["coverage"]["coverage_state"])
+        self.assertEqual("failed", document["evidence_state"])
+
+        self._write_facts(document)
+        try:
+            self._validate()
+        except MaintenanceError as exc:
+            error = exc
+            frames = [frame.name for frame in traceback.extract_tb(exc.__traceback__)]
+        else:
+            self.fail("closeout fact gate accepted a partially adjudicated content truth map")
+        # The refusal must come from the content-truth gate itself, not incidentally.
+        self.assertIn("_validate_frontend_fact_documents", frames)
+        # The stable machine-readable contract, not just "something raised".
+        # This assertion was written tolerantly (MaintenanceError *or* TypeError)
+        # while the raise site omitted MaintenanceError's required keyword-only
+        # expected/actual arguments; that contract defect is now repaired, so the
+        # stable code is required.
+        value = error.as_dict()
+        self.assertEqual("MAINTAIN_EVIDENCE_DRIFT", value["code"])
+        self.assertIn("UI content truth evidence is incomplete", value["message"])
+        self.assertEqual("facts_sha256", value["hash_type"])
+        self.assertEqual(
+            "outputs/frontend/20_verified/07_ui-content-truth-map.yaml",
+            value["conflict_object"],
+        )
+        # All three refusal dimensions are in scope at the raise site, so both
+        # sides of the comparison must carry real values.
+        self.assertEqual(
+            "evidence_state=verified; coverage_state=complete; blockers=0",
+            value["expected"],
+        )
+        self.assertEqual(
+            "evidence_state=failed; coverage_state=blocked; "
+            f"blockers={len(document['blockers'])}",
+            value["actual"],
+        )
+        self.assertFalse(value["retryable"])
+        self.assertTrue(str(value["recovery_action"]).strip())
 
 
 if __name__ == "__main__":

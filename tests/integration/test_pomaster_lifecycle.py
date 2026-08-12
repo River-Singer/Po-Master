@@ -16,6 +16,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(PACKAGE_ROOT / "scripts"))
 
 from aggregate_maintenance_receipts import FIXED_COMPONENT_IDS, _digest_value, aggregate  # noqa: E402
+from pomaster_transaction import MAINTENANCE_ERROR_CODES  # noqa: E402
 
 _POMASTER_SPEC = importlib.util.spec_from_file_location(
     "pomaster_cli_for_lifecycle_tests", PACKAGE_ROOT / "scripts/pomaster.py"
@@ -562,6 +563,257 @@ class PoMasterLifecycleTests(unittest.TestCase):
         collision = aggregate(receipts)
         self.assertFalse(collision["execution_ok"], collision)
         self.assertTrue(any("output ownership conflict" in error for error in collision["errors"]), collision)
+
+
+class MaintenanceErrorContractTests(unittest.TestCase):
+    """Every reachable raise site must yield the stable five-code contract.
+
+    A missing keyword-only argument makes the site raise ``TypeError`` instead,
+    which still fails closed but is not programmatically handleable.  These
+    tests drive the real raise sites, not a hand-built ``MaintenanceError``.
+    """
+
+    MaintenanceError = _POMASTER_MODULE.MaintenanceError
+
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary.name).resolve()
+
+    def tearDown(self) -> None:
+        self.temporary.cleanup()
+
+    def _assert_contract(
+        self,
+        error: object,
+        *,
+        code: str,
+        hash_type: str,
+        conflict_object: str,
+    ) -> dict[str, object]:
+        self.assertIsInstance(error, self.MaintenanceError)
+        assert isinstance(error, self.MaintenanceError)
+        value = error.as_dict()
+        self.assertEqual(code, value["code"])
+        self.assertEqual(hash_type, value["hash_type"])
+        self.assertEqual(conflict_object, value["conflict_object"])
+        self.assertIsInstance(value["retryable"], bool)
+        self.assertTrue(str(value["recovery_action"]).strip())
+        return value
+
+    def test_unreadable_frontend_artifact_json_reports_the_stable_contract(self) -> None:
+        relative = "outputs/frontend/20_verified/00_verification-snapshot.yaml"
+        with self.assertRaises(self.MaintenanceError) as captured:
+            _POMASTER_MODULE._semantic_frontend_artifact_binding(
+                self.root, relative, {relative: b"{ not json\n"}
+            )
+        value = self._assert_contract(
+            captured.exception,
+            code="MAINTAIN_EVIDENCE_DRIFT",
+            hash_type="artifact_sha256",
+            conflict_object=relative,
+        )
+        self.assertIn("JSON-compatible", str(value["expected"]))
+        self.assertIn("line 1", str(value["actual"]))
+
+    def test_non_utf8_frontend_markdown_artifact_reports_the_stable_contract(self) -> None:
+        relative = ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md"
+        with self.assertRaises(self.MaintenanceError) as captured:
+            _POMASTER_MODULE._semantic_frontend_artifact_binding(
+                self.root, relative, {relative: b"\xff\xfe not utf-8"}
+            )
+        value = self._assert_contract(
+            captured.exception,
+            code="MAINTAIN_EVIDENCE_DRIFT",
+            hash_type="artifact_sha256",
+            conflict_object=relative,
+        )
+        self.assertIn("UTF-8", str(value["expected"]))
+        self.assertIn("utf-8", str(value["actual"]))
+
+    def test_unreadable_frontend_fact_reports_the_stable_contract(self) -> None:
+        relative = "outputs/frontend/20_verified/01_code-anatomy.yaml"
+        with self.assertRaises(self.MaintenanceError) as captured:
+            _POMASTER_MODULE._semantic_frontend_fact_binding(
+                self.root, relative, {relative: b"{ not json\n"}
+            )
+        value = self._assert_contract(
+            captured.exception,
+            code="MAINTAIN_EVIDENCE_DRIFT",
+            hash_type="facts_sha256",
+            conflict_object=relative,
+        )
+        self.assertIn("JSON-compatible", str(value["expected"]))
+        self.assertIn("line 1", str(value["actual"]))
+
+    def test_non_object_frontend_fact_root_reports_both_sides(self) -> None:
+        relative = "outputs/frontend/20_verified/01_code-anatomy.yaml"
+        with self.assertRaises(self.MaintenanceError) as captured:
+            _POMASTER_MODULE._semantic_frontend_fact_binding(
+                self.root, relative, {relative: b"[]\n"}
+            )
+        value = self._assert_contract(
+            captured.exception,
+            code="MAINTAIN_EVIDENCE_DRIFT",
+            hash_type="facts_sha256",
+            conflict_object=relative,
+        )
+        # The observed root type is in scope at the raise site, so both sides of
+        # the comparison must be real values rather than None.
+        self.assertEqual("object", value["expected"])
+        self.assertEqual("list", value["actual"])
+
+    def test_missing_project_evidence_file_reports_the_stable_contract(self) -> None:
+        requested = Path("frontend-verification-evidence.json")
+        with self.assertRaises(self.MaintenanceError) as captured:
+            _POMASTER_MODULE._load_project_evidence(
+                self.root, requested, "frontend verification evidence"
+            )
+        value = self._assert_contract(
+            captured.exception,
+            code="MAINTAIN_EVIDENCE_DRIFT",
+            hash_type="facts_sha256",
+            conflict_object=str(requested),
+        )
+        self.assertIn("project-local", str(value["expected"]))
+        self.assertTrue(str(value["actual"]).strip())
+
+    def test_unreadable_project_evidence_reports_the_stable_contract(self) -> None:
+        requested = self.root / "frontend-content-evidence.json"
+        requested.write_bytes(b"{ not json\n")
+        with self.assertRaises(self.MaintenanceError) as captured:
+            _POMASTER_MODULE._load_project_evidence(
+                self.root, requested, "frontend content truth evidence"
+            )
+        value = self._assert_contract(
+            captured.exception,
+            code="MAINTAIN_EVIDENCE_DRIFT",
+            hash_type="facts_sha256",
+            conflict_object="frontend-content-evidence.json",
+        )
+        self.assertIn("JSON-compatible", str(value["expected"]))
+        self.assertIn("line 1", str(value["actual"]))
+
+    def test_non_object_project_evidence_root_reports_both_sides(self) -> None:
+        requested = self.root / "frontend-content-evidence.json"
+        requested.write_bytes(b"[]\n")
+        with self.assertRaises(self.MaintenanceError) as captured:
+            _POMASTER_MODULE._load_project_evidence(
+                self.root, requested, "frontend content truth evidence"
+            )
+        value = self._assert_contract(
+            captured.exception,
+            code="MAINTAIN_EVIDENCE_DRIFT",
+            hash_type="facts_sha256",
+            conflict_object="frontend-content-evidence.json",
+        )
+        self.assertEqual("object", value["expected"])
+        self.assertEqual("list", value["actual"])
+
+    @staticmethod
+    def _reusable_sidecars(*, verification_snapshot: object) -> dict[str, dict]:
+        def record(identity: str) -> dict:
+            value = {
+                "id": identity,
+                "file_path": "src/App.tsx",
+                "file_sha256": "a" * 64,
+                "evidence_state": "verified",
+            }
+            if verification_snapshot is not None:
+                value["verification_snapshot"] = verification_snapshot
+            return value
+
+        return {
+            "01_code-anatomy.yaml": {
+                "coordinates": [record("CODE-APP")],
+                "routes": [record("ROUTE-ORDERS")],
+            },
+            "02_runtime-build-map.yaml": {"entries": [record("RUNTIME-BUILD")]},
+            "03_api-integration-map.yaml": {"operations": [record("API-ORDERS")]},
+            "04_test-acceptance-map.yaml": {"acceptances": [record("TEST-ORDERS")]},
+        }
+
+    def test_reusable_evidence_without_a_verification_snapshot_reports_both_sides(self) -> None:
+        sidecars = self._reusable_sidecars(verification_snapshot=None)
+        with self.assertRaises(self.MaintenanceError) as captured:
+            _POMASTER_MODULE._reusable_frontend_evidence(
+                sidecars,
+                self._reusable_sidecars(verification_snapshot=None),
+                task_id="TASK-CONTRACT",
+                review_range="base..head",
+                verified_at="2026-08-12T10:00:00+08:00",
+            )
+        value = self._assert_contract(
+            captured.exception,
+            code="MAINTAIN_EVIDENCE_DRIFT",
+            hash_type="facts_sha256",
+            conflict_object="CODE-APP",
+        )
+        self.assertEqual("verification_snapshot object", value["expected"])
+        self.assertEqual("NoneType", value["actual"])
+
+    def test_reusable_evidence_with_a_wrongly_typed_snapshot_names_the_observed_type(self) -> None:
+        with self.assertRaises(self.MaintenanceError) as captured:
+            _POMASTER_MODULE._reusable_frontend_evidence(
+                self._reusable_sidecars(verification_snapshot=["EVIDENCE-APP"]),
+                self._reusable_sidecars(verification_snapshot=["EVIDENCE-APP"]),
+                task_id="TASK-CONTRACT",
+                review_range="base..head",
+                verified_at="2026-08-12T10:00:00+08:00",
+            )
+        self.assertEqual("list", captured.exception.as_dict()["actual"])
+
+    def test_every_maintenance_error_construction_passes_the_full_contract(self) -> None:
+        """AST guard: no raise site may omit a required keyword-only field.
+
+        The original ten-site defect survived because nothing checked the
+        construction shape; only execution did, and eight of the ten sites had
+        no test reaching them.
+        """
+
+        import ast
+
+        required = {
+            "hash_type", "conflict_object", "expected", "actual",
+            "retryable", "recovery_action",
+        }
+        codes = MAINTENANCE_ERROR_CODES
+        sources = sorted(
+            path
+            for path in PACKAGE_ROOT.rglob("*.py")
+            if "__pycache__" not in path.parts
+        )
+        self.assertTrue(sources)
+        incomplete: list[str] = []
+        unknown_codes: list[str] = []
+        constructions = 0
+        for path in sources:
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.Call):
+                    continue
+                function = node.func
+                name = (
+                    function.id if isinstance(function, ast.Name)
+                    else function.attr if isinstance(function, ast.Attribute)
+                    else None
+                )
+                if name != "MaintenanceError":
+                    continue
+                constructions += 1
+                location = f"{path.relative_to(PACKAGE_ROOT).as_posix()}:{node.lineno}"
+                keywords = {keyword.arg: keyword.value for keyword in node.keywords}
+                missing = sorted(required - set(keywords))
+                if missing:
+                    incomplete.append(f"{location} missing {missing}")
+                # `code` is positional at every current site; accept the keyword
+                # form too so the guard itself has no blind spot.
+                code_node = node.args[0] if node.args else keywords.get("code")
+                if isinstance(code_node, ast.Constant) and code_node.value not in codes:
+                    unknown_codes.append(f"{location} code={code_node.value!r}")
+        self.assertEqual([], incomplete)
+        self.assertEqual([], unknown_codes)
+        # Guard the guard: a scan that finds nothing must not look like a pass.
+        self.assertGreaterEqual(constructions, 60, constructions)
 
 
 if __name__ == "__main__":

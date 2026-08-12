@@ -337,13 +337,14 @@ class PoMasterCloseoutSequenceTests(unittest.TestCase):
         self.assertNotEqual(0, preview.returncode, preview.stdout + preview.stderr)
         preview_document = json.loads(preview.stdout)["document"]
         content_evidence = {
-            "schema_version": 3,
+            "schema_version": 4,
             "document_type": "frontend-content-truth-evidence",
             "task_id": task_id,
             "review_range": review_range,
             "repository_revision": self.head,
             "items": [{
                 "id": item["id"],
+                "wording_digest": item["wording_digest"],
                 "page_ids": ["PAGE-ORDER"],
                 "action_ids": ["ACTION-ORDER-READ"],
                 "acceptance_ids": ["ACCEPTANCE-ORDER"],
@@ -939,6 +940,93 @@ class PoMasterCloseoutSequenceTests(unittest.TestCase):
         )
         self.assertEqual(0, rebound.returncode, rebound.stdout + rebound.stderr)
         self.assertEqual("rebind", json.loads(rebound.stdout)["admission"]["event_type"])
+
+    def test_unadjudicated_content_item_reports_the_stable_maintenance_contract(self) -> None:
+        """Drive the content-truth raise site inside `_plan_frontend_flow`.
+
+        Dropping one adjudication from the persisted map makes the rescan find a
+        content item nobody has reviewed, which is the only condition that
+        reaches this site.  The traceback frame plus the site-unique message
+        prove the refusal is this site's, not an incidental upstream failure.
+        """
+
+        import importlib.util
+        import traceback
+
+        write(self.root / "outputs/frontend/10_planned/00_lifecycle.yaml", self.ready_lifecycle())
+        self.seed_verified_frontend()
+
+        content_path = self.root / "outputs/frontend/20_verified/07_ui-content-truth-map.yaml"
+        persisted = json.loads(content_path.read_text(encoding="utf-8"))
+        self.assertEqual("complete", persisted["coverage"]["coverage_state"])
+        self.assertEqual([], persisted["blockers"])
+        self.assertGreaterEqual(len(persisted["items"]), 1)
+        dropped = persisted["items"].pop(0)
+        write(content_path, persisted)
+
+        spec = importlib.util.spec_from_file_location(
+            "pomaster_cli_for_closeout_sequence_tests", POMASTER_CLI
+        )
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+
+        import argparse
+
+        args = argparse.Namespace(
+            project_root=self.root,
+            command="maintain",
+            task_id=TASK,
+            review_range=self.review_range,
+            lane="frontend",
+            actor=None,
+            reason=None,
+            maintained_at=None,
+            repository_revision=None,
+            frontend_verification_evidence=None,
+            frontend_content_evidence=None,
+            frontend_route_entry=[],
+            frontend_max_files=2000,
+        )
+        try:
+            module._plan_frontend_flow(self.root, args, {})
+        except module.MaintenanceError as exc:
+            error = exc
+            frames = [frame.name for frame in traceback.extract_tb(exc.__traceback__)]
+        else:
+            self.fail("frontend maintenance accepted an unadjudicated content item")
+
+        self.assertIn("_plan_frontend_flow", frames)
+        value = error.as_dict()
+        self.assertEqual("MAINTAIN_EVIDENCE_DRIFT", value["code"])
+        self.assertEqual(
+            "frontend UI content truth scan is not verified and complete",
+            value["message"],
+        )
+        self.assertEqual("facts_sha256", value["hash_type"])
+        self.assertEqual(
+            "outputs/frontend/20_verified/07_ui-content-truth-map.yaml",
+            value["conflict_object"],
+        )
+        self.assertEqual("evidence_state=verified; blockers=0", value["expected"])
+        # Bounded by construction: the count, never the list. Script-layer copy
+        # is now visible to the scanner, so an un-adjudicated consumer reaches
+        # this site with hundreds of blockers; this stable-contract message must
+        # not grow with them. The enumerable detail comes from rerunning the
+        # scan (`recovery_action`), not from the exception.
+        #
+        # The count is still pinned to the dropped item so the refusal cannot
+        # pass on an incidental blocker: the persisted map had zero blockers, so
+        # the only ones left are `_missing_evidence_blockers(dropped)` — one
+        # CONTENT-EVIDENCE-MISSING plus one per distinct candidate reason.
+        expected_blockers = 1 + len(set(dropped.get("candidate_reasons", [])))
+        self.assertGreaterEqual(expected_blockers, 1)
+        self.assertEqual(
+            f"evidence_state=failed; blockers={expected_blockers}", str(value["actual"])
+        )
+        self.assertNotIn(dropped["id"], str(value["actual"]))
+        self.assertFalse(value["retryable"])
+        self.assertTrue(str(value["recovery_action"]).strip())
 
 
 if __name__ == "__main__":

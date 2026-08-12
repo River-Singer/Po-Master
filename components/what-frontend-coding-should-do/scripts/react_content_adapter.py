@@ -8,11 +8,28 @@ import re
 from pathlib import Path
 from typing import Any, Iterable
 
+import script_content_extractor
+from script_content_extractor import (
+    SCRIPT_SURFACE,
+    SURFACE_NOT_INFERABLE,
+    extract_script_values,
+)
+
 
 ADAPTER_ID = "CONTENT-EXTRACTOR-REACT-TREE-SITTER"
 ADAPTER_VERSION = "1.0.0"
 TREE_SITTER_VERSION = "0.25.2"
 TREE_SITTER_TYPESCRIPT_VERSION = "0.23.2"
+# The TSX grammar, not the TypeScript one. The TypeScript grammar rejects JSX
+# outright, so one legacy `.js` component used to abort the whole scan with
+# `CONTENT-PARSER-FAILED`. TSX in turn rejects `<T>expr` type assertions, which is
+# why `.ts` stays on the TypeScript grammar — but that syntax is TypeScript-only
+# and cannot appear in a valid `.js`/`.mjs`/`.cjs` file. It was the only
+# divergence found when the two grammars of the pinned
+# tree-sitter-typescript==0.23.2 were probed against JSX, plain-JS and TS-only
+# constructs (comparisons, generic calls, regex, class fields, CJS/ESM, JSDoc
+# casts, template tags).
+TSX_GRAMMAR_EXTENSIONS = {".tsx", ".jsx", ".js", ".mjs", ".cjs"}
 CONTENT_ATTRIBUTES = {
     "title": "title",
     "placeholder": "placeholder",
@@ -54,7 +71,15 @@ class ReactContentAdapterError(ValueError):
 
 
 def adapter_sha256() -> str:
-    return hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+    """Digest of everything that decides what this adapter extracts.
+
+    The shared script-content path lives in its own module, so hashing this
+    file alone would let extraction behaviour change without the recorded
+    `extractor_profile.adapter_sha256` moving.
+    """
+    digest = hashlib.sha256(Path(__file__).read_bytes())
+    digest.update(Path(script_content_extractor.__file__).read_bytes())
+    return digest.hexdigest()
 
 
 def _parser(suffix: str):
@@ -69,7 +94,7 @@ def _parser(suffix: str):
         ) from exc
     capsule = (
         tree_sitter_typescript.language_tsx()
-        if suffix.lower() in {".tsx", ".jsx"}
+        if suffix.lower() in TSX_GRAMMAR_EXTENSIONS
         else tree_sitter_typescript.language_typescript()
     )
     return Parser(Language(capsule))
@@ -172,6 +197,7 @@ def _content_id(path: str, symbol: str, surface: str, slot: str) -> str:
 def _item(
     *, path: str, symbol: str, file_sha256: str, surface: str, slot: str,
     value_kind: str, value: str, route_ids: list[str],
+    extra_reasons: tuple[str, ...] = (),
 ) -> dict[str, Any]:
     normalized = " ".join(value.split()) if value_kind == "literal" else None
     expression = hashlib.sha256(value.encode("utf-8")).hexdigest() if value_kind != "literal" else None
@@ -198,8 +224,33 @@ def _item(
         "isolation_evidence": [],
         "evidence_state": "discovered",
         "evidence_refs": [],
-        "candidate_reasons": _candidate_reasons(value),
+        "candidate_reasons": [*_candidate_reasons(value), *extra_reasons],
     }
+
+
+def _script_items(
+    *, path: str, file_sha256: str, route_ids: list[str], source: bytes, root: Any,
+) -> list[dict[str, Any]]:
+    """Copy that lives outside JSX — `const columnDefs = [{headerName: '…'}]`.
+
+    R7: script has no DOM context, so every item gets the single honest
+    `script-config` surface plus a candidate reason recording that the surface
+    is a human decision.
+
+    The symbol is pinned to `<module>` rather than `exported_symbol()` on
+    purpose: that helper returns the *first* export's name, so adding an export
+    above the config would move every script item's stable ID, orphan the old
+    IDs and hard-abort the scan — the same class of drift R6 forbids for array
+    indices.
+    """
+    return [
+        _item(
+            path=path, symbol="<module>", file_sha256=file_sha256, surface=SCRIPT_SURFACE,
+            slot=value.slot, value_kind=value.value_kind, value=value.value,
+            route_ids=route_ids, extra_reasons=(SURFACE_NOT_INFERABLE,),
+        )
+        for value in extract_script_values(source, root, "script")
+    ]
 
 
 def _slot(node: Any, root: Any) -> str:
@@ -352,6 +403,10 @@ def extract(path: str, source: bytes, file_sha256: str, route_ids: list[str], su
                     visit(child, content_surface)
 
     visit(tree.root_node)
+    items.extend(_script_items(
+        path=path, file_sha256=file_sha256, route_ids=route_ids,
+        source=source, root=tree.root_node,
+    ))
     by_id: dict[str, dict[str, Any]] = {}
     for item in items:
         if item["id"] in by_id and by_id[item["id"]] != item:

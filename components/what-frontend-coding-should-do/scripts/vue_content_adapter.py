@@ -10,6 +10,13 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any, Iterable
 
+import script_content_extractor
+from script_content_extractor import (
+    SCRIPT_SURFACE,
+    SURFACE_NOT_INFERABLE,
+    extract_script_values,
+)
+
 
 ADAPTER_ID = "CONTENT-EXTRACTOR-VUE3-TREE-SITTER"
 ADAPTER_VERSION = "1.0.0"
@@ -63,7 +70,15 @@ class VueContentAdapterError(ValueError):
 
 
 def adapter_sha256() -> str:
-    return hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+    """Digest of everything that decides what this adapter extracts.
+
+    The shared script-content path lives in its own module, so hashing this
+    file alone would let extraction behaviour change without the recorded
+    `extractor_profile.adapter_sha256` moving.
+    """
+    digest = hashlib.sha256(Path(__file__).read_bytes())
+    digest.update(Path(script_content_extractor.__file__).read_bytes())
+    return digest.hexdigest()
 
 
 def _dependency_modules() -> tuple[Any, Any, Any, Any]:
@@ -211,7 +226,7 @@ def _attributes(source: bytes, opening: Any, path: str) -> dict[str, tuple[str |
     return result
 
 
-def _parse_sfc(source: bytes, path: str) -> tuple[Any, Any, list[tuple[Any, Any]]]:
+def _parse_sfc(source: bytes, path: str) -> tuple[Any, Any, list[tuple[Any, Any, str]]]:
     try:
         source.decode("utf-8")
     except UnicodeDecodeError as exc:
@@ -226,7 +241,7 @@ def _parse_sfc(source: bytes, path: str) -> tuple[Any, Any, list[tuple[Any, Any]
         )
     _validate_element_pairs(source, tree.root_node, path)
     templates: list[Any] = []
-    scripts: list[tuple[Any, Any]] = []
+    scripts: list[tuple[Any, Any, str]] = []
     script_kinds: set[str] = set()
     for node in tree.root_node.named_children:
         if node.type == "comment":
@@ -276,7 +291,7 @@ def _parse_sfc(source: bytes, path: str) -> tuple[Any, Any, list[tuple[Any, Any]
                 raise VueContentAdapterError(f"CONTENT-SFC-UNSUPPORTED: duplicate {kind} script in {path}")
             script_kinds.add(kind)
             raw = next((child for child in node.named_children if child.type == "raw_text"), None)
-            scripts.append((node, raw))
+            scripts.append((node, raw, kind))
             continue
         raise VueContentAdapterError(
             f"CONTENT-SFC-UNSUPPORTED: unsupported top-level block {tag or node.type!r} in {path}"
@@ -285,7 +300,7 @@ def _parse_sfc(source: bytes, path: str) -> tuple[Any, Any, list[tuple[Any, Any]
         raise VueContentAdapterError(
             f"CONTENT-SFC-UNSUPPORTED: expected exactly one template in {path}, found {len(templates)}"
         )
-    for _, raw in scripts:
+    for _, raw, _kind in scripts:
         if raw is None:
             continue
         line, column = _line_col(source, raw.start_byte)
@@ -369,7 +384,7 @@ def import_details(
     static: set[str] = set()
     unresolved: set[str] = set()
     bindings: dict[str, set[str]] = {}
-    for _, raw in scripts:
+    for _, raw, _kind in scripts:
         if raw is None:
             continue
         found, open_boundaries, found_bindings = _script_imports(source, path, raw)
@@ -414,6 +429,7 @@ def _content_id(path: str, symbol: str, surface: str, slot: str) -> str:
 def _item(
     *, path: str, file_sha256: str, surface: str, slot: str,
     value_kind: str, value: str, route_ids: list[str],
+    extra_reasons: tuple[str, ...] = (),
 ) -> dict[str, Any]:
     normalized = " ".join(value.split()) if value_kind == "literal" else None
     expression = hashlib.sha256(value.encode("utf-8")).hexdigest() if value_kind != "literal" else None
@@ -429,8 +445,29 @@ def _item(
         "exposure": "production-business", "semantic_class": "unknown", "claim_kind": "none",
         "authority_class": "unknown", "data_origin": "unknown", "origin_refs": [],
         "completion_evidence": None, "isolation_evidence": [], "evidence_state": "discovered",
-        "evidence_refs": [], "candidate_reasons": _candidate_reasons(value),
+        "evidence_refs": [], "candidate_reasons": [*_candidate_reasons(value), *extra_reasons],
     }
+
+
+def _script_items(
+    *, path: str, file_sha256: str, route_ids: list[str],
+    script: bytes, root: Any, slot_prefix: str,
+) -> list[dict[str, Any]]:
+    """Copy that lives in script config, not in the template.
+
+    R7: script has no DOM context, so every item gets the single honest
+    `script-config` surface plus a candidate reason recording that the surface
+    is a human decision. Guessing a surface from field names would pollute the
+    downstream a11y judgements that read `surface`.
+    """
+    return [
+        _item(
+            path=path, file_sha256=file_sha256, surface=SCRIPT_SURFACE, slot=value.slot,
+            value_kind=value.value_kind, value=value.value, route_ids=route_ids,
+            extra_reasons=(SURFACE_NOT_INFERABLE,),
+        )
+        for value in extract_script_values(script, root, slot_prefix)
+    ]
 
 
 def _slot(node: Any, root: Any) -> str:
@@ -654,7 +691,7 @@ def extract(
 ) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
     if suffix.lower() != ".vue":
         raise VueContentAdapterError(f"CONTENT-SFC-UNSUPPORTED: Vue adapter cannot extract {suffix}")
-    tree, template, _ = _parse_sfc(source, path)
+    tree, template, scripts = _parse_sfc(source, path)
     items: list[dict[str, Any]] = []
     blockers: list[dict[str, str]] = []
     closed_component_keys = {_component_key(name) for name in (closed_component_names or set())}
@@ -781,9 +818,50 @@ def extract(
     for child in template.named_children:
         if child != _opening(template) and child.type != "end_tag":
             visit(child, "body")
+    # Script blocks need their own traversal: the template visitor raises
+    # CONTENT-SFC-UNSUPPORTED on `script_element` as a deliberate guard against
+    # script nested *inside* a template, so feeding these nodes back into it
+    # would self-trip that assertion.
+    for _, raw, kind in scripts:
+        if raw is None:
+            continue
+        script = source[raw.start_byte:raw.end_byte]
+        line, column = _line_col(source, raw.start_byte)
+        script_tree = _parse_typescript(script, path, line, column)
+        items.extend(_script_items(
+            path=path, file_sha256=file_sha256, route_ids=route_ids,
+            script=script, root=script_tree.root_node, slot_prefix=f"script[{kind}]",
+        ))
     by_id: dict[str, dict[str, Any]] = {}
     for item in items:
         if item["id"] in by_id and by_id[item["id"]] != item:
             raise VueContentAdapterError(f"content ID collision: {item['id']}")
         by_id[item["id"]] = item
     return sorted(by_id.values(), key=lambda item: item["id"]), blockers
+
+
+def extract_script_file(
+    path: str, source: bytes, file_sha256: str, route_ids: list[str], suffix: str = ".ts",
+) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    """Content items from a pure `.ts`/`.js` module inside a Vue closure.
+
+    These files used to enter `coverage.scanned_file_count` and contribute zero
+    items, which decoupled the coverage number from mapping completeness — the
+    hardest form of this defect to notice. A pure script module is legal in both
+    stacks, so it never participates in the mixed-stack framework decision.
+    """
+    if suffix.lower() not in {".ts", ".js", ".mjs", ".cjs"}:
+        raise VueContentAdapterError(
+            f"CONTENT-SFC-UNSUPPORTED: Vue adapter cannot extract script {suffix}"
+        )
+    tree = _parse_typescript(source, path)
+    items = _script_items(
+        path=path, file_sha256=file_sha256, route_ids=route_ids,
+        script=source, root=tree.root_node, slot_prefix="script",
+    )
+    by_id: dict[str, dict[str, Any]] = {}
+    for item in items:
+        if item["id"] in by_id and by_id[item["id"]] != item:
+            raise VueContentAdapterError(f"content ID collision: {item['id']}")
+        by_id[item["id"]] = item
+    return sorted(by_id.values(), key=lambda item: item["id"]), []

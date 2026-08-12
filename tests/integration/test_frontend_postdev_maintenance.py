@@ -241,13 +241,14 @@ class FrontendPostdevMaintenanceTest(unittest.TestCase):
         )
         preview = json.loads(self.run_cli(CONTENT_TRUTH, *base, ok=False).stdout)
         evidence = {
-            "schema_version": 3,
+            "schema_version": 4,
             "document_type": "frontend-content-truth-evidence",
             "task_id": "TASK-POSTDEV-1",
             "review_range": "base..head",
             "repository_revision": "revision-1",
             "items": [{
                 "id": item["id"],
+                "wording_digest": item["wording_digest"],
                 "semantic_class": "business-guidance",
                 "claim_kind": "none",
                 "authority_class": "bp-baseline",

@@ -303,6 +303,102 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         # direct_usage_in_business_pages + adapter_dir left absent (gate fail-closed)
         self.assertFalse(any("direct_usage_in_business_pages" in l or "adapter_dir" in l for l in libs.values()))
 
+    def test_vendor_adapter_registry_merge_preserves_human_declarations(self) -> None:
+        # Re-prepare must not clobber the human's adapter declarations (defect 01).
+        # The producer never derives adapter_dir / direct_usage_in_business_pages /
+        # token_mapping, so a non-merge-preserving re-run silently erased them:
+        # fail-close in the planner gate AND false positives in
+        # scan_unauthorized_vendor_usage (the adapter-file exemption is keyed on
+        # adapter_dir). Only a SECOND compile after a human edit catches this.
+        self.fixture.write_package_json({"ag-grid-vue3": "31.0.0", "element-plus": "2.7.0"})
+        first = self.module.compile_governance_factsources(self.fixture.root)
+        first_reg = first["outputs/frontend/10_planned/vendor-adapter-registry.yaml"]
+        for entry in first_reg["libraries"]:
+            if entry["library"] == "ag-grid":
+                entry["adapter_dir"] = "@/shared/vendor/ag-grid"
+                entry["direct_usage_in_business_pages"] = "forbidden"
+                entry["token_mapping"] = {"color": "--color-primary"}
+            if entry["library"] == "element-plus":
+                entry["adapter_dir"] = "src/shared/vendor/element-plus"
+                entry["direct_usage_in_business_pages"] = "forbidden"
+        self.fixture.governance_path("vendor-adapter-registry.yaml").write_text(
+            json.dumps(first_reg, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+        # package.json changes: echarts newly installed, element-plus removed.
+        self.fixture.write_package_json({"ag-grid-vue3": "31.0.0", "echarts": "5.5.0"})
+        second = self.module.compile_governance_factsources(self.fixture.root)
+        second_reg = second["outputs/frontend/10_planned/vendor-adapter-registry.yaml"]
+        by_lib = {l["library"]: l for l in second_reg["libraries"]}
+        # Human declarations survive verbatim (scan_unauthorized_vendor_usage +
+        # architecture_ready match/stat the adapter_dir string as written).
+        self.assertEqual("@/shared/vendor/ag-grid", by_lib["ag-grid"]["adapter_dir"])
+        self.assertEqual("forbidden", by_lib["ag-grid"]["direct_usage_in_business_pages"])
+        self.assertEqual({"color": "--color-primary"}, by_lib["ag-grid"]["token_mapping"])
+        # Newly installed vendor is appended (merge is not "keep only the old").
+        self.assertIn("echarts", by_lib)
+        self.assertNotIn("adapter_dir", by_lib["echarts"])  # still fail-closed
+        # Uninstalled vendor's decision is not silently dropped.
+        self.assertEqual("src/shared/vendor/element-plus", by_lib["element-plus"]["adapter_dir"])
+        # blueprint binding stays a fresh 64-hex sha (validate_frontend_delivery).
+        self.assertEqual(BASELINE_SHA, second_reg["blueprint_sha256"])
+
+    def test_vendor_adapter_registry_refreshes_version_after_upgrade(self) -> None:
+        # _merge_preserving drops a derived entry whole when its key already
+        # exists (no field-level merge) -> version would go stale. A narrow
+        # post-merge override refreshes it without touching the shared merge.
+        self.fixture.write_package_json({"ag-grid-vue3": "31.0.0"})
+        first = self.module.compile_governance_factsources(self.fixture.root)
+        first_reg = first["outputs/frontend/10_planned/vendor-adapter-registry.yaml"]
+        for entry in first_reg["libraries"]:
+            entry["adapter_dir"] = "@/shared/vendor/ag-grid"
+            entry["direct_usage_in_business_pages"] = "forbidden"
+        self.fixture.governance_path("vendor-adapter-registry.yaml").write_text(
+            json.dumps(first_reg, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+        self.fixture.write_package_json({"ag-grid-vue3": "32.1.0"})
+        second = self.module.compile_governance_factsources(self.fixture.root)
+        by_lib = {l["library"]: l for l in second[
+            "outputs/frontend/10_planned/vendor-adapter-registry.yaml"]["libraries"]}
+        self.assertEqual("32.1.0", by_lib["ag-grid"]["version"])
+        self.assertEqual("@/shared/vendor/ag-grid", by_lib["ag-grid"]["adapter_dir"])
+        self.assertEqual("forbidden", by_lib["ag-grid"]["direct_usage_in_business_pages"])
+
+    def test_request_classification_merge_reaches_existing_consumer_file(self) -> None:
+        # request-classification / http-client-policy were introduced with keyed
+        # lists but no _MERGE_LIST_FIELDS row -> whole-document preserve, so a
+        # newly seeded class/client never reached an existing consumer file
+        # (silent staleness). Human fields must still survive.
+        first = self.module.compile_governance_factsources(self.fixture.root)
+        first_reg = first["outputs/frontend/10_planned/request-classification.yaml"]
+        trimmed = [c for c in first_reg["classes"] if c["id"] != "STREAM"]
+        self.assertNotEqual(len(first_reg["classes"]), len(trimmed), "fixture expects a STREAM class")
+        trimmed[0]["owner"] = "human-owned"
+        first_reg["classes"] = trimmed
+        self.fixture.governance_path("request-classification.yaml").write_text(
+            json.dumps(first_reg, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+        second_reg = self.module.compile_governance_factsources(
+            self.fixture.root)["outputs/frontend/10_planned/request-classification.yaml"]
+        by_id = {c["id"]: c for c in second_reg["classes"]}
+        self.assertIn("STREAM", by_id)  # new seed entry reaches the existing file
+        self.assertEqual("human-owned", by_id[trimmed[0]["id"]]["owner"])
+
+    def test_http_client_policy_merge_reaches_existing_consumer_file(self) -> None:
+        first = self.module.compile_governance_factsources(self.fixture.root)
+        first_reg = first["outputs/frontend/10_planned/http-client-policy.yaml"]
+        self.assertGreater(len(first_reg["clients"]), 1, "fixture expects >1 seeded client")
+        kept = first_reg["clients"][0]
+        kept["purpose"] = "human-owned purpose"
+        first_reg["clients"] = [kept]
+        self.fixture.governance_path("http-client-policy.yaml").write_text(
+            json.dumps(first_reg, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+        second_reg = self.module.compile_governance_factsources(
+            self.fixture.root)["outputs/frontend/10_planned/http-client-policy.yaml"]
+        by_id = {c["id"]: c for c in second_reg["clients"]}
+        self.assertGreater(len(by_id), 1)  # dropped seed client is re-added
+        self.assertEqual("human-owned purpose", by_id[kept["id"]]["purpose"])
+
     def test_dependency_registry_scaffolds_every_dep_as_pending(self) -> None:
         # Closes the structural defect where scan_ai_coding_violations read a
         # factsource no compiler produced -> every dep flagged unapproved.

@@ -23,6 +23,7 @@ from react_content_adapter import (
     extract as extract_react,
     import_specifiers as react_import_specifiers,
 )
+from script_content_extractor import SURFACE_NOT_INFERABLE
 from vue_content_adapter import (
     ADAPTER_ID as VUE_ADAPTER_ID,
     ADAPTER_VERSION as VUE_ADAPTER_VERSION,
@@ -32,12 +33,16 @@ from vue_content_adapter import (
     VueContentAdapterError,
     adapter_sha256 as vue_adapter_sha256,
     extract as extract_vue,
+    extract_script_file as extract_vue_script_file,
     import_details as vue_import_details,
 )
 
 
 OUTPUT_PATH = "outputs/frontend/20_verified/07_ui-content-truth-map.yaml"
 SOURCE_EXTENSIONS = (".tsx", ".jsx", ".ts", ".js", ".mjs", ".cjs", ".vue")
+RENDER_MARKUP_EXTENSIONS = {".tsx", ".jsx", ".vue"}
+# Legal in a React and a Vue closure alike, so these never decide the framework.
+PURE_SCRIPT_EXTENSIONS = {".ts", ".js", ".mjs", ".cjs"}
 SEMANTIC_CLASSES = {
     "business-fact", "business-action", "business-feedback", "business-guidance",
     "error-recovery", "accessibility-label", "technical-governance", "unknown",
@@ -62,6 +67,12 @@ ALLOWED_EXTERNAL_RENDER_IMPORTS = {
     "react/jsx-runtime",
 }
 ALLOWED_VUE_EXTERNAL_RENDER_IMPORTS = {"vue", "@vue/runtime-core", "@vue/runtime-dom"}
+EVIDENCE_SCHEMA_VERSION = 4
+# `3` records no adjudicated wording at all. It stays accepted so an evidence
+# file written against the older contract degrades item by item (D1) instead of
+# aborting the scan; because no v3 entry can carry `wording_digest`, every one of
+# its items blocks as un-adjudicated wording. Nothing about v3 is applied.
+LEGACY_EVIDENCE_SCHEMA_VERSIONS = frozenset({3})
 
 
 def _safe_source(root: Path, relative: str) -> Path:
@@ -121,6 +132,33 @@ def _resolve_import(root: Path, importer: Path, specifier: str) -> Path | None:
 def _route_id(relative: str) -> str:
     token = hashlib.sha256(relative.encode("utf-8")).hexdigest()[:16].upper()
     return f"ROUTE-{token}"
+
+
+def wording_digest(item: dict[str, Any]) -> str:
+    """Digest of the wording an adjudication is about, independent of the slot.
+
+    A stable ID answers "which position in the source", and deliberately only
+    that: R6 keys a script slot on a sibling field precisely so the slot survives
+    array reordering and comment insertion. That makes the ID copy-insensitive,
+    so carrying an adjudication forward by ID alone would inherit an
+    `authority_class` for wording nobody reviewed — `单件VSI A价` becoming
+    `整车VSI A价` keeps the field key, the slot and the ID while changing the
+    business meaning by a multiplier.
+
+    This digest is the second, independent dimension: which wording. Both are
+    needed, and neither replaces the other.
+
+    It covers all three value fields an adapter derives: a literal item carries
+    `normalized_text`, a `dynamic-expression` item carries
+    `expression_fingerprint` instead, and `value_kind` says which — so turning a
+    slot's copy into an interpolated expression moves the digest as surely as
+    rewriting the copy does.
+    """
+    return digest_value({
+        "value_kind": item.get("value_kind"),
+        "normalized_text": item.get("normalized_text"),
+        "expression_fingerprint": item.get("expression_fingerprint"),
+    })
 
 
 def discover(
@@ -204,9 +242,10 @@ def discover(
         )
     framework = "vue" if render_sources["vue"] else "react"
     items: list[dict[str, Any]] = []
+    content_sources: set[str] = set()
     for path, route_ids in sorted(visited.items(), key=lambda pair: pair[0].as_posix()):
         suffix = path.suffix.lower()
-        if suffix not in {".tsx", ".jsx", ".vue"}:
+        if suffix not in RENDER_MARKUP_EXTENSIONS and suffix not in PURE_SCRIPT_EXTENSIONS:
             continue
         relative = path.relative_to(root).as_posix()
         source = path.read_bytes()
@@ -216,18 +255,41 @@ def discover(
                 relative, source, file_sha, sorted(route_ids), path.suffix,
                 closed_vue_components.get(path, set()),
             )
+        elif suffix in PURE_SCRIPT_EXTENSIONS and framework == "vue":
+            file_items, file_blockers = extract_vue_script_file(
+                relative, source, file_sha, sorted(route_ids), path.suffix,
+            )
         else:
             file_items, file_blockers = extract_react(relative, source, file_sha, sorted(route_ids), path.suffix)
         items.extend(file_items)
         blockers.extend(file_blockers)
+        if file_items:
+            content_sources.add(relative)
+    for item in items:
+        # Published so a reviewer can copy the exact value into the evidence
+        # overlay. The gate never trusts this copy: `apply_evidence` recomputes
+        # the digest from the item it just extracted.
+        item["wording_digest"] = wording_digest(item)
     item_ids = [item["id"] for item in items]
     if len(item_ids) != len(set(item_ids)):
         raise DeliveryTruthError("content adapter produced duplicate stable IDs")
+    scanned = sorted(path.relative_to(root).as_posix() for path in visited)
     coverage = {
         "production_route_ids": sorted(entry_routes.values()),
         "production_route_entries": sorted(route_entries),
         "scanned_file_count": len(visited),
         "content_count": len(items),
+        # R8: this defect reached a consumer because the blindspot was
+        # unobservable while `scanned_file_count` looked complete. A large gap
+        # between files scanned and files that actually produced items is itself
+        # the blindspot signal, so it is exposed rather than left derivable.
+        "content_source_file_count": len(content_sources),
+        "content_extraction_ratio": round(len(content_sources) / len(visited), 4) if visited else 0.0,
+        # Plain file paths, so NOT named `*_source_sets`: every other
+        # `*_source_sets` key in this coverage block holds source-set objects
+        # keyed by `path`, and a consumer reading this one as the same shape
+        # would break.
+        "content_silent_files": [item for item in scanned if item not in content_sources],
         "source_sets": sorted(source_sets, key=lambda item: item["path"]),
         "unresolved_render_boundaries": sorted({item["object"] for item in blockers if item["code"] == "UNRESOLVED-RENDER-BOUNDARY"}),
         "excluded_source_sets": [],
@@ -288,6 +350,71 @@ def _normalize_completion(value: Any, location: str) -> dict[str, Any]:
     return result
 
 
+CANDIDATE_REASON_MESSAGES = {
+    SURFACE_NOT_INFERABLE: (
+        "surface is not inferable from script; a human must classify this "
+        "script-config content item"
+    ),
+}
+
+
+def _unreviewed_blockers(item: dict[str, Any], code: str, message: str) -> list[dict[str, str]]:
+    """One blocker for the item plus one per open candidate reason.
+
+    Shared by every "this item is not adjudicated" state so they stay a single
+    definition instead of two shapes that merely look alike.
+    """
+    blockers = [{"code": code, "object": item["id"], "message": message}]
+    for reason in item.get("candidate_reasons", []):
+        blockers.append({
+            "code": reason, "object": item["id"],
+            "message": CANDIDATE_REASON_MESSAGES.get(reason, "candidate requires explicit evidence review"),
+        })
+    return blockers
+
+
+def _missing_evidence_blockers(item: dict[str, Any]) -> list[dict[str, str]]:
+    """Blockers for a content item nobody has adjudicated yet.
+
+    Un-reviewed debt is enumerable and actionable, so it never aborts the scan;
+    it only fails the document (`evidence_state=failed`, `coverage_state=blocked`).
+    """
+    return _unreviewed_blockers(
+        item,
+        "CONTENT-EVIDENCE-MISSING",
+        "production content item has no semantic/source evidence",
+    )
+
+
+def _stale_wording_blockers(item: dict[str, Any], recorded: Any) -> list[dict[str, str]]:
+    """Blockers for an item whose *wording* nobody has adjudicated.
+
+    Same shape and the same fail-closed consequence as
+    `_missing_evidence_blockers()`: the overlay is not applied, the item stays
+    `discovered`, and the debt is enumerable per item rather than a hard abort.
+
+    Two codes, because the two causes need different actions: `UNRECORDED` means
+    the overlay never recorded a readable digest of the wording it reviewed (an
+    evidence file written against `schema_version: 3`, or a v4 entry that omitted
+    or mistyped the field), while `STALE` means a digest was recorded and the copy
+    was rewritten after it.
+    """
+    if not (isinstance(recorded, str) and re.fullmatch(r"[0-9a-f]{64}", recorded)):
+        return _unreviewed_blockers(
+            item,
+            "CONTENT-EVIDENCE-WORDING-UNRECORDED",
+            "content evidence records no adjudicated wording; copy this item's "
+            f"`wording_digest` into the evidence entry at schema_version "
+            f"{EVIDENCE_SCHEMA_VERSION}",
+        )
+    return _unreviewed_blockers(
+        item,
+        "CONTENT-EVIDENCE-WORDING-STALE",
+        "content evidence was adjudicated against different wording at this "
+        "stable slot; re-review the current copy and record its `wording_digest`",
+    )
+
+
 def apply_evidence(
     document: dict[str, Any], evidence: dict[str, Any] | None,
 ) -> tuple[dict[str, Any], list[dict[str, str]]]:
@@ -296,26 +423,31 @@ def apply_evidence(
     items = {item["id"]: item for item in result["items"]}
     if evidence is None:
         for item in items.values():
-            blockers.append({
-                "code": "CONTENT-EVIDENCE-MISSING", "object": item["id"],
-                "message": "production content item has no semantic/source evidence",
-            })
-            for reason in item.get("candidate_reasons", []):
-                blockers.append({"code": reason, "object": item["id"], "message": "candidate requires explicit evidence review"})
+            blockers.extend(_missing_evidence_blockers(item))
         return result, blockers
-    if evidence.get("schema_version") != 3 or evidence.get("document_type") != "frontend-content-truth-evidence":
+    if (
+        evidence.get("schema_version") not in {EVIDENCE_SCHEMA_VERSION, *LEGACY_EVIDENCE_SCHEMA_VERSIONS}
+        or evidence.get("document_type") != "frontend-content-truth-evidence"
+    ):
         raise DeliveryTruthError("content evidence has the wrong schema/document_type")
     for key in ("task_id", "review_range", "repository_revision"):
         if evidence.get(key) != result.get(key):
             raise DeliveryTruthError(f"content evidence {key} differs from the scan scope")
-    evidence_items = require_records(evidence.get("items"), "content_evidence.items", allow_empty=not items)
+    # An evidence file whose `items` list is empty is the same state as no
+    # evidence file at all: nothing has been adjudicated. `items` missing
+    # entirely is still a malformed document and still aborts, because
+    # `require_records` rejects a non-list.
+    evidence_items = require_records(evidence.get("items"), "content_evidence.items", allow_empty=True)
     evidence_by_id = {item["id"]: item for item in evidence_items}
-    if set(evidence_by_id) != set(items):
-        missing = sorted(set(items) - set(evidence_by_id))
-        orphan = sorted(set(evidence_by_id) - set(items))
-        raise DeliveryTruthError(f"content evidence set mismatch: missing={missing}; orphan={orphan}")
+    orphan = sorted(set(evidence_by_id) - set(items))
+    if orphan:
+        # Evidence for an item the scan cannot see is an integrity error, not debt.
+        raise DeliveryTruthError(f"content evidence set mismatch: orphan={orphan}")
     for item_id, item in items.items():
-        overlay = evidence_by_id[item_id]
+        overlay = evidence_by_id.get(item_id)
+        if overlay is None:
+            blockers.extend(_missing_evidence_blockers(item))
+            continue
         semantic = overlay.get("semantic_class")
         claim = overlay.get("claim_kind")
         authority = overlay.get("authority_class")
@@ -324,6 +456,13 @@ def apply_evidence(
             raise DeliveryTruthError(f"{item_id} has invalid semantic_class/claim_kind")
         if authority not in AUTHORITY_CLASSES or origin not in DATA_ORIGINS:
             raise DeliveryTruthError(f"{item_id} has invalid authority_class/data_origin")
+        # Checked after the enum validation so a malformed overlay still aborts
+        # exactly where it did before, and before anything is applied so
+        # re-worded copy re-enters `discovered` instead of inheriting a class.
+        recorded_wording = overlay.get("wording_digest")
+        if recorded_wording != wording_digest(item):
+            blockers.extend(_stale_wording_blockers(item, recorded_wording))
+            continue
         item.update({
             "page_ids": require_id_list(overlay.get("page_ids", []), f"{item_id}.page_ids", allow_empty=True),
             "action_ids": require_id_list(overlay.get("action_ids", []), f"{item_id}.action_ids", allow_empty=True),
@@ -399,19 +538,35 @@ def build_document(
 
 
 def _evidence_projection(value: dict[str, Any]) -> dict[str, Any]:
+    """The adjudication already recorded in a persisted truth map, as an overlay.
+
+    Both callers (`validate_persisted` here, and the `--frontend-content-evidence`
+    fallback in root maintenance) reuse a previous adjudication for items the
+    current scan still finds. The reuse is keyed on the stable ID, which is
+    copy-insensitive by design, so the projection must also carry the wording
+    that adjudication was made against or a rewrite at a stable slot would be
+    carried forward silently.
+
+    `wording_digest` is recomputed from the persisted item rather than copied out
+    of it, so a map written before that field existed still projects the wording
+    it was adjudicated against instead of degrading to "unrecorded".
+    """
     keys = (
         "id", "page_ids", "action_ids", "acceptance_ids", "semantic_class", "claim_kind",
         "authority_class", "data_origin", "origin_refs", "evidence_refs", "isolation_evidence",
         "completion_evidence",
     )
     return {
-        "schema_version": 3,
+        "schema_version": EVIDENCE_SCHEMA_VERSION,
         "document_type": "frontend-content-truth-evidence",
         "task_id": value["task_id"],
         "review_range": value["review_range"],
         "repository_revision": value["repository_revision"],
         "items": [
-            {key: deepcopy(item.get(key)) for key in keys if key in item}
+            {
+                **{key: deepcopy(item.get(key)) for key in keys if key in item},
+                "wording_digest": wording_digest(item),
+            }
             for item in value.get("items", [])
         ],
     }

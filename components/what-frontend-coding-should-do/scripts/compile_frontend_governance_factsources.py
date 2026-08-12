@@ -53,7 +53,10 @@ Derive + scaffold policy:
   ``responsibility``/``public_api`` are left as TODO placeholders (the human decision).
 - vendor entries are best-effort DERIVED from ``package.json`` deps against a small
   curated UI-vendor list; ``direct_usage_in_business_pages`` + ``adapter_dir`` are
-  left absent (gate fail-closed).
+  left absent (gate fail-closed). The producer itself does NOT read the existing
+  file - re-prepare preserves the human's fills through the generic
+  merge-preserving pass instead (``_MERGE_LIST_FIELDS`` merges ``libraries`` by
+  ``library``, then ``version`` is refreshed from package.json).
 - component-selection + migration-ledger are SCAFFOLDS (empty arrays) - their
   entries need human judgment (high-risk POC decisions / migration tracking).
 - ``updated_at`` is intentionally omitted so re-runs are byte-identical.
@@ -648,6 +651,10 @@ def _derive_vendor_adapters(baseline_sha: str, root: Path) -> dict[str, Any]:
     Only curated UI-vendor packages become entries; ``direct_usage_in_business_pages``
     and ``adapter_dir`` are left absent so the gate fail-closes until the human
     declares the adapter dir and forbids direct usage.
+
+    This producer is stateless (it never reads the existing registry). Preserving
+    the human's fills on re-prepare is the generic merge-preserving pass's job in
+    ``compile_governance_factsources``; do not add auto-fill defaults here.
     """
     libraries: list[dict[str, Any]] = []
     deps = _read_package_json_deps(root)
@@ -2197,8 +2204,12 @@ def _load_contracts() -> dict[str, Any]:
 # merge by. Existing entries are preserved (human decisions); new derived
 # entries (from seed/process-model/package.json) are added. This prevents
 # --confirm from clobbering human-filled data on re-prepare (defect A, research
-# 08-06). dependency-registry and vendor-adapter-registry are already
-# merge-preserving at the producer level and are excluded here.
+# 08-06). Only dependency-registry is excluded here - it is already
+# merge-preserving at the producer level (``_derive_dependency_registry`` reads
+# the existing registry itself). vendor-adapter-registry is NOT: it used to be
+# listed as producer-level merge-preserving but never was, so every re-prepare
+# erased the human-filled adapter_dir / direct_usage_in_business_pages /
+# token_mapping (defect 01, task 08-12).
 _MERGE_LIST_FIELDS: dict[str, dict[str, str]] = {
     "component-selection-register": {"component_selections": "id", "component_gaps": "id"},
     "architecture-constraints": {"layers": "layer"},
@@ -2244,6 +2255,20 @@ _MERGE_LIST_FIELDS: dict[str, dict[str, str]] = {
     "a11y-requirements": {"requirements": "id"},
     # PR7 gap-checklist: merge-preserving so human status/decision survive.
     "frontend-gap-checklist": {"items": "id"},
+    # vendor-adapter-registry (defect 01, task 08-12): merge by library so the
+    # human-filled adapter_dir / direct_usage_in_business_pages / token_mapping
+    # survive re-prepare; newly installed vendors are appended. ``version`` is
+    # refreshed after the merge (see compile_governance_factsources).
+    "vendor-adapter-registry": {"libraries": "library"},
+    # request-classification + http-client-policy (Phase 5, commit b00b4e2):
+    # both shipped keyed lists but no row here - an oversight, not a decision
+    # (unlike style-ownership-registry above, whose exclusion is documented as
+    # "no list to merge by key"). Without a row they got whole-document preserve,
+    # so newly seeded classes/clients never reached an existing consumer file
+    # (silent staleness). Merge by id: new seed entries are added, human-edited
+    # fields survive.
+    "request-classification": {"classes": "id"},
+    "http-client-policy": {"clients": "id"},
 }
 
 
@@ -2384,11 +2409,15 @@ def compile_governance_factsources(root: Path) -> dict[str, dict[str, Any]]:
     # Merge-preserving: for each document, if the output file already exists,
     # preserve human-filled fields and only add new derived entries. This
     # prevents --confirm from clobbering human data on re-prepare (defect A).
-    # dependency-registry and vendor-adapter-registry are already
-    # merge-preserving at the producer level and are skipped here.
+    # Only dependency-registry is skipped: it is genuinely merge-preserving at
+    # the producer level (_derive_dependency_registry reads the existing file).
+    # vendor-adapter-registry used to be skipped for the same stated reason, but
+    # its producer never read the existing file - so every re-prepare erased the
+    # human-filled adapter_dir / direct_usage_in_business_pages / token_mapping
+    # (defect 01, task 08-12). It now goes through the generic path.
     for relative, document in list(documents.items()):
         doc_type = document.get("document_type", "")
-        if doc_type in ("dependency-registry", "vendor-adapter-registry"):
+        if doc_type == "dependency-registry":
             continue  # already merge-preserving
         existing = _load_json(root.joinpath(*Path(relative).parts))
         if existing is not None:
@@ -2398,6 +2427,31 @@ def compile_governance_factsources(root: Path) -> dict[str, dict[str, Any]]:
             # component_demand is fully derived (bug #4 C) -> always refresh from
             # the freshly derived doc, never keep stale rows from a prior run.
             documents[relative]["component_demand"] = document.get("component_demand", [])
+        if doc_type == "vendor-adapter-registry":
+            # _merge_preserving discards a derived entry WHOLE when its key
+            # already exists (no field-level merge), so a package.json upgrade
+            # would leave `version` stale on already-declared libraries.
+            # `version` is 100% derived from package.json and never human-owned,
+            # so refresh it here - deliberately NOT as a refresh whitelist
+            # inside _merge_preserving, which is shared by 26 document types
+            # (several have human-owned version-like fields). Blast radius stays
+            # at this one document type, same shape as the component_demand
+            # override above. Every other field (adapter_dir /
+            # direct_usage_in_business_pages / token_mapping / purpose) stays
+            # exactly as the human wrote it.
+            derived_versions = {
+                entry.get("library"): entry.get("version")
+                for entry in document.get("libraries", []) or []
+                if isinstance(entry, dict)
+            }
+            for entry in documents[relative].get("libraries", []) or []:
+                if not isinstance(entry, dict) or entry.get("library") not in derived_versions:
+                    continue  # library no longer in package.json -> leave untouched
+                version = derived_versions[entry["library"]]
+                if version:
+                    entry["version"] = version
+                else:
+                    entry.pop("version", None)
     contracts = _load_contracts()
     errors: list[str] = []
     for relative, document in documents.items():
