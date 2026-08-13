@@ -10,7 +10,7 @@ import re
 import sys
 from copy import deepcopy
 from pathlib import Path, PurePosixPath
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from frontend_backend_contract import (
@@ -41,6 +41,75 @@ class ValidationResult:
     @property
     def ok(self) -> bool:
         return not self.errors
+
+
+def _has_document_type(documents: dict[str, dict[str, Any]], document_type: str) -> bool:
+    """Return True if any loaded document has the given document_type."""
+    return any(isinstance(d, dict) and d.get("document_type") == document_type for d in documents.values())
+
+
+# Lifecycle phase 顺序（来自 manage_frontend_lifecycle）：planning -> trellis-implementation
+# -> pomaster-maintain | verification-reconciliation -> COMPLETED。
+_PHASE_ORDER = ("planning", "trellis-implementation", "pomaster-maintain", "verification-reconciliation", "COMPLETED")
+
+# 每个 phase 应已采纳的 opt-in 治理层（非累积；_expected_opt_in_layers 做累积合并）。
+# prototype_extraction 条件性（仅 prototype-derived 项目适用，非典型 opt-in），不纳入可见性。
+PHASE_EXPECTED_OPT_IN_LAYERS: dict[str, list[str]] = {
+    "planning": [
+        "readiness_dimensions", "page_spec", "interaction_contracts",
+        "style_governance", "api_migration_path",
+    ],
+    "trellis-implementation": ["component_vendor_path", "gap_checklist"],
+    "pomaster-maintain": [
+        "observability", "security", "i18n", "a11y", "performance", "migration_completion",
+    ],
+    "verification-reconciliation": [],  # 与 pomaster-maintain 同级，层已列在 pomaster-maintain
+    "COMPLETED": [],  # 全部 opt-in 层都应已采纳（= 上述并集）
+}
+
+
+def _expected_opt_in_layers(phase: str) -> set[str]:
+    """应已采纳的 opt-in 层（累积：当前 phase 及其之前所有 phase 的层并集）。"""
+    expected: set[str] = set()
+    for phase_name in _PHASE_ORDER:
+        expected.update(PHASE_EXPECTED_OPT_IN_LAYERS.get(phase_name, ()))
+        if phase_name == phase:
+            return expected
+    # 未知 phase：保守视为 planning（只报 planning 期缺失）。
+    return set(PHASE_EXPECTED_OPT_IN_LAYERS.get("planning", ()))
+
+
+# Opt-in 治理层可见性注册表：层名 -> artifact 是否存在（采纳即强制、缺失即未采纳）。
+# artifact 检查须与对应 _cross_check_* 的 early return 保持一致（防漂移）。
+_OPT_IN_VISIBILITY: list[tuple[str, Callable[[Path, dict[str, dict[str, Any]]], bool]]] = [
+    ("readiness_dimensions", lambda root, docs: _has_document_type(docs, "predevelopment-consistency-report")),
+    ("page_spec", lambda root, docs: (root / "outputs" / "frontend" / "10_planned" / "page-readiness-registry.yaml").is_file()),
+    ("interaction_contracts", lambda root, docs: (root / "outputs" / "frontend" / "10_planned" / "interaction-contract-registry.yaml").is_file()),
+    ("style_governance", lambda root, docs: _has_document_type(docs, "style-ownership-registry")),
+    ("api_migration_path", lambda root, docs: _has_document_type(docs, "api-requirement-registry")),
+    ("component_vendor_path", lambda root, docs: _has_document_type(docs, "component-registry")),
+    ("gap_checklist", lambda root, docs: _has_document_type(docs, "frontend-gap-checklist")),
+    ("observability", lambda root, docs: _has_document_type(docs, "observability-scan-results")),
+    ("security", lambda root, docs: _has_document_type(docs, "security-scan-results")),
+    ("i18n", lambda root, docs: _has_document_type(docs, "i18n-scan-results")),
+    ("a11y", lambda root, docs: _has_document_type(docs, "a11y-scan-results")),
+    ("performance", lambda root, docs: _has_document_type(docs, "performance-test-results")),
+    ("migration_completion", lambda root, docs: (root / "outputs" / "frontend" / "10_planned" / "migration-ledger.yaml").is_file()),
+]
+
+
+def _collect_opt_in_visibility(root: Path, documents: dict[str, dict[str, Any]], phase: str) -> list[str]:
+    """非阻断可见性：对「当前 phase 应采纳但 artifact 缺失」的 opt-in 层如实上报 warning。
+
+    不影响 fail/pass（warnings 不进 errors 聚合）；生成硬编码、不可被调用方关闭。
+    prototype_extraction 条件性不适用，不纳入。
+    """
+    expected = _expected_opt_in_layers(phase)
+    warnings: list[str] = []
+    for layer, is_present in _OPT_IN_VISIBILITY:
+        if layer in expected and not is_present(root, documents):
+            warnings.append(f"应采纳未采纳: {layer}")
+    return warnings
 
 
 COMPONENT_ROOT = Path(__file__).resolve().parents[1]
@@ -1479,7 +1548,9 @@ def validate_project(root: Path, index: dict[str, Any], contracts: dict[str, Any
     plan = documents.get("outputs/frontend/10_planned/09_implementation-plan.yaml", {})
     if plan and plan.get("implementation_mode") != lifecycle.get("implementation_mode"):
         errors.append("implementation plan 与 lifecycle implementation_mode 不一致")
-    return ValidationResult(errors=sorted(set(errors)), warnings=[])
+    phase = (lifecycle.get("phase") if isinstance(lifecycle, dict) else None) or "planning"
+    visibility_warnings = _collect_opt_in_visibility(root, documents, phase)
+    return ValidationResult(errors=sorted(set(errors)), warnings=sorted(set(visibility_warnings)))
 
 
 def main(argv: Iterable[str] | None = None) -> int:
