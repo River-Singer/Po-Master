@@ -313,7 +313,7 @@ class StateDataModelValidationTests(unittest.TestCase):
 
     def _validate(self) -> list[str]:
         index = yaml.safe_load((self.fixture.root / "outputs/frontend/index.yaml").read_text(encoding="utf-8"))
-        return self.validator.validate_project(self.fixture.root, index, self.contracts)
+        return self.validator.validate_project(self.fixture.root, index, self.contracts).errors
 
     def test_missing_owner_is_rejected(self) -> None:
         self.fixture.write_state_ownership([{"state_id": "S1", "category": "server"}])

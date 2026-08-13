@@ -21,6 +21,28 @@ from frontend_backend_contract import (
     validate_index as validate_handoff_index,
 )
 
+class ValidationResult:
+    """validate_project 的返回值：阻断 errors + 非阻断 warnings。
+
+    warnings 是 opt-in 治理层的可见性通道（如实上报「未采纳/未验证」），不影响 fail/pass
+    退出码；生成逻辑硬编码在 validator 内、不可被调用方静默关闭（反偷懒：如实上报缺失）。
+
+    注：用普通类而非 @dataclass -- Python 3.14 @dataclass 装饰器在 importlib 动态加载
+    （未注册 sys.modules）时会因 ``sys.modules.get(cls.__module__)`` 为 None 而失败，
+    而本模块被多个测试以裸 importlib 加载。功能等价（errors + warnings + ok）。
+    """
+
+    __slots__ = ("errors", "warnings")
+
+    def __init__(self, errors: list[str] | None = None, warnings: list[str] | None = None) -> None:
+        self.errors = errors if errors is not None else []
+        self.warnings = warnings if warnings is not None else []
+
+    @property
+    def ok(self) -> bool:
+        return not self.errors
+
+
 COMPONENT_ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_ROOT = COMPONENT_ROOT / "references" / "schemas"
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -1367,7 +1389,7 @@ def _cross_check_gap_checklist(root: Path, documents: dict[str, dict[str, Any]])
     return errors
 
 
-def validate_project(root: Path, index: dict[str, Any], contracts: dict[str, Any]) -> list[str]:
+def validate_project(root: Path, index: dict[str, Any], contracts: dict[str, Any]) -> ValidationResult:
     errors: list[str] = []
     documents: dict[str, dict[str, Any]] = {}
     lifecycle_path = root / "outputs/frontend/10_planned/00_lifecycle.yaml"
@@ -1457,7 +1479,7 @@ def validate_project(root: Path, index: dict[str, Any], contracts: dict[str, Any
     plan = documents.get("outputs/frontend/10_planned/09_implementation-plan.yaml", {})
     if plan and plan.get("implementation_mode") != lifecycle.get("implementation_mode"):
         errors.append("implementation plan 与 lifecycle implementation_mode 不一致")
-    return sorted(set(errors))
+    return ValidationResult(errors=sorted(set(errors)), warnings=[])
 
 
 def main(argv: Iterable[str] | None = None) -> int:
@@ -1470,6 +1492,7 @@ def main(argv: Iterable[str] | None = None) -> int:
     parser.add_argument("--project-root", type=Path)
     args = parser.parse_args(list(argv) if argv is not None else None)
     errors: list[str] = []
+    warnings: list[str] = []
     try:
         index, contracts, bundle = _load(args.contract_index), _load(args.document_contracts), _load(args.schema_bundle)
         errors.extend(validate_contract_index(index, contracts, bundle))
@@ -1478,10 +1501,12 @@ def main(argv: Iterable[str] | None = None) -> int:
         elif args.document_type and args.document:
             errors.extend(validate_document(args.document_type, _load(args.document), contracts))
         if args.project_root:
-            errors.extend(validate_project(args.project_root.resolve(), index, contracts))
+            project_result = validate_project(args.project_root.resolve(), index, contracts)
+            errors.extend(project_result.errors)
+            warnings.extend(project_result.warnings)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         errors.append(str(exc))
-    report = {"ok": not errors, "errors": sorted(set(errors))}
+    report = {"ok": not errors, "errors": sorted(set(errors)), "warnings": sorted(set(warnings))}
     print(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True))
     return 0 if report["ok"] else 1
 

@@ -449,9 +449,14 @@ def _frontend_delivery_adapter(context: CheckContext, spec: CheckSpec, runner: R
     )
     module = _load_module("_pomaster_code_check_frontend_delivery", script)
     errors = list(module.validate_contract_index(index, contracts, bundle))
-    errors.extend(module.validate_project(context.project_root, index, contracts))
+    project_result = module.validate_project(context.project_root, index, contracts)
+    errors.extend(project_result.errors)
     errors = sorted(set(str(error) for error in errors))
-    details = {"errors": errors, "validated_contracts": len(contracts.get("document_types", {}))}
+    details = {
+        "errors": errors,
+        "validated_contracts": len(contracts.get("document_types", {})),
+        "warnings": project_result.warnings,
+    }
     if errors:
         return AdapterResult("failed", "Frontend delivery 校验发现契约或交付错误。", details)
     return AdapterResult("passed", "Frontend delivery 契约与项目交付校验通过。", details)
