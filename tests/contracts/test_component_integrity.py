@@ -36,6 +36,11 @@ class ComponentIntegrityTests(unittest.TestCase):
     def test_authoritative_package_and_recorded_sources_match(self) -> None:
         self.assertEqual([], verify_package(PACKAGE_ROOT, check_sources=True))
 
+    def test_check_sources_is_required_keyword_only(self) -> None:
+        """反偷懒原则#3：check_sources 改 keyword-only 必填后，不传应 TypeError。"""
+        with self.assertRaises(TypeError):
+            verify_package(PACKAGE_ROOT)
+
     def test_locked_component_counts_and_external_hash(self) -> None:
         components = {item["component_id"]: item for item in self.manifest["components"]}
         frontend = components["frontend-hard-spec"]["content_locks"][0]
@@ -94,7 +99,7 @@ class ComponentIntegrityTests(unittest.TestCase):
             shutil.copytree(PACKAGE_ROOT, candidate)
             readme = candidate / "components/frontend-hard-spec/README.md"
             readme.write_bytes(readme.read_bytes() + b"\nmutation")
-            errors = verify_package(candidate)
+            errors = verify_package(candidate, check_sources=False)
             self.assertTrue(any("frontend-hard-spec/original changed: README.md" in error for error in errors), errors)
 
     def test_missing_locked_entry_is_detected(self) -> None:
@@ -102,7 +107,7 @@ class ComponentIntegrityTests(unittest.TestCase):
             candidate = Path(temporary) / "pomaster"
             shutil.copytree(PACKAGE_ROOT, candidate)
             (candidate / "adapters/frontend-hard-spec.md").unlink()
-            errors = verify_package(candidate)
+            errors = verify_package(candidate, check_sources=False)
             self.assertTrue(any("missing required entry" in error for error in errors), errors)
 
     def test_active_writer_cannot_overlap_reserved_root(self) -> None:
@@ -174,7 +179,7 @@ class ComponentIntegrityTests(unittest.TestCase):
     def test_nested_git_metadata_is_audited_but_not_part_of_the_package_lock(self) -> None:
         nested_git = PACKAGE_ROOT / ".git"
         self.assertTrue(nested_git.is_dir())
-        self.assertEqual([], verify_package(PACKAGE_ROOT))
+        self.assertEqual([], verify_package(PACKAGE_ROOT, check_sources=False))
 
 
 if __name__ == "__main__":

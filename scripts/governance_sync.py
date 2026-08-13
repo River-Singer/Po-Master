@@ -269,7 +269,9 @@ def governance_sync(
     if not project_root.is_dir() or project_root == project_root.parent:
         raise GovernanceSyncError(f"unsafe or missing project root: {project_root}")
 
-    package_errors = verify_package(package_root)
+    # check_sources=False: provenance_path 是开发机绝对路径，非开发机不存在；check_sources=True 是开发机
+    # 本地校验、非 CI 契约。vendored bytes 完整性由 _verify_content_lock 始终守卫；源一致性留给 CLI 显式触发。
+    package_errors = verify_package(package_root, check_sources=False)
     if package_errors:
         raise GovernanceSyncError("PoMaster package verification failed: " + "; ".join(package_errors))
 

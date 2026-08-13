@@ -173,7 +173,8 @@ def _verify_source(lock: dict[str, Any], package_root: Path | None = None) -> li
     return errors
 
 
-def verify_package(root: Path | str, manifest_path: Path | str | None = None, check_sources: bool = False) -> list[str]:
+def verify_package(root: Path | str, manifest_path: Path | str | None = None, *, check_sources: bool) -> list[str]:
+    """Verify package structure. ``check_sources`` is keyword-only required -- every caller must explicitly state whether to also check vendored↔lock source consistency (anti-lazy principle #3)."""
     root = Path(root).resolve()
     manifest_path = Path(manifest_path) if manifest_path else root / "manifests" / "components.lock.yaml"
     errors: list[str] = []
@@ -237,7 +238,7 @@ def main() -> int:
     parser.add_argument("--manifest", type=Path)
     parser.add_argument("--check-sources", action="store_true")
     args = parser.parse_args()
-    errors = verify_package(args.root, args.manifest, args.check_sources)
+    errors = verify_package(args.root, args.manifest, check_sources=args.check_sources)
     print(json.dumps({"ok": not errors, "root": str(args.root.resolve()), "errors": errors}, ensure_ascii=False, indent=2))
     return 0 if not errors else 1
 

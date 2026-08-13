@@ -110,7 +110,10 @@ def publish(source: Path, destination: Path, confirm: bool, verify_only: bool = 
     destination = destination.resolve()
     if source == destination or source in destination.parents or destination in source.parents:
         raise ValueError("source and destination must be separate non-nested directories")
-    errors = verify_package(source)
+    # check_sources=False: provenance_path 是开发机绝对路径，消费方机器不存在；check_sources=True 是
+    # 开发机本地校验、非 CI 契约（见 test_authoritative_package_and_recorded_sources_match 的 skip 注释）。
+    # vendored bytes 完整性由 _verify_content_lock 始终守卫；源一致性留给 CLI --check-sources 开发机显式触发。
+    errors = verify_package(source, check_sources=False)
     if errors:
         raise ValueError("authoritative package verification failed: " + "; ".join(errors))
     desired = collect_tree(source, ignore_ephemeral=True)
@@ -138,7 +141,8 @@ def publish(source: Path, destination: Path, confirm: bool, verify_only: bool = 
     staged = Path(tempfile.mkdtemp(prefix=f".{destination.name}.stage-", dir=destination.parent))
     try:
         _copy_package(source, staged)
-        stage_errors = verify_package(staged)
+        # check_sources=False: staged 是 source 的临时拷贝，结构校验已足够；源一致性由 source 校验把关，副本无需重复。
+        stage_errors = verify_package(staged, check_sources=False)
         if stage_errors:
             raise ValueError("staged package verification failed: " + "; ".join(stage_errors))
         staged_hash = collect_tree(staged, ignore_ephemeral=True)["tree_sha256"]
@@ -148,7 +152,8 @@ def publish(source: Path, destination: Path, confirm: bool, verify_only: bool = 
             published = collect_tree(destination, ignore_ephemeral=True)
             if published["tree_sha256"] != desired["tree_sha256"]:
                 raise RuntimeError("published package failed post-replacement hash verification")
-            published_errors = verify_package(destination)
+            # check_sources=False: destination 是镜像副本，provenance_path 指向源仓绝对路径；结构校验已足够，源一致性由 source 把关。
+            published_errors = verify_package(destination, check_sources=False)
             if published_errors:
                 raise RuntimeError("published package structure verification failed: " + "; ".join(published_errors))
 
