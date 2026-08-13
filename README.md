@@ -913,7 +913,7 @@ Frontend-proposal review remains receiver-only and writes only `outputs/handoffs
 
 ### SOP workflow (left to right)
 
-The diagram below is the full frontend delivery SOP: the BP blueprint enters the prepare lane, a chain of compilers derives the planned factsources, the P0/P1/P2 gates authorize implementation, then the maintain lane scans / reconciles / closes out. **Opt-in gates** (prototype extraction / interaction contracts / page-level spec) fail-closed only when a project explicitly adopts them; they do not retroactively block existing projects.
+The diagram below is the full frontend delivery SOP: the BP blueprint enters the prepare lane, a chain of compilers derives the planned factsources, the P0/P1/P2 gates authorize implementation, then the maintain lane scans / reconciles / closes out. **Opt-in gates** (prototype extraction / interaction contracts / page-level spec) fail-closed only when a project explicitly adopts them; they do not retroactively block existing projects. The delivery validator (`validate_frontend_delivery.py`) additionally exposes a **non-blocking visibility channel** for opt-in governance layers: it truthfully reports in `warnings` the layers that should have been adopted at the current lifecycle phase but were not (without affecting the fail/pass exit code, and cannot be disabled), so delivery can show which opt-in layers were actually adopted.
 
 ```mermaid
 flowchart LR
