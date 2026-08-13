@@ -1271,11 +1271,12 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
 
         With the process-interface present, the producer derives state rows (with
         no owner). After producing all eight artifacts, the gate advances past the
-        missing-artifact checks and past component_selection (empty) and
-        architecture_constraints (TODO placeholders are non-empty), and fails at
-        state_ownership because the derived states have no owner (human decision).
-        This is the derive+scaffold contract: the missing-artifact gap is closed;
-        only the decisions remain.
+        missing-artifact checks and past component_selection (empty -> no
+        high-risk block), but now fails at architecture_constraints because the
+        producer's TODO responsibility/public_api placeholders are explicitly
+        blocked by the TODO-aware gate. This is the derive+scaffold contract: the
+        missing-artifact gap is closed; only the decisions remain, and TODO
+        placeholders must never pass implementation authorization.
         """
         ns = _load_gate_helpers()
         root = self.fixture.root
@@ -1301,13 +1302,13 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         _run_cli("--confirm", env_root=root)
 
         # After producing: the eight artifacts exist + parse, so the gate advances
-        # past component_selection (empty -> no high-risk block) and past
-        # architecture_constraints (TODO responsibility is non-empty), and fails at
-        # state_ownership because the derived states have no owner (human decision).
+        # past component_selection (empty -> no high-risk block) and now fails at
+        # architecture_constraints because TODO responsibility/public_api placeholders
+        # are blocked (not merely presence-checked).
         r2 = ns["_pomaster_eval_frontend_planner_gate"](root, task_dir)
         self.assertFalse(r2["passed"], r2)
-        self.assertEqual(r2["failed_check"], "state_ownership")
-        self.assertIn("missing owner", r2["reason"])
+        self.assertEqual(r2["failed_check"], "architecture_constraints")
+        self.assertIn("TODO", r2["reason"])
 
     def test_closed_loop_passes_when_decisions_filled(self) -> None:
         """Once the human fills the decision fields, the gate fully passes."""

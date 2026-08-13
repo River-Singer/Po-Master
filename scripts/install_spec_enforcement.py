@@ -827,17 +827,18 @@ def _pomaster_eval_frontend_planner_gate(repo_root, task_dir):
             _lname = _lyr.get("layer") or "?"
             _resp = _lyr.get("responsibility")
             _pub = _lyr.get("public_api")
-            _resp_ok = isinstance(_resp, str) and _resp.strip()
-            _pub_ok = isinstance(_pub, str) and _pub.strip()
+            # producer 会写入 TODO 占位作为 helpful 提示；门禁负责「填满才放行」。
+            _resp_ok = isinstance(_resp, str) and _resp.strip() and not _resp.startswith("TODO:")
+            _pub_ok = isinstance(_pub, str) and _pub.strip() and not _pub.startswith("TODO:")
             if not _resp_ok or not _pub_ok:
                 bad_layers.append(str(_lname))
     if bad_layers:
         result["passed"] = False
         result["failed_check"] = "architecture_constraints"
         result["reason"] = (
-            "架构层缺 responsibility/public_api / architecture layer(s) missing "
-            "responsibility or public_api: " + ", ".join(bad_layers) + ". "
-            "每层必须声明唯一职责与 Public API，否则视为目录漂移 (log-2 §2)。"
+            "架构层缺 responsibility/public_api（或为 TODO 占位）/ architecture "
+            "layer(s) missing non-TODO responsibility or public_api: " + ", ".join(bad_layers) + ". "
+            "每层必须声明唯一职责与 Public API 并替换所有 TODO 占位，否则视为目录漂移 (log-2 §2)。"
             " 更新 outputs/frontend/10_planned/architecture-constraints.yaml 后重试。"
         )
         return result
@@ -873,7 +874,8 @@ def _pomaster_eval_frontend_planner_gate(repo_root, task_dir):
                 continue
             _sid = _st.get("state_id") or "?"
             _owner = _st.get("owner")
-            if not (isinstance(_owner, str) and _owner.strip()):
+            # producer 会写入 TODO 占位作为 helpful 提示；门禁负责「填满才放行」。
+            if not (isinstance(_owner, str) and _owner.strip() and not _owner.startswith("TODO:")):
                 missing_owner.append(str(_sid))
             else:
                 if _owner in _owners:
@@ -885,12 +887,12 @@ def _pomaster_eval_frontend_planner_gate(repo_root, task_dir):
         result["failed_check"] = "state_ownership"
         _parts = []
         if missing_owner:
-            _parts.append("缺 owner / missing owner: " + ", ".join(missing_owner))
+            _parts.append("缺 owner（或为 TODO 占位）/ missing owner: " + ", ".join(missing_owner))
         if dup_owners:
             _parts.append("owner 非唯一 / non-unique owner: " + ", ".join(sorted(set(dup_owners))))
         result["reason"] = (
             "状态归属不满足 / state ownership violation: " + "; ".join(_parts) + ". "
-            "每个状态必须有唯一 owner (log-2 §4 + 协议 18)，多状态共享同一 owner 或缺 owner 即为归属漂移。"
+            "每个状态必须有唯一非 TODO 的 owner (log-2 §4 + 协议 18)，多状态共享同一 owner 或缺 owner/TODO 占位即为归属漂移。"
             " 更新 outputs/frontend/10_planned/state-ownership-matrix.yaml 后重试。"
         )
         return result
@@ -928,13 +930,14 @@ def _pomaster_eval_frontend_planner_gate(repo_root, task_dir):
             _adir = _lib.get("adapter_dir")
             if not (isinstance(_direct, str) and _direct.lower() == "forbidden"):
                 bad_vendors.append(str(_lname) + "(direct_usage=" + str(_direct) + ")")
-            elif not (isinstance(_adir, str) and _adir.strip()):
-                bad_vendors.append(str(_lname) + "(missing adapter_dir)")
+            # producer 会写入 TODO 占位作为 helpful 提示；门禁负责「填满才放行」。
+            elif not (isinstance(_adir, str) and _adir.strip() and not _adir.startswith("TODO:")):
+                bad_vendors.append(str(_lname) + "(missing adapter_dir or TODO)")
     if bad_vendors:
         result["passed"] = False
         result["failed_check"] = "vendor_adapter"
         result["reason"] = (
-            "第三方库未禁直用或缺适配目录 / vendor library allows direct usage or "
+            "第三方库未禁直用或缺适配目录（或为 TODO 占位）/ vendor library allows direct usage or "
             "missing adapter_dir: " + ", ".join(bad_vendors) + ". "
             "业务页面禁止直接 import 第三方库，仅唯一 adapter_dir 可 import (log-1 Q1 + log-2 §10)。"
             " 更新 outputs/frontend/10_planned/vendor-adapter-registry.yaml 后重试。"
@@ -975,14 +978,16 @@ def _pomaster_eval_frontend_planner_gate(repo_root, task_dir):
             continue
         _code = _m.get("error_code")
         _state = _m.get("ui_state")
-        if not (isinstance(_code, str) and _code.strip()) or not (isinstance(_state, str) and _state.strip()):
+        # producer 会写入 TODO 占位作为 helpful 提示；门禁负责「填满才放行」。
+        if not (isinstance(_code, str) and _code.strip() and not _code.startswith("TODO:")) or not (isinstance(_state, str) and _state.strip() and not _state.startswith("TODO:")):
             bad_mappings.append(str(_code) + "->" + str(_state))
     if bad_mappings:
         result["passed"] = False
         result["failed_check"] = "api_error_mapping"
         result["reason"] = (
-            "错误码映射缺 error_code 或 ui_state / api-error-mapping entries missing "
-            "error_code or ui_state: " + ", ".join(bad_mappings) + "."
+            "错误码映射缺 error_code 或 ui_state（或为 TODO 占位）/ api-error-mapping entries missing "
+            "non-TODO error_code or ui_state: " + ", ".join(bad_mappings) + ". "
+            "至少维护一个非 TODO 占位的错误码到 UI 状态映射 (protocol 07 row 11)，填满后再 authorize。"
         )
         return result
     # mock_contract check: fail-closed; every frontend task MUST maintain a
@@ -1023,21 +1028,22 @@ def _pomaster_eval_frontend_planner_gate(repo_root, task_dir):
         _sid = _s.get("scenario_id")
         _cv = _s.get("contract_version")
         _status = _s.get("status")
-        if not (isinstance(_endpoint, str) and _endpoint.strip()):
-            bad_scenarios.append("missing endpoint")
-        elif not (isinstance(_sid, str) and _sid.strip()):
-            bad_scenarios.append(str(_endpoint) + "=missing scenario_id")
-        elif not (isinstance(_cv, str) and _cv.strip()):
-            bad_scenarios.append(str(_endpoint) + "=" + str(_sid) + "=missing contract_version")
-        elif not (isinstance(_status, str) and _status.strip()):
-            bad_scenarios.append(str(_endpoint) + "=" + str(_sid) + "=missing status")
+        # producer 会写入 TODO 占位作为 helpful 提示；门禁负责「填满才放行」。
+        if not (isinstance(_endpoint, str) and _endpoint.strip() and not _endpoint.startswith("TODO:")):
+            bad_scenarios.append("missing or TODO endpoint")
+        elif not (isinstance(_sid, str) and _sid.strip() and not _sid.startswith("TODO:")):
+            bad_scenarios.append(str(_endpoint) + "=missing or TODO scenario_id")
+        elif not (isinstance(_cv, str) and _cv.strip() and not _cv.startswith("TODO:")):
+            bad_scenarios.append(str(_endpoint) + "=" + str(_sid) + "=missing or TODO contract_version")
+        elif not (isinstance(_status, str) and _status.strip() and not _status.startswith("TODO:")):
+            bad_scenarios.append(str(_endpoint) + "=" + str(_sid) + "=missing or TODO status")
     if bad_scenarios:
         result["passed"] = False
         result["failed_check"] = "mock_contract"
         result["reason"] = (
-            "Mock 契约场景不完整 / mock-contract scenarios incomplete: "
-            + ", ".join(bad_scenarios) + ". 每个场景必须有 endpoint、scenario_id、"
-            "contract_version 和 status。"
+            "Mock 契约场景不完整（含 TODO 占位）/ mock-contract scenarios incomplete: "
+            + ", ".join(bad_scenarios) + ". 每个场景必须有非 TODO 的 endpoint、scenario_id、"
+            "contract_version 和 status，填满后再 authorize。"
         )
         return result
     # formatter_registry check: fail-closed; every frontend task MUST declare a

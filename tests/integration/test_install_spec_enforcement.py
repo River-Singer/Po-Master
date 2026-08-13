@@ -1832,6 +1832,20 @@ class PlannerGateEvalTests(unittest.TestCase):
         self.assertEqual(r["failed_check"], "architecture_constraints")
         self.assertIn("shared/ui", r["reason"])
 
+    def test_architecture_blocks_when_responsibility_is_todo(self) -> None:
+        # 回归：producer 的 TODO 脚手架不能冒充已完成而通过实现授权门禁。
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        self._write_lifecycle(p2_state="passed")
+        self._write_register()
+        self._write_architecture([
+            {"layer": "shared/ui", "responsibility": "TODO: declare this layer's responsibility",
+             "public_api": "@/shared/ui"},
+        ])
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertFalse(r["passed"])
+        self.assertEqual(r["failed_check"], "architecture_constraints")
+        self.assertIn("TODO", r["reason"])
+
     def test_architecture_passes_when_layers_complete(self) -> None:
         self._write_task(["master:x-protocol"], gate_status="passed")
         self._write_lifecycle(p2_state="passed")
@@ -1877,6 +1891,19 @@ class PlannerGateEvalTests(unittest.TestCase):
         self.assertFalse(r["passed"])
         self.assertEqual(r["failed_check"], "state_ownership")
         self.assertIn("ui.active-tab", r["reason"])
+
+    def test_state_ownership_blocks_when_owner_is_todo(self) -> None:
+        # 回归：producer 的 TODO 占位 owner 不能冒充已完成而通过实现授权门禁。
+        self._write_task(["master:x-protocol"], gate_status="passed")
+        self._write_lifecycle(p2_state="passed")
+        self._write_register()
+        self._write_state_ownership([
+            {"state_id": "buc.server", "category": "server", "owner": "TODO: assign owner"},
+        ])
+        r = self.ns["_pomaster_eval_frontend_planner_gate"](self.root, self.task_dir)
+        self.assertFalse(r["passed"])
+        self.assertEqual(r["failed_check"], "state_ownership")
+        self.assertIn("TODO", r["reason"])
 
     def test_state_ownership_blocks_when_owner_non_unique(self) -> None:
         self._write_task(["master:x-protocol"], gate_status="passed")
