@@ -1003,7 +1003,7 @@ class PoMasterCloseoutSequenceTests(unittest.TestCase):
             "frontend UI content truth scan is not verified and complete",
             value["message"],
         )
-        self.assertEqual("facts_sha256", value["hash_type"])
+        self.assertEqual(None, value["hash_type"])
         self.assertEqual(
             "outputs/frontend/20_verified/07_ui-content-truth-map.yaml",
             value["conflict_object"],

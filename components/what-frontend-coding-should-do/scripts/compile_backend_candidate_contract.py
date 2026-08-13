@@ -56,18 +56,18 @@ def stable_id(value: Any, location: str) -> str:
     return value
 
 
-def id_list(value: Any, location: str, *, required: bool = False) -> list[str]:
-    if not isinstance(value, list) or (required and not value):
-        raise ContractError(f"{location} 必须是{'非空' if required else ''}稳定 ID 列表")
+def id_list(value: Any, location: str, *, allow_empty: bool = False) -> list[str]:
+    if not isinstance(value, list) or (not allow_empty and not value):
+        raise ContractError(f"{location} 必须是{'' if allow_empty else '非空'}稳定 ID 列表")
     result = [stable_id(item, f"{location}[{index}]") for index, item in enumerate(value)]
     if len(result) != len(set(result)):
         raise ContractError(f"{location} 含重复 ID")
     return sorted(result)
 
 
-def records(value: Any, location: str, *, required: bool = False) -> list[dict[str, Any]]:
-    if not isinstance(value, list) or (required and not value):
-        raise ContractError(f"{location} 必须是{'非空' if required else ''}对象列表")
+def records(value: Any, location: str, *, allow_empty: bool = False) -> list[dict[str, Any]]:
+    if not isinstance(value, list) or (not allow_empty and not value):
+        raise ContractError(f"{location} 必须是{'' if allow_empty else '非空'}对象列表")
     result: list[dict[str, Any]] = []
     for index, item in enumerate(value):
         if not isinstance(item, dict):
@@ -107,7 +107,7 @@ def validate_schema(schema: Any, location: str) -> dict[str, Any]:
         raise ContractError(f"{location} 必须是 schema 对象")
     result = deepcopy(schema)
     stable_id(result.get("id"), f"{location}.id")
-    fields = records(result.get("fields"), f"{location}.fields")
+    fields = records(result.get("fields"), f"{location}.fields", allow_empty=True)
     for field in fields:
         field_location = f"{location}.fields[{field['id']}]"
         for key in ("name", "semantic", "type"):
@@ -140,8 +140,8 @@ def compile_contract(document: dict[str, Any]) -> dict[str, Any]:
     if not SHA256_RE.fullmatch(str(document.get("blueprint_sha256", ""))):
         raise ContractError("blueprint_sha256 必须是 64 位小写 SHA-256")
 
-    capabilities = records(document.get("capabilities"), "capabilities", required=True)
-    operations = records(document.get("operations"), "operations", required=True)
+    capabilities = records(document.get("capabilities"), "capabilities")
+    operations = records(document.get("operations"), "operations")
     capability_ids = {item["id"] for item in capabilities}
     operation_ids = {item["id"] for item in operations}
 
@@ -150,8 +150,8 @@ def compile_contract(document: dict[str, Any]) -> dict[str, Any]:
         validate_authority(capability, location)
         require_text(capability, "summary", location)
         for key in ("business_task_ids", "page_scene_ids", "frontend_state_ids", "acceptance_scene_ids"):
-            capability[key] = id_list(capability.get(key), f"{location}.{key}", required=True)
-        capability["operation_ids"] = id_list(capability.get("operation_ids"), f"{location}.operation_ids", required=True)
+            capability[key] = id_list(capability.get(key), f"{location}.{key}")
+        capability["operation_ids"] = id_list(capability.get("operation_ids"), f"{location}.operation_ids")
         unknown = sorted(set(capability["operation_ids"]) - operation_ids)
         if unknown:
             raise ContractError(f"{location}.operation_ids 引用未知 operation：{', '.join(unknown)}")
@@ -167,13 +167,13 @@ def compile_contract(document: dict[str, Any]) -> dict[str, Any]:
         path = require_text(operation, "path", location)
         if not path.startswith("/"):
             raise ContractError(f"{location}.path 必须是相对服务根的 / 路径")
-        operation["capability_ids"] = id_list(operation.get("capability_ids"), f"{location}.capability_ids", required=True)
+        operation["capability_ids"] = id_list(operation.get("capability_ids"), f"{location}.capability_ids")
         unknown = sorted(set(operation["capability_ids"]) - capability_ids)
         if unknown:
             raise ContractError(f"{location}.capability_ids 引用未知 capability：{', '.join(unknown)}")
         operation["request_schema"] = validate_schema(operation.get("request_schema"), f"{location}.request_schema")
         operation["response_schema"] = validate_schema(operation.get("response_schema"), f"{location}.response_schema")
-        enums = records(operation.get("enums"), f"{location}.enums")
+        enums = records(operation.get("enums"), f"{location}.enums", allow_empty=True)
         enum_ids = {item["id"] for item in enums}
         for enum in enums:
             if not isinstance(enum.get("values"), list) or not enum["values"] or not all(isinstance(v, str) and v for v in enum["values"]):
@@ -184,7 +184,7 @@ def compile_contract(document: dict[str, Any]) -> dict[str, Any]:
                 if field.get("enum_ref") and field["enum_ref"] not in enum_ids:
                     raise ContractError(f"{location}.{schema_key} 引用未知 enum：{field['enum_ref']}")
         operation["enums"] = enums
-        errors = records(operation.get("errors"), f"{location}.errors", required=True)
+        errors = records(operation.get("errors"), f"{location}.errors")
         for error in errors:
             error_location = f"{location}.errors[{error['id']}]"
             for key in ("code", "meaning", "frontend_recovery"):
@@ -211,7 +211,7 @@ def compile_contract(document: dict[str, Any]) -> dict[str, Any]:
         examples = operation.get("examples")
         if not isinstance(examples, dict) or not all(key in examples for key in ("request", "response", "error")):
             raise ContractError(f"{location}.examples 必须包含 request/response/error")
-        scenes = records(operation.get("contract_acceptance_scenes"), f"{location}.contract_acceptance_scenes", required=True)
+        scenes = records(operation.get("contract_acceptance_scenes"), f"{location}.contract_acceptance_scenes")
         for scene in scenes:
             for key in ("given", "when", "then"):
                 require_text(scene, key, f"{location}.contract_acceptance_scenes[{scene['id']}]")

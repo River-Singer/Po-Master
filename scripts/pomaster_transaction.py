@@ -50,7 +50,7 @@ class MaintenanceError(TransactionError):
         code: str,
         message: str,
         *,
-        hash_type: str,
+        hash_type: str | None,
         conflict_object: str,
         expected: str | None,
         actual: str | None,
@@ -114,7 +114,7 @@ def build_maintenance_event(
         raise MaintenanceError(
             "MAINTAIN_TAKEOVER_REQUIRED",
             "maintenance actor and reason must be explicit",
-            hash_type="provenance_sha256",
+            hash_type=None,
             conflict_object=subject_id,
             expected="non-empty actor and reason",
             actual=None,
@@ -127,7 +127,7 @@ def build_maintenance_event(
         raise MaintenanceError(
             "MAINTAIN_EVIDENCE_DRIFT",
             "maintenance time must be a timezone-aware ISO-8601 value",
-            hash_type="provenance_sha256",
+            hash_type=None,
             conflict_object=subject_id,
             expected="timezone-aware ISO-8601 maintained_at",
             actual=str(maintained_at),
@@ -138,7 +138,7 @@ def build_maintenance_event(
         raise MaintenanceError(
             "MAINTAIN_EVIDENCE_DRIFT",
             "maintenance time must include a timezone",
-            hash_type="provenance_sha256",
+            hash_type=None,
             conflict_object=subject_id,
             expected="timezone-aware ISO-8601 maintained_at",
             actual=maintained_at,
@@ -185,7 +185,7 @@ def verify_event_chain_tip(
         raise MaintenanceError(
             "MAINTAIN_EVIDENCE_DRIFT",
             "maintenance event chain tip is missing",
-            hash_type="event_sha256",
+            hash_type=None,
             conflict_object=relative,
             expected=latest_event_id,
             actual=None,
@@ -199,7 +199,7 @@ def verify_event_chain_tip(
         raise MaintenanceError(
             "MAINTAIN_EVIDENCE_DRIFT",
             f"maintenance event chain tip is unreadable: {exc}",
-            hash_type="event_sha256",
+            hash_type=None,
             conflict_object=relative,
             expected=latest_event_id,
             actual=None,
@@ -210,7 +210,7 @@ def verify_event_chain_tip(
         raise MaintenanceError(
             "MAINTAIN_EVENT_COLLISION",
             "maintenance event path and payload identity differ",
-            hash_type="event_sha256",
+            hash_type=None,
             conflict_object=relative,
             expected=latest_event_id,
             actual=str(value.get("event_id")) if isinstance(value, dict) else None,
@@ -287,7 +287,7 @@ def verify_event_chain(
             raise MaintenanceError(
                 "MAINTAIN_EVENT_COLLISION",
                 "maintenance event chain contains a cycle",
-                hash_type="event_sha256",
+                hash_type=None,
                 conflict_object=event_root,
                 expected="acyclic previous_event_id chain",
                 actual=current_id,
@@ -311,7 +311,7 @@ def verify_event_chain(
             raise MaintenanceError(
                 "MAINTAIN_EVENT_COLLISION",
                 "maintenance event predecessor has a different owner or subject",
-                hash_type="event_sha256",
+                hash_type=None,
                 conflict_object=f"{event_root}/{current_id}.yaml",
                 expected=str(expected_owner),
                 actual=str(owner),
@@ -328,7 +328,7 @@ def verify_event_chain(
                 raise MaintenanceError(
                     "MAINTAIN_EVIDENCE_DRIFT",
                     "immutable maintenance event receipt is missing",
-                    hash_type="event_receipt_sha256",
+                    hash_type=None,
                     conflict_object=receipt_relative,
                     expected=current_id,
                     actual=None,
@@ -342,7 +342,7 @@ def verify_event_chain(
                 raise MaintenanceError(
                     "MAINTAIN_EVIDENCE_DRIFT",
                     "immutable maintenance event receipt is unreadable",
-                    hash_type="event_receipt_sha256",
+                    hash_type=None,
                     conflict_object=receipt_relative,
                     expected=current_id,
                     actual=str(exc),
@@ -385,7 +385,7 @@ def verify_event_chain(
             raise MaintenanceError(
                 "MAINTAIN_EVENT_COLLISION",
                 "maintenance event predecessor identity is invalid",
-                hash_type="event_sha256",
+                hash_type=None,
                 conflict_object=f"{event_root}/{current_id}.yaml",
                 expected="event id or null",
                 actual=str(previous),
@@ -415,7 +415,7 @@ def classify_maintenance_admission(
         raise MaintenanceError(
             "MAINTAIN_TAKEOVER_REQUIRED",
             "prior maintenance event has no trusted after-state",
-            hash_type="event_sha256",
+            hash_type=None,
             conflict_object=subject_id,
             expected="trusted layered after-state",
             actual=None,

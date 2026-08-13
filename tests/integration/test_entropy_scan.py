@@ -217,6 +217,42 @@ class EntropyScanCLITests(unittest.TestCase):
         report = (dirs[0] / "report.md").read_text(encoding="utf-8")
         self.assertIn("GOVERNANCE_HEALTHY", report)
 
+    # --- verdict honesty (P-5) ---------------------------------------------
+
+    def test_all_skipped_does_not_claim_healthy(self) -> None:
+        # Every enabled metric is a governance-doc placeholder whose file is
+        # absent, so nothing is actually evaluated. The verdict must not claim
+        # health — but per the hybrid posture it also does not hard-block.
+        self.fixture.write_baseline(enabled=[
+            "unconfirmed_mock_fields",
+            "unexpired_exceptions",
+            "dead_references",
+            "duplicate_query_keys",
+        ])
+        result = _run_cli("--confirm", env_root=self.fixture.root)
+        self.assertEqual(result.returncode, 0, result.stderr)  # reported, not blocked
+        payload = json.loads(result.stdout)
+        self.assertFalse(payload["degraded"])
+        self.assertEqual(payload["verdict"], "GOVERNANCE_NOT_EVALUATED")
+        self.assertEqual(payload["coverage"]["evaluated"], 0)
+        dirs = self.fixture.invocation_dirs()
+        report = (dirs[0] / "report.md").read_text(encoding="utf-8")
+        self.assertIn("GOVERNANCE_NOT_EVALUATED", report)
+        self.assertNotIn("## 总体判定: GOVERNANCE_HEALTHY", report)
+
+    def test_enabled_subset_keeps_coverage_honest(self) -> None:
+        # Enabling a single metric must surface as low coverage, not full health:
+        # the denominator is the fixed default set, not the shrunken subset.
+        self.fixture.write_baseline(enabled=["hardcoded_colors"], thresholds={"hardcoded_colors": 5})
+        result = _run_cli(env_root=self.fixture.root)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["verdict"], "GOVERNANCE_HEALTHY")
+        self.assertEqual(payload["coverage"]["total"], len(self.module.DEFAULT_ENABLED))
+        self.assertLessEqual(payload["coverage"]["evaluated"], 1)
+        self.assertGreater(payload["coverage"]["not_enabled"], 0)
+        self.assertIn("partial coverage", payload["signal"]["reason"])
+
     # --- metric coverage --------------------------------------------------
 
     def test_unregistered_and_duplicate_semantic_components(self) -> None:

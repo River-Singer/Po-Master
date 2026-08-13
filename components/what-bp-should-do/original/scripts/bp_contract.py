@@ -736,7 +736,7 @@ def _maintenance_error(
     code: str,
     message: str,
     *,
-    hash_type: str,
+    hash_type: str | None,
     conflict_object: str,
     expected: str | None,
     actual: str | None,
@@ -785,7 +785,7 @@ def _current_artifact_state(
             raise _maintenance_error(
                 "MAINTAIN_TAKEOVER_REQUIRED",
                 str(exc) or error_message,
-                hash_type="artifact_sha256",
+                hash_type=None,
                 conflict_object=SUBJECT_ID,
                 expected="canonical bp-owner blueprint and deterministic BP guide",
                 actual=_raw_artifact_bindings(blueprint_payload, guide_payload)["artifact_sha256"],
@@ -814,7 +814,7 @@ def _load_previous_event(root: Path) -> tuple[dict[str, Any] | None, dict[str, A
         raise _maintenance_error(
             "MAINTAIN_TAKEOVER_REQUIRED",
             "singleton BP maintenance receipt is not a trusted compatibility view",
-            hash_type="artifact_sha256",
+            hash_type=None,
             conflict_object=RECEIPT_OUTPUT,
             expected="bp-maintenance-receipt",
             actual=str(receipt.get("document_type")),
@@ -828,7 +828,7 @@ def _load_previous_event(root: Path) -> tuple[dict[str, Any] | None, dict[str, A
         raise _maintenance_error(
             "MAINTAIN_EVENT_COLLISION",
             "singleton BP receipt has an invalid latest event identity",
-            hash_type="event_sha256",
+            hash_type=None,
             conflict_object=RECEIPT_OUTPUT,
             expected="non-empty event ID",
             actual=str(latest_event_id),
@@ -846,7 +846,7 @@ def _load_previous_event(root: Path) -> tuple[dict[str, Any] | None, dict[str, A
         raise _maintenance_error(
             "MAINTAIN_EVENT_COLLISION",
             "singleton BP receipt points at the wrong immutable event path",
-            hash_type="event_sha256",
+            hash_type=None,
             conflict_object=RECEIPT_OUTPUT,
             expected=expected_ref,
             actual=str(receipt.get("event_ref")),
@@ -980,7 +980,7 @@ def plan_bp_maintenance(
             raise _maintenance_error(
                 "MAINTAIN_TAKEOVER_REQUIRED",
                 "prior BP event has no trusted after-state",
-                hash_type="event_sha256",
+                hash_type=None,
                 conflict_object=str(previous_event.get("event_id")),
                 expected="layered after-state",
                 actual=None,

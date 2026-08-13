@@ -2389,7 +2389,7 @@ class PartialContentEvidenceCloseoutGateTests(unittest.TestCase):
         value = error.as_dict()
         self.assertEqual("MAINTAIN_EVIDENCE_DRIFT", value["code"])
         self.assertIn("UI content truth evidence is incomplete", value["message"])
-        self.assertEqual("facts_sha256", value["hash_type"])
+        self.assertEqual(None, value["hash_type"])
         self.assertEqual(
             "outputs/frontend/20_verified/07_ui-content-truth-map.yaml",
             value["conflict_object"],

@@ -142,6 +142,10 @@ def _worst_status(statuses: list[str]) -> str:
         "UNASSESSED", "BLOCKED", "SUPERSEDED", "DEPRECATED", "CONDITIONAL",
         "POC_REQUIRED", "DRAFT", "PROPOSED", "REVIEW_READY", "APPROVED",
     ]
+    if not statuses:
+        # Nothing to assess must report the worst case, never APPROVED — otherwise
+        # an empty dimension list self-certifies as healthy.
+        return "UNASSESSED"
     worst_index = len(order) - 1
     for status in statuses:
         if status in order:
@@ -245,7 +249,8 @@ def _derive_dimension_status(
     if primary_type == "predevelopment-consistency-report":
         dimensions = artifact.get("dimensions") or []
         if not dimensions:
-            return "APPROVED", evidence_refs, []
+            # An empty consistency report cannot vouch for itself.
+            return "UNASSESSED", evidence_refs, ["consistency report 缺少 dimensions"]
         statuses = [d.get("status", "UNASSESSED") for d in dimensions if isinstance(d, dict)]
         worst = _worst_status(statuses)
         if worst != "APPROVED":

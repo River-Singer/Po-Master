@@ -26,8 +26,10 @@ from bp_contract import (  # noqa: E402
     WORKING_FILES,
     ContractError,
     MaintenanceError,
+    _records,
     atomic_write_set,
     compile_blueprint,
+    id_list,
     plan_bp_maintenance,
     validate_blueprint,
     validate_delta,
@@ -742,6 +744,36 @@ class BpMachineContractTests(unittest.TestCase):
             if item["component_id"] == "what-bp-should-do"
         )
         self.assertEqual([MANUAL_OUTPUT], manual_component["reviewed_paths"])
+
+
+class StrictByDefaultContractTests(unittest.TestCase):
+    """Polarity-inversion regression: id_list/_records are strict by default.
+
+    The old ``required: bool = False`` default let a caller accept an empty list
+    by saying nothing — the lazy path.  The default is now ``allow_empty=False``,
+    matching ``frontend_backend_contract.require_id_list/require_records``: omitting
+    the argument must fail closed, and leniency must be declared explicitly.
+    """
+
+    def test_empty_list_rejected_by_default(self) -> None:
+        with self.assertRaises(ContractError):
+            id_list([], "x")
+        with self.assertRaises(ContractError):
+            _records([], "x")
+
+    def test_empty_list_allowed_only_when_explicit(self) -> None:
+        self.assertEqual([], id_list([], "x", allow_empty=True))
+        self.assertEqual([], _records([], "x", allow_empty=True))
+
+    def test_non_list_still_rejected_regardless(self) -> None:
+        with self.assertRaises(ContractError):
+            id_list(None, "x", allow_empty=True)
+        with self.assertRaises(ContractError):
+            _records(None, "x", allow_empty=True)
+
+    def test_valid_lists_unaffected(self) -> None:
+        self.assertEqual(["A-B"], id_list(["A-B"], "x"))
+        self.assertEqual([{"id": "A-B"}], _records([{"id": "A-B"}], "x"))
 
 
 if __name__ == "__main__":

@@ -468,7 +468,7 @@ def _semantic_frontend_artifact_binding(
             raise MaintenanceError(
                 "MAINTAIN_EVIDENCE_DRIFT",
                 "frontend deterministic artifact is unreadable",
-                hash_type="artifact_sha256",
+                hash_type=None,
                 conflict_object=relative,
                 expected="UTF-8 JSON-compatible deterministic artifact bytes",
                 actual=str(exc),
@@ -483,7 +483,7 @@ def _semantic_frontend_artifact_binding(
             raise MaintenanceError(
                 "MAINTAIN_EVIDENCE_DRIFT",
                 "frontend deterministic Markdown artifact is not UTF-8",
-                hash_type="artifact_sha256",
+                hash_type=None,
                 conflict_object=relative,
                 expected="UTF-8 decodable deterministic Markdown artifact bytes",
                 actual=str(exc),
@@ -535,7 +535,7 @@ def _semantic_frontend_fact_binding(
         raise MaintenanceError(
             "MAINTAIN_EVIDENCE_DRIFT",
             "frontend verified fact is not canonical JSON-compatible YAML",
-            hash_type="facts_sha256",
+            hash_type=None,
             conflict_object=relative,
             expected="UTF-8 canonical JSON-compatible verified fact bytes",
             actual=str(exc),
@@ -546,7 +546,7 @@ def _semantic_frontend_fact_binding(
         raise MaintenanceError(
             "MAINTAIN_EVIDENCE_DRIFT",
             "frontend verified fact root must be an object",
-            hash_type="facts_sha256",
+            hash_type=None,
             conflict_object=relative,
             expected="object",
             actual=type(document).__name__,
@@ -585,7 +585,7 @@ def _validate_frontend_fact_documents(
         raise MaintenanceError(
             "MAINTAIN_EVIDENCE_DRIFT",
             "frontend verified sidecar set is incomplete",
-            hash_type="facts_sha256",
+            hash_type=None,
             conflict_object="outputs/frontend/20_verified",
             expected=", ".join(sorted(required)),
             actual=", ".join(missing),
@@ -630,7 +630,7 @@ def _validate_frontend_fact_documents(
             raise MaintenanceError(
                 "MAINTAIN_EVIDENCE_DRIFT",
                 "frontend verified file binding escapes the project root",
-                hash_type="facts_sha256",
+                hash_type=None,
                 conflict_object=relative,
                 expected=expected,
                 actual=None,
@@ -658,7 +658,7 @@ def _validate_frontend_fact_documents(
         raise MaintenanceError(
             "MAINTAIN_EVIDENCE_DRIFT",
             "frontend UI content truth evidence is incomplete",
-            hash_type="facts_sha256",
+            hash_type=None,
             conflict_object="outputs/frontend/20_verified/07_ui-content-truth-map.yaml",
             expected="evidence_state=verified; coverage_state=complete; blockers=0",
             actual=(
@@ -692,7 +692,7 @@ def _frontend_implementation_origin(
         raise MaintenanceError(
             "MAINTAIN_TAKEOVER_REQUIRED",
             "frontend implementation origin is missing or untrusted",
-            hash_type="authority_sha256",
+            hash_type=None,
             conflict_object=LIFECYCLE_PATH,
             expected="authorized implementation origin",
             actual=str(origin_task) if origin_task is not None else None,
@@ -708,7 +708,7 @@ def _frontend_implementation_origin(
         raise MaintenanceError(
             "MAINTAIN_TAKEOVER_REQUIRED",
             "frontend implementation origin receipt path is outside the authority root",
-            hash_type="authority_sha256",
+            hash_type=None,
             conflict_object=actual_ref,
             expected="outputs/frontend/10_planned/authorizations/<task>.p2.yaml",
             actual=actual_ref,
@@ -743,7 +743,7 @@ def _frontend_implementation_origin(
         raise MaintenanceError(
             "MAINTAIN_REBIND_REQUIRED",
             "frontend implementation authority inputs changed after P2 authorization",
-            hash_type="authority_sha256",
+            hash_type=None,
             conflict_object=actual_ref,
             expected=actual_receipt_sha,
             actual=str(exc),
@@ -849,7 +849,7 @@ def _frontend_hash_bundle(
         raise MaintenanceError(
             "MAINTAIN_TAKEOVER_REQUIRED",
             "frontend authority inputs are missing",
-            hash_type="authority_sha256",
+            hash_type=None,
             conflict_object=FRONTEND_SUBJECT_ID,
             expected="verifiable blueprint, planned authority, and implementation origin",
             actual=None,
@@ -868,11 +868,7 @@ def _frontend_hash_bundle(
         raise MaintenanceError(
             "MAINTAIN_EVIDENCE_DRIFT",
             "frontend verified facts or deterministic artifacts are incomplete",
-            hash_type=(
-                "facts_sha256"
-                if not facts or (require_complete and len(facts) != len(facts_paths))
-                else "artifact_sha256"
-            ),
+            hash_type=None,
             conflict_object=FRONTEND_SUBJECT_ID,
             expected="complete 00-07 verified facts and Anatomy/handoff artifacts",
             actual=", ".join(missing_artifacts) if missing_artifacts else str(len(facts)),
@@ -900,7 +896,7 @@ def _load_frontend_event_tip(root: Path) -> tuple[str | None, dict[str, Any] | N
         raise MaintenanceError(
             "MAINTAIN_EVIDENCE_DRIFT",
             "frontend current-state latest_event_id is invalid",
-            hash_type="event_sha256",
+            hash_type=None,
             conflict_object=STATE_PATH,
             expected="string event id or null",
             actual=str(latest),
@@ -1021,7 +1017,7 @@ def _load_project_evidence(root: Path, requested: Path, label: str) -> dict[str,
         raise MaintenanceError(
             "MAINTAIN_EVIDENCE_DRIFT",
             f"{label} must be an existing project-local file",
-            hash_type="facts_sha256",
+            hash_type=None,
             conflict_object=str(requested),
             expected="existing project-local evidence file inside the project root",
             actual=str(exc),
@@ -1034,7 +1030,7 @@ def _load_project_evidence(root: Path, requested: Path, label: str) -> dict[str,
         raise MaintenanceError(
             "MAINTAIN_EVIDENCE_DRIFT",
             f"{label} is unreadable",
-            hash_type="facts_sha256",
+            hash_type=None,
             conflict_object=resolved.relative_to(root).as_posix(),
             expected="UTF-8 canonical JSON-compatible evidence bytes",
             actual=str(exc),
@@ -1045,7 +1041,7 @@ def _load_project_evidence(root: Path, requested: Path, label: str) -> dict[str,
         raise MaintenanceError(
             "MAINTAIN_EVIDENCE_DRIFT",
             f"{label} root must be an object",
-            hash_type="facts_sha256",
+            hash_type=None,
             conflict_object=resolved.relative_to(root).as_posix(),
             expected="object",
             actual=type(value).__name__,
@@ -1120,7 +1116,7 @@ def _reusable_frontend_evidence(
             raise MaintenanceError(
                 "MAINTAIN_EVIDENCE_DRIFT",
                 "previous frontend verification has no reusable verified records",
-                hash_type="facts_sha256",
+                hash_type=None,
                 conflict_object=f"frontend-verification:{category}",
                 expected="at least one verified record",
                 actual=None,
@@ -1134,7 +1130,7 @@ def _reusable_frontend_evidence(
                 raise MaintenanceError(
                     "MAINTAIN_EVIDENCE_DRIFT",
                     "previous frontend verification lacks reusable explicit evidence",
-                    hash_type="facts_sha256",
+                    hash_type=None,
                     conflict_object=identity,
                     expected="verification_snapshot object",
                     actual=type(snapshot).__name__,
@@ -1249,7 +1245,7 @@ def _plan_frontend_flow(root: Path, args: argparse.Namespace, payloads: dict[str
             raise MaintenanceError(
                 "MAINTAIN_EVIDENCE_DRIFT",
                 "frontend UI content truth scan is not verified and complete",
-                hash_type="facts_sha256",
+                hash_type=None,
                 conflict_object=content_relative,
                 expected="evidence_state=verified; blockers=0",
                 # Bounded on purpose (same shape as the sibling site in
@@ -1338,7 +1334,7 @@ def _plan_frontend_flow(root: Path, args: argparse.Namespace, payloads: dict[str
         raise MaintenanceError(
             "MAINTAIN_EVIDENCE_DRIFT",
             "frontend maintenance orchestration failed",
-            hash_type="facts_sha256",
+            hash_type=None,
             conflict_object="what-frontend-coding-should-do",
             expected="complete current Frontend maintenance evidence",
             actual=str(exc),
@@ -1407,7 +1403,7 @@ def _plan_frontend_maintenance_event(
         raise MaintenanceError(
             "MAINTAIN_EVIDENCE_DRIFT",
             "frontend maintenance has no verified event time",
-            hash_type="provenance_sha256",
+            hash_type=None,
             conflict_object="outputs/frontend/20_verified/00_verification-snapshot.yaml",
             expected="timezone-aware verified_at or --maintained-at",
             actual=str(maintained_at),
@@ -1423,7 +1419,7 @@ def _plan_frontend_maintenance_event(
         raise MaintenanceError(
             "MAINTAIN_EVIDENCE_DRIFT",
             "frontend maintenance time is not valid ISO-8601",
-            hash_type="provenance_sha256",
+            hash_type=None,
             conflict_object="pomaster-delivery-current-state",
             expected="timezone-aware ISO-8601 maintained_at",
             actual=maintained_at,
@@ -1434,7 +1430,7 @@ def _plan_frontend_maintenance_event(
         raise MaintenanceError(
             "MAINTAIN_EVIDENCE_DRIFT",
             "frontend maintenance time must include a timezone",
-            hash_type="provenance_sha256",
+            hash_type=None,
             conflict_object="pomaster-delivery-current-state",
             expected="timezone-aware ISO-8601 maintained_at",
             actual=maintained_at,
@@ -1700,7 +1696,7 @@ def _plan_root_maintenance_event(
         raise MaintenanceError(
             "MAINTAIN_EVIDENCE_DRIFT",
             "component maintenance receipts failed same-event aggregation",
-            hash_type="event_sha256",
+            hash_type=None,
             conflict_object="pomaster-delivery-current-state",
             expected="five valid component receipts for one task/review",
             actual="; ".join(str(item) for item in aggregation.get("errors", [])),
@@ -1722,7 +1718,7 @@ def _plan_root_maintenance_event(
         raise MaintenanceError(
             "MAINTAIN_EVIDENCE_DRIFT",
             "root maintenance event has no auditable time",
-            hash_type="provenance_sha256",
+            hash_type=None,
             conflict_object="pomaster-delivery-current-state",
             expected="--maintained-at, --reviewed-at, or a timestamped component event",
             actual=str(maintained_at),
@@ -1738,7 +1734,7 @@ def _plan_root_maintenance_event(
         raise MaintenanceError(
             "MAINTAIN_EVIDENCE_DRIFT",
             "root maintenance time is not valid ISO-8601",
-            hash_type="provenance_sha256",
+            hash_type=None,
             conflict_object="pomaster-delivery-current-state",
             expected="timezone-aware ISO-8601 maintained_at",
             actual=maintained_at,
@@ -1749,7 +1745,7 @@ def _plan_root_maintenance_event(
         raise MaintenanceError(
             "MAINTAIN_EVIDENCE_DRIFT",
             "root maintenance time must include a timezone",
-            hash_type="provenance_sha256",
+            hash_type=None,
             conflict_object="pomaster-delivery-current-state",
             expected="timezone-aware ISO-8601 maintained_at",
             actual=maintained_at,

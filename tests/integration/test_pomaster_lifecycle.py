@@ -587,7 +587,7 @@ class MaintenanceErrorContractTests(unittest.TestCase):
         error: object,
         *,
         code: str,
-        hash_type: str,
+        hash_type: str | None,
         conflict_object: str,
     ) -> dict[str, object]:
         self.assertIsInstance(error, self.MaintenanceError)
@@ -609,7 +609,7 @@ class MaintenanceErrorContractTests(unittest.TestCase):
         value = self._assert_contract(
             captured.exception,
             code="MAINTAIN_EVIDENCE_DRIFT",
-            hash_type="artifact_sha256",
+            hash_type=None,
             conflict_object=relative,
         )
         self.assertIn("JSON-compatible", str(value["expected"]))
@@ -624,7 +624,7 @@ class MaintenanceErrorContractTests(unittest.TestCase):
         value = self._assert_contract(
             captured.exception,
             code="MAINTAIN_EVIDENCE_DRIFT",
-            hash_type="artifact_sha256",
+            hash_type=None,
             conflict_object=relative,
         )
         self.assertIn("UTF-8", str(value["expected"]))
@@ -639,7 +639,7 @@ class MaintenanceErrorContractTests(unittest.TestCase):
         value = self._assert_contract(
             captured.exception,
             code="MAINTAIN_EVIDENCE_DRIFT",
-            hash_type="facts_sha256",
+            hash_type=None,
             conflict_object=relative,
         )
         self.assertIn("JSON-compatible", str(value["expected"]))
@@ -654,7 +654,7 @@ class MaintenanceErrorContractTests(unittest.TestCase):
         value = self._assert_contract(
             captured.exception,
             code="MAINTAIN_EVIDENCE_DRIFT",
-            hash_type="facts_sha256",
+            hash_type=None,
             conflict_object=relative,
         )
         # The observed root type is in scope at the raise site, so both sides of
@@ -671,7 +671,7 @@ class MaintenanceErrorContractTests(unittest.TestCase):
         value = self._assert_contract(
             captured.exception,
             code="MAINTAIN_EVIDENCE_DRIFT",
-            hash_type="facts_sha256",
+            hash_type=None,
             conflict_object=str(requested),
         )
         self.assertIn("project-local", str(value["expected"]))
@@ -687,7 +687,7 @@ class MaintenanceErrorContractTests(unittest.TestCase):
         value = self._assert_contract(
             captured.exception,
             code="MAINTAIN_EVIDENCE_DRIFT",
-            hash_type="facts_sha256",
+            hash_type=None,
             conflict_object="frontend-content-evidence.json",
         )
         self.assertIn("JSON-compatible", str(value["expected"]))
@@ -703,7 +703,7 @@ class MaintenanceErrorContractTests(unittest.TestCase):
         value = self._assert_contract(
             captured.exception,
             code="MAINTAIN_EVIDENCE_DRIFT",
-            hash_type="facts_sha256",
+            hash_type=None,
             conflict_object="frontend-content-evidence.json",
         )
         self.assertEqual("object", value["expected"])
@@ -745,7 +745,7 @@ class MaintenanceErrorContractTests(unittest.TestCase):
         value = self._assert_contract(
             captured.exception,
             code="MAINTAIN_EVIDENCE_DRIFT",
-            hash_type="facts_sha256",
+            hash_type=None,
             conflict_object="CODE-APP",
         )
         self.assertEqual("verification_snapshot object", value["expected"])

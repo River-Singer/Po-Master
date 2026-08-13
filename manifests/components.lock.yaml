@@ -1961,10 +1961,10 @@
             "runtime_dependency": true,
             "authority": "package-internal-fork"
           },
-          "source_revision": "maintain-taskid-hash-v3",
+          "source_revision": "sha256-tree:45d10e47c708eb06ed2cf03f23313591e88709c71a84dc9f103933a3fecade7c",
           "file_count": 29,
-          "byte_count": 163732,
-          "tree_sha256": "64281ce274279e662c856d7ee3f5706786388647eab77cd312709fce576d0aed",
+          "byte_count": 165032,
+          "tree_sha256": "45d10e47c708eb06ed2cf03f23313591e88709c71a84dc9f103933a3fecade7c",
           "files": [
             {
               "path": "BACKLOG.md",
@@ -2088,8 +2088,8 @@
             },
             {
               "path": "scripts/bp_contract.py",
-              "sha256": "5c869ed3f61b98eaed04e7050924752c980cd3fa6aa5584a4a040af8579cf7ff",
-              "size": 66366
+              "sha256": "11f35747a175864af11a782ddf08d842b1c84bd997ad01a08f7dc58fc2d4db99",
+              "size": 66317
             },
             {
               "path": "scripts/compile_bp_blueprint.py",
@@ -2108,8 +2108,8 @@
             },
             {
               "path": "tests/test_bp_machine_contract.py",
-              "sha256": "98d67cbd68c9f6f0c36b812499a1620c0146df7ce84f18549c589616a263aeba",
-              "size": 39519
+              "sha256": "d239fb6d9989ce29ab8ea117640b4d85adac458c968b297e30b6311a55f18a22",
+              "size": 40868
             }
           ],
           "ignore_ephemeral": true

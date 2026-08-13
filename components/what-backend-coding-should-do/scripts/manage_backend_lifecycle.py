@@ -793,7 +793,7 @@ def _persisted_backend_event(root: Path) -> dict[str, Any] | None:
         raise MaintenanceError(
             "MAINTAIN_TAKEOVER_REQUIRED",
             "backend current-state has no trusted subject/event identity",
-            hash_type="event_sha256",
+            hash_type=None,
             conflict_object=BACKEND_STATE_PATH,
             expected=BACKEND_SUBJECT_ID,
             actual=str(subject),
@@ -808,7 +808,7 @@ def _persisted_backend_event(root: Path) -> dict[str, Any] | None:
             raise MaintenanceError(
                 "MAINTAIN_EVENT_COLLISION",
                 "backend maintenance event chain contains a cycle",
-                hash_type="event_sha256",
+                hash_type=None,
                 conflict_object=BACKEND_EVENT_ROOT,
                 expected="acyclic previous_event_id chain",
                 actual=current_id,
@@ -829,7 +829,7 @@ def _persisted_backend_event(root: Path) -> dict[str, Any] | None:
             raise MaintenanceError(
                 "MAINTAIN_EVENT_COLLISION",
                 "backend maintenance event has the wrong owner or subject",
-                hash_type="event_sha256",
+                hash_type=None,
                 conflict_object=f"{BACKEND_EVENT_ROOT}/{current_id}.yaml",
                 expected=BACKEND_SUBJECT_ID,
                 actual=str(current.get("subject_id")),
@@ -845,7 +845,7 @@ def _persisted_backend_event(root: Path) -> dict[str, Any] | None:
             raise MaintenanceError(
                 "MAINTAIN_EVIDENCE_DRIFT",
                 "immutable backend event receipt is missing",
-                hash_type="event_sha256",
+                hash_type=None,
                 conflict_object=event_receipt_relative,
                 expected=current_id,
                 actual=None,
@@ -858,7 +858,7 @@ def _persisted_backend_event(root: Path) -> dict[str, Any] | None:
             raise MaintenanceError(
                 "MAINTAIN_EVIDENCE_DRIFT",
                 "immutable backend event receipt is unreadable",
-                hash_type="event_sha256",
+                hash_type=None,
                 conflict_object=event_receipt_relative,
                 expected=current_id,
                 actual=None,
@@ -890,7 +890,7 @@ def _persisted_backend_event(root: Path) -> dict[str, Any] | None:
                 raise MaintenanceError(
                     "MAINTAIN_EVENT_COLLISION",
                     "immutable backend event contains an invalid receiver binding",
-                    hash_type="event_sha256",
+                    hash_type=None,
                     conflict_object=event_relative,
                     expected="receiver path and sha256",
                     actual=str(binding),
@@ -919,7 +919,7 @@ def _persisted_backend_event(root: Path) -> dict[str, Any] | None:
             raise MaintenanceError(
                 "MAINTAIN_EVENT_COLLISION",
                 "backend maintenance event predecessor is invalid",
-                hash_type="event_sha256",
+                hash_type=None,
                 conflict_object=f"{BACKEND_EVENT_ROOT}/{current_id}.yaml",
                 expected="event id or null",
                 actual=str(previous),
@@ -1193,7 +1193,7 @@ def _verified_receipt_markdown(
         raise MaintenanceError(
             "MAINTAIN_EVIDENCE_DRIFT",
             "backend verification snapshot task does not match the current event",
-            hash_type="provenance_sha256",
+            hash_type=None,
             conflict_object="outputs/backend/20_verified/00-verification-snapshot.md",
             expected=task_id,
             actual=scope["Trellis task"],
@@ -1204,7 +1204,7 @@ def _verified_receipt_markdown(
         raise MaintenanceError(
             "MAINTAIN_EVIDENCE_DRIFT",
             "backend verification snapshot review range does not match the current event",
-            hash_type="provenance_sha256",
+            hash_type=None,
             conflict_object="outputs/backend/20_verified/00-verification-snapshot.md",
             expected=review_range,
             actual=scope["review range"],
@@ -1242,7 +1242,7 @@ def _receiver_bindings(root: Path, task_id: str, review_range: str) -> list[dict
             raise MaintenanceError(
                 "MAINTAIN_EVIDENCE_DRIFT",
                 "backend receiver receipt is unreadable",
-                hash_type="facts_sha256",
+                hash_type=None,
                 conflict_object=relative,
                 expected="canonical typed receiver receipt",
                 actual=str(exc),

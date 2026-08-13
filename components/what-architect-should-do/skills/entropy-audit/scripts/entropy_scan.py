@@ -870,29 +870,72 @@ def run_scan(root: Path, baseline: dict[str, Any] | None = None) -> tuple[list[d
     return metrics, directories, thresholds, enabled
 
 
-def _signal(task: str, degraded: bool, exceeded: list[str]) -> GovernanceSignalCommand:
+def _assess(metrics: list[dict[str, Any]]) -> dict[str, Any]:
+    """Derive an honest verdict from per-metric results.
+
+    Coverage is measured against every default metric (``DEFAULT_ENABLED``), not
+    the configured ``enabled`` subset — otherwise shrinking ``enabled`` shrinks the
+    denominator and a near-empty scan still reads as fully green (P-5).
+    """
+    evaluated = [m for m in metrics if not m.get("skipped")]
+    exceeded = [m["name"] for m in evaluated if m.get("exceeded")]
+    total = len(DEFAULT_ENABLED)
+    degraded = bool(exceeded)
     if degraded:
-        reason = "FRONTEND_GOVERNANCE_DEGRADED: " + ",".join(exceeded)
+        verdict = "FRONTEND_GOVERNANCE_DEGRADED"
+    elif not evaluated:
+        # A scan that evaluated nothing must not claim health — that is the lie.
+        verdict = "GOVERNANCE_NOT_EVALUATED"
+    else:
+        verdict = "GOVERNANCE_HEALTHY"
+    return {
+        "degraded": degraded,
+        "exceeded": exceeded,
+        "evaluated": len(evaluated),
+        "skipped": len(metrics) - len(evaluated),
+        "not_enabled": max(0, total - len(metrics)),
+        "total": total,
+        "verdict": verdict,
+    }
+
+
+def _signal(task: str, assessment: dict[str, Any]) -> GovernanceSignalCommand:
+    if assessment["degraded"]:
+        reason = "FRONTEND_GOVERNANCE_DEGRADED: " + ",".join(assessment["exceeded"])
+    elif assessment["verdict"] == "GOVERNANCE_NOT_EVALUATED":
+        reason = f"GOVERNANCE_NOT_EVALUATED: 0/{assessment['total']} metrics evaluated"
+    elif assessment["evaluated"] < assessment["total"]:
+        reason = (
+            "GOVERNANCE_HEALTHY (partial coverage: "
+            f"{assessment['evaluated']}/{assessment['total']} metrics evaluated)"
+        )
     else:
         reason = "GOVERNANCE_HEALTHY"
     return GovernanceSignalCommand(
         task=task,
         signal="governance_degraded",
-        degraded=degraded,
+        degraded=assessment["degraded"],
         reason=reason,
     )
 
 
-def _render_report(metrics: list[dict[str, Any]], degraded: bool, signal_command: str, root: Path) -> str:
+def _render_report(metrics: list[dict[str, Any]], assessment: dict[str, Any], signal_command: str, root: Path) -> str:
     lines: list[str] = []
     lines.append("# 前端熵增审计报告")
     lines.append("")
     lines.append(f"- 项目根: `{root}`")
     lines.append("")
-    if degraded:
-        lines.append("## 总体判定: FRONTEND_GOVERNANCE_DEGRADED")
-    else:
-        lines.append("## 总体判定: GOVERNANCE_HEALTHY")
+    lines.append(f"## 总体判定: {assessment['verdict']}")
+    lines.append("")
+    lines.append(
+        "- 覆盖: "
+        f"{assessment['evaluated']}/{assessment['total']} 指标实际评估，"
+        f"{assessment['skipped']} 跳过，{assessment['not_enabled']} 未启用"
+    )
+    if assessment["verdict"] == "GOVERNANCE_NOT_EVALUATED":
+        lines.append("- 警告: 本次扫描未实际评估任何指标，不能据此认定治理健康")
+    elif assessment["evaluated"] < assessment["total"]:
+        lines.append("- 提示: 仅部分指标被评估，「健康」结论不覆盖未评估/未启用项")
     lines.append("")
     lines.append("## 18 项熵增指标")
     lines.append("")
@@ -934,9 +977,9 @@ def main(argv: list[str] | None = None) -> int:
 
         # Run the scan.
         metrics, directories, thresholds, enabled = run_scan(root)
-        degraded = any(m.get("exceeded") for m in metrics)
-        exceeded = [m["name"] for m in metrics if m.get("exceeded")]
-        signal = _signal(args.task, degraded, exceeded)
+        assessment = _assess(metrics)
+        degraded = assessment["degraded"]
+        signal = _signal(args.task, assessment)
         signal_command = signal.render()
 
         # --init: scaffold/update baseline from current scan values.
@@ -962,10 +1005,17 @@ def main(argv: list[str] | None = None) -> int:
             invocation_dir.mkdir(parents=True, exist_ok=True)
             report_path = invocation_dir / "report.md"
             data_path = invocation_dir / "report-data.json"
-            report_payload = _render_report(metrics, degraded, signal_command, root).encode("utf-8")
+            report_payload = _render_report(metrics, assessment, signal_command, root).encode("utf-8")
             data_payload = json.dumps(
                 {
                     "degraded": degraded,
+                    "verdict": assessment["verdict"],
+                    "coverage": {
+                        "evaluated": assessment["evaluated"],
+                        "skipped": assessment["skipped"],
+                        "not_enabled": assessment["not_enabled"],
+                        "total": assessment["total"],
+                    },
                     "metrics": metrics,
                     "signal_command": signal_command,
                     "signal": signal.as_dict(),
@@ -983,6 +1033,13 @@ def main(argv: list[str] | None = None) -> int:
             "dry_run": not args.confirm,
             "init": args.init,
             "degraded": degraded,
+            "verdict": assessment["verdict"],
+            "coverage": {
+                "evaluated": assessment["evaluated"],
+                "skipped": assessment["skipped"],
+                "not_enabled": assessment["not_enabled"],
+                "total": assessment["total"],
+            },
             "metrics": metrics,
             "signal_command": signal_command,
             "signal": signal.as_dict(),
