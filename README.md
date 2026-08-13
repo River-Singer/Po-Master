@@ -327,7 +327,7 @@ PoMaster 把所有可验证事实写成机器 source（JSON-formed YAML），Mar
 outputs/what-skill-will-output/README.md
 ```
 
-前端 artifact registry 由 `contract-index.json` 与 `document-contracts.json` 闭包，并通过 `components.lock.yaml` 解析唯一 owner；当前精确登记 102 个前端拥有的 document type / machine path（其中包含 frontend-to-backend handoff）。其余 BP、后端、guide、其他 handoff 与 role invocation 由 manifest active roots 纳入统一索引扫描，不伪装成 frontend contract-index 条目。
+前端 artifact registry 由 `contract-index.json` 与 `document-contracts.json` 闭包，并通过 `components.lock.yaml` 解析唯一 owner；当前精确登记 102 个前端拥有的 document type / machine path（其中包含 frontend-to-backend handoff）。其余 BP、后端、guide、其他 handoff 与 role invocation 由 manifest active roots 纳入统一索引扫描，不伪装成 frontend contract-index 条目。注意：102 是 schema 注册口径的结构计数，不是强制口径——schema 注册、实际产出、机器门禁强制是三个有意的嵌套子集（注册最宽、强制最窄），强制集合见各 lane 协议与 planner-gate，不要把注册数读作全量强制。
 
 ---
 
@@ -890,7 +890,7 @@ The complete output document catalog (path / document_type / purpose / structure
 outputs/what-skill-will-output/README.md
 ```
 
-The frontend artifact registry closes `contract-index.json` and `document-contracts.json`, then resolves the unique owner through `components.lock.yaml`; it currently registers exactly 102 frontend-owned document types and machine paths, including the frontend-to-backend handoff rows. Remaining BP, backend, guide, other-handoff, and role-invocation artifacts are discovered from manifest active roots instead of masquerading as frontend registry rows.
+The frontend artifact registry closes `contract-index.json` and `document-contracts.json`, then resolves the unique owner through `components.lock.yaml`; it currently registers exactly 102 frontend-owned document types and machine paths, including the frontend-to-backend handoff rows. Remaining BP, backend, guide, other-handoff, and role-invocation artifacts are discovered from manifest active roots instead of masquerading as frontend registry rows. Note: 102 is a structural schema-registration count, not an enforcement count — schema registration, actual production, and gate enforcement are three deliberately nested subsets (registration widest, enforcement narrowest); for the enforced set, see the per-lane protocols and the planner gate, and do not read the registration count as blanket enforcement.
 
 ---
 
