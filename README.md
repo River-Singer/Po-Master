@@ -350,7 +350,7 @@ outputs/what-skill-will-output/README.md
 
 ### SOP 工作流（从左到右）
 
-下图是前端交付的完整 SOP 工作流：BP 蓝图进入 prepare lane，经一系列编译器派生计划事实源，过 P0/P1/P2 门禁后授权实现，再进 maintain lane 扫描/核对/收尾。**opt-in 门禁**（原型提取 / 交互契约 / 页面级 spec）仅在项目显式启用时 fail-closed，不回溯阻断既有项目。
+下图是前端交付的完整 SOP 工作流：BP 蓝图进入 prepare lane，经一系列编译器派生计划事实源，过 P0/P1/P2 门禁后授权实现，再进 maintain lane 扫描/核对/收尾。**opt-in 门禁**（原型提取 / 交互契约 / 页面级 spec）仅在项目显式启用时 fail-closed，不回溯阻断既有项目。交付校验器（`validate_frontend_delivery.py`）对 opt-in 治理层另设**非阻断可见性通道**：按 lifecycle phase 如实在 `warnings` 里上报「当前阶段应采纳但未采纳」的治理层（不影响 fail/pass 退出码、不可被调用方关闭），让交付时能看出实际采纳了哪些 opt-in 层。
 
 ```mermaid
 flowchart LR
