@@ -332,6 +332,25 @@ class CompileIndexesTests(unittest.TestCase):
         }
         self.assertEqual(first, second)
 
+    def test_default_timestamp_is_stable_across_reruns_when_sources_unchanged(self) -> None:
+        # GAP-POM-002: without POMASTER_INDEX_TIME, the compiler must still reuse
+        # the persisted generated_at and skip writing unchanged files.
+        _run_cli("--task-id", "demo-task", env_root=self.fixture.root)
+        first = {
+            path: (self.fixture.root / path).read_bytes()
+            for path in self.module.OUTPUT_PATHS.values()
+        }
+        mtimes = {path: (self.fixture.root / path).stat().st_mtime_ns for path in self.module.OUTPUT_PATHS.values()}
+
+        _run_cli("--task-id", "demo-task", env_root=self.fixture.root)
+        second = {
+            path: (self.fixture.root / path).read_bytes()
+            for path in self.module.OUTPUT_PATHS.values()
+        }
+        self.assertEqual(first, second)
+        for path in self.module.OUTPUT_PATHS.values():
+            self.assertEqual(mtimes[path], (self.fixture.root / path).stat().st_mtime_ns, f"{path} was rewritten")
+
     def test_compile_all_accepts_persisted_timestamp_for_read_only_freshness(self) -> None:
         compiler = self.module.IndexCompiler(self.fixture.root, task_id="demo-task")
         persisted = "2026-08-01T12:00:00Z"

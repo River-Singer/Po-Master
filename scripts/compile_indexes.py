@@ -145,6 +145,43 @@ def _format_timestamp() -> str:
     return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _source_digest(catalog: SourceCatalog) -> dict[str, Any]:
+    """GAP-POM-002: deterministic digest of the inputs that drive index generation.
+
+    The digest intentionally excludes wall-clock time and task identity so that
+    repeated runs against the same facts can reuse ``generated_at`` and produce
+    byte-identical outputs.
+    """
+    return {
+        "components_lock_sha256": sha256_bytes(
+            canonical(catalog.components_lock) if catalog.components_lock else b""
+        ),
+        "document_contracts_sha256": sha256_bytes(
+            canonical(catalog.document_contracts) if catalog.document_contracts else b""
+        ),
+        "contract_index_sha256": sha256_bytes(
+            canonical(catalog.contract_index) if catalog.contract_index else b""
+        ),
+        "discovered_artifact_count": len(catalog.artifacts),
+        "discovered_task_count": len(catalog.tasks),
+    }
+
+
+def _resolve_generated_at(project_root: Path, catalog: SourceCatalog) -> str | None:
+    """Reuse the persisted timestamp when authoritative sources have not changed."""
+    path = project_root / OUTPUT_PATHS["task_manifest"]
+    existing = _load_yaml_or_json(path)
+    if not isinstance(existing, dict):
+        return None
+    current_digest = _source_digest(catalog)
+    if existing.get("source_digest") != current_digest:
+        return None
+    generated_at = existing.get("generated_at")
+    if isinstance(generated_at, str) and generated_at:
+        return generated_at
+    return None
+
+
 def _index_link(project_relative_path: str) -> str:
     """Return a Markdown target relative to an index stored in ``outputs/``."""
 
@@ -1077,19 +1114,7 @@ class TaskContextManifestBuilder:
             },
             "artifact_profile": _artifact_profile(ctx),
             "role_invocations": _role_invocations(ctx),
-            "source_digest": {
-                "components_lock_sha256": sha256_bytes(
-                    canonical(ctx.catalog.components_lock) if ctx.catalog.components_lock else b""
-                ),
-                "document_contracts_sha256": sha256_bytes(
-                    canonical(ctx.catalog.document_contracts) if ctx.catalog.document_contracts else b""
-                ),
-                "contract_index_sha256": sha256_bytes(
-                    canonical(ctx.catalog.contract_index) if ctx.catalog.contract_index else b""
-                ),
-                "discovered_artifact_count": len(ctx.catalog.artifacts),
-                "discovered_task_count": len(ctx.catalog.tasks),
-            },
+            "source_digest": _source_digest(ctx.catalog),
         }
 
 
@@ -1307,7 +1332,9 @@ class IndexCompiler:
 
     def compile_all(self, generated_at: str | None = None) -> dict[str, bytes]:
         self._preflight()
-        generated_at = generated_at or _format_timestamp()
+        # GAP-POM-002: when facts are unchanged, reuse the persisted timestamp so
+        # repeated dry-runs/confirmations produce byte-identical outputs.
+        generated_at = generated_at or _resolve_generated_at(self.project_root, self.catalog) or _format_timestamp()
         ctx = IndexContext(
             catalog=self.catalog,
             task_id=self.task_id,
@@ -1355,6 +1382,8 @@ class IndexCompiler:
         for relative, payload in payloads.items():
             path = self.project_root / relative
             path.parent.mkdir(parents=True, exist_ok=True)
+            if path.is_file() and path.read_bytes() == payload:
+                continue
             path.write_bytes(payload)
             written[relative] = path
         return written
