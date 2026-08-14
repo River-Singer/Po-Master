@@ -2194,6 +2194,7 @@
       "required_paths": [
         "schema_version",
         "document_type",
+        "blueprint_sha256",
         "dimensions"
       ],
       "enum_paths": {

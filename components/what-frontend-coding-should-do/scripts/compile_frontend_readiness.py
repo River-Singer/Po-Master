@@ -137,6 +137,63 @@ def _find_artifact(root: Path, document_types: list[str]) -> dict[str, Any] | No
     return None
 
 
+def _normalize_status(status: str) -> str:
+    """Map artifact-specific statuses onto the unified readiness state machine.
+
+    Unknown statuses are treated as DRAFT so they cannot accidentally certify
+    APPROVED.  Explicit BLOCKED/rejected statuses are preserved.
+    """
+    if not isinstance(status, str):
+        return "DRAFT"
+    s = status.strip()
+    if s in {
+        "UNASSESSED", "BLOCKED", "SUPERSEDED", "DEPRECATED", "CONDITIONAL",
+        "POC_REQUIRED", "DRAFT", "PROPOSED", "REVIEW_READY", "APPROVED",
+    }:
+        return s
+    component_map = {
+        "REQUIREMENTS_DEFINED": "DRAFT",
+        "CANDIDATE": "PROPOSED",
+        "POC_PASSED": "REVIEW_READY",
+        "EXPERIMENTAL": "CONDITIONAL",
+    }
+    if s in component_map:
+        return component_map[s]
+    api_map = {
+        "NEEDS_BACKEND_REVIEW": "REVIEW_READY",
+        "ACCEPTED": "APPROVED",
+        "REJECTED": "BLOCKED",
+    }
+    if s in api_map:
+        return api_map[s]
+    decision_map = {
+        "proposed": "PROPOSED",
+        "accepted": "APPROVED",
+        "superseded": "SUPERSEDED",
+        "stale": "DEPRECATED",
+    }
+    if s in decision_map:
+        return decision_map[s]
+    slice_map = {
+        "planned": "DRAFT",
+        "authorized": "APPROVED",
+        "in-progress": "APPROVED",
+        "complete": "APPROVED",
+        "blocked": "BLOCKED",
+    }
+    if s in slice_map:
+        return slice_map[s]
+    page_map = {
+        "CANDIDATE": "PROPOSED",
+        "READY": "APPROVED",
+    }
+    if s in page_map:
+        return page_map[s]
+    if s.lower() == "blocked":
+        return "BLOCKED"
+    return "DRAFT"
+
+
 def _worst_status(statuses: list[str]) -> str:
     order = [
         "UNASSESSED", "BLOCKED", "SUPERSEDED", "DEPRECATED", "CONDITIONAL",
@@ -146,15 +203,38 @@ def _worst_status(statuses: list[str]) -> str:
         # Nothing to assess must report the worst case, never APPROVED — otherwise
         # an empty dimension list self-certifies as healthy.
         return "UNASSESSED"
+    normalized = [_normalize_status(s) for s in statuses]
     worst_index = len(order) - 1
-    for status in statuses:
+    for status in normalized:
         if status in order:
             worst_index = min(worst_index, order.index(status))
     return order[worst_index]
 
 
+def _artifact_statuses(artifact: dict[str, Any], key: str, status_key: str = "status") -> list[str]:
+    """Collect statuses from a list field, skipping malformed items."""
+    items = artifact.get(key) or []
+    return [item[status_key] for item in items if isinstance(item, dict) and isinstance(item.get(status_key), str)]
+
+
+def _check_blueprint_binding(
+    artifact: dict[str, Any],
+    baseline_sha: str | None,
+    blockers: list[str],
+) -> None:
+    """GAP-POM-002: APPROVED/ready must bind to the current blueprint hash."""
+    if baseline_sha is None:
+        return
+    artifact_sha = artifact.get("blueprint_sha256")
+    if artifact_sha != baseline_sha:
+        blockers.append(
+            f"{artifact.get('document_type')} blueprint_sha256 ({artifact_sha}) 与当前 baseline ({baseline_sha}) 不匹配"
+        )
+
+
 def _derive_dimension_status(
     root: Path,
+    baseline_sha: str | None,
     dim_id: str,
     primary_type: str,
     document_types: list[str],
@@ -173,28 +253,47 @@ def _derive_dimension_status(
 
     evidence_refs.append(f"{PLANNED_DIR}/{artifact.get('document_type', primary_type)}.yaml")
     document_type = artifact.get("document_type")
+    _check_blueprint_binding(artifact, baseline_sha, blockers)
 
     if primary_type == "screen-scene-action-denominator" or document_type == "process-task-interface-model":
+        if document_type == "screen-scene-action-denominator":
+            statuses = _artifact_statuses(artifact, "dimensions")
+            worst = _worst_status(statuses)
+            if worst != "APPROVED":
+                blockers.append(f"screen-scene-action-denominator 维度状态为 {worst}")
+            return worst if not blockers else "BLOCKED", evidence_refs, blockers
         tasks = artifact.get("tasks") or []
         pages = artifact.get("pages") or []
         scenes = artifact.get("scenes") or []
         if not tasks or not pages or not scenes:
             return "BLOCKED", evidence_refs, ["process-task-interface 缺少 tasks/pages/scenes"]
-        return "APPROVED", evidence_refs, []
+        page_statuses = _artifact_statuses(artifact, "pages")
+        worst = _worst_status(page_statuses) if page_statuses else "DRAFT"
+        if worst != "APPROVED":
+            blockers.append(f"process-task-interface pages 状态为 {worst}")
+        return worst if not blockers else "BLOCKED", evidence_refs, blockers
 
     if primary_type == "decision-closure-register" or document_type == "engineering-decision-log":
-        decisions = artifact.get("decisions") or []
-        if any(d.get("status") == "proposed" for d in decisions if isinstance(d, dict)):
-            return "PROPOSED", evidence_refs, ["存在未闭合的 proposed 决策"]
-        if any(d.get("status") == "BLOCKED" for d in decisions if isinstance(d, dict)):
-            return "BLOCKED", evidence_refs, ["存在 BLOCKED 决策"]
-        return "APPROVED", evidence_refs, []
+        statuses = _artifact_statuses(artifact, "decisions")
+        worst = _worst_status(statuses)
+        # GAP-POM-002: every decision must be explicitly accepted for APPROVED.
+        if worst == "APPROVED" and any(_normalize_status(s) != "APPROVED" for s in statuses):
+            worst = _worst_status([s for s in statuses if _normalize_status(s) != "APPROVED"])
+        if worst != "APPROVED":
+            blockers.append(f"决策状态为 {worst}")
+        return worst if not blockers else "BLOCKED", evidence_refs, blockers
 
     if primary_type == "screen-scene-registry" or document_type == "uiux-functional-spec":
         contracts = artifact.get("page_contracts") or []
         if not contracts:
             return "BLOCKED", evidence_refs, ["uiux-functional-spec 缺少 page_contracts"]
-        return "APPROVED", evidence_refs, []
+        if document_type == "screen-scene-registry":
+            statuses = _artifact_statuses(artifact, "entries")
+            worst = _worst_status(statuses)
+            if worst != "APPROVED":
+                blockers.append(f"screen-scene-registry 状态为 {worst}")
+            return worst if not blockers else "BLOCKED", evidence_refs, blockers
+        return "APPROVED", evidence_refs, blockers
 
     if primary_type == "component-selection-register":
         selections = artifact.get("component_selections") or []
@@ -204,47 +303,67 @@ def _derive_dimension_status(
             return "BLOCKED", evidence_refs, [f"存在 {len(blocked)} 个未解决的 component gap"]
         if not selections:
             return "UNASSESSED", evidence_refs, ["component-selection-register 为空"]
-        return "APPROVED", evidence_refs, []
+        statuses = _artifact_statuses(artifact, "component_selections")
+        # GAP-POM-002: APPROVED only when every selection is APPROVED or POC_PASSED.
+        worst = _worst_status(statuses)
+        if worst == "APPROVED" and any(_normalize_status(s) not in {"APPROVED", "REVIEW_READY"} for s in statuses):
+            worst = _worst_status([s for s in statuses if _normalize_status(s) not in {"APPROVED", "REVIEW_READY"}])
+        return worst, evidence_refs, blockers
 
     if primary_type == "state-ownership-matrix":
         states = artifact.get("states") or []
         missing = [s.get("state_id", "?") for s in states if isinstance(s, dict) and not (s.get("owner") or "").strip()]
         if missing:
             return "BLOCKED", evidence_refs, [f"state ownership 缺失 owner: {', '.join(missing)}"]
+        if not states:
+            return "UNASSESSED", evidence_refs, ["state-ownership-matrix 为空"]
+        # GAP-POM-002: every state must have a category (not a placeholder record).
+        missing_category = [s.get("state_id", "?") for s in states if isinstance(s, dict) and not s.get("category")]
+        if missing_category:
+            return "BLOCKED", evidence_refs, [f"state ownership 缺失 category: {', '.join(missing_category)}"]
         return "APPROVED", evidence_refs, []
 
     if primary_type == "api-requirement-registry":
         requirements = artifact.get("requirements") or []
         if not requirements:
             return "UNASSESSED", evidence_refs, ["api-requirement-registry 为空"]
-        blocked = [r.get("id", "?") for r in requirements if isinstance(r, dict) and r.get("status") == "BLOCKED"]
-        if blocked:
-            return "BLOCKED", evidence_refs, [f"API requirement 被 BLOCKED: {', '.join(blocked)}"]
-        return "APPROVED", evidence_refs, []
+        statuses = _artifact_statuses(artifact, "requirements")
+        # GAP-POM-002: APPROVED only when every requirement is ACCEPTED.
+        worst = _worst_status(statuses)
+        if worst == "APPROVED" and any(_normalize_status(s) != "APPROVED" for s in statuses):
+            worst = _worst_status([s for s in statuses if _normalize_status(s) != "APPROVED"])
+        return worst, evidence_refs, blockers
 
     if primary_type == "runtime-capability-envelope":
         capabilities = artifact.get("capabilities") or []
         if not capabilities:
             return "UNASSESSED", evidence_refs, ["runtime-capability-envelope 为空"]
-        unsupported = [c.get("id", "?") for c in capabilities if isinstance(c, dict) and c.get("support_level") == "unsupported"]
-        if unsupported:
-            return "BLOCKED", evidence_refs, [f"runtime 不支持: {', '.join(unsupported)}"]
-        return "APPROVED", evidence_refs, []
+        support_levels = [_normalize_status(c.get("support_level", "")) for c in capabilities if isinstance(c, dict)]
+        worst = _worst_status(support_levels)
+        if worst != "APPROVED":
+            blockers.append(f"runtime support_level 状态为 {worst}")
+        return worst if not blockers else "BLOCKED", evidence_refs, blockers
 
     if primary_type == "test-fixture-plan":
         fixtures = artifact.get("fixtures") or []
         if not fixtures:
             return "UNASSESSED", evidence_refs, ["test-fixture-plan 为空"]
-        return "APPROVED", evidence_refs, []
+        statuses = _artifact_statuses(artifact, "fixtures")
+        worst = _worst_status(statuses)
+        if worst != "APPROVED":
+            blockers.append(f"test fixture 状态为 {worst}")
+        return worst if not blockers else "BLOCKED", evidence_refs, blockers
 
-    if primary_type == "frontend-implementation-plan":
+    if primary_type == "implementation-plan" or document_type == "frontend-implementation-plan":
         slices = artifact.get("slices") or []
         if not slices:
             return "BLOCKED", evidence_refs, ["implementation-plan 缺少 slices"]
-        blocked = [s.get("id", "?") for s in slices if isinstance(s, dict) and s.get("status") == "blocked"]
-        if blocked:
-            return "BLOCKED", evidence_refs, [f"implementation slice 被 BLOCKED: {', '.join(blocked)}"]
-        return "APPROVED", evidence_refs, []
+        statuses = _artifact_statuses(artifact, "slices")
+        # GAP-POM-002: APPROVED only when every slice is authorized or complete.
+        worst = _worst_status(statuses)
+        if worst == "APPROVED" and any(_normalize_status(s) not in {"APPROVED"} for s in statuses):
+            worst = _worst_status([s for s in statuses if _normalize_status(s) not in {"APPROVED"}])
+        return worst, evidence_refs, blockers
 
     if primary_type == "predevelopment-consistency-report":
         dimensions = artifact.get("dimensions") or []
@@ -255,24 +374,32 @@ def _derive_dimension_status(
         worst = _worst_status(statuses)
         if worst != "APPROVED":
             blockers.append(f"consistency report 中维度状态为 {worst}")
-        return worst, evidence_refs, blockers
+        return "BLOCKED" if blockers else worst, evidence_refs, blockers
 
     return "APPROVED", evidence_refs, []
 
 
-def compile_readiness_dimensions(root: Path) -> list[dict[str, Any]]:
+def compile_readiness_dimensions(root: Path, baseline_sha: str | None) -> list[dict[str, Any]]:
     """Derive the 10 readiness dimensions from existing 10_planned artifacts.
 
     If an authoritative predevelopment-consistency-report already exists, its
-    dimension statuses are treated as authoritative. This keeps the report
-    idempotent and lets explicitly approved dimensions remain APPROVED.
+    dimension statuses are treated as authoritative only when its blueprint_sha256
+    matches the current baseline. This prevents a stale report from falsely
+    certifying readiness after the blueprint changes.
     """
     existing_report = _load_json(root / PLANNED_DIR / "predevelopment-consistency-report.yaml")
     report_statuses: dict[str, str] = {}
+    stale_report_blocker: str | None = None
     if isinstance(existing_report, dict):
-        for dim in existing_report.get("dimensions", []) or []:
-            if isinstance(dim, dict) and isinstance(dim.get("id"), str):
-                report_statuses[dim["id"]] = dim.get("status", "UNASSESSED")
+        report_sha = existing_report.get("blueprint_sha256")
+        if baseline_sha and report_sha != baseline_sha:
+            stale_report_blocker = (
+                f"已有 readiness report 的 blueprint_sha256 ({report_sha}) 与当前 baseline ({baseline_sha}) 不匹配"
+            )
+        else:
+            for dim in existing_report.get("dimensions", []) or []:
+                if isinstance(dim, dict) and isinstance(dim.get("id"), str):
+                    report_statuses[dim["id"]] = dim.get("status", "UNASSESSED")
 
     dimensions: list[dict[str, Any]] = []
     report_ref = f"{PLANNED_DIR}/predevelopment-consistency-report.yaml"
@@ -282,8 +409,11 @@ def compile_readiness_dimensions(root: Path) -> list[dict[str, Any]]:
             evidence_refs = [report_ref]
             blockers: list[str] = []
             description = f"Dimension {name} taken from authoritative predevelopment-consistency-report"
+            if stale_report_blocker:
+                blockers.append(stale_report_blocker)
+                status = "BLOCKED"
         else:
-            status, evidence_refs, blockers = _derive_dimension_status(root, dim_id, primary_type, document_types)
+            status, evidence_refs, blockers = _derive_dimension_status(root, baseline_sha, dim_id, primary_type, document_types)
             description = f"Dimension {name} derived from {primary_type}"
         dimensions.append({
             "id": dim_id,
@@ -306,7 +436,7 @@ def compile_readiness_report(root: Path) -> dict[str, Any]:
     baseline_sha = _blueprint_sha(root)
     if baseline_sha is None:
         raise ReadinessError("缺少 blueprint-baseline，无法绑定 readiness report")
-    dimensions = compile_readiness_dimensions(root)
+    dimensions = compile_readiness_dimensions(root, baseline_sha)
     statuses = [d["status"] for d in dimensions]
     overall_status = _worst_status(statuses)
     document: dict[str, Any] = {

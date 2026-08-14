@@ -98,34 +98,54 @@ class PredevelopmentReadinessTests(unittest.TestCase):
         self.assertEqual(10, len(document["dimensions"]))
         self.assertEqual("a" * 64, document["blueprint_sha256"])
 
-    def test_compile_readiness_all_approved_when_authoritative_report_complete(self) -> None:
+    def test_draft_api_requirement_prevents_data_api_approved(self) -> None:
+        planned = self.root / "outputs" / "frontend" / "10_planned"
+        self._write(planned / "06_api-requirement-registry.yaml", {
+            "schema_version": 1,
+            "document_type": "api-requirement-registry",
+            "blueprint_sha256": "a" * 64,
+            "requirements": [
+                {"id": "API-1", "type": "query", "status": "DRAFT", "classification": "QUERY"},
+            ],
+        })
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "--project-root", str(self.root)],
+            capture_output=True, text=True, encoding="utf-8", check=False,
+            env=UTF8_ENV,
+        )
+        report = json.loads(result.stdout)
+        self.assertEqual("DRAFT", report["dimensions"]["data_api"])
+
+    def test_stale_authoritative_report_is_rejected(self) -> None:
         self._write(self.root / "outputs" / "frontend" / "10_planned" / "predevelopment-consistency-report.yaml", {
             "schema_version": 1,
             "document_type": "predevelopment-consistency-report",
-            "blueprint_sha256": "a" * 64,
+            "blueprint_sha256": "b" * 64,
             "dimensions": [
-                {"id": "scope", "name": "Scope", "status": "APPROVED", "readiness_state": "APPROVED"},
-                {"id": "decision", "name": "Decision", "status": "APPROVED", "readiness_state": "APPROVED"},
-                {"id": "screen", "name": "Screen", "status": "APPROVED", "readiness_state": "APPROVED"},
-                {"id": "component", "name": "Component", "status": "APPROVED", "readiness_state": "APPROVED"},
-                {"id": "state", "name": "State", "status": "APPROVED", "readiness_state": "APPROVED"},
-                {"id": "data_api", "name": "Data & API", "status": "APPROVED", "readiness_state": "APPROVED"},
-                {"id": "runtime", "name": "Runtime", "status": "APPROVED", "readiness_state": "APPROVED"},
-                {"id": "quality", "name": "Quality", "status": "APPROVED", "readiness_state": "APPROVED"},
-                {"id": "delivery", "name": "Delivery", "status": "APPROVED", "readiness_state": "APPROVED"},
-                {"id": "consistency", "name": "Consistency", "status": "APPROVED", "readiness_state": "APPROVED"},
+                {"id": dim_id, "name": dim_id, "status": "APPROVED", "readiness_state": "APPROVED"}
+                for dim_id in (
+                    "scope", "decision", "screen", "component", "state",
+                    "data_api", "runtime", "quality", "delivery", "consistency",
+                )
             ],
             "overall_status": "APPROVED",
         })
         result = subprocess.run(
-            [sys.executable, str(SCRIPT), "--project-root", str(self.root), "--confirm"],
+            [sys.executable, str(SCRIPT), "--project-root", str(self.root)],
             capture_output=True, text=True, encoding="utf-8", check=False,
             env=UTF8_ENV,
         )
-        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         report = json.loads(result.stdout)
-        self.assertTrue(report["ok"])
-        self.assertEqual("APPROVED", report["overall_status"])
+        self.assertEqual("BLOCKED", report["dimensions"]["consistency"])
+        self.assertTrue(any("blueprint_sha256" in b for b in report["document"]["dimensions"][-1]["blockers"]))
+
+    def test_planned_slice_is_not_delivery_approved(self) -> None:
+        report = json.loads(subprocess.run(
+            [sys.executable, str(SCRIPT), "--project-root", str(self.root)],
+            capture_output=True, text=True, encoding="utf-8", check=False,
+            env=UTF8_ENV,
+        ).stdout)
+        self.assertEqual("DRAFT", report["dimensions"]["delivery"])
 
 
 if __name__ == "__main__":
