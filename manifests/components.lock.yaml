@@ -346,6 +346,7 @@
         "allowed": [
           "bp_contract.py",
           "compile_bp_blueprint.py",
+          "derive_business_readiness.py",
           "emit_bp_approval_receipt.py",
           "emit_bp_maintenance_receipt.py",
           "validate_bp_decision_delta.py"
@@ -353,6 +354,7 @@
         "required": [
           "bp_contract.py",
           "compile_bp_blueprint.py",
+          "derive_business_readiness.py",
           "emit_bp_approval_receipt.py",
           "emit_bp_maintenance_receipt.py",
           "validate_bp_decision_delta.py"
@@ -1967,10 +1969,10 @@
             "runtime_dependency": true,
             "authority": "package-internal-fork"
           },
-          "source_revision": "sha256-tree:6bc9e8f4c3c6ba22d733fb22667e92b104f2b7dc628dc357c6f560e0f2e65336",
-          "file_count": 30,
-          "byte_count": 192178,
-          "tree_sha256": "6bc9e8f4c3c6ba22d733fb22667e92b104f2b7dc628dc357c6f560e0f2e65336",
+          "source_revision": "sha256-tree:5382c3b5d5cb966c702d13daea82c276a2f8929bd8142c6cecf1f4cfdfc9a728",
+          "file_count": 31,
+          "byte_count": 203599,
+          "tree_sha256": "5382c3b5d5cb966c702d13daea82c276a2f8929bd8142c6cecf1f4cfdfc9a728",
           "files": [
             {
               "path": "BACKLOG.md",
@@ -2094,8 +2096,8 @@
             },
             {
               "path": "scripts/bp_contract.py",
-              "sha256": "30b2869fcab5c530254f54e01b6994f628004e69e5eaa8780eb5aabcfd60c85c",
-              "size": 73277
+              "sha256": "20cac246e29025b25f29216ee7dcf4fbc7261e4d6b60f52868def072649e322f",
+              "size": 75651
             },
             {
               "path": "scripts/compile_bp_blueprint.py",
@@ -2103,14 +2105,19 @@
               "size": 1982
             },
             {
-              "path": "scripts/emit_bp_maintenance_receipt.py",
-              "sha256": "84edc42326dff62a3add012c7ebf19795dcc83d834179f65b412137a891abfb2",
-              "size": 3725
+              "path": "scripts/derive_business_readiness.py",
+              "sha256": "a30d15a372a839316a66206416b166fe5d08fe364c2d6d6d2d9cc8afbeec7af2",
+              "size": 9047
             },
             {
               "path": "scripts/emit_bp_approval_receipt.py",
               "sha256": "a5494f77d3449341f60f29661d620bd2ce9a0f956f8826202d8f5e111b9979a3",
               "size": 3081
+            },
+            {
+              "path": "scripts/emit_bp_maintenance_receipt.py",
+              "sha256": "84edc42326dff62a3add012c7ebf19795dcc83d834179f65b412137a891abfb2",
+              "size": 3725
             },
             {
               "path": "scripts/validate_bp_decision_delta.py",

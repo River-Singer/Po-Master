@@ -484,6 +484,41 @@ def validate_semantic(document: dict[str, Any], evidence_ids: set[str]) -> tuple
     return all_ids, sorted(inherited, key=lambda item: item["id"])
 
 
+def validate_gap_conflict_register(document: dict[str, Any]) -> tuple[set[str], set[str]]:
+    """Validate the gap-conflict-register and return (all_ids, resolved_ids).
+
+    GAP-POM-003: resolved gaps must not carry ``blocking: true``. The register
+    uses either ``state`` or ``status`` for lifecycle; ``resolved`` in either
+    field means the gap is closed and must be excluded from readiness derivation.
+    """
+    validate_base(document, "gap-conflict-register", "gap-conflict-register")
+    identities: set[str] = set()
+    resolved: set[str] = set()
+    errors: list[str] = []
+    for field in ("gaps", "conflicts"):
+        for index, item in enumerate(_records(document.get(field), f"gap-conflict-register.{field}")):
+            location = f"gap-conflict-register.{field}[{index}]"
+            identity = stable_id(item.get("id"), f"{location}.id")
+            if identity in identities:
+                errors.append(f"duplicate gap/conflict ID: {identity}")
+                continue
+            identities.add(identity)
+            if field != "gaps":
+                continue
+            state = item.get("state") or item.get("status")
+            blocking = item.get("blocking")
+            if state == "resolved":
+                resolved.add(identity)
+                if blocking is True:
+                    errors.append(
+                        f"{location} ({identity}) is resolved but blocking=true - "
+                        "set blocking=false or remove the resolved marker"
+                    )
+    if errors:
+        raise ContractError(errors)
+    return identities, resolved
+
+
 def validate_simple_register(document: dict[str, Any], document_type: str, fields: Iterable[str]) -> set[str]:
     validate_base(document, document_type, document_type)
     identities: set[str] = set()
@@ -529,16 +564,33 @@ def validate_trace(document: dict[str, Any], known_ids: set[str]) -> None:
             raise ContractError(f"trace.edges[{index}].relation is invalid")
 
 
-def validate_readiness(document: dict[str, Any], scope_ids: set[str]) -> None:
+def validate_readiness(
+    document: dict[str, Any],
+    scope_ids: set[str],
+    resolved_gap_ids: set[str] | None = None,
+) -> None:
     validate_base(document, "business-readiness", "business-readiness")
     scopes = _records(document.get("scopes"), "business-readiness.scopes", required=True)
     seen: set[str] = set()
+    resolved_gap_ids = resolved_gap_ids or set()
     for index, item in enumerate(scopes):
         identity = stable_id(item.get("id"), f"business-readiness.scopes[{index}].id")
         seen.add(identity)
         if item.get("state") not in {"ready", "conditional", "blocked"}:
             raise ContractError(f"business-readiness.scopes[{index}].state is invalid")
-        id_list(item.get("blocker_ids"), f"business-readiness.scopes[{index}].blocker_ids")
+        id_list(item.get("blocker_ids") or [], f"business-readiness.scopes[{index}].blocker_ids")
+        if item.get("advisory_ids") is not None:
+            id_list(item["advisory_ids"], f"business-readiness.scopes[{index}].advisory_ids")
+        # GAP-POM-003 invariant: resolved gaps must not appear in blocker_ids or
+        # advisory_ids (they are closed and must not pollute readiness).
+        for field in ("blocker_ids", "advisory_ids"):
+            ids = item.get(field) or []
+            overlap = sorted(set(ids) & resolved_gap_ids)
+            if overlap:
+                raise ContractError(
+                    f"business-readiness.scopes[{index}].{field} contains resolved gaps: "
+                    + ", ".join(overlap)
+                )
     if seen != scope_ids:
         raise ContractError("business-readiness.scopes must exactly cover background scope_ids")
 
@@ -561,14 +613,14 @@ def compile_blueprint(bundle: dict[str, dict[str, Any]]) -> dict[str, Any]:
     validate_background(bundle["background-card"], evidence_ids)
     claim_ids = validate_claims(bundle["claim-register"], evidence_ids)
     semantic_ids, inherited = validate_semantic(bundle["business-semantic-model"], evidence_ids)
-    gap_ids = validate_simple_register(bundle["gap-conflict-register"], "gap-conflict-register", ("gaps", "conflicts"))
+    gap_ids, resolved_gap_ids = validate_gap_conflict_register(bundle["gap-conflict-register"])
     decision_ids = validate_simple_register(bundle["decision-register"], "decision-register", ("decisions",))
     # Evidence fragments are first-class trace nodes, enabling an explicit
     # evidence -> claim -> semantic chain for graph consumers.
     known_ids = evidence_ids | semantic_ids | claim_ids | gap_ids | decision_ids
     validate_trace(bundle["business-traceability-graph"], known_ids)
     background = bundle["background-card"]
-    validate_readiness(bundle["business-readiness"], set(background["scope_ids"]))
+    validate_readiness(bundle["business-readiness"], set(background["scope_ids"]), resolved_gap_ids)
     source_register = bundle["source-register"]
     evidence = sorted(
         ({**item, "source_id": source["id"]} for source in source_register["sources"] for item in source["evidence"]),
