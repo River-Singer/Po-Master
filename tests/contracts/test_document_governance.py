@@ -44,8 +44,8 @@ class DocumentGovernanceTests(unittest.TestCase):
                 "frontend_protocols": 45,
                 "backend_protocols": 32,
                 "backend_stack_overlays": 14,
-                "frontend_document_types": 102,
-                "frontend_machine_paths": 102,
+                "frontend_document_types": 103,
+                "frontend_machine_paths": 103,
             },
             snapshot,
         )

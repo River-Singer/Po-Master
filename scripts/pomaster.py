@@ -63,6 +63,10 @@ from compile_frontend_page_spec import (  # noqa: E402
     PageSpecError,
     scaffold_page_spec,
 )
+from compile_frontend_application_surface import (  # noqa: E402
+    ApplicationSurfaceError,
+    compile_application_surface,
+)
 from scan_frontend_implementation import (  # noqa: E402
     SIDECAR_NAMES as FRONTEND_SIDECAR_NAMES,
     ScanError as FrontendScanError,
@@ -2211,6 +2215,11 @@ def _plan(args: argparse.Namespace) -> tuple[dict[str, bytes], dict[str, Any]]:
         # upstream 10_planned facts. Blueprint-bound: returns {} (no payloads) when
         # no baseline is present, so prepare simply skips them on a fresh project.
         for rel_path, document in compile_governance_factsources(root).items():
+            payloads[rel_path] = canonical(document)
+        # Application-surface registry (GAP-POM-001). Opt-in via the project
+        # manifest; blueprint-bound. The Page Spec coverage gate uses this as the
+        # second denominator alongside Screen Blueprint pages.
+        for rel_path, document in compile_application_surface(root).items():
             payloads[rel_path] = canonical(document)
         # Prototype extraction scaffolds (UX layers scope+structure+skeleton /
         # surface). Conditional twice over: returns {} without a blueprint

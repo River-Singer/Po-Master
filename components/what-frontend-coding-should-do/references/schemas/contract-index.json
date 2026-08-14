@@ -110,6 +110,10 @@
             "document_type": "application-shell-registry"
         },
         {
+            "path": "outputs/frontend/10_planned/application-surface-registry.yaml",
+            "document_type": "application-surface-registry"
+        },
+        {
             "path": "outputs/frontend/10_planned/page-template-registry.yaml",
             "document_type": "page-template-registry"
         },

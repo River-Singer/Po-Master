@@ -176,6 +176,12 @@ class _PageSpecFixture:
             "blueprint_sha256": BASELINE_SHA, "requirements": requirements,
         })
 
+    def write_application_surface_registry(self, surfaces: list[dict]) -> None:
+        _write(self.planned / "application-surface-registry.yaml", {
+            "schema_version": 1, "document_type": "application-surface-registry",
+            "blueprint_sha256": BASELINE_SHA, "surfaces": surfaces,
+        })
+
     def write_gap_checklist(self, items: list[dict]) -> None:
         _write(self.planned / "frontend-gap-checklist.yaml", {
             "schema_version": 1, "document_type": "frontend-gap-checklist",
@@ -271,6 +277,73 @@ class PageSpecGateTests(unittest.TestCase):
 
     def test_conditional_status_passes(self) -> None:
         self.fixture.write_registry([self.fixture.entry("PAGE.X", status="CONDITIONAL")])
+        report = self.check()
+        self.assertEqual([], report["errors"])
+
+    # --- GAP-POM-001 dual-denominator coverage ----------------------------
+
+    def test_absent_surface_registry_leaves_gate_silent(self) -> None:
+        self.fixture.write_registry([self.fixture.entry("PAGE.X")])
+        report = self.check()
+        self.assertIsNone(report.get("application_surface_count"))
+        self.assertEqual([], report["errors"])
+
+    def test_surface_page_mapped_to_ready_passes(self) -> None:
+        self.fixture.write_registry([self.fixture.entry("PAGE.X", status="READY")])
+        self.fixture.write_application_surface_registry([
+            {"id": "SURFACE.X", "name": "X", "kind": "page", "page_id": "PAGE.X"},
+        ])
+        report = self.check()
+        self.assertEqual(1, report["application_surface_count"])
+        self.assertEqual([], report["errors"])
+
+    def test_surface_page_missing_page_id_blocks(self) -> None:
+        self.fixture.write_registry([self.fixture.entry("PAGE.X", status="READY")])
+        self.fixture.write_application_surface_registry([
+            {"id": "SURFACE.X", "name": "X", "kind": "page"},
+        ])
+        report = self.check()
+        self.assertTrue(any("page_id" in e for e in report["errors"]))
+
+    def test_surface_page_missing_screen_blueprint_blocks(self) -> None:
+        self.fixture.write_registry([self.fixture.entry("PAGE.X", status="READY")])
+        self.fixture.write_application_surface_registry([
+            {"id": "SURFACE.GHOST", "name": "Ghost", "kind": "page", "page_id": "PAGE.GHOST"},
+        ])
+        report = self.check()
+        self.assertTrue(any("PAGE.GHOST" in e and "Screen Blueprint" in e for e in report["errors"]))
+
+    def test_surface_page_missing_readiness_entry_blocks(self) -> None:
+        self.fixture.write_registry([self.fixture.entry("PAGE.X", status="READY")])
+        self.fixture.write_screen_blueprint("PAGE.Y", actions=["ACTION.VIEW"])
+        self.fixture.write_application_surface_registry([
+            {"id": "SURFACE.Y", "name": "Y", "kind": "page", "page_id": "PAGE.Y"},
+        ])
+        report = self.check()
+        self.assertTrue(any("PAGE.Y" in e and "page-readiness" in e for e in report["errors"]))
+
+    def test_surface_page_draft_status_blocks(self) -> None:
+        self.fixture.write_registry([self.fixture.entry("PAGE.X", status="DRAFT")])
+        self.fixture.write_application_surface_registry([
+            {"id": "SURFACE.X", "name": "X", "kind": "page", "page_id": "PAGE.X"},
+        ])
+        report = self.check()
+        self.assertTrue(any("SURFACE.X" in e and "READY/CONDITIONAL" in e for e in report["errors"]))
+
+    def test_non_page_surface_missing_disposition_blocks(self) -> None:
+        self.fixture.write_registry([self.fixture.entry("PAGE.X", status="READY")])
+        self.fixture.write_application_surface_registry([
+            {"id": "SURFACE.WIDGET", "name": "Widget", "kind": "widget"},
+        ])
+        report = self.check()
+        self.assertTrue(any("disposition" in e for e in report["errors"]))
+
+    def test_non_page_surface_with_disposition_passes(self) -> None:
+        self.fixture.write_registry([self.fixture.entry("PAGE.X", status="READY")])
+        self.fixture.write_application_surface_registry([
+            {"id": "SURFACE.WIDGET", "name": "Widget", "kind": "widget",
+             "disposition": "embedded in PAGE.X"},
+        ])
         report = self.check()
         self.assertEqual([], report["errors"])
 

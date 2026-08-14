@@ -1267,6 +1267,35 @@
         ]
       }
     },
+    "application-surface-registry": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "surfaces",
+        "surfaces[].id",
+        "surfaces[].name",
+        "surfaces[].kind"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "application-surface-registry"
+        ],
+        "surfaces[].kind": [
+          "page",
+          "non_page",
+          "widget",
+          "api",
+          "external_link"
+        ],
+        "surfaces[].status": [
+          "candidate",
+          "evidence",
+          "approved",
+          "deprecated"
+        ]
+      }
+    },
     "page-template-registry": {
       "schema_version": 1,
       "required_paths": [

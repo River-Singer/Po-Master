@@ -71,6 +71,7 @@ COMPONENT_ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_ROOT = COMPONENT_ROOT / "references" / "schemas"
 BLUEPRINT_BASELINE_PATH = "outputs/frontend/00_input/blueprint-baseline.yaml"
 SCREEN_BLUEPRINTS_DIR = "outputs/frontend/10_planned/screen-blueprints"
+APPLICATION_SURFACE_REGISTRY_PATH = "outputs/frontend/10_planned/application-surface-registry.yaml"
 INTERACTION_REGISTRY_PATH = "outputs/frontend/10_planned/interaction-contract-registry.yaml"
 PAGE_READINESS_PATH = "outputs/frontend/10_planned/page-readiness-registry.yaml"
 PAGE_SPECS_MD_DIR = "outputs/frontend/30_generated/page-specs"
@@ -319,6 +320,74 @@ def _screen_blueprint_pages(root: Path) -> dict[str, dict[str, Any]]:
         if isinstance(page_id, str) and page_id:
             pages[page_id] = document
     return pages
+
+
+def _load_application_surface_registry(root: Path) -> list[dict[str, Any]] | None:
+    """Load the application-surface-registry if present.
+
+    Returns ``None`` when the registry is absent (opt-in). Returns the raw
+    ``surfaces`` list when present. The registry is the second denominator for
+    the Page Spec coverage gate (GAP-POM-001): every declared page-kind surface
+    must map to a Screen Blueprint and a page-readiness entry.
+    """
+    registry = _load_json(root.joinpath(*Path(APPLICATION_SURFACE_REGISTRY_PATH).parts))
+    if not isinstance(registry, dict):
+        return None
+    surfaces = registry.get("surfaces")
+    if not isinstance(surfaces, list):
+        return None
+    return surfaces
+
+
+def _check_surface_coverage(
+    registry_pages: dict[str, dict[str, Any]],
+    surfaces: list[dict[str, Any]],
+    blueprint_pages: dict[str, dict[str, Any]],
+    errors: list[str],
+) -> None:
+    """Dual-denominator coverage check (GAP-POM-001).
+
+    In addition to the Screen Blueprint -> page-readiness coverage checked by
+    ``_check_coverage``, the application-surface-registry declares the
+    project-wide application surface denominator. Every surface of kind=page
+    must be mapped to a concrete Screen Blueprint page (the owner gives the
+    ``page_id``); non-page surfaces must carry a ``disposition`` explaining
+    where they live. The Page Spec gate does NOT auto-create pages from
+    surfaces - it only verifies the mapping exists.
+    """
+    for surface in surfaces:
+        if not isinstance(surface, dict):
+            continue
+        sid = surface.get("id", "<unknown>")
+        kind = surface.get("kind")
+        if kind == "page":
+            page_id = surface.get("page_id")
+            if not isinstance(page_id, str) or not page_id:
+                errors.append(
+                    f"应用面 {sid} kind=page 但缺少 page_id 映射 - 须由 Owner 明确对应到 Screen Blueprint"
+                )
+                continue
+            if page_id not in blueprint_pages:
+                errors.append(
+                    f"应用面 {sid} 映射的页面 {page_id} 没有对应 Screen Blueprint"
+                )
+                continue
+            if page_id not in registry_pages:
+                errors.append(
+                    f"应用面 {sid} 映射的页面 {page_id} 缺少 page-readiness 条目"
+                )
+                continue
+            status = registry_pages[page_id].get("status")
+            if status not in _READY_STATUSES:
+                errors.append(
+                    f"应用面 {sid} 映射的页面 {page_id} status={status} 未达成 READY/CONDITIONAL"
+                )
+        elif kind in ("non_page", "widget", "api", "external_link"):
+            disposition = surface.get("disposition")
+            if not isinstance(disposition, str) or not disposition.strip():
+                errors.append(
+                    f"应用面 {sid} kind={kind} 但缺少 disposition - 须说明非页面处置方式"
+                )
 
 
 def _page_keyed_slice(root: Path, relative: str, list_field: str) -> dict[str, list[dict[str, Any]]]:
@@ -1877,9 +1946,21 @@ def check_page_spec(root: Path) -> dict[str, Any]:
 
     blueprint_pages = _screen_blueprint_pages(root)
     report["screen_blueprint_pages"] = sorted(blueprint_pages)
+    registry_pages = {
+        entry["page_id"]: entry
+        for entry in document.get("pages", []) or []
+        if isinstance(entry, dict) and isinstance(entry.get("page_id"), str)
+    }
     _check_coverage(document, blueprint_pages, errors)
     _attest_cross_check(document, root, errors)
     _state_coverage_warnings(document, blueprint_pages, root, report["warnings"])
+    # GAP-POM-001: dual-denominator coverage via application-surface-registry.
+    surfaces = _load_application_surface_registry(root)
+    if surfaces is None:
+        report["application_surface_count"] = None
+    else:
+        report["application_surface_count"] = len(surfaces)
+        _check_surface_coverage(registry_pages, surfaces, blueprint_pages, errors)
     report["page_count"] = len(document.get("pages", []) or [])
     return report
 

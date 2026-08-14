@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/application-surface-registry.schema.json",
+  "title": "PoMaster Frontend Application Surface Registry",
+  "description": "Official factsource for the project-wide application surface denominator (GAP-POM-001). Lives at outputs/frontend/10_planned/application-surface-registry.yaml (JSON-formatted YAML). It is derived from the project-specific input manifest at outputs/frontend/00_input/application-surface-manifest.yaml and is independent of the process-task-interface page denominator. The Page Spec coverage gate uses this registry as the second denominator: every surface of kind=page must map to a Screen Blueprint page and have a READY/CONDITIONAL page-readiness entry; non-page surfaces must declare a disposition. The compiler does NOT auto-create pages from surfaces.",
+  "type": "object",
+  "required": ["document_type", "schema_version", "surfaces"],
+  "properties": {
+    "document_type": {"const": "application-surface-registry"},
+    "schema_version": {"const": 1},
+    "blueprint_sha256": {"$ref": "#/$defs/sha256"},
+    "updated_at": {"type": "string"},
+    "surfaces": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/surface"},
+      "description": "Project-wide application surfaces declared by the design manifest / page inventory."
+    },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "total": {"type": "integer", "minimum": 0},
+        "page_count": {"type": "integer", "minimum": 0},
+        "non_page_count": {"type": "integer", "minimum": 0}
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "surface": {
+      "type": "object",
+      "required": ["id", "name", "kind"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Stable surface id, e.g. SURFACE.COST_WORKSPACE."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Human-readable surface name."
+        },
+        "kind": {
+          "enum": ["page", "non_page", "widget", "api", "external_link"],
+          "description": "Classification of the surface. page surfaces must map to a Screen Blueprint page; non-page surfaces must declare a disposition."
+        },
+        "page_id": {
+          "type": "string",
+          "description": "Required when kind=page. Must match a Screen Blueprint page.id."
+        },
+        "disposition": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Required when kind != page. Explains where the surface lives (e.g. embedded in PAGE.X, external link)."
+        },
+        "owner": {
+          "type": "string",
+          "description": "Accountable role or person for this surface."
+        },
+        "source_ref": {
+          "type": "string",
+          "description": "Design manifest / scope document that declared this surface."
+        },
+        "status": {
+          "enum": ["candidate", "evidence", "approved", "deprecated"],
+          "description": "Maturity/evidence status of the surface."
+        },
+        "notes": {"type": "string"}
+      },
+      "additionalProperties": true
+    }
+  }
+}
