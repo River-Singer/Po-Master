@@ -338,6 +338,99 @@ class InjectTests(unittest.TestCase):
         self.assertEqual(1, started.returncode, started.stdout + started.stderr)
         self.assertIn("P2 authorization", started.stdout)
 
+    def test_legacy_reason_is_migrated_and_curate_is_idempotent(self) -> None:
+        """DEF-POM-003: a legacy human-readable reason for a curated file is
+        migrated to the canonical REASON_RE format (Trellis ``add-context``
+        de-duplicates by file without replacing the reason, so there is no
+        native migration path). dry-run reports the migration without writing;
+        confirm migrates, binds and validates; a second confirm is a no-op.
+        """
+        self.install()
+        task_dir = self.prepare_task()
+        curated_file = ".trellis/spec/frontend/index.md"
+        legacy_reason = "前端通用协议入口；实施任务必须从适用协议继续策展。"
+        legacy_row = json.dumps(
+            {"file": curated_file, "reason": legacy_reason},
+            ensure_ascii=False,
+        )
+        for mode in ("implement", "check"):
+            (task_dir / f"{mode}.jsonl").write_text(
+                legacy_row + "\n", encoding="utf-8", newline="\n"
+            )
+
+        # dry-run reports the legacy migration and writes nothing.
+        dry = json.loads(self.run_cli("--curate-task", str(task_dir)).stdout)
+        self.assertTrue(dry["dry_run"])
+        self.assertIn(
+            curated_file, {m["file"] for m in dry["legacy_migrations"]}
+        )
+        self.assertEqual(
+            legacy_row + "\n",
+            (task_dir / "implement.jsonl").read_text(encoding="utf-8"),
+        )
+
+        # confirm migrates the legacy reason to REASON_RE and binds.
+        self.run_cli("--curate-task", str(task_dir), "--confirm")
+        for mode in ("implement", "check"):
+            rows = self.real_rows(task_dir / f"{mode}.jsonl")
+            hits = [r for r in rows if r.get("file") == curated_file]
+            self.assertEqual(1, len(hits), mode)
+            self.assertIsNotNone(
+                inject.REASON_RE.fullmatch(str(hits[0]["reason"])), mode
+            )
+        task = json.loads((task_dir / "task.json").read_text(encoding="utf-8"))
+        self.assertTrue(task["spec_binding"]["protocols"])
+
+        # idempotent: a second confirm leaves the migrated reasons canonical
+        # and unchanged (no re-migration, no drift).
+        first = {
+            mode: next(
+                r["reason"]
+                for r in self.real_rows(task_dir / f"{mode}.jsonl")
+                if r.get("file") == curated_file
+            )
+            for mode in ("implement", "check")
+        }
+        self.run_cli("--curate-task", str(task_dir), "--confirm")
+        for mode in ("implement", "check"):
+            rows = self.real_rows(task_dir / f"{mode}.jsonl")
+            hits = [r for r in rows if r.get("file") == curated_file]
+            self.assertEqual(1, len(hits), mode)
+            self.assertEqual(first[mode], hits[0]["reason"], mode)
+            self.assertIsNotNone(
+                inject.REASON_RE.fullmatch(str(hits[0]["reason"])), mode
+            )
+
+    def test_user_defined_reason_for_non_curated_file_is_preserved(self) -> None:
+        """DEF-POM-003: migration only touches files in the curate plan; a
+        user-defined reason for any other file is never silently overwritten.
+        """
+        self.install()
+        task_dir = self.prepare_task()
+        own_file = ".trellis/spec/guides/pomaster/custom-business-rule.md"
+        own_reason = "用户自定义业务理由，不应被迁移覆盖"
+        # Trellis validate requires every jsonl file to exist on disk.
+        own_path = self.project / own_file
+        own_path.parent.mkdir(parents=True, exist_ok=True)
+        own_path.write_text("# custom business rule\n", encoding="utf-8")
+        own_row = json.dumps(
+            {"file": own_file, "reason": own_reason}, ensure_ascii=False
+        )
+        for mode in ("implement", "check"):
+            (task_dir / f"{mode}.jsonl").write_text(
+                own_row + "\n", encoding="utf-8", newline="\n"
+            )
+
+        dry = json.loads(self.run_cli("--curate-task", str(task_dir)).stdout)
+        self.assertNotIn(own_file, {m["file"] for m in dry["legacy_migrations"]})
+
+        self.run_cli("--curate-task", str(task_dir), "--confirm")
+        for mode in ("implement", "check"):
+            rows = self.real_rows(task_dir / f"{mode}.jsonl")
+            own = [r for r in rows if r.get("file") == own_file]
+            self.assertEqual(1, len(own), mode)
+            self.assertEqual(own_reason, own[0]["reason"], mode)
+
     def test_curation_rolls_back_context_when_binding_dispatch_is_missing(self) -> None:
         self.install()
         task_dir = self.prepare_task()

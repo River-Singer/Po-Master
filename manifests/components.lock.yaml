@@ -1283,10 +1283,10 @@
             "provenance_path": "D:\\Vscode Documents\\po-master\\pomaster\\components\\frontend-hard-spec",
             "runtime_dependency": false
           },
-          "source_revision": "sha256-tree:64f3a1c40e3f7f7271fe9661c5b860a466c3ee6681fa57780a5df4258634d2e1",
+          "source_revision": "sha256-tree:6841b01a6223c72500491a843d47db274524cf9d6b6f8132b833e0ed61d39789",
           "file_count": 49,
-          "byte_count": 241373,
-          "tree_sha256": "64f3a1c40e3f7f7271fe9661c5b860a466c3ee6681fa57780a5df4258634d2e1",
+          "byte_count": 244214,
+          "tree_sha256": "6841b01a6223c72500491a843d47db274524cf9d6b6f8132b833e0ed61d39789",
           "files": [
             {
               "path": "README.md",
@@ -1530,8 +1530,8 @@
             },
             {
               "path": "scripts/inject.py",
-              "sha256": "fe19d1c90d1ce45dab8466e34f9a91a4b46d33a3840c6fb5b7f6a933c19c171b",
-              "size": 33934
+              "sha256": "10922622637299cb7ef103ed52436bee8492ff527d9e74202ffb381b8660b06b",
+              "size": 36775
             }
           ]
         }

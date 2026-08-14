@@ -645,6 +645,62 @@ def _restore_snapshot(snapshot: Mapping[Path, bytes | None]) -> None:
         _atomic_write(path, raw)
 
 
+def _legacy_reason_migrations(
+    task_path: Path, plan: list[dict], *, apply: bool
+) -> list[dict]:
+    """Detect (and optionally apply) legacy-reason migrations for files in ``plan``.
+
+    DEF-POM-003: Trellis ``add-context`` de-duplicates by file without
+    replacing the existing reason, so a legacy human-readable reason blocks
+    ``REASON_RE`` validation with no migration path -- the task cannot be
+    legally bound. This replaces such reasons with the canonical plan reason,
+    inside the curate transaction (snapshot rollback applies on failure).
+
+    Only files present in ``plan`` (i.e. being curated) are touched; reasons
+    for any other file (user-defined or unrelated) are never overwritten.
+    Returns the list of ``{mode, file}`` migrations detected or applied.
+    """
+    new_reason_by_path = {entry["path"]: entry["reason"] for entry in plan}
+    modes = sorted({entry["mode"] for entry in plan})
+    migrations: list[dict] = []
+    for mode in modes:
+        jsonl_path = task_path / f"{mode}.jsonl"
+        if not jsonl_path.is_file():
+            continue
+        original_lines = jsonl_path.read_text(encoding="utf-8").splitlines()
+        rebuilt: list[str] = []
+        changed = False
+        for line in original_lines:
+            stripped = line.strip()
+            if not stripped:
+                rebuilt.append(line)
+                continue
+            try:
+                row = json.loads(stripped)
+            except json.JSONDecodeError:
+                rebuilt.append(line)
+                continue
+            file_path = str(row.get("file", ""))
+            if file_path in new_reason_by_path and not REASON_RE.fullmatch(
+                str(row.get("reason", ""))
+            ):
+                migrations.append({"mode": mode, "file": file_path})
+                if apply:
+                    row["reason"] = new_reason_by_path[file_path]
+                    rebuilt.append(
+                        json.dumps(row, ensure_ascii=False, sort_keys=True)
+                    )
+                    changed = True
+                else:
+                    rebuilt.append(line)
+            else:
+                rebuilt.append(line)
+        if apply and changed:
+            raw = "\n".join(rebuilt).rstrip("\n") + "\n"
+            _atomic_write(jsonl_path, raw.encode("utf-8"))
+    return migrations
+
+
 def curate_task_context(
     root: Path,
     task_dir: str,
@@ -737,10 +793,13 @@ def curate_task_context(
         if did in identity_by_universal
     ]
 
+    task_path = _task_path(root, task_dir)
+    legacy_migrations = _legacy_reason_migrations(task_path, plan, apply=False)
     print(json.dumps({
         "task_dir": task_dir,
         "dry_run": not confirm,
         "entries": plan,
+        "legacy_migrations": legacy_migrations,
         "spec_bindings": [
             {
                 "universal_id": identity.universal_id,
@@ -753,8 +812,6 @@ def curate_task_context(
     if not confirm:
         eprint("[frontend-hard-spec] DRY-RUN：未修改 Trellis task context。")
         return
-
-    task_path = _task_path(root, task_dir)
     transaction_files = [task_path / "task.json", *[task_path / f"{mode}.jsonl" for mode in modes]]
     snapshot = {
         path: path.read_bytes() if path.is_file() else None
@@ -776,6 +833,12 @@ def curate_task_context(
             )
             if completed.returncode != 0:
                 _fail(f"Trellis add-context 失败: {completed.stderr or completed.stdout}")
+
+        # DEF-POM-003: add-context de-duplicates by file without replacing the
+        # reason, so legacy human-readable reasons must be migrated to the
+        # canonical REASON_RE format before validation or the task cannot be
+        # legally bound. Runs inside the snapshot-protected transaction.
+        _legacy_reason_migrations(task_path, plan, apply=True)
 
         if selected_identities:
             bound = subprocess.run(
