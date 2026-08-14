@@ -1961,10 +1961,10 @@
             "runtime_dependency": true,
             "authority": "package-internal-fork"
           },
-          "source_revision": "sha256-tree:45d10e47c708eb06ed2cf03f23313591e88709c71a84dc9f103933a3fecade7c",
+          "source_revision": "sha256-tree:d0176ab6e53566de6b534b822ab6157659f0bd08d9c3054a910fb48161dac1c3",
           "file_count": 29,
-          "byte_count": 165032,
-          "tree_sha256": "45d10e47c708eb06ed2cf03f23313591e88709c71a84dc9f103933a3fecade7c",
+          "byte_count": 180945,
+          "tree_sha256": "d0176ab6e53566de6b534b822ab6157659f0bd08d9c3054a910fb48161dac1c3",
           "files": [
             {
               "path": "BACKLOG.md",
@@ -1983,8 +1983,8 @@
             },
             {
               "path": "references/approval-and-effectiveness.md",
-              "sha256": "22265dad1adabd0e2dd6561572f3a08d1171a049647f85daee12f55dde3ccc59",
-              "size": 1743
+              "sha256": "d7cd774790984f6a3ef03e71bfbbe22ac9d1114e0f027e32247ec785e282f791",
+              "size": 3197
             },
             {
               "path": "references/atomic-claims.md",
@@ -1998,8 +1998,8 @@
             },
             {
               "path": "references/bp-machine-contract-v1.md",
-              "sha256": "c47d42bbfe1d242f4f103277e480b27417f281702ca7e5ffac4226472dd22456",
-              "size": 7296
+              "sha256": "f04ba57880b868b0ad2abcd0754037c6f042111250c91f30897962c53ae8f6c4",
+              "size": 8182
             },
             {
               "path": "references/deep-dive-guide.md",
@@ -2018,8 +2018,8 @@
             },
             {
               "path": "references/document-structure.md",
-              "sha256": "5417e00370ee0df8169c855436ef99ae9b2fa9befb8c56b369baf39231c01ed6",
-              "size": 3697
+              "sha256": "8bc741de73c78487349cf181af0aadef06c4ccd57af4681adfc4ce358025e7ff",
+              "size": 3907
             },
             {
               "path": "references/evidence-gate.md",
@@ -2078,8 +2078,8 @@
             },
             {
               "path": "references/status-model.md",
-              "sha256": "e371b36e54666b235a51f76a1cd6cbd3be944951612c02dc6d76f7e2c92153e8",
-              "size": 2396
+              "sha256": "e892eb51ee40e2b77c388d9bb5965535641f022ff99d983551695b95dcfa03c6",
+              "size": 3234
             },
             {
               "path": "references/traceability.md",
@@ -2088,8 +2088,8 @@
             },
             {
               "path": "scripts/bp_contract.py",
-              "sha256": "11f35747a175864af11a782ddf08d842b1c84bd997ad01a08f7dc58fc2d4db99",
-              "size": 66317
+              "sha256": "5a757fa468a2d3bb0c8d47a09987ef9316462d3f7d334729c9388c438c18eccc",
+              "size": 70990
             },
             {
               "path": "scripts/compile_bp_blueprint.py",
@@ -2108,8 +2108,8 @@
             },
             {
               "path": "tests/test_bp_machine_contract.py",
-              "sha256": "d239fb6d9989ce29ab8ea117640b4d85adac458c968b297e30b6311a55f18a22",
-              "size": 40868
+              "sha256": "43d4176d923b91ce6cf83a3c96105b8fc3465250c5a2120fe2423dca4735a453",
+              "size": 48720
             }
           ],
           "ignore_ephemeral": true

@@ -27,10 +27,11 @@ Trace nodes may resolve to evidence fragments, claims, semantic records, gaps, c
 
 ```text
 outputs/bp/30_publish/bp-blueprint.yaml
+outputs/bp/30_publish/bp-approval-receipt.yaml
 .trellis/spec/guides/product/BP-BLUEPRINT.md
 ```
 
-The machine blueprint contains versioned metadata, a canonical payload hash, non-empty scope, inherited six-dimensional statuses, business-only semantics, provenance, gaps, conflicts, decisions, business readiness, and traceability. Markdown is a deterministic self-contained view and has no independent authority.
+The machine blueprint contains versioned metadata, a canonical payload hash, `artifact_state`, non-empty scope, inherited six-dimensional statuses, business-only semantics, provenance, gaps, conflicts, decisions, business readiness, and traceability. Markdown is a deterministic self-contained view and has no independent authority.
 
 Run a dry-run by default, write only with `--confirm`, and verify freshness with `--check`:
 
@@ -67,6 +68,16 @@ approval_state, effective_state, evidence_refs
 ```
 
 Allowed values follow `status-model.md`. `conditional` applicability requires its condition. Every evidence reference must resolve to the source register. Published `inherited_statuses` must exactly cover the top-level semantic IDs.
+
+## Artifact lifecycle
+
+The blueprint carries a document-level `artifact_state` that is independent of the per-claim six-dimensional status:
+
+- `draft` — unconstrained working draft.
+- `compiled` — a deterministic candidate has been produced from working sources. It may keep `approval_state=pending_review` and `effective_state=not_effective`, but it must NOT self-claim `approved` or `effective`.
+- `published` — the artifact has been promoted to the current baseline by an external `bp-approval-receipt` and must have `approval_state=approved` and `effective_state=effective`.
+
+Only `artifact_state=published` blueprints may be maintained by `emit_bp_maintenance_receipt.py`. Promotion from `compiled` to `published` is recorded in `outputs/bp/30_publish/bp-approval-receipt.yaml` and verified downstream (PR4).
 
 ## Formal decision delta
 

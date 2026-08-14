@@ -31,6 +31,7 @@ from bp_contract import (  # noqa: E402
     compile_blueprint,
     id_list,
     plan_bp_maintenance,
+    validate_approval_receipt,
     validate_blueprint,
     validate_delta,
 )
@@ -128,6 +129,7 @@ def working_bundle() -> dict[str, dict[str, Any]]:
                 "version": "1.0.0",
                 "issued_by": "BP-OWNER-ORDER",
                 "issued_at": "2026-07-15T09:00:00+08:00",
+                "artifact_state": "published",
                 "approval_state": "approved",
                 "effective_state": "effective",
             },
@@ -744,6 +746,168 @@ class BpMachineContractTests(unittest.TestCase):
             if item["component_id"] == "what-bp-should-do"
         )
         self.assertEqual([MANUAL_OUTPUT], manual_component["reviewed_paths"])
+
+
+class ArtifactStateContractTests(unittest.TestCase):
+    """DEF-POM-004a: artifact_state is decoupled from approval/effective state.
+
+    A candidate blueprint must be legally compilable as ``compiled`` while still
+    ``pending_review``/``not_effective`` -- the old contract hard-required
+    approved+effective at compile time ("compile-as-approval"). Only ``published``
+    requires approved+effective, and a ``compiled`` artifact must not self-claim
+    them (promotion to published happens via an approval receipt, PR4). ``draft``
+    is unconstrained.
+    """
+
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary.name)
+
+    def tearDown(self) -> None:
+        self.temporary.cleanup()
+
+    @staticmethod
+    def _candidate_bundle(artifact_state: Any, approval_state: str, effective_state: str) -> dict[str, dict[str, Any]]:
+        bundle = working_bundle()
+        blueprint = bundle["background-card"]["blueprint"]
+        if artifact_state is None:
+            blueprint.pop("artifact_state", None)
+        else:
+            blueprint["artifact_state"] = artifact_state
+        blueprint["approval_state"] = approval_state
+        blueprint["effective_state"] = effective_state
+        return bundle
+
+    def test_compiled_candidate_compiles_without_forging_approval(self) -> None:
+        bundle = self._candidate_bundle("compiled", "pending_review", "not_effective")
+        document = compile_blueprint(bundle)
+        self.assertEqual("compiled", document["blueprint"]["artifact_state"])
+        self.assertEqual("pending_review", document["blueprint"]["approval_state"])
+        self.assertEqual("not_effective", document["blueprint"]["effective_state"])
+        validate_blueprint(document)
+        self.assertEqual(64, len(document["blueprint"]["sha256"]))
+
+    def test_draft_candidate_is_unconstrained(self) -> None:
+        document = compile_blueprint(self._candidate_bundle("draft", "pending_review", "not_effective"))
+        self.assertEqual("draft", document["blueprint"]["artifact_state"])
+
+    def test_published_requires_approved_and_effective(self) -> None:
+        for approval_state, effective_state in (
+            ("pending_review", "effective"),
+            ("approved", "not_effective"),
+            ("pending_review", "not_effective"),
+        ):
+            with self.subTest(approval_state=approval_state, effective_state=effective_state):
+                bundle = self._candidate_bundle("published", approval_state, effective_state)
+                with self.assertRaisesRegex(ContractError, "must be approved and effective"):
+                    compile_blueprint(bundle)
+
+    def test_compiled_must_not_self_claim_approval_or_effective(self) -> None:
+        with self.assertRaisesRegex(ContractError, "must not claim approval_state=approved"):
+            compile_blueprint(self._candidate_bundle("compiled", "approved", "not_effective"))
+        with self.assertRaisesRegex(ContractError, "must not claim effective_state=effective"):
+            compile_blueprint(self._candidate_bundle("compiled", "pending_review", "effective"))
+
+    def test_unknown_or_missing_artifact_state_fails_closed(self) -> None:
+        for artifact_state in ("mystery", "", None):
+            with self.subTest(artifact_state=artifact_state):
+                bundle = self._candidate_bundle(artifact_state, "approved", "effective")
+                with self.assertRaisesRegex(ContractError, "artifact_state must be one of"):
+                    compile_blueprint(bundle)
+
+    def test_validate_blueprint_rejects_forged_published_metadata(self) -> None:
+        document = compile_blueprint(self._candidate_bundle("compiled", "pending_review", "not_effective"))
+        forged = copy.deepcopy(document)
+        forged["blueprint"]["artifact_state"] = "published"
+        with self.assertRaisesRegex(ContractError, "must be approved and effective"):
+            validate_blueprint(forged)
+
+    def test_maintenance_rejects_compiled_candidate(self) -> None:
+        write_working_sources(self.root, self._candidate_bundle("compiled", "pending_review", "not_effective"))
+        with self.assertRaisesRegex(ContractError, "requires artifact_state=published"):
+            plan_bp_maintenance(
+                self.root,
+                task_id="TASK-BP-CANDIDATE",
+                review_range="review-candidate",
+                reviewed_at="2026-07-15T15:00:00+08:00",
+                actor="BP-OWNER-ORDER",
+                decision="changed",
+                reviewed_paths=["outputs/bp/10_working/03_business-semantic-model.yaml"],
+                affected_ids=["ACTOR-OPS"],
+                changed_outputs=[],
+                validations=["bp-machine-contract-valid"],
+                evidence=["EVIDENCE-ORDER-1"],
+                reason="compiled candidate must not be maintained",
+                blockers=[],
+            )
+
+
+class ApprovalReceiptContractTests(unittest.TestCase):
+    """DEF-POM-004a: bp-approval-receipt schema -- the promotion evidence PR4 binds."""
+
+    @staticmethod
+    def _receipt() -> dict[str, Any]:
+        return {
+            "schema_version": 1,
+            "document_type": "bp-approval-receipt",
+            "authority": "bp-owner",
+            "approval_id": "APR-ORDER-1",
+            "blueprint_id": "BP-ORDER",
+            "blueprint_version": "1.0.0",
+            "blueprint_sha256": "a" * 64,
+            "blueprint_artifact_sha256": "b" * 64,
+            "approver_authority": "BP-OWNER-ORDER",
+            "approver_ref": "APPROVAL-ORDER-1",
+            "scope_ids": ["MODULE-ORDER"],
+            "decision": "approved",
+            "approved_at": "2026-07-15T10:00:00+08:00",
+            "effective_from": "2026-07-16T00:00:00+08:00",
+            "supersedes": [],
+            "evidence_refs": ["EVIDENCE-ORDER-1"],
+        }
+
+    def test_valid_receipt_passes(self) -> None:
+        validate_approval_receipt(self._receipt())
+
+    def test_approval_id_must_be_apr_prefixed_stable_id(self) -> None:
+        for bad in ("ORDER-1", "apr-order-1", "APPROVAL-ORDER-1", ""):
+            with self.subTest(approval_id=bad):
+                receipt = self._receipt()
+                receipt["approval_id"] = bad
+                with self.assertRaises(ContractError):
+                    validate_approval_receipt(receipt)
+
+    def test_decision_must_be_approved(self) -> None:
+        receipt = self._receipt()
+        receipt["decision"] = "rejected"
+        with self.assertRaisesRegex(ContractError, "decision must be approved"):
+            validate_approval_receipt(receipt)
+
+    def test_blueprint_hashes_must_be_sha256(self) -> None:
+        for key in ("blueprint_sha256", "blueprint_artifact_sha256"):
+            with self.subTest(key=key):
+                receipt = self._receipt()
+                receipt[key] = "not-a-sha"
+                with self.assertRaisesRegex(ContractError, "64-hex sha256"):
+                    validate_approval_receipt(receipt)
+
+    def test_scope_ids_and_evidence_refs_are_required(self) -> None:
+        for key in ("scope_ids", "evidence_refs"):
+            with self.subTest(key=key):
+                receipt = self._receipt()
+                receipt[key] = []
+                with self.assertRaises(ContractError):
+                    validate_approval_receipt(receipt)
+
+    def test_document_type_and_authority_fail_closed(self) -> None:
+        receipt = self._receipt()
+        receipt["document_type"] = "bp-blueprint"
+        with self.assertRaises(ContractError):
+            validate_approval_receipt(receipt)
+        receipt = self._receipt()
+        receipt["authority"] = "frontend-owner"
+        with self.assertRaises(ContractError):
+            validate_approval_receipt(receipt)
 
 
 class StrictByDefaultContractTests(unittest.TestCase):

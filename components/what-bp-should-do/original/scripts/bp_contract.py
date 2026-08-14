@@ -47,6 +47,13 @@ STATUS_VALUES = {
     "approval_state": {"draft", "pending_review", "reviewed", "approved", "rejected", "superseded"},
     "effective_state": {"not_effective", "effective", "expired", "withdrawn"},
 }
+# Artifact lifecycle (draft -> compiled -> published), separate from the
+# claim-level six-dimensional STATUS_VALUES: it tracks the blueprint document's
+# own lifecycle, not a claim's business status. DEF-POM-004: decoupling
+# artifact_state from approval_state/effective_state lets a candidate blueprint
+# be legally compiled as pending_review/not_effective instead of forging
+# approved/effective ("compile-as-approval").
+ARTIFACT_STATES = ("draft", "compiled", "published")
 SEMANTIC_COLLECTIONS = {
     "modules",
     "actors",
@@ -100,6 +107,7 @@ BLUEPRINT_OUTPUT = "outputs/bp/30_publish/bp-blueprint.yaml"
 MANUAL_OUTPUT = ".trellis/spec/guides/product/BP-BLUEPRINT.md"
 LEGACY_MANUAL_OUTPUT = "outputs/bp/BP-BLUEPRINT.md"
 RECEIPT_OUTPUT = "outputs/bp/30_publish/bp-maintenance-receipt.yaml"
+APPROVAL_RECEIPT_OUTPUT = "outputs/bp/30_publish/bp-approval-receipt.yaml"
 EVENT_ROOT = "outputs/bp/30_publish/maintenance-events"
 SUBJECT_ID = "bp-blueprint"
 MARKER = "<!-- POMASTER-GENERATED: BP-BLUEPRINT-V1; DO NOT EDIT -->"
@@ -290,6 +298,70 @@ def validate_source_register(document: dict[str, Any]) -> tuple[set[str], set[st
     return source_ids, evidence_ids
 
 
+def _enforce_artifact_state(blueprint: dict[str, Any], location: str) -> None:
+    """Validate blueprint artifact lifecycle and its coupling to approval/effective state.
+
+    DEF-POM-004: artifact_state (draft/compiled/published) is decoupled from
+    approval_state/effective_state. Only ``published`` requires approved+effective;
+    ``compiled`` allows a candidate to be pending_review/not_effective so a
+    blueprint can be legally compiled before business approval instead of forging
+    approved/effective. A compiled blueprint must NOT self-claim approved/effective
+    -- only an approval receipt (PR4) can promote it to published. ``draft`` is
+    unconstrained.
+    """
+    artifact_state = blueprint.get("artifact_state")
+    if artifact_state not in ARTIFACT_STATES:
+        raise ContractError(
+            f"{location}.artifact_state must be one of {list(ARTIFACT_STATES)}, got {artifact_state!r}"
+        )
+    approval_state = blueprint.get("approval_state")
+    effective_state = blueprint.get("effective_state")
+    if artifact_state == "published":
+        if approval_state != "approved" or effective_state != "effective":
+            raise ContractError(
+                f"{location} with artifact_state=published must be approved and effective"
+            )
+    elif artifact_state == "compiled":
+        if approval_state == "approved":
+            raise ContractError(
+                f"{location} with artifact_state=compiled must not claim approval_state=approved; publish via an approval receipt instead"
+            )
+        if effective_state == "effective":
+            raise ContractError(
+                f"{location} with artifact_state=compiled must not claim effective_state=effective; publish via an approval receipt instead"
+            )
+
+
+def validate_approval_receipt(document: dict[str, Any]) -> None:
+    """Validate a BP approval receipt (DEF-POM-004).
+
+    A receipt records an approval/promotion event -- it does NOT execute the
+    transition. It binds an approver authority to an exact blueprint bytes+hash
+    so downstream authorization (PR4) can verify published state from external
+    evidence instead of trusting self-reported approval_state/effective_state.
+    Mirrors the APR record shape documented in approval-and-effectiveness.md.
+    """
+    validate_base(document, "bp-approval-receipt", "bp-approval-receipt")
+    stable_id(document.get("approval_id"), "bp-approval-receipt.approval_id")
+    if not str(document.get("approval_id", "")).startswith("APR-"):
+        raise ContractError("bp-approval-receipt.approval_id must start with APR-")
+    require_text(document, "blueprint_id", "bp-approval-receipt.blueprint_id")
+    require_text(document, "blueprint_version", "bp-approval-receipt.blueprint_version")
+    if not SHA256_RE.fullmatch(str(document.get("blueprint_sha256", ""))):
+        raise ContractError("bp-approval-receipt.blueprint_sha256 must be a 64-hex sha256")
+    if not SHA256_RE.fullmatch(str(document.get("blueprint_artifact_sha256", ""))):
+        raise ContractError("bp-approval-receipt.blueprint_artifact_sha256 must be a 64-hex sha256")
+    require_text(document, "approver_authority", "bp-approval-receipt.approver_authority")
+    require_text(document, "approver_ref", "bp-approval-receipt.approver_ref")
+    id_list(document.get("scope_ids"), "bp-approval-receipt.scope_ids", required=True)
+    if document.get("decision") != "approved":
+        raise ContractError("bp-approval-receipt.decision must be approved")
+    iso_time(document.get("approved_at"), "bp-approval-receipt.approved_at")
+    iso_time(document.get("effective_from"), "bp-approval-receipt.effective_from")
+    id_list(document.get("supersedes"), "bp-approval-receipt.supersedes", required=False)
+    id_list(document.get("evidence_refs"), "bp-approval-receipt.evidence_refs", required=True)
+
+
 def validate_background(document: dict[str, Any], evidence_ids: set[str]) -> None:
     validate_base(document, "background-card", "background-card")
     blueprint = document.get("blueprint")
@@ -299,8 +371,7 @@ def validate_background(document: dict[str, Any], evidence_ids: set[str]) -> Non
     for key in ("version", "issued_by"):
         require_text(blueprint, key, "background-card.blueprint")
     iso_time(blueprint.get("issued_at"), "background-card.blueprint.issued_at")
-    if blueprint.get("approval_state") != "approved" or blueprint.get("effective_state") != "effective":
-        raise ContractError("published blueprint metadata must be approved and effective")
+    _enforce_artifact_state(blueprint, "background-card.blueprint")
     id_list(document.get("scope_ids"), "background-card.scope_ids", required=True)
     refs = id_list(document.get("evidence_refs"), "background-card.evidence_refs", required=True)
     unknown = sorted(set(refs) - evidence_ids)
@@ -505,8 +576,7 @@ def validate_blueprint(document: dict[str, Any]) -> None:
     for key in ("version", "issued_by"):
         require_text(blueprint, key, "blueprint")
     iso_time(blueprint.get("issued_at"), "blueprint.issued_at")
-    if blueprint.get("approval_state") != "approved" or blueprint.get("effective_state") != "effective":
-        raise ContractError("published blueprint must be approved and effective")
+    _enforce_artifact_state(blueprint, "blueprint")
     if blueprint.get("sha256") != blueprint_fingerprint(document):
         raise ContractError("blueprint.sha256 does not match the canonical business payload")
     id_list(document.get("scope_ids"), "scope_ids", required=True)
@@ -565,7 +635,7 @@ def render_manual(document: dict[str, Any]) -> bytes:
         "## 0. 版本、权威与范围",
         "",
         f"- 蓝图：`{document['blueprint']['id']}` / `{document['blueprint']['version']}` / `{document['blueprint']['sha256']}`",
-        f"- 权威：`{document['authority']}`；审批：`{document['blueprint']['approval_state']}`；生效：`{document['blueprint']['effective_state']}`",
+        f"- 权威：`{document['authority']}`；制品：`{document['blueprint']['artifact_state']}`；审批：`{document['blueprint']['approval_state']}`；生效：`{document['blueprint']['effective_state']}`",
         f"- 范围：{', '.join(f'`{item}`' for item in document['scope_ids'])}",
         "- 边界：BP 只发布业务意义与约束；页面、路由、UI/UX、API 传输、代码坐标及物理数据设计由下游负责。",
         "",
@@ -953,6 +1023,14 @@ def plan_bp_maintenance(
     root = project_root.resolve()
     source_read_set = _source_read_set(root)
     publish_files, document = build_publish_outputs(root)
+    # DEF-POM-004: maintenance is a publish-time behavior; a compiled candidate
+    # (artifact_state != published) cannot be maintained -- it must first be
+    # promoted to published via an approval receipt (PR4).
+    _blueprint_meta = document.get("blueprint") or {}
+    if _blueprint_meta.get("artifact_state") != "published":
+        raise ContractError(
+            "BP maintenance requires artifact_state=published; a compiled candidate cannot be maintained"
+        )
     observed_source_read_set = _source_read_set(root)
     if observed_source_read_set != source_read_set:
         raise _maintenance_error(

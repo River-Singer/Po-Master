@@ -2,7 +2,36 @@
 
 “材料存在”“业务确认”“批准”“生效”是不同事件。AI 只识别记录，不代表任何业务角色批准。
 
-## APR 记录
+## BP 批准收据 `bp-approval-receipt`
+
+将 blueprint 从 `compiled` 提升为 `published` 不依靠 blueprint 自声明，而依靠一份独立的 `bp-approval-receipt` 文档记录批准与生效事件。该收据由业务审批人/权威机构签发，并绑定到精确的 blueprint bytes：
+
+```yaml
+schema_version: 1
+document_type: bp-approval-receipt
+authority: bp-owner
+approval_id: APR-ORDER-1
+blueprint_id: BP-ORDER
+blueprint_version: 1.0.0
+blueprint_sha256: 0000000000000000000000000000000000000000000000000000000000000000
+blueprint_artifact_sha256: 0000000000000000000000000000000000000000000000000000000000000000
+approver_authority: BP-OWNER-ORDER
+approver_ref: APPROVAL-ORDER-1
+scope_ids: [MODULE-ORDER]
+decision: approved
+approved_at: 2026-07-15T10:00:00+08:00
+effective_from: 2026-07-16T00:00:00+08:00
+supersedes: []
+evidence_refs: [EVIDENCE-ORDER-1]
+```
+
+- `approval_id` 必须以 `APR-` 为前缀；
+- `blueprint_sha256`/`blueprint_artifact_sha256` 必须是 64 位十六进制 sha256，分别绑定 blueprint 业务 payload 与完整制品 bytes；
+- `decision` 当前仅允许 `approved`；
+- `scope_ids` 与 `evidence_refs` 非空；
+- 生效时间、批准人权限与替代链必须明确。
+
+## 旧的逐对象 APR 记录
 
 每次确认、批准、拒绝、撤回或替代至少记录：
 
@@ -35,6 +64,8 @@ evidence_refs: []
 - 无更新的有效来源推翻该结论。
 
 `effective_state=effective` 还要求批准已到生效时间且生效条件满足。
+
+`artifact_state=published` 要求存在对应的 `bp-approval-receipt`，将 `compiled` 候选制品正式提升为当前 baseline。候选阶段允许保持 `artifact_state=compiled` 而不伪造批准/生效状态。
 
 ## 高风险业务对象
 

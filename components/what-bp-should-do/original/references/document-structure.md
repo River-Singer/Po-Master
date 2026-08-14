@@ -19,6 +19,7 @@ outputs/bp/
 │  └─ 07_business-readiness.yaml
 ├─ 30_publish/
 │  ├─ bp-blueprint.yaml
+│  ├─ bp-approval-receipt.yaml
 │  ├─ decision-deltas/
 │  │  └─ <delta-id>.yaml
 │  └─ bp-maintenance-receipt.yaml
@@ -30,12 +31,12 @@ outputs/bp/
 `bp-blueprint.yaml` 至少包含：
 
 - `schema_version`、`document_type: bp-blueprint`、`authority: bp-owner`；
-- blueprint `id/version/sha256/issuer/issued_at/approval_state/effective_state`；
+- blueprint `id/version/sha256/issuer/issued_at/artifact_state/approval_state/effective_state`；
 - 非空 `scope_ids`；
 - 每个稳定语义 ID 的六维状态；
 - 非空 `semantic_model`；
 - provenance、evidence refs、decisions、gaps 和 traceability；
-- candidate/baseline 分离。
+- candidate/baseline 分离；候选制品（`artifact_state=compiled`）不必伪造 `approved`/`effective`，只有经 `bp-approval-receipt` 提升后才能进入 `published` baseline。
 
 允许的业务语义集合以 `bp-machine-contract-v1.md` 为准：modules、actors、goals、triggers、contexts、objects、actions、preconditions、rules、states、authorities、side_effects、failures、permissions、audits、volumes、acceptances、processes、capability_scopes、platform_constraints、work_environment_constraints、external_system_expectations。`modules` 只表示业务能力分组，不表示代码包、页面模块或部署单元。
 

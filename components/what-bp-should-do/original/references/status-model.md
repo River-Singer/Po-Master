@@ -44,6 +44,18 @@
 
 `not_effective | effective | expired | withdrawn`
 
+## 制品生命周期 `artifact_state`
+
+`draft | compiled | published`
+
+制品状态独立于上述六维状态，描述 **BP blueprint 文档自身** 的生命周期，而不是某个 claim 的业务状态：
+
+- `draft`：工作草案，无发布约束。
+- `compiled`：候选制品，已从 working sources 编译出确定性 bytes 和 hash，允许 `approval_state`/`effective_state` 仍为 `pending_review`/`not_effective`，**不得自声明 `approved` 或 `effective`**。
+- `published`：已通过外部批准与生效证据（`bp-approval-receipt`）提升为当前 baseline，必须同时满足 `approval_state=approved` 且 `effective_state=effective`。
+
+这消除了旧契约中“为了编译就必须伪造已批准/已生效”的缺陷。
+
 ## 已确认基线条件
 
 发布为当前 baseline 必须同时满足：
@@ -52,7 +64,8 @@
 - 未被拒绝或替代；
 - 当前版本与适用范围明确；
 - 需要正式批准的业务对象具备 `approval_state=approved`；
-- 需要生效的业务对象具备 `effective_state=effective`。
+- 需要生效的业务对象具备 `effective_state=effective`；
+- 作为当前 baseline 的 blueprint 文档具备 `artifact_state=published`。
 
 其他内容必须位于候选、gap、conflict 或 archive，不得混入 baseline。
 
