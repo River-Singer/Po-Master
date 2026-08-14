@@ -2601,7 +2601,6 @@ def main(argv: list[str] | None = None) -> int:
                 waived_checks=args.waive_closeout_check,
                 waiver_owner=args.waiver_owner,
                 waiver_reason=args.waiver_reason,
-                maintained_at=args.maintained_at,
             )
             print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
             return 0 if result["ok"] else 1
@@ -2804,6 +2803,30 @@ def main(argv: list[str] | None = None) -> int:
             ),
         }, ensure_ascii=False, indent=2, sort_keys=True))
         return 1
+    except Exception as exc:
+        # Unanticipated internal error (e.g. interface drift). Wrap as a
+        # structured internal_error so CI/agents get stable JSON + exit code 2
+        # instead of a raw traceback masquerading as a business gate failure.
+        # error_type is preserved so interface drift stays identifiable and is
+        # NOT masked by this broad catch.
+        print(json.dumps({
+            "ok": False,
+            "dry_run": not args.confirm,
+            "execution_ok": False,
+            "committed": False,
+            "delivery_state": "unknown",
+            "errors": [str(exc)],
+            "error": {
+                "error_type": type(exc).__name__,
+                "error": str(exc),
+                "classification": "internal_error",
+            },
+            "valid_command_example": (
+                "python pomaster/scripts/pomaster.py --project-root . --task-id TASK-ID "
+                "--review-range BASE..HEAD --confirm prepare"
+            ),
+        }, ensure_ascii=False, indent=2, sort_keys=True))
+        return 2
 
 
 if __name__ == "__main__":

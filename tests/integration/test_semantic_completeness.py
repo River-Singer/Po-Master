@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -451,6 +453,45 @@ class SemanticCompletenessTests(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertIn("backend_gates_available", result["blocked_conditions"])
         self.assertTrue(any("disk failure" in blocker for blocker in result["blockers"]))
+
+    def test_explicit_cli_matches_evaluator_no_traceback(self) -> None:
+        """DEF-POM-001: the explicit ``semantic-completeness`` subcommand must
+        not leak ``maintained_at`` into the evaluator (no ``TypeError``). It
+        must emit stable JSON with a stable exit code and match the direct
+        evaluator on core fields, so CI/agents get a reliable signal instead
+        of a raw traceback masquerading as a business gate failure.
+        """
+        # Empty project: the evaluator catches upstream producer failures and
+        # returns a structured blocked result, so both paths agree without
+        # needing mocked producers.
+        direct = evaluate_semantic_completeness(self.root, "task-1", "base..head")
+
+        command = [
+            sys.executable, str(PACKAGE_ROOT / "scripts/pomaster.py"),
+            "--project-root", str(self.root),
+            "--task-id", "task-1",
+            "--review-range", "base..head",
+            "semantic-completeness",
+        ]
+        result = subprocess.run(
+            command, cwd=self.root, text=True, encoding="utf-8", errors="replace",
+            capture_output=True, check=False,
+            env={**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8",
+                 "PYTHONDONTWRITEBYTECODE": "1"},
+        )
+
+        combined = result.stdout + result.stderr
+        self.assertNotIn("Traceback", combined, combined)
+        self.assertNotIn(
+            "unexpected keyword argument 'maintained_at'", combined, combined
+        )
+        self.assertIn(result.returncode, (0, 1), combined)
+        cli_result = json.loads(result.stdout)
+        self.assertEqual(direct["document_type"], cli_result["document_type"])
+        self.assertEqual(direct["ok"], cli_result["ok"])
+        self.assertEqual(
+            direct["blocked_conditions"], cli_result["blocked_conditions"]
+        )
 
 
 if __name__ == "__main__":
