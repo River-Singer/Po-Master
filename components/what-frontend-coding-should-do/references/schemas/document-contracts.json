@@ -11,6 +11,7 @@
         "blueprint.id",
         "blueprint.version",
         "blueprint.sha256",
+        "blueprint.artifact_state",
         "blueprint.approval_state",
         "blueprint.effective_state",
         "intake.source_kind",
@@ -19,6 +20,9 @@
         "semantic_model"
       ],
       "enum_paths": {
+        "blueprint.artifact_state": [
+          "published"
+        ],
         "blueprint.approval_state": [
           "approved"
         ],

@@ -362,6 +362,61 @@ def validate_approval_receipt(document: dict[str, Any]) -> None:
     id_list(document.get("evidence_refs"), "bp-approval-receipt.evidence_refs", required=True)
 
 
+def build_approval_receipt(
+    blueprint_document: dict[str, Any],
+    *,
+    approval_id: str,
+    approver_authority: str,
+    approver_ref: str,
+    scope_ids: list[str],
+    evidence_refs: list[str],
+    approved_at: str,
+    effective_from: str,
+    supersedes: list[str] | None = None,
+) -> dict[str, Any]:
+    """Build a validated bp-approval-receipt from a compiled blueprint + approval evidence.
+
+    ``blueprint_sha256`` binds the canonical business payload (``blueprint.sha256``);
+    ``blueprint_artifact_sha256`` binds the full serialized blueprint bytes. Both are
+    required so downstream authorization can detect any artifact-level tampering.
+    """
+    if not isinstance(blueprint_document, dict):
+        raise ContractError("blueprint_document must be a dict")
+    blueprint = blueprint_document.get("blueprint")
+    if not isinstance(blueprint, dict):
+        raise ContractError("blueprint_document.blueprint must be an object")
+    blueprint_id = stable_id(blueprint.get("id"), "blueprint.id")
+    blueprint_version = require_text(blueprint, "version", "blueprint")
+    blueprint_sha256 = str(blueprint.get("sha256", ""))
+    if not SHA256_RE.fullmatch(blueprint_sha256):
+        raise ContractError("blueprint.sha256 must be a 64-hex sha256")
+    artifact_state = blueprint.get("artifact_state")
+    if artifact_state != "compiled":
+        raise ContractError(
+            f"approval receipts can only be issued for artifact_state=compiled; got {artifact_state!r}"
+        )
+    receipt: dict[str, Any] = {
+        "schema_version": 1,
+        "document_type": "bp-approval-receipt",
+        "authority": "bp-owner",
+        "approval_id": approval_id,
+        "blueprint_id": blueprint_id,
+        "blueprint_version": blueprint_version,
+        "blueprint_sha256": blueprint_sha256,
+        "blueprint_artifact_sha256": digest(blueprint_document),
+        "approver_authority": approver_authority,
+        "approver_ref": approver_ref,
+        "scope_ids": list(scope_ids),
+        "decision": "approved",
+        "approved_at": approved_at,
+        "effective_from": effective_from,
+        "supersedes": list(supersedes) if supersedes else [],
+        "evidence_refs": list(evidence_refs),
+    }
+    validate_approval_receipt(receipt)
+    return receipt
+
+
 def validate_background(document: dict[str, Any], evidence_ids: set[str]) -> None:
     validate_base(document, "background-card", "background-card")
     blueprint = document.get("blueprint")

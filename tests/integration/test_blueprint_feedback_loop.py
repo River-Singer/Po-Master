@@ -54,6 +54,7 @@ def _source() -> dict:
             "sha256": "0" * 64,
             "issued_by": "product-owner",
             "issued_at": "2026-07-15T08:00:00+08:00",
+            "artifact_state": "published",
             "approval_state": "approved",
             "effective_state": "effective",
         },

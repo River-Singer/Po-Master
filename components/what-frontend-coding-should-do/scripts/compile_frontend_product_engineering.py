@@ -156,8 +156,10 @@ def _baseline_metadata(document: dict[str, Any]) -> tuple[dict[str, Any], dict[s
         raise CompileError("blueprint.version 和 64 位小写 blueprint.sha256 必填")
     if intake.get("source_kind") != "bp-blueprint" or intake.get("authority") != "bp-owner":
         raise CompileError("只接受由 bp-owner 发布的 bp-blueprint")
+    if blueprint.get("artifact_state") != "published":
+        raise CompileError("只有 artifact_state=published 的 BP baseline 可以编译")
     if blueprint.get("approval_state") != "approved" or blueprint.get("effective_state") != "effective":
-        raise CompileError("只有 approved 且 effective 的 BP baseline 可以编译")
+        raise CompileError("published BP baseline 必须同时 approved 且 effective")
     scope_ids = _id_list(document.get("scope_ids"), "scope_ids")
     if not scope_ids:
         raise CompileError("scope_ids 不得为空")

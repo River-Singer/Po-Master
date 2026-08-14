@@ -74,6 +74,7 @@ def blueprint_document() -> dict[str, Any]:
             "sha256": "0" * 64,
             "issued_by": "BP-OWNER-ORDER",
             "issued_at": "2026-07-15T09:00:00+08:00",
+            "artifact_state": "published",
             "approval_state": "approved",
             "effective_state": "effective",
         },

@@ -47,7 +47,8 @@ class FrontendPreimplementationTests(unittest.TestCase):
             "blueprint": {
                 "id": "BP-ORDER", "version": "1.0.0", "sha256": "c" * 64,
                 "source_ref": "outputs/bp/30_publish/bp-blueprint.yaml", "issued_by": "bp-owner",
-                "issued_at": "2026-07-15T08:00:00+08:00", "approval_state": "approved",
+                "issued_at": "2026-07-15T08:00:00+08:00", "artifact_state": "published",
+                "approval_state": "approved",
                 "effective_state": "effective",
             },
             "intake": {"source_kind": "bp-blueprint", "authority": "bp-owner"},

@@ -28,6 +28,7 @@ from bp_contract import (  # noqa: E402
     MaintenanceError,
     _records,
     atomic_write_set,
+    build_approval_receipt,
     compile_blueprint,
     id_list,
     plan_bp_maintenance,
@@ -41,6 +42,7 @@ from aggregate_maintenance_receipts import FIXED_COMPONENT_IDS, aggregate  # noq
 COMPILE = SCRIPTS / "compile_bp_blueprint.py"
 DELTA = SCRIPTS / "validate_bp_decision_delta.py"
 RECEIPT = SCRIPTS / "emit_bp_maintenance_receipt.py"
+APPROVAL_RECEIPT = SCRIPTS / "emit_bp_approval_receipt.py"
 POMASTER = SKILL_ROOT.parents[2] / "scripts/pomaster.py"
 
 
@@ -908,6 +910,133 @@ class ApprovalReceiptContractTests(unittest.TestCase):
         receipt["authority"] = "frontend-owner"
         with self.assertRaises(ContractError):
             validate_approval_receipt(receipt)
+
+    def test_build_receipt_binds_compiled_blueprint(self) -> None:
+        bundle = working_bundle()
+        blueprint = bundle["background-card"]["blueprint"]
+        blueprint["artifact_state"] = "compiled"
+        blueprint["approval_state"] = "pending_review"
+        blueprint["effective_state"] = "not_effective"
+        document = compile_blueprint(bundle)
+        receipt = build_approval_receipt(
+            document,
+            approval_id="APR-ORDER-2",
+            approver_authority="BP-OWNER-ORDER",
+            approver_ref="APPROVAL-ORDER-2",
+            scope_ids=["MODULE-ORDER"],
+            evidence_refs=["EVIDENCE-ORDER-1"],
+            approved_at="2026-07-15T10:00:00+08:00",
+            effective_from="2026-07-16T00:00:00+08:00",
+        )
+        self.assertEqual("bp-approval-receipt", receipt["document_type"])
+        self.assertEqual(document["blueprint"]["sha256"], receipt["blueprint_sha256"])
+        self.assertEqual(64, len(receipt["blueprint_artifact_sha256"]))
+        self.assertEqual("compiled", document["blueprint"]["artifact_state"])
+
+    def test_build_receipt_rejects_already_published_blueprint(self) -> None:
+        document = compile_blueprint(working_bundle())
+        self.assertEqual("published", document["blueprint"]["artifact_state"])
+        with self.assertRaisesRegex(ContractError, "artifact_state=compiled"):
+            build_approval_receipt(
+                document,
+                approval_id="APR-ORDER-3",
+                approver_authority="BP-OWNER-ORDER",
+                approver_ref="APPROVAL-ORDER-3",
+                scope_ids=["MODULE-ORDER"],
+                evidence_refs=["EVIDENCE-ORDER-1"],
+                approved_at="2026-07-15T10:00:00+08:00",
+                effective_from="2026-07-16T00:00:00+08:00",
+            )
+
+
+class EmitApprovalReceiptCliTests(unittest.TestCase):
+    """DEF-POM-004b: emit_bp_approval_receipt.py CLI."""
+
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary.name)
+
+    def tearDown(self) -> None:
+        self.temporary.cleanup()
+
+    def _run(self, script: Path, *args: str, expect: int = 0) -> subprocess.CompletedProcess[str]:
+        result = subprocess.run(
+            [sys.executable, str(script), *args],
+            cwd=self.root,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            capture_output=True,
+            check=False,
+            env={**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1"},
+        )
+        self.assertEqual(expect, result.returncode, result.stdout + result.stderr)
+        return result
+
+    def cli(self, *args: str, expect: int = 0) -> subprocess.CompletedProcess[str]:
+        return self._run(APPROVAL_RECEIPT, *args, expect=expect)
+
+    def _compile_compiled_candidate(self) -> dict[str, Any]:
+        bundle = working_bundle()
+        blueprint = bundle["background-card"]["blueprint"]
+        blueprint["artifact_state"] = "compiled"
+        blueprint["approval_state"] = "pending_review"
+        blueprint["effective_state"] = "not_effective"
+        write_working_sources(self.root, bundle)
+        self._run(COMPILE, "--project-root", str(self.root), "--confirm")
+        return json.loads((self.root / BLUEPRINT_OUTPUT).read_text(encoding="utf-8"))
+
+    def test_dry_run_reports_receipt_without_writing(self) -> None:
+        document = self._compile_compiled_candidate()
+        result = self.cli(
+            "--approval-id", "APR-CLI-1",
+            "--approver-authority", "BP-OWNER-ORDER",
+            "--approver-ref", "APPROVAL-CLI-1",
+            "--scope-id", "MODULE-ORDER",
+            "--evidence", "EVIDENCE-ORDER-1",
+            "--approved-at", "2026-07-15T10:00:00+08:00",
+            "--effective-from", "2026-07-16T00:00:00+08:00",
+        )
+        report = json.loads(result.stdout)
+        self.assertTrue(report["dry_run"])
+        self.assertFalse((self.root / "outputs/bp/30_publish/bp-approval-receipt.yaml").exists())
+        self.assertEqual(document["blueprint"]["sha256"], report["receipt"]["blueprint_sha256"])
+
+    def test_confirm_writes_matching_receipt_and_is_idempotent(self) -> None:
+        self._compile_compiled_candidate()
+        args = (
+            "--approval-id", "APR-CLI-2",
+            "--approver-authority", "BP-OWNER-ORDER",
+            "--approver-ref", "APPROVAL-CLI-2",
+            "--scope-id", "MODULE-ORDER",
+            "--evidence", "EVIDENCE-ORDER-1",
+            "--approved-at", "2026-07-15T10:00:00+08:00",
+            "--effective-from", "2026-07-16T00:00:00+08:00",
+        )
+        self.cli(*args, "--confirm")
+        receipt_path = self.root / "outputs/bp/30_publish/bp-approval-receipt.yaml"
+        first = receipt_path.read_bytes()
+        receipt = json.loads(first)
+        self.assertEqual("APR-CLI-2", receipt["approval_id"])
+        self.assertEqual("approved", receipt["decision"])
+        self.cli(*args, "--confirm")
+        self.assertEqual(first, receipt_path.read_bytes())
+
+    def test_rejects_published_blueprint(self) -> None:
+        bundle = working_bundle()
+        write_working_sources(self.root, bundle)
+        self._run(COMPILE, "--project-root", str(self.root), "--confirm")
+        result = self.cli(
+            "--approval-id", "APR-CLI-3",
+            "--approver-authority", "BP-OWNER-ORDER",
+            "--approver-ref", "APPROVAL-CLI-3",
+            "--scope-id", "MODULE-ORDER",
+            "--evidence", "EVIDENCE-ORDER-1",
+            "--approved-at", "2026-07-15T10:00:00+08:00",
+            "--effective-from", "2026-07-16T00:00:00+08:00",
+            expect=1,
+        )
+        self.assertIn("artifact_state=compiled", result.stdout + result.stderr)
 
 
 class StrictByDefaultContractTests(unittest.TestCase):

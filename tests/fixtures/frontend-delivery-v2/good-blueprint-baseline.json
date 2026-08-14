@@ -8,6 +8,7 @@
     "source_ref": "outputs/bp/BLUEPRINT.md",
     "issued_by": "BP-OWNER-001",
     "issued_at": "2026-07-15T09:00:00+08:00",
+    "artifact_state": "published",
     "approval_state": "approved",
     "effective_state": "effective"
   },

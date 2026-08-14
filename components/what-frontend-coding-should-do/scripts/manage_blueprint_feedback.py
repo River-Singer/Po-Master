@@ -135,12 +135,14 @@ def validate_blueprint_source(source: dict[str, Any]) -> list[str]:
     else:
         _require(
             blueprint,
-            ("id", "version", "sha256", "issued_by", "issued_at", "approval_state", "effective_state"),
+            ("id", "version", "sha256", "issued_by", "issued_at", "artifact_state", "approval_state", "effective_state"),
             "blueprint",
             errors,
         )
         if not _valid_id(blueprint.get("id")):
             errors.append("blueprint.id 必须是稳定 ID")
+        if blueprint.get("artifact_state") != "published":
+            errors.append("blueprint.artifact_state 必须为 published")
         if not SHA256_RE.fullmatch(str(blueprint.get("sha256", ""))):
             errors.append("blueprint.sha256 必须是 BP 发布的 64 位小写业务载荷 SHA-256")
         elif blueprint.get("sha256") != blueprint_payload_sha256(source):
