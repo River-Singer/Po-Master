@@ -694,9 +694,6 @@ def _pomaster_eval_frontend_planner_gate(repo_root, task_dir):
         baseline before implementation is authorized; the source
         (skill/framework-default/prototype-derived/copied-css/design-system/manual)
         is the project's choice - the gate only checks confirmation happened.
-      - "screen_blueprint": fail-closed; every page in 02_process-task-interface
-        MUST have a Screen Blueprint with a non-TODO template id and non-empty
-        regions (log-20260731 §2.6, SCREEN_BLUEPRINT_NOT_READY).
       - "api_requirement_registry": fail-closed on existence + non-empty
         requirements list (log-20260731 §3).
     The first failing check is reported.
@@ -1234,66 +1231,6 @@ def _pomaster_eval_frontend_planner_gate(repo_root, task_dir):
             "设计基线 baseline_source 未设 / baseline_source missing or TODO: "
             + str(_db_source) + ". 确认时必须声明样式来源（skill-derived/framework-default/"
             "prototype-derived/copied-css/design-system/manual 之一）。"
-        )
-        return result
-    # screen_blueprint: every page in 02_process-task-interface MUST have a
-    # Screen Blueprint with a non-TODO template id (log-20260731 §2.6,
-    # SCREEN_BLUEPRINT_NOT_READY). This is the core page-composition gate.
-    _pti = _pomaster_load_factsource("02_process-task-interface.yaml")
-    _sb_dir = _Path(repo_root) / "outputs" / "frontend" / "10_planned" / "screen-blueprints"
-    _missing_blueprints = []
-    _bad_blueprints = []
-    if isinstance(_pti, dict):
-        _pti_pages = _pti.get("pages")
-        if isinstance(_pti_pages, list):
-            for _pg in _pti_pages:
-                if not isinstance(_pg, dict):
-                    continue
-                _pid = _pg.get("id")
-                if not (isinstance(_pid, str) and _pid):
-                    continue
-                _safe = _pid.replace("/", "-").replace(":", "-")
-                _sb_path = _sb_dir / (_safe + ".yaml")
-                _sb = None
-                if _sb_path.is_file():
-                    try:
-                        _d = json.loads(_sb_path.read_text(encoding="utf-8"))
-                        if isinstance(_d, dict):
-                            _sb = _d
-                    except (json.JSONDecodeError, OSError, UnicodeDecodeError):
-                        _sb = None
-                if _sb is None:
-                    _missing_blueprints.append(_pid)
-                    continue
-                _page = _sb.get("page")
-                if not isinstance(_page, dict):
-                    _bad_blueprints.append(_pid + "(no page)")
-                    continue
-                _tpl = _page.get("template")
-                _tpl_id = _tpl.get("id") if isinstance(_tpl, dict) else None
-                if not (isinstance(_tpl_id, str) and _tpl_id.strip() and not _tpl_id.startswith("TODO:")):
-                    _bad_blueprints.append(_pid + "(template=TODO)")
-                    continue
-                _regions = _page.get("regions")
-                if not isinstance(_regions, list) or not _regions:
-                    _bad_blueprints.append(_pid + "(no regions)")
-    if _missing_blueprints:
-        result["passed"] = False
-        result["failed_check"] = "screen_blueprint"
-        result["reason"] = (
-            "Screen Blueprint 缺失 / missing Screen Blueprint for page(s): "
-            + ", ".join(_missing_blueprints) + ". 每个计划页面必须有 Screen Blueprint "
-            "(outputs/frontend/10_planned/screen-blueprints/<page-id>.yaml, log-20260731 §2.6)。"
-            " 运行 compile_frontend_page_composition.py 生成蓝图并填写 template/regions 后重试。"
-        )
-        return result
-    if _bad_blueprints:
-        result["passed"] = False
-        result["failed_check"] = "screen_blueprint"
-        result["reason"] = (
-            "Screen Blueprint 未完成 / Screen Blueprint incomplete: "
-            + ", ".join(_bad_blueprints) + ". 每个蓝图必须有非 TODO 的 template id 和非空 regions "
-            "(SCREEN_BLUEPRINT_NOT_READY, log-20260731 §2.6)。"
         )
         return result
     # api_requirement_registry: fail-closed on existence + non-empty requirements

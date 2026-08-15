@@ -1530,15 +1530,9 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
             ("api-requirement-registry.yaml", {"document_type": "api-requirement-registry", "schema_version": 1, "requirements": [{"id": "API_REQ.BUC_DETAIL.GET", "type": "query", "status": "PROPOSED", "source": {"page": "PAGE.BUC_DETAIL"}}]}),
         ):
             self.fixture.governance_path(_name).write_text(json.dumps(_body), encoding="utf-8")
-        # Screen Blueprint for PAGE.BUC_DETAIL (declared in the process-interface)
-        # with a real (non-TODO) template id so the screen_blueprint check passes.
-        sb_dir = self.fixture.governance_path("").parent / "screen-blueprints"
-        sb_dir.mkdir(exist_ok=True)
-        (sb_dir / "PAGE.BUC_DETAIL.yaml").write_text(json.dumps({
-            "document_type": "screen-blueprint", "schema_version": 1,
-            "page": {"id": "PAGE.BUC_DETAIL", "template": {"id": "PAGE.DETAIL"},
-                     "regions": [{"id": "REGION.PAGE_HEADER"}], "states": ["ready"]},
-        }), encoding="utf-8")
+        # screen_blueprint is NO LONGER a write-gate check (it moved to P2's
+        # page-composition/page-spec gate). The gate must pass WITHOUT a
+        # screen-blueprint here — proving the stale-denominator check is gone.
         r = ns["_pomaster_eval_frontend_planner_gate"](root, task_dir)
         self.assertTrue(r["passed"], r["reason"])
 
