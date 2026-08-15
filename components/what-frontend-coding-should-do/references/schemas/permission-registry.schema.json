@@ -76,6 +76,10 @@
         },
         "action": {
           "type": "string"
+        },
+        "page_id": {
+          "type": "string",
+          "description": "页面级权限的目标 page_id；省略表示全局权限（作用于所有页）。"
         }
       },
       "additionalProperties": true

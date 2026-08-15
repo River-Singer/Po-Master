@@ -44,13 +44,85 @@ DISPOSITION_KINDS = {
     "deferred",
 }
 
+# Actionable remediation map for the 10 readiness dimensions.
+# Each entry points to the producer script, the human approver role, the
+# authoritative factsource that should contain evidence, and a one-line action.
+_APPROVER_HINT: dict[str, dict[str, str]] = {
+    "scope": {
+        "producer": "compile_frontend_process_model.py",
+        "approver": "product-owner",
+        "factsource": "outputs/frontend/10_planned/02_process-task-interface.yaml",
+        "action": "complete process-task-interface pages/tasks/scenes and confirm scope denominator",
+    },
+    "decision": {
+        "producer": "compile_frontend_governance_factsources.py",
+        "approver": "tech-lead",
+        "factsource": "outputs/frontend/10_planned/decision-closure-register.yaml",
+        "action": "run governance factsources compiler to derive decision-closure-register, then resolve any BLOCKED decisions",
+    },
+    "screen": {
+        "producer": "compile_frontend_governance_factsources.py",
+        "approver": "ux-designer",
+        "factsource": "outputs/frontend/10_planned/08_uiux-functional-spec.yaml",
+        "action": "complete uiux-functional-spec page contracts and acceptance scenarios",
+    },
+    "component": {
+        "producer": "compile_frontend_governance_factsources.py",
+        "approver": "frontend-tech-lead",
+        "factsource": "outputs/frontend/10_planned/component-selection-register.yaml",
+        "action": "run governance factsources compiler to derive component-selection-register, approve vendor selections or close gaps",
+    },
+    "state": {
+        "producer": "compile_frontend_governance_factsources.py",
+        "approver": "frontend-tech-lead",
+        "factsource": "outputs/frontend/10_planned/state-ownership-matrix.yaml",
+        "action": "run governance factsources compiler to derive state-ownership-matrix and assign every state owner/category",
+    },
+    "data_api": {
+        "producer": "compile_frontend_governance_factsources.py",
+        "approver": "backend-api-owner",
+        "factsource": "outputs/frontend/10_planned/06_api-requirement-registry.yaml",
+        "action": "run governance factsources compiler to derive api-requirement-registry and move requirements to ACCEPTED",
+    },
+    "runtime": {
+        "producer": "compile_frontend_governance_factsources.py",
+        "approver": "frontend-tech-lead",
+        "factsource": "outputs/frontend/10_planned/runtime-capability-envelope.yaml",
+        "action": "run governance factsources compiler to derive runtime-capability-envelope and confirm target platform capabilities",
+    },
+    "quality": {
+        "producer": "compile_frontend_governance_factsources.py",
+        "approver": "qa-owner",
+        "factsource": "outputs/frontend/10_planned/test-fixture-plan.yaml",
+        "action": "run governance factsources compiler to derive test-fixture-plan and approve fixture coverage",
+    },
+    "delivery": {
+        "producer": "compile_frontend_implementation_plan.py",
+        "approver": "engineering-lead",
+        "factsource": "outputs/frontend/10_planned/09_implementation-plan.yaml",
+        "action": "complete implementation-plan slices and move blockers to resolved or deferred",
+    },
+    "consistency": {
+        "producer": "compile_frontend_readiness.py",
+        "approver": "tech-lead",
+        "factsource": "outputs/frontend/10_planned/predevelopment-consistency-report.yaml",
+        "action": "run compile_frontend_readiness.py to regenerate consistency-report and resolve cross-dimension conflicts",
+    },
+}
+
 
 class DeliveryTruthError(ContractModelError):
     """A delivery truth artifact is missing, stale, or internally invalid."""
 
-    def __init__(self, *args: object, code: str = "PREDEVELOPMENT-CONFIRMATION-FAILED") -> None:
+    def __init__(
+        self,
+        *args: object,
+        code: str = "PREDEVELOPMENT-CONFIRMATION-FAILED",
+        blockers: list[dict[str, Any]] | None = None,
+    ) -> None:
         super().__init__(*args)
         self.code = code
+        self.blockers = blockers or []
 def pretty_bytes(value: Any) -> bytes:
     return (json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True, allow_nan=False) + "\n").encode(
         "utf-8"
@@ -914,9 +986,52 @@ def build_predevelopment_confirmation(project_root: Path) -> dict[str, Any]:
             if dim.get("status") != "APPROVED"
         ]
         if non_approved:
+            report_dims_by_id = {
+                d.get("id"): d
+                for d in authoritative_report.get("dimensions", [])
+                if isinstance(d, dict)
+            }
+            messages: list[str] = []
+            structured_blockers: list[dict[str, Any]] = []
+            for dim in non_approved:
+                dim_id = dim.get("id", "unknown")
+                hint = _APPROVER_HINT.get(dim_id, {})
+                report_dim = report_dims_by_id.get(dim_id) if isinstance(report_dims_by_id.get(dim_id), dict) else {}
+                dim_blockers = [
+                    str(b) for b in (report_dim or {}).get("blockers", [])
+                    if b is not None
+                ]
+                evidence_refs = [
+                    str(e) for e in (report_dim or {}).get("evidence_refs", [])
+                    if e is not None
+                ]
+                if not dim_blockers:
+                    dim_blockers = [f"{dim.get('name', dim_id)} readiness is {dim.get('status')}"]
+                action = hint.get("action") or f"attest {dim_id} via governance owner"
+                message = (
+                    f"{dim_id}: {dim.get('status')} - "
+                    f"{dim.get('name', dim_id)} is not APPROVED; action: {action}"
+                )
+                if evidence_refs:
+                    message += f"; evidence: {', '.join(evidence_refs)}"
+                messages.append(message)
+                structured_blockers.append({
+                    "code": "FRONTEND_IMPLEMENTATION_BLOCKED",
+                    "dimension": dim_id,
+                    "status": dim.get("status"),
+                    "name": dim.get("name", dim_id),
+                    "message": message,
+                    "action": action,
+                    "producer": hint.get("producer"),
+                    "approver": hint.get("approver"),
+                    "factsource": hint.get("factsource"),
+                    "evidence_refs": evidence_refs,
+                    "blockers": dim_blockers,
+                })
             raise DeliveryTruthError(
-                [f"{dim['id']}: {dim['status']} - {dim.get('name', dim['id'])} is not APPROVED" for dim in non_approved],
+                messages,
                 code="FRONTEND_IMPLEMENTATION_BLOCKED",
+                blockers=structured_blockers,
             )
     semantic_sha = digest_value(semantic)
     return {

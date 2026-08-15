@@ -25,19 +25,24 @@ actions:
   - id: ACTION.CREATE
     default_slot: PAGE_SLOT.PRIMARY_ACTIONS
     priority: primary
+    forbidden_slots: []
     max_instances_per_context: 1
     placement_rules:
       page_scope: PAGE_SLOT.PRIMARY_ACTIONS
       grid_scope: GRID_SLOT.TOOLBAR
 
   - id: ACTION.IMPORT
+    default_slot: PAGE_SLOT.SECONDARY_ACTIONS
     priority: secondary
+    forbidden_slots: []
     placement_rules:
       page_scope: PAGE_SLOT.SECONDARY_ACTIONS
       grid_scope: GRID_SLOT.TOOLBAR
 
   - id: ACTION.EXPORT
+    default_slot: PAGE_SLOT.SECONDARY_ACTIONS
     priority: secondary
+    forbidden_slots: []
     placement_rules:
       page_scope: PAGE_SLOT.SECONDARY_ACTIONS
       grid_scope: GRID_SLOT.TOOLBAR
@@ -46,12 +51,15 @@ actions:
   - id: ACTION.EDIT
     default_slot: PAGE_SLOT.PRIMARY_ACTIONS
     priority: primary
+    forbidden_slots: []
     placement_rules:
       page_scope: PAGE_SLOT.PRIMARY_ACTIONS
       grid_scope: GRID_SLOT.ROW_ACTIONS
 
   - id: ACTION.DELETE
+    default_slot: PAGE_SLOT.SECONDARY_ACTIONS
     priority: danger
+    forbidden_slots: []
     placement_rules:
       page_scope: PAGE_SLOT.SECONDARY_ACTIONS
       grid_scope: GRID_SLOT.ROW_ACTIONS
@@ -60,31 +68,37 @@ actions:
   - id: ACTION.SAVE
     default_slot: PAGE_SLOT.FOOTER_ACTIONS
     priority: primary
+    forbidden_slots: []
     max_instances_per_context: 1
 
   - id: ACTION.SUBMIT
     default_slot: PAGE_SLOT.FOOTER_ACTIONS
     priority: primary
+    forbidden_slots: []
     max_instances_per_context: 1
 
   - id: ACTION.VIEW
     default_slot: PAGE_SLOT.CONTEXT_ACTIONS
     priority: secondary
+    forbidden_slots: []
     placement_rules:
       grid_scope: GRID_SLOT.ROW_ACTIONS
 
   - id: ACTION.CANCEL
     default_slot: PAGE_SLOT.FOOTER_ACTIONS
     priority: secondary
+    forbidden_slots: []
     max_instances_per_context: 1
 
   - id: ACTION.REFRESH
     default_slot: PAGE_SLOT.SECONDARY_ACTIONS
     priority: secondary
+    forbidden_slots: []
     max_instances_per_context: 1
 
   - id: ACTION.BULK_ACTION
     default_slot: PAGE_SLOT.PRIMARY_ACTIONS
     priority: primary
+    forbidden_slots: []
     placement_rules:
       selection_scope: GRID_SLOT.BULK_ACTIONS

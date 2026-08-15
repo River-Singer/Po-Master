@@ -201,54 +201,59 @@ def scan_css_violations(root: Path) -> list[dict[str, Any]]:
             # Token-value rules apply to all blocks except owners.
             if not token_rules_exempt:
                 for match in _IMPORTANT_RE.finditer(block_text):
-                    line_number = _line_at(block_text, match.start())
+                    relative_line = _line_at(block_text, match.start())
+                    line_number = _line_at(text, block_offset + match.start())
                     violations.append({
                         "file": relative,
                         "line": line_number,
                         "rule": "no-important",
-                        "excerpt": _excerpt(lines, line_number),
+                        "excerpt": _excerpt(lines, relative_line),
                         "reason": "禁止 !important（样式覆盖必须通过所有权矩阵/加载顺序解决，不得用 important 掩盖层级混乱）",
                     })
 
                 for match in _PX_RE.finditer(block_text):
-                    line_number = _line_at(block_text, match.start())
+                    relative_line = _line_at(block_text, match.start())
+                    line_number = _line_at(text, block_offset + match.start())
                     violations.append({
                         "file": relative,
                         "line": line_number,
                         "rule": "no-hardcoded-px",
-                        "excerpt": _excerpt(lines, line_number),
+                        "excerpt": _excerpt(lines, relative_line),
                         "reason": "禁止使用硬编码 px（应使用 design token / calc / var）",
                     })
 
                 for match in _HEX_RE.finditer(block_text):
-                    line_number = _line_at(block_text, match.start())
+                    relative_line = _line_at(block_text, match.start())
+                    line_number = _line_at(text, block_offset + match.start())
                     violations.append({
                         "file": relative,
                         "line": line_number,
                         "rule": "no-hardcoded-hex",
-                        "excerpt": _excerpt(lines, line_number),
+                        "excerpt": _excerpt(lines, relative_line),
                         "reason": "禁止使用硬编码 hex 颜色（应使用 token var）",
                     })
 
                 for match in _RGB_RE.finditer(block_text):
-                    line_number = _line_at(block_text, match.start())
+                    relative_line = _line_at(block_text, match.start())
+                    line_number = _line_at(text, block_offset + match.start())
                     violations.append({
                         "file": relative,
                         "line": line_number,
                         "rule": "no-hardcoded-rgb",
-                        "excerpt": _excerpt(lines, line_number),
+                        "excerpt": _excerpt(lines, relative_line),
                         "reason": "禁止使用硬编码 rgb/rgba 颜色（应使用 token var）",
                     })
 
             # Global class rule: only in page/feature files, only in non-scoped blocks.
             if is_page_or_feature and not (is_styles or is_shared_ui or is_adapter) and not is_scoped:
                 for match in _GLOBAL_SELECTOR_RE.finditer(block_text):
-                    line_number = _line_at(block_text, match.start())
+                    relative_line = _line_at(block_text, match.start(1))
+                    line_number = _line_at(text, block_offset + match.start(1))
                     violations.append({
                         "file": relative,
                         "line": line_number,
                         "rule": "no-global-class-in-page",
-                        "excerpt": _excerpt(lines, line_number),
+                        "excerpt": _excerpt(lines, relative_line),
                         "reason": f"页面/业务文件禁止定义全局 class {match.group(1)}（全局 class 只能在 {', '.join(owner_prefixes)} 声明）",
                     })
 

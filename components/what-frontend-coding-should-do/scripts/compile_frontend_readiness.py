@@ -127,13 +127,29 @@ def _blueprint_sha(root: Path) -> str | None:
 
 
 def _find_artifact(root: Path, document_types: list[str]) -> dict[str, Any] | None:
-    for name in os.listdir(root / PLANNED_DIR) if (root / PLANNED_DIR).is_dir() else []:
-        path = root / PLANNED_DIR / name
+    """Return the most authoritative artifact matching one of document_types.
+
+    Prefer ``document_types[0]`` (the primary type) over later fallbacks,
+    regardless of on-disk filename order. ``os.listdir`` alphabetical order used
+    to make a fallback whose filename sorts earlier (``component-registry`` before
+    ``component-selection-registry``, ``02_process-task-interface`` before
+    ``screen-scene-action-denominator``) shadow the primary artifact and mis-score
+    the Component/State/Scope dimensions.
+    """
+    planned = root / PLANNED_DIR
+    if not planned.is_dir():
+        return None
+    loaded: list[dict[str, Any]] = []
+    for path in sorted(planned.iterdir()):
         if not path.is_file():
             continue
         document = _load_json(path)
-        if document and document.get("document_type") in document_types:
-            return document
+        if isinstance(document, dict):
+            loaded.append(document)
+    for document_type in document_types:
+        for document in loaded:
+            if document.get("document_type") == document_type:
+                return document
     return None
 
 
@@ -338,10 +354,10 @@ def _derive_dimension_status(
         capabilities = artifact.get("capabilities") or []
         if not capabilities:
             return "UNASSESSED", evidence_refs, ["runtime-capability-envelope 为空"]
-        support_levels = [_normalize_status(c.get("support_level", "")) for c in capabilities if isinstance(c, dict)]
-        worst = _worst_status(support_levels)
+        statuses = [_normalize_status(c.get("status", "")) for c in capabilities if isinstance(c, dict)]
+        worst = _worst_status(statuses)
         if worst != "APPROVED":
-            blockers.append(f"runtime support_level 状态为 {worst}")
+            blockers.append(f"runtime capability 状态为 {worst}")
         return worst if not blockers else "BLOCKED", evidence_refs, blockers
 
     if primary_type == "test-fixture-plan":
@@ -382,48 +398,48 @@ def _derive_dimension_status(
 def compile_readiness_dimensions(root: Path, baseline_sha: str | None) -> list[dict[str, Any]]:
     """Derive the 10 readiness dimensions from existing 10_planned artifacts.
 
-    If an authoritative predevelopment-consistency-report already exists, its
-    dimension statuses are treated as authoritative only when its blueprint_sha256
-    matches the current baseline. This prevents a stale report from falsely
-    certifying readiness after the blueprint changes.
+    Every dimension is re-derived from its primary artifact (with upstream
+    fallbacks) on every run. A pre-existing predevelopment-consistency-report on
+    disk is the previous compiler OUTPUT and is never treated as authoritative,
+    so artifact state changes are reflected without a blueprint change.
+    Consistency is derived from the other nine dimensions to avoid the circular
+    self-reference.
     """
-    existing_report = _load_json(root / PLANNED_DIR / "predevelopment-consistency-report.yaml")
-    report_statuses: dict[str, str] = {}
-    stale_report_blocker: str | None = None
-    if isinstance(existing_report, dict):
-        report_sha = existing_report.get("blueprint_sha256")
-        if baseline_sha and report_sha != baseline_sha:
-            stale_report_blocker = (
-                f"已有 readiness report 的 blueprint_sha256 ({report_sha}) 与当前 baseline ({baseline_sha}) 不匹配"
-            )
-        else:
-            for dim in existing_report.get("dimensions", []) or []:
-                if isinstance(dim, dict) and isinstance(dim.get("id"), str):
-                    report_statuses[dim["id"]] = dim.get("status", "UNASSESSED")
-
     dimensions: list[dict[str, Any]] = []
     report_ref = f"{PLANNED_DIR}/predevelopment-consistency-report.yaml"
     for dim_id, name, primary_type, document_types in READINESS_DIMENSIONS:
-        if report_statuses and dim_id in report_statuses:
-            status = report_statuses[dim_id]
-            evidence_refs = [report_ref]
-            blockers: list[str] = []
-            description = f"Dimension {name} taken from authoritative predevelopment-consistency-report"
-            if stale_report_blocker:
-                blockers.append(stale_report_blocker)
-                status = "BLOCKED"
-        else:
-            status, evidence_refs, blockers = _derive_dimension_status(root, baseline_sha, dim_id, primary_type, document_types)
-            description = f"Dimension {name} derived from {primary_type}"
+        status, evidence_refs, blockers = _derive_dimension_status(
+            root, baseline_sha, dim_id, primary_type, document_types
+        )
         dimensions.append({
             "id": dim_id,
             "name": name,
             "status": status,
             "readiness_state": status,
-            "description": description,
+            "description": f"Dimension {name} derived from {primary_type}",
             "evidence_refs": evidence_refs,
             "blockers": blockers,
         })
+
+    # Consistency is derived from the other 9 dimensions to avoid a circular
+    # dependency on the pre-existing consistency report (which includes itself).
+    consistency = next((d for d in dimensions if d["id"] == "consistency"), None)
+    if consistency is not None:
+        other_statuses = [d["status"] for d in dimensions if d["id"] != "consistency"]
+        consistency_status = _worst_status(other_statuses)
+        consistency_blockers: list[str] = []
+        if consistency_status != "APPROVED":
+            consistency_blockers = [
+                f"{d['name']}: {d['status']}"
+                for d in dimensions
+                if d["id"] != "consistency" and d["status"] != "APPROVED"
+            ]
+        consistency["status"] = consistency_status
+        consistency["readiness_state"] = consistency_status
+        consistency["description"] = f"Consistency derived from the other {len(other_statuses)} dimensions"
+        consistency["evidence_refs"] = [report_ref]
+        consistency["blockers"] = consistency_blockers
+
     return dimensions
 
 

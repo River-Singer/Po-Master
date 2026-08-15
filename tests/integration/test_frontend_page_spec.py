@@ -146,6 +146,12 @@ class _PageSpecFixture:
             "blueprint_sha256": BASELINE_SHA, "rules": rules,
         })
 
+    def write_permission_registry(self, capabilities: list[dict]) -> None:
+        _write(self.planned / "permission-registry.yaml", {
+            "schema_version": 1, "document_type": "permission-registry",
+            "blueprint_sha256": BASELINE_SHA, "capabilities": capabilities,
+        })
+
     def write_observability_requirements(self, requirements: list[dict]) -> None:
         _write(self.planned / "observability-requirements.yaml", {
             "schema_version": 1, "document_type": "observability-requirements",
@@ -529,6 +535,70 @@ class PageSpecDerivationTests(unittest.TestCase):
         self.assertIn("已启用，但本页暂无 INTERACTION 绑定条目", md)
         self.assertNotIn("interaction governance not adopted", md)
 
+    def test_section_3_actions_sorted_by_group_then_order(self) -> None:
+        """PR-06: page spec renders actions in (group, order) order."""
+        self.fixture.write_screen_blueprint(
+            "PAGE.X", actions=[],  # clear default
+        )
+        # Rewrite blueprint with full action entries including group/order.
+        safe = "PAGE.X"
+        _write(self.fixture.planned / "screen-blueprints" / f"{safe}.yaml", {
+            "schema_version": 1, "document_type": "screen-blueprint",
+            "blueprint_sha256": BASELINE_SHA,
+            "page": {
+                "id": "PAGE.X", "status": "APPROVED", "template": {"id": "PAGE.DETAIL"},
+                "regions": [{"id": "REGION.CONTENT", "slots": {}}],
+                "states": ["ready"],
+                "actions": [
+                    {"action": "ACTION.SAVE", "group": "GROUP.PRIMARY", "order": 2},
+                    {"action": "ACTION.CANCEL", "group": "GROUP.SECONDARY", "order": 1},
+                    {"action": "ACTION.CREATE", "group": "GROUP.PRIMARY", "order": 1},
+                    {"action": "ACTION.DELETE", "group": "GROUP.PRIMARY", "order": 3},
+                ],
+                "api_requirements": [],
+            },
+        })
+        md = self._scaffold_md()
+        actions_line = next(line for line in md.splitlines() if line.startswith("- Actions："))
+        # Primary group (alphabetically before SECONDARY) ordered 1,2,3; then secondary.
+        self.assertLess(
+            actions_line.index("ACTION.CREATE"),
+            actions_line.index("ACTION.SAVE"),
+        )
+        self.assertLess(
+            actions_line.index("ACTION.SAVE"),
+            actions_line.index("ACTION.DELETE"),
+        )
+        self.assertLess(
+            actions_line.index("ACTION.DELETE"),
+            actions_line.index("ACTION.CANCEL"),
+        )
+
+    def test_section_3_renders_modal_overview(self) -> None:
+        """PR-07: page spec §3 renders modals with trigger and inner actions."""
+        self.fixture.write_screen_blueprint("PAGE.X", actions=[])
+        _write(self.fixture.planned / "screen-blueprints" / "PAGE.X.yaml", {
+            "schema_version": 1, "document_type": "screen-blueprint",
+            "blueprint_sha256": BASELINE_SHA,
+            "page": {
+                "id": "PAGE.X", "status": "APPROVED", "template": {"id": "PAGE.DETAIL"},
+                "regions": [{"id": "REGION.CONTENT", "slots": {}}],
+                "states": ["ready"],
+                "actions": [{"action": "ACTION.DELETE"}],
+                "modals": [{
+                    "id": "MODAL.CONFIRM_DELETE",
+                    "trigger_action": "ACTION.DELETE",
+                    "actions": [{"action": "ACTION.CONFIRM_DELETE"}, {"action": "ACTION.CANCEL_DELETE"}],
+                }],
+                "api_requirements": [],
+            },
+        })
+        md = self._scaffold_md()
+        self.assertIn("MODAL.CONFIRM_DELETE", md)
+        self.assertIn("ACTION.DELETE", md)
+        self.assertIn("ACTION.CONFIRM_DELETE", md)
+        self.assertIn("ACTION.CANCEL_DELETE", md)
+
     def test_section_6_renders_field_detail_subtable(self) -> None:
         # PR3 item 10: §6 renders each model's field明细 (field_id + business_meaning
         # + type + nullable + unit/precision) from field-semantic-registry, not
@@ -622,6 +692,39 @@ class PageSpecDerivationTests(unittest.TestCase):
         self.assertFalse(readiness["api_complete"])
         self.assertFalse(readiness["state_complete"])
         self.assertFalse(readiness["data_complete"])
+
+    def test_permission_complete_derives_from_page_permission(self) -> None:
+        self.fixture.write_permission_registry([{
+            "id": "PERM.ORDER.VIEW", "status": "APPROVED",
+            "capability": "CAPABILITY.ORDER_VIEW", "resource": "order", "action": "view",
+            "page_id": "PAGE.X",
+        }])
+        result = self.module.scaffold_page_spec(self.fixture.root)
+        registry = result["registry"]["outputs/frontend/10_planned/page-readiness-registry.yaml"]
+        readiness = next(e for e in registry["pages"] if e["page_id"] == "PAGE.X")["readiness"]
+        self.assertTrue(readiness["permission_complete"])
+
+    def test_permission_complete_false_for_deprecated_only(self) -> None:
+        self.fixture.write_permission_registry([{
+            "id": "PERM.ORDER.VIEW", "status": "DEPRECATED",
+            "capability": "CAPABILITY.ORDER_VIEW", "resource": "order", "action": "view",
+            "page_id": "PAGE.X",
+        }])
+        result = self.module.scaffold_page_spec(self.fixture.root)
+        registry = result["registry"]["outputs/frontend/10_planned/page-readiness-registry.yaml"]
+        readiness = next(e for e in registry["pages"] if e["page_id"] == "PAGE.X")["readiness"]
+        self.assertFalse(readiness["permission_complete"])
+
+    def test_permission_complete_false_when_no_page_permission(self) -> None:
+        # 只有全局权限（无 page_id）不算本页权限完成。
+        self.fixture.write_permission_registry([{
+            "id": "PERM.SESSION.REFRESH", "status": "APPROVED",
+            "capability": "CAPABILITY.SESSION_REFRESH", "resource": "session", "action": "refresh",
+        }])
+        result = self.module.scaffold_page_spec(self.fixture.root)
+        registry = result["registry"]["outputs/frontend/10_planned/page-readiness-registry.yaml"]
+        readiness = next(e for e in registry["pages"] if e["page_id"] == "PAGE.X")["readiness"]
+        self.assertFalse(readiness["permission_complete"])
 
     def test_section_21_renders_gap_checklist_with_todo_marker(self) -> None:
         # PR7: §21 renders per-page gap checklist from frontend-gap-checklist.yaml.
@@ -995,6 +1098,39 @@ class PageSpecPR4SectionBindingTests(unittest.TestCase):
         self.assertIn("金额不可为负", md)
         self.assertIn("表单校验", md)
         self.assertNotIn("business-rule-registry 暂无本页条目", md)
+
+    def test_section_9_renders_permission_registry(self) -> None:
+        self.fixture.write_permission_registry([{
+            "id": "PERM.ORDER.VIEW", "status": "APPROVED",
+            "capability": "CAPABILITY.ORDER_VIEW",
+            "resource": "order", "action": "view",
+        }])
+        md = self._scaffold_md()
+        self.assertIn("CAPABILITY.ORDER_VIEW", md)
+        self.assertIn("order", md)
+        self.assertIn("view", md)
+        self.assertIn("`PERM.ORDER.VIEW`", md)
+
+    def test_section_9_todo_when_no_permission(self) -> None:
+        md = self._scaffold_md()
+        # 无 permission-registry 时 §9 回退 TODO 行（非 capability 数据）。
+        self.assertIn(
+            "| TODO | 页面/动作/字段/数据 | route/action/field/data | hidden/disabled/readonly | TODO |",
+            md,
+        )
+
+    def test_section_9_renders_page_and_global_permission(self) -> None:
+        self.fixture.write_permission_registry([
+            {"id": "PERM.ORDER.VIEW", "status": "APPROVED",
+             "capability": "CAPABILITY.ORDER_VIEW", "resource": "order", "action": "view",
+             "page_id": "PAGE.X"},
+            {"id": "PERM.SESSION.REFRESH", "status": "APPROVED",
+             "capability": "CAPABILITY.SESSION_REFRESH", "resource": "session", "action": "refresh"},
+        ])
+        md = self._scaffold_md()
+        self.assertIn("CAPABILITY.ORDER_VIEW", md)       # 本页权限（page_id 匹配）
+        self.assertIn("CAPABILITY.SESSION_REFRESH", md)  # 全局权限（无 page_id）
+        self.assertIn("本页权限 1 条 + 全局权限 1 条", md)
 
     def test_section_12_renders_observability_requirements(self) -> None:
         self.fixture.write_observability_requirements([

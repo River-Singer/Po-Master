@@ -29,6 +29,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from output_path_policy import OutputPathError, resolve_output_path  # noqa: E402
 from validate_frontend_delivery import validate_document  # noqa: E402
+from merge_preserving import merge_preserving  # noqa: E402
 
 COMPONENT_ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_ROOT = COMPONENT_ROOT / "references" / "schemas"
@@ -177,6 +178,10 @@ def compile_user_message_catalog(root: Path) -> dict[str, dict[str, Any]]:
     error_to_ui_state = _load_json(root.joinpath(*Path(ERROR_TO_UI_STATE_PATH).parts))
     api_error_mapping = _load_json(root.joinpath(*Path(API_ERROR_MAPPING_PATH).parts))
     document = _derive_user_message_catalog(baseline_sha, error_to_ui_state, api_error_mapping)
+    # Merge-preserving: read our own output (not just upstream) so human-written
+    # text_zh / context survive re-run; add only new derived messages.
+    existing = _load_json(root.joinpath(*Path(OUTPUT_PATH).parts))
+    document = merge_preserving(existing, document, {"messages": "id"})
     contracts = _load_contracts()
     errors = list(validate_document(document["document_type"], document, contracts))
     if errors:

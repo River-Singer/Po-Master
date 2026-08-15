@@ -41,6 +41,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from output_path_policy import OutputPathError, resolve_output_path  # noqa: E402
 from validate_frontend_delivery import blueprint_action_base_id, blueprint_action_id, validate_document  # noqa: E402
+from merge_preserving import merge_preserving  # noqa: E402
 
 
 class ApiRequirementError(ValueError):
@@ -317,6 +318,10 @@ def compile_api_requirements(root: Path) -> dict[str, dict[str, Any]]:
     baseline_sha = _baseline_sha(baseline)
     screen_blueprints = _load_screen_blueprints(root)
     document = _derive_api_requirements(baseline_sha, screen_blueprints)
+    # Merge-preserving: preserve human-filled fields (name_zh / expected_errors /
+    # frontend_states / contract_*) and add only new derived requirements.
+    existing = _load_json(root.joinpath(*Path(OUTPUT_PATH).parts))
+    document = merge_preserving(existing, document, {"requirements": "id"})
     contracts = _load_contracts()
     errors = list(validate_document(document["document_type"], document, contracts))
     if errors:

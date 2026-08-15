@@ -103,12 +103,6 @@
       "$ref": "#/$defs/interaction-contract-registry"
     },
     {
-      "$ref": "#/$defs/request-and-side-effect-graph"
-    },
-    {
-      "$ref": "#/$defs/vendor-poc-evidence"
-    },
-    {
       "$ref": "#/$defs/runtime-capability-envelope"
     },
     {
@@ -142,13 +136,7 @@
       "$ref": "#/$defs/migration-plan"
     },
     {
-      "$ref": "#/$defs/observability-plan"
-    },
-    {
       "$ref": "#/$defs/frontend-event-registry"
-    },
-    {
-      "$ref": "#/$defs/decision-owner-matrix"
     },
     {
       "$ref": "#/$defs/implementation-boundary-plan"
@@ -508,18 +496,38 @@
         },
         "owned_variables": {
           "type": "array",
-          "items": {"$ref": "#/$defs/owned-variable"},
+          "items": {
+            "$ref": "#/$defs/owned-variable"
+          },
           "description": "Human/source-declared state variables (item 4 B). Each takes priority over the data-model-derived variables[] in state-ownership-matrix. Optional."
         }
       }
     },
     "owned-variable": {
       "type": "object",
-      "required": ["variable_id", "classification"],
+      "required": [
+        "variable_id",
+        "classification"
+      ],
       "properties": {
-        "variable_id": {"type": "string", "minLength": 1, "description": "Stable variable identifier, e.g. partList / selectedVehicleId / featureFlag."},
-        "classification": {"enum": ["Server", "UI", "Preference", "Async"], "description": "Variable ownership class. Server=backend-persisted; UI=component/page-local; Preference=user preference; Async=async task/queue state."},
-        "owner": {"type": "string", "description": "The single owner of this variable, e.g. Pinia:bucStore. Optional."}
+        "variable_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Stable variable identifier, e.g. partList / selectedVehicleId / featureFlag."
+        },
+        "classification": {
+          "enum": [
+            "Server",
+            "UI",
+            "Preference",
+            "Async"
+          ],
+          "description": "Variable ownership class. Server=backend-persisted; UI=component/page-local; Preference=user preference; Async=async task/queue state."
+        },
+        "owner": {
+          "type": "string",
+          "description": "The single owner of this variable, e.g. Pinia:bucStore. Optional."
+        }
       },
       "additionalProperties": true
     },
@@ -2289,72 +2297,6 @@
         }
       }
     },
-    "request-and-side-effect-graph": {
-      "allOf": [
-        {
-          "type": "object",
-          "required": [
-            "schema_version",
-            "document_type"
-          ],
-          "properties": {
-            "schema_version": {
-              "const": 1
-            },
-            "document_type": {
-              "const": "request-and-side-effect-graph"
-            }
-          },
-          "additionalProperties": true
-        }
-      ],
-      "required": [
-        "edges"
-      ],
-      "properties": {
-        "edges": {
-          "type": "array",
-          "minItems": 0,
-          "items": {
-            "$ref": "#/$defs/item"
-          },
-          "description": "edges entries for request-and-side-effect-graph."
-        }
-      }
-    },
-    "vendor-poc-evidence": {
-      "allOf": [
-        {
-          "type": "object",
-          "required": [
-            "schema_version",
-            "document_type"
-          ],
-          "properties": {
-            "schema_version": {
-              "const": 1
-            },
-            "document_type": {
-              "const": "vendor-poc-evidence"
-            }
-          },
-          "additionalProperties": true
-        }
-      ],
-      "required": [
-        "vendors"
-      ],
-      "properties": {
-        "vendors": {
-          "type": "array",
-          "minItems": 0,
-          "items": {
-            "$ref": "#/$defs/item"
-          },
-          "description": "vendors entries for vendor-poc-evidence."
-        }
-      }
-    },
     "runtime-capability-envelope": {
       "allOf": [
         {
@@ -2718,47 +2660,6 @@
         }
       }
     },
-    "observability-plan": {
-      "allOf": [
-        {
-          "type": "object",
-          "required": [
-            "schema_version",
-            "document_type"
-          ],
-          "properties": {
-            "schema_version": {
-              "const": 1
-            },
-            "document_type": {
-              "const": "observability-plan"
-            }
-          },
-          "additionalProperties": true
-        }
-      ],
-      "required": [
-        "protocol_sources",
-        "signals"
-      ],
-      "properties": {
-        "protocol_sources": {
-          "const": [
-            "universal:performance-protocol",
-            "universal:monitoring-logging-protocol",
-            "universal:analytics-protocol"
-          ]
-        },
-        "signals": {
-          "type": "array",
-          "minItems": 0,
-          "items": {
-            "$ref": "#/$defs/item"
-          },
-          "description": "signals entries for observability-plan."
-        }
-      }
-    },
     "frontend-event-registry": {
       "allOf": [
         {
@@ -2789,39 +2690,6 @@
             "$ref": "#/$defs/item"
           },
           "description": "events entries for frontend-event-registry."
-        }
-      }
-    },
-    "decision-owner-matrix": {
-      "allOf": [
-        {
-          "type": "object",
-          "required": [
-            "schema_version",
-            "document_type"
-          ],
-          "properties": {
-            "schema_version": {
-              "const": 1
-            },
-            "document_type": {
-              "const": "decision-owner-matrix"
-            }
-          },
-          "additionalProperties": true
-        }
-      ],
-      "required": [
-        "owners"
-      ],
-      "properties": {
-        "owners": {
-          "type": "array",
-          "minItems": 0,
-          "items": {
-            "$ref": "#/$defs/item"
-          },
-          "description": "owners entries for decision-owner-matrix."
         }
       }
     },

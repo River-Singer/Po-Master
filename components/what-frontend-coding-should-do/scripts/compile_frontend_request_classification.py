@@ -28,6 +28,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from output_path_policy import OutputPathError, resolve_output_path  # noqa: E402
 from validate_frontend_delivery import validate_document  # noqa: E402
+from merge_preserving import merge_preserving  # noqa: E402
 
 COMPONENT_ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_ROOT = COMPONENT_ROOT / "references" / "schemas"
@@ -200,6 +201,10 @@ def compile_request_classification(root: Path) -> dict[str, dict[str, Any]]:
         return {}
     baseline_sha = _baseline_sha(baseline)
     document = _derive_request_classification(baseline_sha)
+    # Merge-preserving: preserve human-added/edited classes and add only new seed
+    # classes (removes the "bypass the orchestrator and clobber" footgun).
+    existing = _load_json(root.joinpath(*Path(OUTPUT_PATH).parts))
+    document = merge_preserving(existing, document, {"classes": "id"})
     contracts = _load_contracts()
     errors = list(validate_document(document["document_type"], document, contracts))
     if errors:

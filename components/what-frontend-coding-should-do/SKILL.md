@@ -198,6 +198,35 @@ Adoption is **opt-in via file presence**: the gate is silent when the registry i
 
 §14 absorbs the orphan `implementation-boundary-plan` factsource (schema existed, no producer/consumer). The BRIEF's per-page section simplifies to a TOC pointing at the page-spec MDs when the registry is adopted.
 
+## Readiness dimensions: machine-derived vs human-attested
+
+`compile_frontend_readiness.py` evaluates 10 predevelopment dimensions. Most are now machine-derived from existing `10_planned` factsources:
+
+- **scope** — `screen-scene-action-denominator` / `process-task-interface-model`.
+- **screen** — `screen-scene-registry` / `uiux-functional-spec`.
+- **state** — `state-ownership-matrix` + `state-machine-registry` + `side-effect-graph`.
+- **data_api** — `api-requirement-registry` + `data-model-registry` + `field-semantic-registry`.
+- **runtime** — `runtime-capability-envelope` derived from detected frontend targets (`web`/`h5`) and `tsconfig.json`.
+- **delivery** — `frontend-implementation-plan` slices.
+- **consistency** — derived from the worst status of the other 9 dimensions (self-referential report would otherwise deadlock).
+
+Three dimensions require explicit human attestation because they encode judgments that cannot be inferred from upstream artifacts:
+
+- **decision** — `decision-closure-register` is scaffolded from `engineering-decision-log` but each decision must be walked to `APPROVED` (or `SUPERSEDED`) by the accountable owner.
+- **component** — `component-selection-register` is auto-populated from Screen Blueprint demand. Default-library components are auto-`APPROVED`; everything else surfaces as `REVIEW_READY` and must be walked to `APPROVED` (high-risk components require `POC_PASSED`). Unregistered references become `component_gaps` via `compile_frontend_component_gaps`.
+- **quality** — `test-fixture-plan` fixtures must be walked to `APPROVED` by the tester role.
+
+Workflow: run `compile_frontend_governance_factsources.py --confirm` first (it produces decision-closure-register, runtime-capability-envelope, and the auto-populated component-selection-register), then `compile_frontend_readiness.py --confirm`. The fail-closed blocker messages now include the artifact path, the blocking field, and the producer/approver hint when a dimension is not APPROVED.
+
+After changing these producers, republish the trusted mirrors so consumer projects do not run stale scripts:
+
+```text
+python pomaster/scripts/publish_skill.py --destination .agents/skills/pomaster
+python pomaster/scripts/publish_skill.py --destination .claude/skills/pomaster
+```
+
+Always run dry-run first; the publisher retries WinError 5/32/33 automatically.
+
 ## Keep the Anatomy descriptive, not normative
 
 Include product purpose, actors, operations, pages, states, permissions, recovery, actual data/state flow, backend use, exact project-relative files and stable symbols, API/schema coordinates, tests, runtime/build entry points, bidirectional impact, drift, and verification.

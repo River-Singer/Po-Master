@@ -116,7 +116,7 @@ class PredevelopmentReadinessTests(unittest.TestCase):
         report = json.loads(result.stdout)
         self.assertEqual("DRAFT", report["dimensions"]["data_api"])
 
-    def test_stale_authoritative_report_is_rejected(self) -> None:
+    def test_stale_report_is_ignored_and_re_derived(self) -> None:
         self._write(self.root / "outputs" / "frontend" / "10_planned" / "predevelopment-consistency-report.yaml", {
             "schema_version": 1,
             "document_type": "predevelopment-consistency-report",
@@ -136,8 +136,50 @@ class PredevelopmentReadinessTests(unittest.TestCase):
             env=UTF8_ENV,
         )
         report = json.loads(result.stdout)
-        self.assertEqual("BLOCKED", report["dimensions"]["consistency"])
-        self.assertTrue(any("blueprint_sha256" in b for b in report["document"]["dimensions"][-1]["blockers"]))
+        self.assertEqual("UNASSESSED", report["dimensions"]["component"])
+        self.assertEqual("DRAFT", report["dimensions"]["delivery"])
+        self.assertEqual("UNASSESSED", report["dimensions"]["consistency"])
+
+    def test_find_artifact_prefers_primary_type_not_alphabetical(self) -> None:
+        planned = self.root / "outputs" / "frontend" / "10_planned"
+        # Scope primary (sorts AFTER 02_process-task-interface, so alphabetical would lose).
+        self._write(planned / "screen-scene-action-denominator.yaml", {
+            "schema_version": 1, "document_type": "screen-scene-action-denominator",
+            "blueprint_sha256": "a" * 64,
+            "dimensions": [{"id": "D1", "status": "APPROVED"}],
+        })
+        # Component primary + a decoy fallback that sorts earlier and would mis-score.
+        self._write(planned / "component-selection-register.yaml", {
+            "schema_version": 1, "document_type": "component-selection-register",
+            "blueprint_sha256": "a" * 64,
+            "component_selections": [{"capability_id": "C1", "name_zh": "按钮", "category": "control", "status": "APPROVED"}],
+            "component_gaps": [],
+        })
+        self._write(planned / "component-registry.yaml", {
+            "schema_version": 1, "document_type": "component-registry",
+            "blueprint_sha256": "a" * 64,
+            "components": [],
+        })
+        # State primary + a decoy fallback that sorts earlier and would mis-score.
+        self._write(planned / "state-ownership-matrix.yaml", {
+            "schema_version": 1, "document_type": "state-ownership-matrix",
+            "blueprint_sha256": "a" * 64,
+            "states": [{"state_id": "S1", "owner": "pages/t", "category": "ui"}],
+        })
+        self._write(planned / "state-machine-registry.yaml", {
+            "schema_version": 1, "document_type": "state-machine-registry",
+            "blueprint_sha256": "a" * 64,
+            "machines": [],
+        })
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "--project-root", str(self.root)],
+            capture_output=True, text=True, encoding="utf-8", check=False,
+            env=UTF8_ENV,
+        )
+        report = json.loads(result.stdout)
+        self.assertEqual("APPROVED", report["dimensions"]["scope"])
+        self.assertEqual("APPROVED", report["dimensions"]["component"])
+        self.assertEqual("APPROVED", report["dimensions"]["state"])
 
     def test_planned_slice_is_not_delivery_approved(self) -> None:
         report = json.loads(subprocess.run(
@@ -146,6 +188,95 @@ class PredevelopmentReadinessTests(unittest.TestCase):
             env=UTF8_ENV,
         ).stdout)
         self.assertEqual("DRAFT", report["dimensions"]["delivery"])
+
+
+    def test_all_ten_dimensions_can_reach_approved(self) -> None:
+        """PR-01: with the new producers + populated artifacts all 10 dims APPROVED."""
+        planned = self.root / "outputs" / "frontend" / "10_planned"
+        # scope: process-task-interface pages APPROVED
+        self._write(planned / "02_process-task-interface.yaml", {
+            "schema_version": 3,
+            "document_type": "process-task-interface-model",
+            "blueprint_sha256": "a" * 64,
+            "tasks": [{"id": "TASK-T", "page_id": "PAGE-T", "action_ids": ["ACTION-T"], "acceptance_ids": ["AC-T"]}],
+            "pages": [{"id": "PAGE-T", "status": "APPROVED"}],
+            "scenes": [{"id": "SCENE-T", "task_id": "TASK-T", "page_id": "PAGE-T", "acceptance_id": "AC-T", "given": "g", "when": "w", "then": "t"}],
+        })
+        # decision: decision-closure-register with APPROVED decision
+        # _find_artifact now deterministically prefers decision-closure-register
+        # (the primary type); the engineering-decision-log file is kept only as
+        # an upstream fallback.
+        self._write(planned / "05_engineering-decisions.yaml", {
+            "schema_version": 3,
+            "document_type": "engineering-decision-log",
+            "blueprint_sha256": "a" * 64,
+            "decisions": [{"id": "DEC-T", "status": "accepted", "decision": "Q"}],
+        })
+        self._write(planned / "decision-closure-register.yaml", {
+            "schema_version": 1,
+            "document_type": "decision-closure-register",
+            "blueprint_sha256": "a" * 64,
+            "decisions": [{"id": "DEC-T", "status": "APPROVED", "question": "Q"}],
+        })
+        # component: selection register with APPROVED selection, no gaps
+        self._write(planned / "component-selection-register.yaml", {
+            "schema_version": 1,
+            "document_type": "component-selection-register",
+            "blueprint_sha256": "a" * 64,
+            "component_selections": [{"capability_id": "CONTROL.BUTTON", "name_zh": "按钮", "category": "control", "status": "APPROVED"}],
+            "component_gaps": [],
+            "component_demand": [],
+        })
+        # state: ownership matrix with owner + category
+        self._write(planned / "state-ownership-matrix.yaml", {
+            "schema_version": 1,
+            "document_type": "state-ownership-matrix",
+            "blueprint_sha256": "a" * 64,
+            "states": [{"state_id": "S-T", "owner": "pages/t", "category": "ui"}],
+        })
+        # data_api: api requirements ACCEPTED
+        self._write(planned / "06_api-requirement-registry.yaml", {
+            "schema_version": 1,
+            "document_type": "api-requirement-registry",
+            "blueprint_sha256": "a" * 64,
+            "requirements": [{"id": "API-1", "type": "query", "status": "APPROVED", "classification": "QUERY"}],
+        })
+        # runtime: capability envelope APPROVED
+        self._write(planned / "runtime-capability-envelope.yaml", {
+            "schema_version": 1,
+            "document_type": "runtime-capability-envelope",
+            "blueprint_sha256": "a" * 64,
+            "capabilities": [{"id": "RUNTIME.WEB", "name": "Web", "status": "APPROVED", "support_level": "supported"}],
+        })
+        # quality: test fixtures APPROVED
+        self._write(planned / "test-fixture-plan.yaml", {
+            "schema_version": 1,
+            "document_type": "test-fixture-plan",
+            "blueprint_sha256": "a" * 64,
+            "fixtures": [{"id": "FX-1", "status": "APPROVED"}],
+        })
+        # delivery: implementation plan slices APPROVED
+        self._write(planned / "09_implementation-plan.yaml", {
+            "schema_version": 3,
+            "document_type": "frontend-implementation-plan",
+            "blueprint_sha256": "a" * 64,
+            "implementation_mode": "integrated",
+            "scope_ids": [],
+            "slices": [{"id": "SLICE-T", "status": "APPROVED", "page_ids": ["PAGE-T"], "goal": "g"}],
+            "acceptance_plan": [],
+            "hard_spec_semantic_ids": [],
+            "blockers": [],
+        })
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "--project-root", str(self.root), "--confirm"],
+            capture_output=True, text=True, encoding="utf-8", check=False,
+            env=UTF8_ENV,
+        )
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual("APPROVED", report["overall_status"])
+        for dim_id in ("scope", "decision", "screen", "component", "state", "data_api", "runtime", "quality", "delivery", "consistency"):
+            self.assertEqual("APPROVED", report["dimensions"][dim_id], dim_id)
 
 
 if __name__ == "__main__":

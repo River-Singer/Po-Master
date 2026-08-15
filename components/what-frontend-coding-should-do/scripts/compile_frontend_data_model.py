@@ -38,6 +38,7 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from output_path_policy import OutputPathError, resolve_output_path  # noqa: E402
 from validate_frontend_delivery import validate_document  # noqa: E402
+from merge_preserving import merge_preserving  # noqa: E402
 
 COMPONENT_ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_ROOT = COMPONENT_ROOT / "references" / "schemas"
@@ -374,6 +375,12 @@ def compile_data_model(root: Path) -> dict[str, dict[str, Any]]:
     api_requirements = _load_yaml(root / API_REQUIREMENT_PATH)
     screen_blueprints = _load_screen_blueprints(root)
     data_model, field_registry = _derive_data_model(baseline_sha, api_requirements, screen_blueprints)
+    # Merge-preserving: preserve human-filled business_meaning / type / mapping_to /
+    # transform_function and add only new derived models/fields.
+    existing_model = _load_json(root / DATA_MODEL_OUTPUT)
+    data_model = merge_preserving(existing_model, data_model, {"models": "id"})
+    existing_field = _load_json(root / FIELD_SEMANTIC_OUTPUT)
+    field_registry = merge_preserving(existing_field, field_registry, {"fields": "id"})
     contracts = _load_contracts()
     errors: list[str] = []
     for relative, document in ((DATA_MODEL_OUTPUT, data_model), (FIELD_SEMANTIC_OUTPUT, field_registry)):

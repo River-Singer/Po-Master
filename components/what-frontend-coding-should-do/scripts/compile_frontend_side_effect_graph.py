@@ -34,6 +34,7 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from output_path_policy import OutputPathError, resolve_output_path  # noqa: E402
 from validate_frontend_delivery import validate_document  # noqa: E402
+from merge_preserving import merge_preserving  # noqa: E402
 
 COMPONENT_ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_ROOT = COMPONENT_ROOT / "references" / "schemas"
@@ -185,6 +186,10 @@ def compile_side_effect_graph(root: Path) -> dict[str, dict[str, Any]]:
     nav_transitions = _load_yaml(root / NAV_TRANSITION_PATH)
     state_ownership = _load_yaml(root / STATE_OWNERSHIP_PATH)
     document = _derive_edges(baseline_sha, api_requirements, nav_transitions, state_ownership)
+    # Merge-preserving: preserve human-filled target/state_changes/max_retries/
+    # cleanup_on_error and add only new derived edges.
+    existing = _load_json(root / OUTPUT_PATH)
+    document = merge_preserving(existing, document, {"edges": "id"})
     contracts = _load_contracts()
     errors = list(validate_document(document["document_type"], document, contracts))
     if errors:

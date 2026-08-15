@@ -37,6 +37,7 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from output_path_policy import OutputPathError, resolve_output_path  # noqa: E402
 from validate_frontend_delivery import validate_document  # noqa: E402
+from merge_preserving import merge_preserving  # noqa: E402
 
 COMPONENT_ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_ROOT = COMPONENT_ROOT / "references" / "schemas"
@@ -230,6 +231,10 @@ def compile_state_machines(root: Path) -> dict[str, dict[str, Any]]:
     process_model = _load_json(root.joinpath(*Path(PROCESS_INTERFACE_PATH).parts))
     screen_blueprints = _load_screen_blueprints(root)
     document = _derive_state_machines(baseline_sha, process_model, screen_blueprints)
+    # Merge-preserving: preserve human-filled guards/side_effects/failure_target/
+    # retry_limit and add only new derived machines.
+    existing = _load_json(root.joinpath(*Path(OUTPUT_PATH).parts))
+    document = merge_preserving(existing, document, {"machines": "id"})
     contracts = _load_contracts()
     errors = list(validate_document(document["document_type"], document, contracts))
     if errors:

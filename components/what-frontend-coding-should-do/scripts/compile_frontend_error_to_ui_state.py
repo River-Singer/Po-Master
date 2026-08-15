@@ -31,6 +31,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from output_path_policy import OutputPathError, resolve_output_path  # noqa: E402
 from validate_frontend_delivery import validate_document  # noqa: E402
+from merge_preserving import merge_preserving  # noqa: E402
 
 COMPONENT_ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_ROOT = COMPONENT_ROOT / "references" / "schemas"
@@ -193,6 +194,11 @@ def compile_error_to_ui_state(root: Path) -> dict[str, dict[str, Any]]:
     api_requirements = _load_json(root.joinpath(*Path(API_REQUIREMENTS_PATH).parts))
     api_error_mapping = _load_json(root.joinpath(*Path(API_ERROR_MAPPING_PATH).parts))
     document = _derive_error_to_ui_state(baseline_sha, api_requirements, api_error_mapping)
+    # Merge-preserving: read our own output (not just api-error-mapping) so
+    # human-filled recovery_action / frontend_error_type / ui_state survive
+    # re-run; add only new derived mappings.
+    existing = _load_json(root.joinpath(*Path(OUTPUT_PATH).parts))
+    document = merge_preserving(existing, document, {"mappings": "id"})
     contracts = _load_contracts()
     errors = list(validate_document(document["document_type"], document, contracts))
     if errors:

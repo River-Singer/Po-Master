@@ -240,6 +240,13 @@ class PrototypeExtractionGateTests(unittest.TestCase):
         self.assertTrue(report["applicable"])
         self.assertTrue(report["errors"])
 
+    def test_spec_baseline_activates_gate(self) -> None:
+        """PR-08: spec-derived baseline also triggers the extraction gate."""
+        fixture = self.fixture(baseline_source="spec-derived")
+        report = self.check(fixture)
+        self.assertTrue(report["applicable"])
+        self.assertTrue(report["errors"])
+
     # --- both artifacts required ------------------------------------------
 
     def test_missing_both_artifacts_blocks(self) -> None:
@@ -472,6 +479,26 @@ class PrototypeExtractionGateTests(unittest.TestCase):
         fixture = self.fixture(baseline_source="framework-default")
         self.assertEqual({}, self.module.scaffold_prototype_extraction(fixture.root))
 
+    def test_scaffold_derives_spec_source_when_baseline_is_spec(self) -> None:
+        """PR-08: spec-derived scaffold marks pages source=spec with a TODO spec_ref."""
+        fixture = self.fixture(baseline_source="spec-derived")
+        documents = self.module.scaffold_prototype_extraction(fixture.root)
+        ux = documents["outputs/frontend/10_planned/prototype-ux-content-spec.yaml"]
+        page = ux["pages"][0]
+        self.assertEqual("spec", page["source"])
+        self.assertFalse(page["html_present"])
+        self.assertTrue(page["spec_ref"].startswith("TODO"))
+
+    def test_spec_page_missing_spec_ref_blocks(self) -> None:
+        """PR-08: source=spec without spec_ref is a fail-closed blocker."""
+        fixture = self.fixture(baseline_source="spec-derived")
+        document = fixture.write_ux_content()
+        document["pages"][0]["source"] = "spec"
+        _write(fixture.planned / "prototype-ux-content-spec.yaml", document)
+        fixture.write_visual()
+        report = self.check(fixture)
+        self.assertTrue(any("缺少 spec_ref" in e for e in report["errors"]))
+
     def test_scaffold_never_overwrites_completed_extraction(self) -> None:
         fixture = self.fixture()
         completed = fixture.write_ux_content()
@@ -511,6 +538,18 @@ class PrototypeExtractionValidatorWiringTests(unittest.TestCase):
         import validate_frontend_delivery as validator
 
         _PrototypeFixture(self.root, baseline_source="prototype-derived")
+        errors = validator._cross_check_prototype_extraction(self.root)
+        self.assertTrue(errors)
+        self.assertTrue(all(e.startswith("prototype-extraction: ") for e in errors))
+
+
+    def test_validator_gate_blocks_for_spec_baseline(self) -> None:
+        import sys
+        if str(SCRIPTS) not in sys.path:
+            sys.path.insert(0, str(SCRIPTS))
+        import validate_frontend_delivery as validator
+
+        _PrototypeFixture(self.root, baseline_source="spec-derived")
         errors = validator._cross_check_prototype_extraction(self.root)
         self.assertTrue(errors)
         self.assertTrue(all(e.startswith("prototype-extraction: ") for e in errors))

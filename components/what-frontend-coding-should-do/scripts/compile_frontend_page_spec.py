@@ -104,6 +104,8 @@ SECURITY_REQUIREMENTS_PATH = "outputs/frontend/10_planned/security-requirements.
 I18N_REQUIREMENTS_PATH = "outputs/frontend/10_planned/i18n-requirements.yaml"
 # PR4: a11y requirements bound to §12 (nonfunctional) via page_id.
 A11Y_REQUIREMENTS_PATH = "outputs/frontend/10_planned/a11y-requirements.yaml"
+# Permission registry bound to §9 (global capability/resource/action map).
+PERMISSION_REGISTRY_PATH = "outputs/frontend/10_planned/permission-registry.yaml"
 # PR7: gap checklist bound to §21.
 GAP_CHECKLIST_PATH = "outputs/frontend/10_planned/frontend-gap-checklist.yaml"
 
@@ -137,6 +139,7 @@ _DERIVABLE_DIMS = (
     "api_complete",
     "data_complete",
     "state_complete",
+    "permission_complete",
 )
 
 # Dimension -> page-spec MD section number (the "## N." header). Used by the
@@ -457,6 +460,8 @@ def _load_page_facts(root: Path) -> dict[str, dict[str, list[dict[str, Any]]]]:
     facts["a11y"] = _a11y_by_page(root)
     # PR7: gap checklist grouped by page_id for §21.
     facts["gap_checklist"] = _gap_checklist_by_page(root)
+    # Permission registry bound to §9 (page-level + global slices).
+    facts["permission"], facts["permission_by_page"] = _permission_slices(root)
 
     # §5 component: reuse the gate's collector + registered-id definition.
     component_registry = _load_json(root.joinpath(*Path(COMPONENT_REGISTRY_PATH).parts))
@@ -734,6 +739,28 @@ def _gap_checklist_by_page(root: Path) -> dict[str, list[dict[str, Any]]]:
     return slice_map
 
 
+def _permission_slices(root: Path) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]]]:
+    """Return (global_rows, page_map) from permission-registry.yaml (opt-in).
+
+    global_rows = 无 page_id 的全局权限条目（作用于所有页）；page_map =
+    {page_id: [有 page_id 的页面级条目]}。Absent registry -> ([], {}).
+    """
+    registry = _load_json(root.joinpath(*Path(PERMISSION_REGISTRY_PATH).parts))
+    if not isinstance(registry, dict):
+        return [], {}
+    global_rows: list[dict[str, Any]] = []
+    page_map: dict[str, list[dict[str, Any]]] = {}
+    for c in registry.get("capabilities", []) or []:
+        if not isinstance(c, dict):
+            continue
+        page_id = c.get("page_id")
+        if isinstance(page_id, str) and page_id:
+            page_map.setdefault(page_id, []).append(c)
+        else:
+            global_rows.append(c)
+    return global_rows, page_map
+
+
 def _interaction_coverage(root: Path) -> dict[str, bool] | None:
     """Return {page_id: True} for pages with APPROVED interaction coverage, or
     ``None`` when interaction-contract-registry is absent (not adopted).
@@ -886,6 +913,11 @@ def _derive_readiness(
         expected = expected_states or set()
         covers_expected = expected <= page_states
         values["state_complete"] = bool(state_rows) and owners_ok and lifecycle_ok and covers_expected
+        # §9/permission_complete: 本页有 ≥1 条非废弃的页面级权限条目。
+        permission_page = facts.get("permission_by_page", {}).get(page_id, [])
+        values["permission_complete"] = any(
+            r.get("status") not in {"DEPRECATED", "SUPERSEDED"} for r in permission_page
+        )
     return values
 
 
@@ -979,7 +1011,10 @@ def _render_page_spec_md(
     page = blueprint_doc.get("page", {}) if isinstance(blueprint_doc.get("page"), dict) else {}
     template_id = (page.get("template") or {}).get("id", "TODO") if isinstance(page.get("template"), dict) else "TODO"
     states = page.get("states", []) or []
-    actions = [blueprint_action_id(a) for a in (page.get("actions") or []) if isinstance(a, dict)]
+    # PR-06: sort actions by (group, order) for stable rendering.
+    action_entries = [a for a in (page.get("actions") or []) if isinstance(a, dict)]
+    action_entries.sort(key=lambda a: (a.get("group") or "", a.get("order") or 0))
+    actions = [blueprint_action_id(a) for a in action_entries]
     actions = [a for a in actions if a]
     regions = [r.get("id") for r in (page.get("regions") or []) if isinstance(r, dict) and r.get("id")]
     facts = facts or {"component": {}, "state": {}, "data": {}}
@@ -1090,6 +1125,24 @@ def _render_page_spec_md(
         f"- Regions：{_fmt(regions)}",
         f"- States：{_fmt(states)}",
         f"- Actions：{_fmt(actions)}",
+    ])
+    # PR-07: render modal overview inside §3.
+    modals = [m for m in (page.get("modals") or []) if isinstance(m, dict) and m.get("id")]
+    if modals:
+        lines.append("- Modals：")
+        for modal in modals:
+            modal_id = modal.get("id", "TODO")
+            trigger = modal.get("trigger_action") or "TODO"
+            modal_actions = [
+                blueprint_action_id(a)
+                for a in modal.get("actions", []) or []
+                if isinstance(a, dict)
+            ]
+            modal_actions = [a for a in modal_actions if a]
+            lines.append(
+                f"  - `{modal_id}`（trigger: `{trigger}`）actions: {_fmt(modal_actions)}"
+            )
+    lines.extend([
         "",
         "## 4. 动作与交互（引用 interaction-contract-registry）",
         "",
@@ -1275,6 +1328,9 @@ def _render_page_spec_md(
             "|---|---|---|---|---|---|---|---|---|",
             "| TODO | TODO | TODO | TODO | TODO | TODO | TODO | TODO | TODO |",
         ])
+    permission_global = facts.get("permission", [])
+    permission_page = facts.get("permission_by_page", {}).get(page_id, [])
+    permission_rows = list(permission_page) + list(permission_global)
     lines.extend([
         "",
         "## 9. 权限与数据可见性（引用 capability/permission registry）",
@@ -1283,8 +1339,20 @@ def _render_page_spec_md(
         "",
         "| Capability ID | 作用对象 | 控制层级 | 前端表现 | source_refs |",
         "|---|---|---|---|---|",
-        "| TODO | 页面/动作/字段/数据 | route/action/field/data | hidden/disabled/readonly | TODO |",
     ])
+    if permission_rows:
+        lines.append(
+            f"> 本页权限 {len(permission_page)} 条 + 全局权限 {len(permission_global)} 条（permission-registry 按 page_id 取本页、无 page_id 为全局）。"
+        )
+        lines.append("")
+        for r in permission_rows:
+            lines.append(
+                f"| `{_md_cell(r.get('capability'))}` | {_md_cell(r.get('resource'), '页面/动作/字段/数据')} | "
+                f"{_md_cell(r.get('action'), 'route/action/field/data')} | {_md_cell(r.get('status'), 'hidden/disabled/readonly')} | "
+                f"`{_md_cell(r.get('id'))}` |"
+            )
+    else:
+        lines.append("| TODO | 页面/动作/字段/数据 | route/action/field/data | hidden/disabled/readonly | TODO |")
     # §10 business-rule-registry (PR4): render the per-page rule slice.
     if business_rule_rows:
         lines.extend([

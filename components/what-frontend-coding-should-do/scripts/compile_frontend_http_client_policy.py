@@ -28,6 +28,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from output_path_policy import OutputPathError, resolve_output_path  # noqa: E402
 from validate_frontend_delivery import validate_document  # noqa: E402
+from merge_preserving import merge_preserving  # noqa: E402
 
 COMPONENT_ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_ROOT = COMPONENT_ROOT / "references" / "schemas"
@@ -148,6 +149,10 @@ def compile_http_client_policy(root: Path) -> dict[str, dict[str, Any]]:
         return {}
     baseline_sha = _baseline_sha(baseline)
     document = _derive_http_client_policy(baseline_sha)
+    # Merge-preserving: preserve human-added/edited clients and add only new seed
+    # clients (removes the "bypass the orchestrator and clobber" footgun).
+    existing = _load_json(root.joinpath(*Path(OUTPUT_PATH).parts))
+    document = merge_preserving(existing, document, {"clients": "id"})
     contracts = _load_contracts()
     errors = list(validate_document(document["document_type"], document, contracts))
     if errors:

@@ -26,6 +26,20 @@
         "actors": {"type": "array", "items": {"type": "string"}},
         "primary_task": {"type": "array", "items": {"type": "string"}},
         "secondary_tasks": {"type": "array", "items": {"type": "string"}},
+        "surface_kind": {
+          "enum": ["page", "subpage", "view"],
+          "description": "PR-10: page surface classification. 'page' = standalone page; 'subpage' = child page reached via navigation parent; 'view' = an alternative presentation of the same page state (tab/panel/view-switch)."
+        },
+        "view_switch": {
+          "type": "object",
+          "description": "PR-10: required when surface_kind='view'. Declares the view-switch group this page belongs to, its role, and state preservation rules.",
+          "properties": {
+            "group": {"type": "string", "minLength": 1, "description": "View-switch group id shared by all sibling views."},
+            "role": {"enum": ["host", "sibling"], "description": "'host' owns the container; 'sibling' is one of the switchable views."},
+            "state_preservation": {"type": "string", "description": "How state is preserved across view switches, e.g. 'shared-model' / 'query-param' / 'none'."}
+          },
+          "additionalProperties": true
+        },
         "template": {
           "type": "object",
           "required": ["id"],
@@ -67,6 +81,16 @@
           "items": {"$ref": "#/$defs/blueprint-action"},
           "description": "Actions bound on this page; each MUST reference an action id from action-placement-registry.yaml."
         },
+        "button_groups": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/button-group"},
+          "description": "Declared button groups on the page. Actions reference a group to control visual grouping and alignment."
+        },
+        "modals": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/modal"},
+          "description": "Modal dialogs bound on this page. Each modal may have a trigger action and its own action set."
+        },
         "api_requirements": {
           "type": "array",
           "items": {"type": "string"},
@@ -103,7 +127,41 @@
         "action": {"type": "string", "minLength": 1, "description": "Action id from action-placement-registry, e.g. ACTION.EDIT, ACTION.EXPORT."},
         "instance_id": {"type": "string", "minLength": 1, "description": "Optional instance discriminator (PR3 item 11) for pages that bind the same action id more than once (e.g. ACTION.EXPORT:all vs ACTION.EXPORT:selected). When present, blueprint_action_id returns 'ACTION.X:instance_id'; the ':instance_id' suffix is stripped before any lookup against action-placement-registry, so the base action id is still validated and state-inferred."},
         "permission": {"type": "string", "description": "Capability required, e.g. CAPABILITY.BUC_EDIT."},
-        "slot": {"type": "string", "description": "Override slot (defaults to the action's default_slot)."}
+        "slot": {"type": "string", "description": "Override slot (defaults to the action's default_slot)."},
+        "order": {"type": "number", "description": "Display order within the action's group (lower first)."},
+        "group": {"type": "string", "description": "Button group id; actions with the same group render together."},
+        "align": {"enum": ["left", "right", "center"], "description": "Horizontal alignment of the action button within its group."}
+      },
+      "additionalProperties": true
+    },
+    "button-group": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "order": {"type": "number", "description": "Display order of the group among all button groups."},
+        "align": {"enum": ["left", "right", "center"], "description": "Default horizontal alignment for actions in this group."},
+        "default_slot": {"type": "string", "description": "Default slot for actions in this group."}
+      },
+      "additionalProperties": true
+    },
+    "modal": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "description": "Modal id, e.g. MODAL.CONFIRM_DELETE."},
+        "trigger_action": {"type": "string", "description": "Action that opens the modal."},
+        "title": {"type": "string"},
+        "actions": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/blueprint-action"},
+          "description": "Actions inside the modal; each MUST reference an action id from action-placement-registry.yaml."
+        },
+        "states": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Modal-specific states, e.g. [open, submitting]."
+        }
       },
       "additionalProperties": true
     }

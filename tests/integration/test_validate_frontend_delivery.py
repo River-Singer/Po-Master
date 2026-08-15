@@ -12,6 +12,7 @@ silent when the relevant registry is absent.
 from __future__ import annotations
 
 import importlib.util
+import json
 import unittest
 from pathlib import Path
 
@@ -172,6 +173,37 @@ class ValidateFrontendDeliveryPR5Tests(unittest.TestCase):
     def test_api_migration_path_silent_when_registry_absent(self) -> None:
         errors = self.validator._cross_check_api_migration_path({})
         self.assertEqual(errors, [])
+
+
+class ValidateSchemaPatternTests(unittest.TestCase):
+    """JSON Schema pattern/format enforcement (batch 3) — the capability_id
+    hyphen hole from the component-provenance audit."""
+
+    def setUp(self) -> None:
+        self.validator = _load_module("validate_schema_pattern", VALIDATOR_SCRIPT)
+        contracts_path = (
+            PACKAGE_ROOT
+            / "components/what-frontend-coding-should-do/references/schemas/document-contracts.json"
+        )
+        self.contracts = json.loads(contracts_path.read_text(encoding="utf-8"))
+
+    def _component_doc(self, capability_id: str) -> dict:
+        return {
+            "document_type": "component-registry",
+            "schema_version": 1,
+            "blueprint_sha256": "a" * 64,
+            "components": [{"capability_id": capability_id, "name_zh": "x", "category": "system"}],
+        }
+
+    def test_capability_id_hyphen_blocked_by_pattern(self) -> None:
+        doc = self._component_doc("SYSTEM.APP-CLIENT")
+        errors = self.validator.validate_document("component-registry", doc, self.contracts)
+        self.assertTrue(any("does not match" in e for e in errors), errors)
+
+    def test_capability_id_underscore_passes(self) -> None:
+        doc = self._component_doc("SYSTEM.APP_CLIENT")
+        errors = self.validator.validate_document("component-registry", doc, self.contracts)
+        self.assertFalse(any("does not match" in e for e in errors), errors)
 
 
 if __name__ == "__main__":

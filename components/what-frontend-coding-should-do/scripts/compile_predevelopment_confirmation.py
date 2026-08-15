@@ -55,14 +55,19 @@ def main(argv: list[str] | None = None) -> int:
         }, ensure_ascii=True, indent=2, sort_keys=True))
         return 0
     except (DeliveryTruthError, OSError, UnicodeError, ValueError, KeyError) as exc:
-        errors = exc.args[0] if exc.args and isinstance(exc.args[0], list) else [str(exc)]
         code = getattr(exc, "code", "PREDEVELOPMENT-CONFIRMATION-FAILED")
+        structured_blockers = getattr(exc, "blockers", None)
+        if structured_blockers:
+            blockers = structured_blockers
+        else:
+            errors = exc.args[0] if exc.args and isinstance(exc.args[0], list) else [str(exc)]
+            blockers = [{"code": code, "message": item} for item in errors]
         print(json.dumps({
             "ok": False,
             "dry_run": not args.confirm,
             "decision": code,
             "changed_outputs": [],
-            "blockers": [{"code": code, "message": item} for item in errors],
+            "blockers": blockers,
         }, ensure_ascii=True, indent=2, sort_keys=True))
         return 1
 

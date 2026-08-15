@@ -52,6 +52,20 @@
       "type": "array",
       "items": {"$ref": "#/$defs/third-party-style"},
       "description": "Third-party style ownership; the adapter_dir that owns vendor CSS, aligned with vendor-adapter-registry."
+    },
+    "design_baseline": {
+      "type": "object",
+      "required": ["status", "baseline_source"],
+      "properties": {
+        "status": {"enum": ["unconfirmed", "confirmed"], "description": "Fail-closed confirmation gate: unconfirmed until the project explicitly confirms."},
+        "baseline_source": {"type": "string", "minLength": 1, "description": "How the design baseline was established (skill-derived | framework-default | prototype-derived | copied-css | design-system | manual)."},
+        "source_ref": {"type": "string", "description": "Reference to the source (e.g. prototype id)."},
+        "confirmed_by": {"type": "string"},
+        "confirmed_at": {"type": "string"},
+        "notes": {"type": "string"}
+      },
+      "additionalProperties": true,
+      "description": "Design baseline confirmation (fail-closed). document-contracts.json requires status + baseline_source; the scaffold emits unconfirmed so the planner gate and P2 authorize block until confirmed via manage_frontend_lifecycle confirm-design."
     }
   },
   "additionalProperties": true,

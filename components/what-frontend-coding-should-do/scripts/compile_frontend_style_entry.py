@@ -81,6 +81,7 @@ def _load_style_ownership(root: Path) -> dict[str, Any]:
             "style_entries": seed.get("style_entries", []),
             "layers": seed.get("layers", []),
             "third_party_style_owners": seed.get("third_party_style_owners", []),
+            "design_baseline": seed.get("design_baseline", {"status": "unconfirmed", "baseline_source": "TODO:confirm"}),
         }
     raise StyleEntryError("无法加载 style-ownership-registry 且默认 seed 无效")
 

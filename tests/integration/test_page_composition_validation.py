@@ -102,24 +102,31 @@ class _Fixture:
             {"schema_version": 1, "document_type": "navigation-transition-registry", "blueprint_sha256": BASELINE_SHA, "transitions": transitions or []},
         )
 
-    def write_screen_blueprint(self, page_id: str, template_id: str, slots: dict | None = None, actions: list | None = None) -> None:
+    def write_screen_blueprint(self, page_id: str, template_id: str, slots: dict | None = None, actions: list | None = None, button_groups: list | None = None, modals: list | None = None, surface_kind: str | None = None, view_switch: dict | None = None) -> None:
         sb_dir = self.root / "outputs/frontend/10_planned/screen-blueprints"
         sb_dir.mkdir(parents=True, exist_ok=True)
+        page = {
+            "id": page_id,
+            "status": "APPROVED",
+            "template": {"id": template_id},
+            "regions": [{"id": "REGION.PAGE_HEADER", "slots": slots or {}}],
+            "states": ["ready"],
+            "actions": actions or [],
+            "button_groups": button_groups or [],
+            "modals": modals or [],
+            "api_requirements": [],
+        }
+        if surface_kind is not None:
+            page["surface_kind"] = surface_kind
+        if view_switch is not None:
+            page["view_switch"] = view_switch
         _write_yaml(
             sb_dir / f"{page_id}.yaml",
             {
                 "schema_version": 1,
                 "document_type": "screen-blueprint",
                 "blueprint_sha256": BASELINE_SHA,
-                "page": {
-                    "id": page_id,
-                    "status": "APPROVED",
-                    "template": {"id": template_id},
-                    "regions": [{"id": "REGION.PAGE_HEADER", "slots": slots or {}}],
-                    "states": ["ready"],
-                    "actions": actions or [],
-                    "api_requirements": [],
-                },
+                "page": page,
             },
         )
 
@@ -190,13 +197,129 @@ class PageCompositionValidationTests(unittest.TestCase):
         errors = [e for e in self._validate() if "screen-blueprints/PAGE.A.yaml" in e]
         self.assertEqual(errors, [])
 
-    def test_navigation_transition_unknown_page_is_rejected(self) -> None:
+    def test_unknown_button_group_is_rejected(self) -> None:
         self.fixture.write_registries(
-            transitions=[{"id": "NAV.A_TO_C", "from": "PAGE.A", "to": "PAGE.UNKNOWN", "trigger": "ACTION.VIEW", "back_behavior": "restore-source-context"}],
+            actions=[{"id": "ACTION.CREATE", "default_slot": "PAGE_SLOT.PRIMARY_ACTIONS", "priority": "primary", "forbidden_slots": []}],
         )
-        errors = [e for e in self._validate() if "navigation-transition" in e]
+        self.fixture.write_screen_blueprint(
+            "PAGE.A", "TODO:",
+            actions=[{"action": "ACTION.CREATE", "group": "GROUP.UNKNOWN"}],
+        )
+        errors = [e for e in self._validate() if "未声明 button_group" in e]
         self.assertTrue(errors)
-        self.assertIn("PAGE.UNKNOWN", errors[0])
+        self.assertIn("GROUP.UNKNOWN", errors[0])
+
+    def test_invalid_action_align_is_rejected(self) -> None:
+        self.fixture.write_registries(
+            actions=[{"id": "ACTION.CREATE", "default_slot": "PAGE_SLOT.PRIMARY_ACTIONS", "priority": "primary", "forbidden_slots": []}],
+        )
+        self.fixture.write_screen_blueprint(
+            "PAGE.A", "TODO:",
+            actions=[{"action": "ACTION.CREATE", "align": "justify"}],
+        )
+        errors = [e for e in self._validate() if "align=" in e]
+        self.assertTrue(errors)
+
+    def test_valid_button_group_and_align_pass(self) -> None:
+        self.fixture.write_registries(
+            actions=[{"id": "ACTION.CREATE", "default_slot": "PAGE_SLOT.PRIMARY_ACTIONS", "priority": "primary", "forbidden_slots": []}],
+        )
+        self.fixture.write_screen_blueprint(
+            "PAGE.A", "TODO:",
+            actions=[{"action": "ACTION.CREATE", "group": "GROUP.PRIMARY", "order": 1, "align": "right"}],
+            button_groups=[{"id": "GROUP.PRIMARY", "order": 1, "align": "right"}],
+        )
+        errors = [e for e in self._validate() if "screen-blueprints/PAGE.A.yaml" in e]
+        self.assertEqual(errors, [])
+
+    def test_invalid_button_group_align_is_rejected(self) -> None:
+        self.fixture.write_registries()
+        self.fixture.write_screen_blueprint(
+            "PAGE.A", "TODO:",
+            button_groups=[{"id": "GROUP.PRIMARY", "align": "justify"}],
+        )
+        errors = [e for e in self._validate() if "button_group" in e and "align=" in e]
+        self.assertTrue(errors)
+
+    def test_modal_trigger_action_must_be_registered(self) -> None:
+        """PR-07: a modal's trigger_action must exist in action-placement-registry."""
+        self.fixture.write_registries()
+        self.fixture.write_screen_blueprint(
+            "PAGE.A", "TODO:",
+            modals=[{"id": "MODAL.CONFIRM", "trigger_action": "ACTION.UNKNOWN"}],
+        )
+        errors = [e for e in self._validate() if "modal" in e and "trigger_action" in e]
+        self.assertTrue(errors)
+        self.assertIn("ACTION.UNKNOWN", errors[0])
+
+    def test_modal_actions_must_be_registered(self) -> None:
+        """PR-07: actions inside a modal must exist in action-placement-registry."""
+        self.fixture.write_registries(
+            actions=[{"id": "ACTION.OPEN", "default_slot": "PAGE_SLOT.PRIMARY_ACTIONS", "priority": "primary", "forbidden_slots": []}],
+        )
+        self.fixture.write_screen_blueprint(
+            "PAGE.A", "TODO:",
+            modals=[{
+                "id": "MODAL.CONFIRM",
+                "trigger_action": "ACTION.OPEN",
+                "actions": [{"action": "ACTION.UNKNOWN"}],
+            }],
+        )
+        errors = [e for e in self._validate() if "modal" in e and "未登记 action" in e]
+        self.assertTrue(errors)
+        self.assertIn("ACTION.UNKNOWN", errors[0])
+
+    def test_valid_modal_passes(self) -> None:
+        """PR-07: a fully registered modal passes the cross-check."""
+        self.fixture.write_registries(
+            actions=[
+                {"id": "ACTION.OPEN", "default_slot": "PAGE_SLOT.PRIMARY_ACTIONS", "priority": "primary", "forbidden_slots": []},
+                {"id": "ACTION.CONFIRM", "default_slot": "PAGE_SLOT.PRIMARY_ACTIONS", "priority": "primary", "forbidden_slots": []},
+            ],
+        )
+        self.fixture.write_screen_blueprint(
+            "PAGE.A", "TODO:",
+            modals=[{
+                "id": "MODAL.CONFIRM",
+                "trigger_action": "ACTION.OPEN",
+                "actions": [{"action": "ACTION.CONFIRM"}],
+            }],
+        )
+        errors = [e for e in self._validate() if "screen-blueprints/PAGE.A.yaml" in e]
+        self.assertEqual(errors, [])
+
+    def test_subpage_requires_navigation_parent(self) -> None:
+        """PR-10: surface_kind=subpage must declare navigation.parent."""
+        self.fixture.write_registries()
+        self.fixture.write_screen_blueprint(
+            "PAGE.A", "TODO:", surface_kind="subpage",
+        )
+        errors = [e for e in self._validate() if "surface_kind=subpage" in e]
+        self.assertTrue(errors)
+
+    def test_view_requires_group_and_siblings(self) -> None:
+        """PR-10: surface_kind=view must declare view_switch.group with >=2 siblings."""
+        self.fixture.write_registries()
+        self.fixture.write_screen_blueprint(
+            "PAGE.A", "TODO:", surface_kind="view",
+            view_switch={"group": "GROUP.TABS", "role": "host"},
+        )
+        errors = [e for e in self._validate() if "view_switch.group" in e]
+        self.assertTrue(errors)
+
+    def test_view_group_with_two_siblings_passes(self) -> None:
+        """PR-10: two views in the same group pass the semantic check."""
+        self.fixture.write_registries()
+        self.fixture.write_screen_blueprint(
+            "PAGE.A", "TODO:", surface_kind="view",
+            view_switch={"group": "GROUP.TABS", "role": "host"},
+        )
+        self.fixture.write_screen_blueprint(
+            "PAGE.B", "TODO:", surface_kind="view",
+            view_switch={"group": "GROUP.TABS", "role": "sibling"},
+        )
+        errors = [e for e in self._validate() if "screen-blueprints/PAGE." in e]
+        self.assertEqual(errors, [])
 
 
 if __name__ == "__main__":

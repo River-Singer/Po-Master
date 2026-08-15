@@ -281,7 +281,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         result = compile_audit(_load(args.baseline), _load(args.findings))
         payload = _canonical(result)
-        target, target_rel = resolve_output_path(args.project_root, args.output, allowed_roots=("outputs/frontend/10_working",))
+        target, target_rel = resolve_output_path(args.project_root, args.output, allowed_roots=("outputs/frontend/10_planned", "outputs/frontend/10_working"))
         if args.confirm:
             _write(target, payload)
         print(json.dumps({"ok": True, "confirmed": args.confirm, "output": target_rel, "sha256": hashlib.sha256(payload).hexdigest(), "assessment": result}, ensure_ascii=False, indent=2, sort_keys=True))

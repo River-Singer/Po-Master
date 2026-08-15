@@ -76,6 +76,9 @@ UX_CONTENT_PATH = "outputs/frontend/10_planned/prototype-ux-content-spec.yaml"
 VISUAL_PATH = "outputs/frontend/10_planned/prototype-visual-spec.yaml"
 
 PROTOTYPE_DERIVED = "prototype-derived"
+SPEC_DERIVED = "spec-derived"
+DESIGN_EVIDENCE_SOURCES = {PROTOTYPE_DERIVED, SPEC_DERIVED}
+EXTRACTION_SOURCES = {"prototype", "spec"}
 
 # The aspects a prototype typically fails to express (log-20260731.md section 4).
 # Every one MUST be explicitly closed before a page is READY.
@@ -187,6 +190,16 @@ def is_prototype_derived(root: Path) -> bool:
     return _design_baseline(root).get("baseline_source") == PROTOTYPE_DERIVED
 
 
+def is_spec_derived(root: Path) -> bool:
+    """True when the project's confirmed design baseline came from a written SPEC."""
+    return _design_baseline(root).get("baseline_source") == SPEC_DERIVED
+
+
+def _requires_extraction(root: Path) -> bool:
+    """True when the design baseline demands UX-content extraction (prototype or spec)."""
+    return _design_baseline(root).get("baseline_source") in DESIGN_EVIDENCE_SOURCES
+
+
 def _screen_blueprint_pages(root: Path) -> dict[str, str]:
     """Return {page_id: repo-relative blueprint path} for every Screen Blueprint."""
     directory = root.joinpath(*Path(SCREEN_BLUEPRINTS_DIR).parts)
@@ -207,29 +220,41 @@ def _screen_blueprint_pages(root: Path) -> dict[str, str]:
 
 
 def _scaffold_ux_content(
-    baseline_sha: str, prototype_ref: str, pages: dict[str, str]
+    baseline_sha: str,
+    prototype_ref: str,
+    pages: dict[str, str],
+    *,
+    default_source: str = "prototype",
 ) -> dict[str, Any]:
     """Scaffold the scope+structure+skeleton extraction, one entry per page.
 
     Every page starts at DRAFT with the full missed-aspects checklist unaddressed:
     the scaffold deliberately fails the gate until a human actually reads the
     prototype and closes each aspect.
+
+    PR-08: a page may be extracted from a written SPEC instead of a visual
+    prototype. Each entry carries ``source`` (prototype/spec), ``html_present``,
+    and ``spec_ref`` so reviewers know which evidence layer the extraction came
+    from.
     """
     page_entries: list[dict[str, Any]] = []
     for page_id, blueprint_path in sorted(pages.items()):
         page_entries.append({
             "page_id": page_id,
             "status": "DRAFT",
+            "source": default_source,
+            "html_present": False,
+            "spec_ref": "TODO: 指向 SPEC 文档路径/URL" if default_source == "spec" else "",
             "prototype_frame_ref": "TODO: 指向该页面对应的原型帧/画板",
             "screen_blueprint_ref": blueprint_path,
             "scope_extraction": {
-                "content_elements": ["TODO: 从原型识别内容与功能元素（标题/按钮/输入框/表格/Tabs/卡片/弹窗）"],
+                "content_elements": ["TODO: 从原型/SPEC 识别内容与功能元素（标题/按钮/输入框/表格/Tabs/卡片/弹窗）"],
                 "functional_requirements": [],
                 "out_of_scope": [],
                 "business_document_crosscheck": "TODO: 说明如何对照业务/BP 文档核对范围（冲突以 BP 为准）",
             },
             "structure_extraction": {
-                "information_architecture": ["TODO: 描述原型的信息分组与层级"],
+                "information_architecture": ["TODO: 描述信息分组与层级"],
                 "interaction_flows": [],
                 "navigation_relations": [],
                 "state_transitions": [],
@@ -311,18 +336,22 @@ def scaffold_prototype_extraction(root: Path) -> dict[str, dict[str, Any]]:
 
     Returns {repo-relative path -> document}. Returns ``{}`` when the project has
     no blueprint baseline (the artifacts are blueprint-bound) or when the design
-    baseline is not prototype-derived (nothing to extract).
+    baseline is not prototype-derived/spec-derived (nothing to extract).
     """
     root = root.resolve()
     baseline = _load_json(root.joinpath(*Path(BLUEPRINT_BASELINE_PATH).parts))
     if baseline is None:
         return {}
-    if not is_prototype_derived(root):
+    if not _requires_extraction(root):
         return {}
     baseline_sha = _baseline_sha(baseline)
-    prototype_ref = _design_baseline(root).get("source_ref") or "TODO: 指向原型来源（路径/URL/导出目录）"
+    baseline_source = _design_baseline(root).get("baseline_source", PROTOTYPE_DERIVED)
+    prototype_ref = _design_baseline(root).get("source_ref") or "TODO: 指向原型/SPEC 来源（路径/URL/导出目录）"
+    default_source = "spec" if baseline_source == SPEC_DERIVED else "prototype"
     documents = {
-        UX_CONTENT_PATH: _scaffold_ux_content(baseline_sha, prototype_ref, _screen_blueprint_pages(root)),
+        UX_CONTENT_PATH: _scaffold_ux_content(
+            baseline_sha, prototype_ref, _screen_blueprint_pages(root), default_source=default_source
+        ),
         VISUAL_PATH: _scaffold_visual(root, baseline_sha, prototype_ref),
     }
     contracts = _load_contracts()
@@ -356,9 +385,18 @@ def _check_ux_content(
             continue
         covered.add(page_id)
 
+        # PR-08: extraction evidence source must be declared and consistent.
+        source = page.get("source", "prototype")
+        if source not in EXTRACTION_SOURCES:
+            errors.append(
+                f"原型提取页面 {page_id} source={source!r} 非法（仅允许 {', '.join(sorted(EXTRACTION_SOURCES))}）"
+            )
+        if source == "spec" and _is_todo(page.get("spec_ref")):
+            errors.append(f"原型提取页面 {page_id} source=spec 但缺少 spec_ref（必须指向 SPEC 来源）")
+
         if blueprint_pages and page_id not in blueprint_pages:
             errors.append(
-                f"原型提取页面 {page_id} 没有对应的 Screen Blueprint - 原型必须编译为页面蓝图后才能开发"
+                f"原型提取页面 {page_id} 没有对应的 Screen Blueprint - 原型/SPEC 必须编译为页面蓝图后才能开发"
             )
 
         if page.get("status") != "READY":
@@ -530,12 +568,13 @@ def _has_any_token(tokens: Any) -> bool:
 def check_prototype_extraction(root: Path) -> dict[str, Any]:
     """Return a prototype-extraction check report.
 
-    Fail-closed when the design baseline is prototype-derived: both artifacts must
-    exist, validate, and pass the cross-checks. Silent (``applicable: False``)
-    otherwise, since a non-prototype baseline has nothing to extract.
+    Fail-closed when the design baseline is prototype-derived or spec-derived:
+    both artifacts must exist, validate, and pass the cross-checks. Silent
+    (``applicable: False``) otherwise, since a non-derived baseline has nothing
+    to extract.
     """
     root = root.resolve()
-    applicable = is_prototype_derived(root)
+    applicable = _requires_extraction(root)
     report: dict[str, Any] = {
         "applicable": applicable,
         "baseline_source": _design_baseline(root).get("baseline_source", ""),

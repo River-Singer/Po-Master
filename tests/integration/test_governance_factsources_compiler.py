@@ -489,6 +489,40 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         self.assertEqual("confirmed", second_reg["design_baseline"]["status"])
         self.assertEqual("prototype-derived", second_reg["design_baseline"]["baseline_source"])
 
+    def test_style_ownership_backfills_missing_design_baseline(self) -> None:
+        # style-ownership-registry is whole-document preserve (no keyed merge), so
+        # a legacy registry created before design_baseline became required stayed
+        # missing the field and then failed validate_document on re-prepare. The
+        # producer must backfill the seed's unconfirmed design_baseline, but never
+        # overwrite a human-confirmed baseline.
+        self.fixture.governance_path("style-ownership-registry.yaml").write_text(
+            json.dumps({
+                "schema_version": 1,
+                "document_type": "style-ownership-registry",
+                "blueprint_sha256": BASELINE_SHA,
+                "global_entry": "src/styles/index.css",
+                "layers": [{"scope": "global-reset", "owner": "src/styles"}],
+            }, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        reg = docs["outputs/frontend/10_planned/style-ownership-registry.yaml"]
+        self.assertIsInstance(reg.get("design_baseline"), dict)
+        self.assertEqual("unconfirmed", reg["design_baseline"]["status"])
+        self.assertTrue(reg["design_baseline"].get("baseline_source"))
+
+        # A human-confirmed baseline survives a subsequent re-prepare verbatim.
+        reg["design_baseline"] = {
+            "status": "confirmed", "baseline_source": "prototype-derived",
+            "source_ref": "doc/prototype.html", "confirmed_by": "test",
+            "confirmed_at": "2026-08-05T00:00:00+00:00", "notes": "",
+        }
+        self.fixture.governance_path("style-ownership-registry.yaml").write_text(
+            json.dumps(reg, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        second = self.module.compile_governance_factsources(self.fixture.root)
+        second_reg = second["outputs/frontend/10_planned/style-ownership-registry.yaml"]
+        self.assertEqual("confirmed", second_reg["design_baseline"]["status"])
+        self.assertEqual("prototype-derived", second_reg["design_baseline"]["baseline_source"])
+        self.assertEqual("doc/prototype.html", second_reg["design_baseline"]["source_ref"])
+
     def test_merge_preserves_formatter_policies(self) -> None:
         # First run: formatter-registry seeds with TODO policy_id.
         self.fixture.write_src()
@@ -1064,6 +1098,121 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         self.assertEqual(button["stability"], "stable")
         self.assertEqual(button["anti_patterns"], ["inline_style"])
 
+    def test_component_registry_backfills_missing_provenance_fields(self) -> None:
+        # An older compiler dropped spec_source/stability/vendor_api_ref/
+        # anti_patterns (audit component-provenance). Re-prepare must backfill
+        # them from the seed without touching any human-edited field.
+        self.fixture.write_src()
+        first = self.module.compile_governance_factsources(self.fixture.root)
+        reg = first["outputs/frontend/10_planned/component-registry.yaml"]
+        for component in reg["components"]:
+            if component.get("capability_id") == "CONTROL.BUTTON":
+                component.pop("spec_source", None)
+                component.pop("stability", None)
+                component.pop("vendor_api_ref", None)
+                component.pop("anti_patterns", None)
+        self.fixture.governance_path("component-registry.yaml").write_text(
+            json.dumps(reg, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+        second = self.module.compile_governance_factsources(self.fixture.root)
+        button = next(
+            c for c in second["outputs/frontend/10_planned/component-registry.yaml"]["components"]
+            if c.get("capability_id") == "CONTROL.BUTTON"
+        )
+        self.assertIn("spec_source", button)
+        self.assertIn("stability", button)
+        self.assertIn("vendor_api_ref", button)
+        self.assertIn("anti_patterns", button)
+
+    def test_permission_registry_derived_from_action_permission(self) -> None:
+        self.fixture.write_screen_blueprint("PAGE.BUC_DETAIL", actions=[
+            {"action": "ACTION.EDIT", "permission": "CAPABILITY.BUC_EDIT"},
+            {"action": "ACTION.VIEW_DETAIL", "permission": "CAPABILITY.BUC_VIEW"},
+        ])
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        caps = docs["outputs/frontend/10_planned/permission-registry.yaml"]["capabilities"]
+        by_id = {c["id"]: c for c in caps}
+        self.assertIn("PERM.BUC_EDIT", by_id)
+        self.assertEqual(by_id["PERM.BUC_EDIT"]["capability"], "CAPABILITY.BUC_EDIT")
+        self.assertEqual(by_id["PERM.BUC_EDIT"]["action"], "EDIT")
+        self.assertEqual(by_id["PERM.BUC_EDIT"]["resource"], "BUC_DETAIL")
+        self.assertEqual(by_id["PERM.BUC_EDIT"]["page_id"], "PAGE.BUC_DETAIL")
+        self.assertEqual(by_id["PERM.BUC_EDIT"]["status"], "PROPOSED")
+
+    def test_permission_registry_skips_action_without_permission(self) -> None:
+        self.fixture.write_screen_blueprint("PAGE.BUC_DETAIL", actions=[
+            {"action": "ACTION.EDIT"},  # 无 permission 字段
+        ])
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        caps = docs["outputs/frontend/10_planned/permission-registry.yaml"]["capabilities"]
+        self.assertEqual(caps, [])
+
+    def test_permission_registry_merge_preserves_human_status(self) -> None:
+        self.fixture.write_screen_blueprint("PAGE.BUC_DETAIL", actions=[
+            {"action": "ACTION.EDIT", "permission": "CAPABILITY.BUC_EDIT"},
+        ])
+        first = self.module.compile_governance_factsources(self.fixture.root)
+        reg = first["outputs/frontend/10_planned/permission-registry.yaml"]
+        for c in reg["capabilities"]:
+            if c["id"] == "PERM.BUC_EDIT":
+                c["status"] = "APPROVED"
+        self.fixture.governance_path("permission-registry.yaml").write_text(
+            json.dumps(reg, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+        second = self.module.compile_governance_factsources(self.fixture.root)
+        caps = {c["id"]: c for c in second["outputs/frontend/10_planned/permission-registry.yaml"]["capabilities"]}
+        self.assertEqual(caps["PERM.BUC_EDIT"]["status"], "APPROVED")
+
+    def test_route_registry_derived_from_page(self) -> None:
+        self.fixture.write_screen_blueprint("PAGE.BUC_DETAIL")
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        routes = docs["outputs/frontend/10_planned/route-registry.yaml"]["routes"]
+        by_id = {r["id"]: r for r in routes}
+        self.assertIn("ROUTE.BUC_DETAIL", by_id)
+        self.assertEqual(by_id["ROUTE.BUC_DETAIL"]["path"], "/buc/detail")
+        self.assertEqual(by_id["ROUTE.BUC_DETAIL"]["page_id"], "PAGE.BUC_DETAIL")
+        self.assertEqual(by_id["ROUTE.BUC_DETAIL"]["status"], "PROPOSED")
+
+    def test_ai_coding_forbidden_rules_scaffolds_ten_rules(self) -> None:
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        rules = docs["outputs/frontend/10_planned/ai-coding-forbidden-rules.yaml"]["rules"]
+        self.assertEqual(len(rules), 10)
+        rule_ids = {r["rule_id"] for r in rules}
+        self.assertIn("component-not-in-registry", rule_ids)
+        self.assertIn("watch-effect-write-request", rule_ids)
+        self.assertTrue(all(r["status"] == "active" for r in rules))
+
+    def test_form_governance_derived_from_form_page(self) -> None:
+        # 直接写一个 PAGE.FORM 页面（write_screen_blueprint 默认 PAGE.DETAIL）。
+        sb_dir = self.fixture.root / "outputs/frontend/10_planned/screen-blueprints"
+        sb_dir.mkdir(parents=True, exist_ok=True)
+        (sb_dir / "PAGE.ORDER_FORM.yaml").write_text(json.dumps({
+            "schema_version": 1, "document_type": "screen-blueprint",
+            "blueprint_sha256": BASELINE_SHA,
+            "page": {"id": "PAGE.ORDER_FORM", "template": {"id": "PAGE.FORM"},
+                     "regions": [{"id": "REGION.CONTENT"}], "states": ["ready"],
+                     "actions": [], "api_requirements": []},
+        }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        forms = docs["outputs/frontend/10_planned/form-governance.yaml"]["forms"]
+        self.assertEqual(len(forms), 1)
+        self.assertEqual(forms[0]["id"], "FORM.ORDER_FORM")
+        self.assertEqual(forms[0]["status"], "PROPOSED")
+
+    def test_form_governance_skips_non_form_page(self) -> None:
+        self.fixture.write_screen_blueprint("PAGE.X")  # PAGE.DETAIL，非表单页
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        forms = docs["outputs/frontend/10_planned/form-governance.yaml"]["forms"]
+        self.assertEqual(forms, [])
+
+    def test_grid_governance_scaffolds_seven_types(self) -> None:
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        grids = docs["outputs/frontend/10_planned/grid-governance.yaml"]["grids"]
+        self.assertEqual(len(grids), 7)
+        by_type = {g["type"]: g for g in grids}
+        self.assertTrue(by_type["EditableGrid"]["poc_required"])
+        self.assertFalse(by_type["SimpleTable"]["poc_required"])
+
     # --- PR6: H5 default seed library ------------------------------------
 
     def test_h5_seed_included_when_vant_present(self) -> None:
@@ -1147,8 +1296,11 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         # / negative-constraint / issue-register / business-rule-registry) + 1 PR5
         # performance-budget (page-type differentiated budgets) + 1 PR1
         # observability-requirements + 1 PR2 security-requirements + 1 PR3
-        # i18n-requirements + 1 PR4 a11y-requirements + 1 PR7 gap-checklist.
-        self.assertEqual(len(docs), 28)
+        # i18n-requirements + 1 PR4 a11y-requirements + 1 PR7 gap-checklist +
+        # 2 readiness producers (decision-closure-register + runtime-capability-envelope)
+        # + 1 permission-registry (from action.permission) + 4 more (route-registry /
+        # ai-coding-forbidden-rules / form-governance / grid-governance).
+        self.assertEqual(len(docs), 35)
         for path, doc in docs.items():
             self.assertEqual(doc["blueprint_sha256"], BASELINE_SHA)
         # PR1: observability-requirements scaffolds 6 shared rows when no screen-blueprints exist.
@@ -1218,7 +1370,7 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         payload = json.loads(result.stdout)
         self.assertTrue(payload["ok"])
         self.assertTrue(payload["dry_run"])
-        self.assertEqual(len(payload["changes"]), 28)
+        self.assertEqual(len(payload["changes"]), 35)
         self.assertTrue(all(c["status"] == "added" for c in payload["changes"]))
 
     def test_confirm_writes_twenty_five_files(self) -> None:
@@ -1389,6 +1541,147 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         }), encoding="utf-8")
         r = ns["_pomaster_eval_frontend_planner_gate"](root, task_dir)
         self.assertTrue(r["passed"], r["reason"])
+
+
+    # --- Readiness-dimension producers (PR-01) ---------------------------
+
+    def test_decision_closure_register_derived_from_engineering_decisions(self) -> None:
+        self.fixture.governance_path("05_engineering-decisions.yaml").write_text(
+            json.dumps({
+                "schema_version": 3,
+                "document_type": "engineering-decision-log",
+                "blueprint_sha256": BASELINE_SHA,
+                "decisions": [
+                    {"id": "DEC-1", "status": "accepted", "decision": "Use Vue 3", "reason": "team skill"},
+                    {"id": "DEC-2", "status": "proposed", "decision": "Use Pinia", "reason": "state mgmt"},
+                ],
+            }), encoding="utf-8")
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        reg = docs["outputs/frontend/10_planned/decision-closure-register.yaml"]
+        self.assertEqual(reg["document_type"], "decision-closure-register")
+        by_id = {d["id"]: d for d in reg["decisions"]}
+        self.assertEqual(by_id["DEC-1"]["status"], "APPROVED")
+        self.assertEqual(by_id["DEC-2"]["status"], "PROPOSED")
+        self.assertEqual(by_id["DEC-1"]["question"], "Use Vue 3")
+
+    def test_decision_closure_register_empty_when_no_upstream(self) -> None:
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        reg = docs["outputs/frontend/10_planned/decision-closure-register.yaml"]
+        self.assertEqual(reg["document_type"], "decision-closure-register")
+        self.assertEqual(reg["decisions"], [])
+
+    def test_runtime_capability_envelope_derived_from_targets(self) -> None:
+        self.fixture.write_package_json({"vue": "3.4.0", "antd": "6.5.3"})
+        (self.fixture.root / "tsconfig.json").write_text("{}", encoding="utf-8")
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        envelope = docs["outputs/frontend/10_planned/runtime-capability-envelope.yaml"]
+        self.assertEqual(envelope["document_type"], "runtime-capability-envelope")
+        by_id = {c["id"]: c for c in envelope["capabilities"]}
+        self.assertEqual(by_id["RUNTIME.WEB"]["status"], "APPROVED")
+        self.assertEqual(by_id["RUNTIME.TYPESCRIPT"]["status"], "APPROVED")
+        self.assertNotIn("RUNTIME.H5", by_id)
+
+    def test_runtime_capability_envelope_includes_h5_when_detected(self) -> None:
+        self.fixture.write_package_json({"vant": "4.9.24"})
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        envelope = docs["outputs/frontend/10_planned/runtime-capability-envelope.yaml"]
+        by_id = {c["id"]: c for c in envelope["capabilities"]}
+        self.assertIn("RUNTIME.H5", by_id)
+        self.assertEqual(by_id["RUNTIME.H5"]["status"], "APPROVED")
+
+    def test_component_selections_auto_populated_from_demand(self) -> None:
+        self.fixture.write_process_interface()
+        self.fixture.write_package_json({"antd": "6.5.3"})
+        self.fixture.write_screen_blueprint(
+            "PAGE.BUC_DETAIL",
+            regions=[{"id": "REGION.CONTENT", "component": "CONTROL.BUTTON"}],
+        )
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        reg = docs["outputs/frontend/10_planned/component-selection-register.yaml"]
+        selections = {s["capability_id"]: s for s in reg["component_selections"]}
+        self.assertIn("CONTROL.BUTTON", selections)
+        self.assertEqual(selections["CONTROL.BUTTON"]["status"], "APPROVED")  # default-library
+        self.assertEqual(selections["CONTROL.BUTTON"]["category"], "control")
+        demand_refs = {d["component_ref"] for d in reg["component_demand"]}
+        self.assertIn("CONTROL.BUTTON", demand_refs)
+
+    def test_component_selections_merge_preserves_human_status(self) -> None:
+        self.fixture.write_process_interface()
+        self.fixture.write_package_json({"antd": "6.5.3"})
+        self.fixture.write_screen_blueprint(
+            "PAGE.BUC_DETAIL",
+            regions=[{"id": "REGION.CONTENT", "component": "CONTROL.BUTTON"}],
+        )
+        first = self.module.compile_governance_factsources(self.fixture.root)
+        reg = first["outputs/frontend/10_planned/component-selection-register.yaml"]
+        for s in reg["component_selections"]:
+            if s["capability_id"] == "CONTROL.BUTTON":
+                s["status"] = "POC_PASSED"
+                s["owner"] = "human@example.com"
+        self.fixture.governance_path("component-selection-register.yaml").write_text(
+            json.dumps(reg, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        second = self.module.compile_governance_factsources(self.fixture.root)
+        selections = {s["capability_id"]: s for s in second["outputs/frontend/10_planned/component-selection-register.yaml"]["component_selections"]}
+        # Human-set status and owner survive re-prepare; no duplicate entry appears.
+        self.assertEqual(selections["CONTROL.BUTTON"]["status"], "POC_PASSED")
+        self.assertEqual(selections["CONTROL.BUTTON"]["owner"], "human@example.com")
+
+
+    def test_component_registry_source_scan_derives_entries(self) -> None:
+        self.fixture.write_src()  # creates src/app/pages/features/shared/entities
+        # Create concrete component files under src/shared.
+        grid_dir = self.fixture.root / "src/shared/grid"
+        grid_dir.mkdir(parents=True, exist_ok=True)
+        (grid_dir / "MasterColumnConfig.vue").write_text("<template></template>", encoding="utf-8")
+        overlay_dir = self.fixture.root / "src/shared/overlay"
+        overlay_dir.mkdir(parents=True, exist_ok=True)
+        (overlay_dir / "MasterConfirm.vue").write_text("<template></template>", encoding="utf-8")
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        reg = docs["outputs/frontend/10_planned/component-registry.yaml"]
+        by_id = {c["capability_id"]: c for c in reg["components"]}
+        self.assertIn("GRID.MASTER_COLUMN_CONFIG", by_id)
+        self.assertEqual(by_id["GRID.MASTER_COLUMN_CONFIG"]["category"], "grid")
+        self.assertEqual(by_id["GRID.MASTER_COLUMN_CONFIG"]["canonical_implementation"]["file"], "src/shared/grid/MasterColumnConfig.vue")
+        self.assertIn("OVERLAY.MASTER_CONFIRM", by_id)
+
+    def test_component_registry_source_scan_skips_tests_and_maps_category(self) -> None:
+        ui_dir = self.fixture.root / "src/shared/ui/controls"
+        ui_dir.mkdir(parents=True, exist_ok=True)
+        (ui_dir / "MasterButton.vue").write_text("<template></template>", encoding="utf-8")
+        (ui_dir / "MasterButton.spec.ts").write_text("describe('x', () => {})", encoding="utf-8")
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        reg = docs["outputs/frontend/10_planned/component-registry.yaml"]
+        by_id = {c["capability_id"]: c for c in reg["components"]}
+        self.assertIn("CONTROL.MASTER_BUTTON", by_id)
+        self.assertNotIn("CONTROL.MASTER_BUTTON_SPEC", by_id)
+
+    def test_component_registry_source_scan_merge_preserving(self) -> None:
+        ui_dir = self.fixture.root / "src/shared/ui/controls"
+        ui_dir.mkdir(parents=True, exist_ok=True)
+        (ui_dir / "MasterButton.vue").write_text("<template></template>", encoding="utf-8")
+        first = self.module.compile_governance_factsources(self.fixture.root)
+        reg = first["outputs/frontend/10_planned/component-registry.yaml"]
+        for c in reg["components"]:
+            if c.get("capability_id") == "CONTROL.MASTER_BUTTON":
+                c["owner"] = "human@example.com"
+        self.fixture.governance_path("component-registry.yaml").write_text(
+            json.dumps(reg, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        second = self.module.compile_governance_factsources(self.fixture.root)
+        by_id = {c["capability_id"]: c for c in second["outputs/frontend/10_planned/component-registry.yaml"]["components"]}
+        self.assertEqual(by_id["CONTROL.MASTER_BUTTON"]["owner"], "human@example.com")
+
+    def test_component_registry_change_detail_reported(self) -> None:
+        ui_dir = self.fixture.root / "src/shared/ui/controls"
+        ui_dir.mkdir(parents=True, exist_ok=True)
+        (ui_dir / "MasterButton.vue").write_text("<template></template>", encoding="utf-8")
+        result = _run_cli(env_root=self.fixture.root)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        payload = json.loads(result.stdout)
+        change = next((c for c in payload["changes"] if c["path"] == "outputs/frontend/10_planned/component-registry.yaml"), None)
+        self.assertIsNotNone(change)
+        self.assertIn("detail", change)
+        self.assertIn("added", change["detail"]["components"])
+        self.assertIn("CONTROL.MASTER_BUTTON", change["detail"]["components"]["added_ids"])
 
 
 if __name__ == "__main__":

@@ -115,14 +115,44 @@ class CssViolationsScannerTests(unittest.TestCase):
         violations = self.scanner.scan_css_violations(self.fixture.root)
         self.assertEqual(violations, [])
 
-    def test_clean_page_has_no_violations(self) -> None:
-        self.fixture.write("src/pages/Clean.vue", (
+    def test_violation_line_numbers_are_absolute_in_file(self) -> None:
+        """PR-05: line numbers must be absolute file lines, not block-relative."""
+        self.fixture.write("src/pages/Home.vue", (
+            "<template>\n"
+            "  <div class=\"foo\">Home</div>\n"
+            "</template>\n"
             "<style scoped>\n"
-            ".local { color: var(--color-text); margin: var(--space-sm); }\n"
+            ".foo { color: red !important; }\n"
+            ".bar { margin: 12px; }\n"
+            ".baz { color: #ff0000; }\n"
             "</style>\n"
         ))
         violations = self.scanner.scan_css_violations(self.fixture.root)
-        self.assertEqual(violations, [])
+        by_rule = {v["rule"]: v for v in violations}
+        self.assertIn("no-important", by_rule)
+        self.assertEqual(5, by_rule["no-important"]["line"])
+        self.assertEqual(".foo { color: red !important; }", by_rule["no-important"]["excerpt"])
+        self.assertIn("no-hardcoded-px", by_rule)
+        self.assertEqual(6, by_rule["no-hardcoded-px"]["line"])
+        self.assertEqual(".bar { margin: 12px; }", by_rule["no-hardcoded-px"]["excerpt"])
+        self.assertIn("no-hardcoded-hex", by_rule)
+        self.assertEqual(7, by_rule["no-hardcoded-hex"]["line"])
+        self.assertEqual(".baz { color: #ff0000; }", by_rule["no-hardcoded-hex"]["excerpt"])
+
+    def test_global_class_violation_line_is_absolute(self) -> None:
+        """PR-05: global-class rule also reports absolute file line."""
+        self.fixture.write("src/pages/About.vue", (
+            "<template>\n"
+            "  <div>About</div>\n"
+            "</template>\n"
+            "<style>\n"
+            ".global-about { color: var(--color-text); }\n"
+            "</style>\n"
+        ))
+        violations = self.scanner.scan_css_violations(self.fixture.root)
+        violation = next(v for v in violations if v["rule"] == "no-global-class-in-page")
+        self.assertEqual(5, violation["line"])
+        self.assertEqual(".global-about { color: var(--color-text); }", violation["excerpt"])
 
 
 if __name__ == "__main__":

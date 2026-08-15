@@ -1719,56 +1719,6 @@
         ]
       }
     },
-    "request-and-side-effect-graph": {
-      "schema_version": 1,
-      "required_paths": [
-        "schema_version",
-        "document_type",
-        "edges"
-      ],
-      "enum_paths": {
-        "document_type": [
-          "request-and-side-effect-graph"
-        ],
-        "edges[].status": [
-          "UNASSESSED",
-          "DRAFT",
-          "PROPOSED",
-          "POC_REQUIRED",
-          "REVIEW_READY",
-          "APPROVED",
-          "CONDITIONAL",
-          "BLOCKED",
-          "DEPRECATED",
-          "SUPERSEDED"
-        ]
-      }
-    },
-    "vendor-poc-evidence": {
-      "schema_version": 1,
-      "required_paths": [
-        "schema_version",
-        "document_type",
-        "vendors"
-      ],
-      "enum_paths": {
-        "document_type": [
-          "vendor-poc-evidence"
-        ],
-        "vendors[].status": [
-          "UNASSESSED",
-          "DRAFT",
-          "PROPOSED",
-          "POC_REQUIRED",
-          "REVIEW_READY",
-          "APPROVED",
-          "CONDITIONAL",
-          "BLOCKED",
-          "DEPRECATED",
-          "SUPERSEDED"
-        ]
-      }
-    },
     "runtime-capability-envelope": {
       "schema_version": 1,
       "required_paths": [
@@ -2106,43 +2056,6 @@
         ]
       }
     },
-    "observability-plan": {
-      "schema_version": 1,
-      "required_paths": [
-        "schema_version",
-        "document_type",
-        "protocol_sources",
-        "signals"
-      ],
-      "enum_paths": {
-        "document_type": [
-          "observability-plan"
-        ],
-        "protocol_sources[]": [
-          "universal:performance-protocol",
-          "universal:monitoring-logging-protocol",
-          "universal:analytics-protocol"
-        ],
-        "signals[].status": [
-          "UNASSESSED",
-          "DRAFT",
-          "PROPOSED",
-          "POC_REQUIRED",
-          "REVIEW_READY",
-          "APPROVED",
-          "CONDITIONAL",
-          "BLOCKED",
-          "DEPRECATED",
-          "SUPERSEDED"
-        ],
-        "signals[].signal_type": [
-          "metric",
-          "log",
-          "trace",
-          "alert"
-        ]
-      }
-    },
     "frontend-event-registry": {
       "schema_version": 1,
       "required_paths": [
@@ -2155,31 +2068,6 @@
           "frontend-event-registry"
         ],
         "events[].status": [
-          "UNASSESSED",
-          "DRAFT",
-          "PROPOSED",
-          "POC_REQUIRED",
-          "REVIEW_READY",
-          "APPROVED",
-          "CONDITIONAL",
-          "BLOCKED",
-          "DEPRECATED",
-          "SUPERSEDED"
-        ]
-      }
-    },
-    "decision-owner-matrix": {
-      "schema_version": 1,
-      "required_paths": [
-        "schema_version",
-        "document_type",
-        "owners"
-      ],
-      "enum_paths": {
-        "document_type": [
-          "decision-owner-matrix"
-        ],
-        "owners[].status": [
           "UNASSESSED",
           "DRAFT",
           "PROPOSED",

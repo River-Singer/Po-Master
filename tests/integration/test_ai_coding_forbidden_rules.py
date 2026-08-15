@@ -105,6 +105,79 @@ export function OrderPage() {
         report = json.loads(result.stdout)
         self.assertGreaterEqual(len(report["rules_checked"]), 5)
 
+    def test_registered_component_not_flagged(self) -> None:
+        # A registered component (canonical_implementation.component = MasterButton)
+        # must NOT be flagged as unregistered even though its capability_id is a
+        # semantic id (CONTROL.BUTTON), not the file stem.
+        self._write(
+            self.root / "outputs/frontend/10_planned/component-registry.yaml",
+            {
+                "schema_version": 1,
+                "document_type": "component-registry",
+                "components": [
+                    {
+                        "capability_id": "CONTROL.BUTTON",
+                        "name_zh": "按钮",
+                        "category": "control",
+                        "canonical_implementation": {
+                            "component": "MasterButton",
+                            "file": "src/shared/ui/MasterButton.vue",
+                        },
+                    }
+                ],
+            },
+        )
+        self._write_source("src/shared/ui/MasterButton.vue", "<template><button /></template>")
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "--project-root", str(self.root)],
+            capture_output=True, text=True, encoding="utf-8", check=False,
+            env=UTF8_ENV,
+        )
+        report = json.loads(result.stdout)
+        rules = {v["rule"] for v in report["violations"]}
+        self.assertNotIn("component-not-in-registry", rules, report["violations"])
+
+    def test_unregistered_component_flagged(self) -> None:
+        # A shared/ui component with no registry entry must be flagged.
+        self._write_source("src/shared/ui/UnregisteredWidget.vue", "<template><div /></template>")
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "--project-root", str(self.root)],
+            capture_output=True, text=True, encoding="utf-8", check=False,
+            env=UTF8_ENV,
+        )
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        report = json.loads(result.stdout)
+        rules = {v["rule"] for v in report["violations"]}
+        self.assertIn("component-not-in-registry", rules)
+
+    def test_deprecated_rule_is_skipped_by_scanner(self) -> None:
+        # 字典化：ai-coding-forbidden-rules.yaml 里 component-not-in-registry 标
+        # deprecated，scanner 读 registry 后跳过该规则（不再误报）。
+        self._write(
+            self.root / "outputs/frontend/10_planned/ai-coding-forbidden-rules.yaml",
+            {
+                "schema_version": 1,
+                "document_type": "ai-coding-forbidden-rules",
+                "rules": [
+                    {"id": "RULE.component-not-in-registry", "status": "deprecated",
+                     "rule_id": "component-not-in-registry", "severity": "blocker",
+                     "description": "deprecated"},
+                    {"id": "RULE.watch-effect-write-request", "status": "active",
+                     "rule_id": "watch-effect-write-request", "severity": "blocker",
+                     "description": "active"},
+                ],
+            },
+        )
+        self._write_source("src/shared/ui/UnregisteredWidget.vue", "<template><div /></template>")
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "--project-root", str(self.root)],
+            capture_output=True, text=True, encoding="utf-8", check=False,
+            env=UTF8_ENV,
+        )
+        report = json.loads(result.stdout)
+        rules = {v["rule"] for v in report["violations"]}
+        self.assertNotIn("component-not-in-registry", rules)
+
 
 if __name__ == "__main__":
     unittest.main()

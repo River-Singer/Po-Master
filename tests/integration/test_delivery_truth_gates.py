@@ -2103,6 +2103,46 @@ class PredevelopmentConfirmationGateTests(unittest.TestCase):
         blocked = self.confirmation_cli(expected=1)
         self.assertEqual("FRONTEND_IMPLEMENTATION_BLOCKED", blocked["decision"])
         self.assertTrue(any("quality" in b["message"] for b in blocked["blockers"]))
+        quality_blocker = next(b for b in blocked["blockers"] if b["dimension"] == "quality")
+        self.assertEqual("BLOCKED", quality_blocker["status"])
+        self.assertIn("producer", quality_blocker)
+        self.assertIn("approver", quality_blocker)
+        self.assertIn("action", quality_blocker)
+        self.assertTrue(quality_blocker["message"].startswith("quality:"))
+
+    def test_actionable_blockers_surface_report_evidence_and_blockers(self) -> None:
+        """PR-03: blocker messages carry producer/approver/action and report evidence."""
+        self.write(self.root / "outputs/frontend/10_planned/predevelopment-consistency-report.yaml", {
+            "schema_version": 1,
+            "document_type": "predevelopment-consistency-report",
+            "blueprint_sha256": self.blueprint_sha,
+            "dimensions": [
+                {"id": "scope", "name": "Scope", "status": "APPROVED", "readiness_state": "APPROVED"},
+                {"id": "decision", "name": "Decision", "status": "APPROVED", "readiness_state": "APPROVED"},
+                {"id": "screen", "name": "Screen", "status": "APPROVED", "readiness_state": "APPROVED"},
+                {"id": "component", "name": "Component", "status": "APPROVED", "readiness_state": "APPROVED"},
+                {"id": "state", "name": "State", "status": "APPROVED", "readiness_state": "APPROVED"},
+                {"id": "data_api", "name": "Data & API", "status": "APPROVED", "readiness_state": "APPROVED"},
+                {"id": "runtime", "name": "Runtime", "status": "APPROVED", "readiness_state": "APPROVED"},
+                {
+                    "id": "quality", "name": "Quality", "status": "BLOCKED", "readiness_state": "BLOCKED",
+                    "evidence_refs": ["EVIDENCE-QA-001"],
+                    "blockers": ["test-fixture-plan is missing coverage for bulk operations"],
+                },
+                {"id": "delivery", "name": "Delivery", "status": "APPROVED", "readiness_state": "APPROVED"},
+                {"id": "consistency", "name": "Consistency", "status": "BLOCKED", "readiness_state": "BLOCKED"},
+            ],
+            "overall_status": "BLOCKED",
+        })
+        blocked = self.confirmation_cli(expected=1)
+        quality_blocker = next(b for b in blocked["blockers"] if b["dimension"] == "quality")
+        self.assertEqual(["EVIDENCE-QA-001"], quality_blocker["evidence_refs"])
+        self.assertIn("test-fixture-plan is missing coverage", quality_blocker["blockers"][0])
+        self.assertEqual(
+            "outputs/frontend/10_planned/test-fixture-plan.yaml",
+            quality_blocker["factsource"],
+        )
+        self.assertEqual("qa-owner", quality_blocker["approver"])
 
 
 class PomasterAtomicCliTests(unittest.TestCase):

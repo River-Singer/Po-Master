@@ -43,6 +43,7 @@ SCHEMA_ROOT = COMPONENT_ROOT / "references" / "schemas"
 COMPONENT_REGISTRY_PATH = "outputs/frontend/10_planned/component-registry.yaml"
 DEPENDENCY_REGISTRY_PATH = "outputs/frontend/10_planned/dependency-registry.yaml"
 MIGRATION_LEDGER_PATH = "outputs/frontend/10_planned/migration-ledger.yaml"
+AI_CODING_FORBIDDEN_RULES_PATH = "outputs/frontend/10_planned/ai-coding-forbidden-rules.yaml"
 OUTPUT_PATH = "outputs/frontend/20_verified/ai-coding-violations.yaml"
 
 _SOURCE_SUFFIXES = {".ts", ".tsx", ".js", ".jsx", ".vue", ".mjs", ".mts"}
@@ -108,10 +109,20 @@ def _registered_component_ids(root: Path) -> set[str]:
         return set()
     ids: set[str] = set()
     for component in registry.get("components", []) or []:
-        if isinstance(component, dict) and isinstance(component.get("capability_id"), str):
+        if not isinstance(component, dict):
+            continue
+        if isinstance(component.get("capability_id"), str):
             ids.add(component["capability_id"])
-        if isinstance(component, dict) and isinstance(component.get("id"), str):
+        if isinstance(component.get("id"), str):
             ids.add(component["id"])
+        # 组件实现名（对应 src 文件 stem / 导出符号）。capability_id 是语义 id
+        # （如 CONTROL.BUTTON），不是文件名；gate 检查的是实现名（如 MasterButton）。
+        canonical = component.get("canonical_implementation")
+        if isinstance(canonical, dict) and isinstance(canonical.get("component"), str):
+            ids.add(canonical["component"])
+        for impl in component.get("implementations", []) or []:
+            if isinstance(impl, dict) and isinstance(impl.get("component"), str):
+                ids.add(impl["component"])
     return ids
 
 
@@ -131,6 +142,25 @@ def _approved_dependencies(root: Path) -> set[str]:
         if status == "approved" or category == "approved":
             approved.add(name)
     return approved
+
+
+def _active_rule_ids(root: Path) -> set[str] | None:
+    """Read ai-coding-forbidden-rules.yaml active rule_ids (字典化).
+
+    Returns the set of rule_ids with status=="active", or None when the registry
+    is absent (backward compatible: None means "scan all hardcoded rules").
+    """
+    registry = _load_json(root.joinpath(*Path(AI_CODING_FORBIDDEN_RULES_PATH).parts))
+    if not isinstance(registry, dict):
+        return None
+    active: set[str] = set()
+    for rule in registry.get("rules", []) or []:
+        if not isinstance(rule, dict):
+            continue
+        rule_id = rule.get("rule_id")
+        if rule.get("status") == "active" and isinstance(rule_id, str) and rule_id:
+            active.add(rule_id)
+    return active
 
 
 def _migration_old_items(root: Path) -> list[dict[str, Any]]:
@@ -440,20 +470,27 @@ SCANNERS: tuple[tuple[str, Any], ...] = (
 
 
 def scan_ai_coding_violations(root: Path) -> list[dict[str, Any]]:
-    """Scan source for AI forbidden behaviors and return a sorted violation list."""
+    """Scan source for AI forbidden behaviors and return a sorted violation list.
+
+    字典化：读 ai-coding-forbidden-rules.yaml 的 active rule_id，只扫描 active
+    规则（deprecated/removed 被跳过）。registry 缺失时扫描全部（向后兼容）。
+    """
     root = root.resolve()
     violations: list[dict[str, Any]] = []
-    for _rule_id, scanner in SCANNERS:
+    active_rule_ids = _active_rule_ids(root)
+    for rule_id, scanner in SCANNERS:
+        if active_rule_ids is not None and rule_id not in active_rule_ids:
+            continue
         try:
             scanner(root, violations)
         except Exception as exc:  # noqa: BLE001
             violations.append({
                 "file": "scanner",
                 "line": 0,
-                "rule": _rule_id,
+                "rule": rule_id,
                 "severity": "warning",
                 "excerpt": "",
-                "reason": f"扫描规则 {_rule_id} 执行失败: {exc}",
+                "reason": f"扫描规则 {rule_id} 执行失败: {exc}",
             })
     return sorted(violations, key=lambda item: (item["file"], item["line"], item["rule"]))
 

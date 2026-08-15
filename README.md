@@ -490,7 +490,7 @@ pomaster/
 - lifecycle_lanes: `5` (`frontend`, `backend`, `architect`, `designer`, `documenter`)
 - frontend_protocols: `45`
 - backend_protocols: `32`; backend_stack_overlays: `14`
-- frontend_document_types: `103`; frontend_machine_paths: `103`
+- frontend_document_types: `99`; frontend_machine_paths: `99`
 <!-- POMASTER-CONTRACT-SNAPSHOT:END -->
 
 ---

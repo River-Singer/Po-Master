@@ -442,7 +442,6 @@
           "critical-scenario-registry.schema.json",
           "data-model-registry.schema.json",
           "decision-closure-register.schema.json",
-          "decision-owner-matrix.schema.json",
           "dependency-registry.schema.json",
           "document-contracts.json",
           "environment-readiness.schema.json",
@@ -463,7 +462,6 @@
           "navigation-transition-registry.schema.json",
           "negative-constraint.schema.json",
           "nonfunctional-requirement-registry.schema.json",
-          "observability-plan.schema.json",
           "page-anatomy-registry.schema.json",
           "page-readiness-registry.schema.json",
           "page-template-registry.schema.json",
@@ -475,7 +473,6 @@
           "prototype-ux-content-spec.schema.json",
           "prototype-visual-spec.schema.json",
           "release-and-rollback-plan.schema.json",
-          "request-and-side-effect-graph.schema.json",
           "request-classification.schema.json",
           "route-registry.schema.json",
           "runtime-capability-envelope.schema.json",
@@ -490,8 +487,7 @@
           "test-fixture-plan.schema.json",
           "ui-content-registry.schema.json",
           "user-message-catalog.schema.json",
-          "vendor-adapter-registry.schema.json",
-          "vendor-poc-evidence.schema.json"
+          "vendor-adapter-registry.schema.json"
         ],
         "required": [
           "action-placement-registry.schema.json",
@@ -510,7 +506,6 @@
           "critical-scenario-registry.schema.json",
           "data-model-registry.schema.json",
           "decision-closure-register.schema.json",
-          "decision-owner-matrix.schema.json",
           "dependency-registry.schema.json",
           "document-contracts.json",
           "environment-readiness.schema.json",
@@ -531,7 +526,6 @@
           "navigation-transition-registry.schema.json",
           "negative-constraint.schema.json",
           "nonfunctional-requirement-registry.schema.json",
-          "observability-plan.schema.json",
           "page-anatomy-registry.schema.json",
           "page-readiness-registry.schema.json",
           "page-template-registry.schema.json",
@@ -543,7 +537,6 @@
           "prototype-ux-content-spec.schema.json",
           "prototype-visual-spec.schema.json",
           "release-and-rollback-plan.schema.json",
-          "request-and-side-effect-graph.schema.json",
           "request-classification.schema.json",
           "route-registry.schema.json",
           "runtime-capability-envelope.schema.json",
@@ -558,8 +551,7 @@
           "test-fixture-plan.schema.json",
           "ui-content-registry.schema.json",
           "user-message-catalog.schema.json",
-          "vendor-adapter-registry.schema.json",
-          "vendor-poc-evidence.schema.json"
+          "vendor-adapter-registry.schema.json"
         ]
       },
       {
@@ -633,6 +625,7 @@
           "manage_frontend_action_responsibility.py",
           "manage_frontend_backend_source.py",
           "manage_frontend_lifecycle.py",
+          "merge_preserving.py",
           "output_path_policy.py",
           "react_content_adapter.py",
           "reconcile_frontend_verification.py",
@@ -691,6 +684,7 @@
           "manage_frontend_action_responsibility.py",
           "manage_frontend_backend_source.py",
           "manage_frontend_lifecycle.py",
+          "merge_preserving.py",
           "output_path_policy.py",
           "react_content_adapter.py",
           "reconcile_frontend_verification.py",

@@ -48,6 +48,7 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from output_path_policy import OutputPathError, resolve_output_path  # noqa: E402
 from validate_frontend_delivery import validate_document  # noqa: E402
+from merge_preserving import merge_preserving  # noqa: E402
 
 COMPONENT_ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_ROOT = COMPONENT_ROOT / "references" / "schemas"
@@ -67,6 +68,17 @@ _STANDARD_SHELL_SLOTS = [
     ("SHELL.GLOBAL_TASK", "全局任务区", "异步任务进度展示位置"),
     ("SHELL.USER_MENU", "用户菜单", "用户菜单与个人操作"),
 ]
+
+# Merge-preserving: which list field + key to merge by for each global registry.
+# Existing entries (human overrides) are preserved; new seed/derived entries are
+# added. Screen Blueprints are merged separately (nested page object, not a list).
+_MERGE_LIST_FIELDS: dict[str, dict[str, str]] = {
+    "application-shell-registry": {"slots": "id"},
+    "page-template-registry": {"templates": "id"},
+    "page-anatomy-registry": {"slots": "id"},
+    "action-placement-registry": {"actions": "id"},
+    "navigation-transition-registry": {"transitions": "id"},
+}
 
 
 class CompositionError(ValueError):
@@ -233,6 +245,72 @@ def _derive_navigation_transitions(baseline_sha: str, process_model: dict[str, A
     }
 
 
+def _is_todo(value: Any) -> bool:
+    """True when a string is absent, blank, or still a TODO placeholder."""
+    if not isinstance(value, str):
+        return True
+    stripped = value.strip()
+    return not stripped or stripped.upper().startswith("TODO")
+
+
+def _derive_navigation_transitions_from_blueprints(
+    root: Path, baseline_sha: str, process_model: dict[str, Any] | None
+) -> dict[str, Any]:
+    """Derive navigation transitions from completed Screen Blueprints.
+
+    PR-09: reads ``page.navigation.parent`` and ``page.navigation.back_action``
+    from each Screen Blueprint to generate a BACK transition to the parent page.
+    When no Screen Blueprint declares navigation, falls back to the
+    process-task-interface ``transitions[]`` derivation so existing projects keep
+    their behavior.
+    """
+    transitions: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    directory = root.joinpath(*Path(SCREEN_BLUEPRINTS_DIR).parts)
+    if directory.is_dir():
+        for path in sorted(directory.glob("*.yaml")):
+            document = _load_json(path)
+            if not isinstance(document, dict):
+                continue
+            page = document.get("page")
+            if not isinstance(page, dict):
+                continue
+            page_id = page.get("id")
+            if not isinstance(page_id, str) or not page_id:
+                continue
+            navigation = page.get("navigation")
+            if not isinstance(navigation, dict):
+                continue
+            parent = navigation.get("parent")
+            back_action = navigation.get("back_action")
+            if (
+                _is_todo(parent)
+                or not isinstance(back_action, dict)
+                or _is_todo(back_action.get("id"))
+            ):
+                continue
+            tid = f"NAV.{page_id}.BACK"
+            if tid in seen_ids:
+                continue
+            seen_ids.add(tid)
+            transitions.append({
+                "id": tid,
+                "from": page_id,
+                "to": parent,
+                "trigger": back_action["id"],
+                "back_behavior": back_action.get("behavior") or "restore-source-context",
+            })
+    if transitions:
+        return {
+            "schema_version": 1,
+            "document_type": "navigation-transition-registry",
+            "blueprint_sha256": baseline_sha,
+            "transitions": sorted(transitions, key=lambda item: item["id"]),
+        }
+    # Fallback: no blueprint navigation declared yet, derive from process model.
+    return _derive_navigation_transitions(baseline_sha, process_model)
+
+
 def _derive_screen_blueprints(
     baseline_sha: str, process_model: dict[str, Any] | None
 ) -> dict[str, dict[str, Any]]:
@@ -282,11 +360,29 @@ def _derive_screen_blueprints(
                 ],
                 "states": page_states,
                 "actions": [],
+                "button_groups": [],
+                "modals": [],
                 "api_requirements": [],
                 "unresolved": ["template-not-declared", "regions-not-completed"],
             },
         }
     return documents
+
+
+def _merge_screen_blueprint(existing: dict[str, Any] | None, derived: dict[str, Any]) -> dict[str, Any]:
+    """Merge a Screen Blueprint document, preserving human-filled page fields.
+
+    Screen Blueprints are a nested ``page`` object, not a keyed list, so they are
+    merged as a whole document: the existing page object (template / regions /
+    actions / api_requirements / unresolved / states) is preserved verbatim and
+    only ``blueprint_sha256`` is refreshed from the derived document. This keeps a
+    completed human composition intact across re-runs of ``--confirm``.
+    """
+    if not isinstance(existing, dict):
+        return derived
+    result: dict[str, Any] = dict(existing)
+    result["blueprint_sha256"] = derived.get("blueprint_sha256", result.get("blueprint_sha256"))
+    return result
 
 
 def _load_contracts() -> dict[str, Any]:
@@ -319,9 +415,20 @@ def compile_page_composition(root: Path) -> dict[str, dict[str, Any]]:
         "outputs/frontend/10_planned/page-template-registry.yaml": _scaffold_page_templates(baseline_sha),
         "outputs/frontend/10_planned/page-anatomy-registry.yaml": _scaffold_page_anatomy(baseline_sha),
         "outputs/frontend/10_planned/action-placement-registry.yaml": _scaffold_action_placement(baseline_sha),
-        "outputs/frontend/10_planned/navigation-transition-registry.yaml": _derive_navigation_transitions(baseline_sha, process_model),
+        "outputs/frontend/10_planned/navigation-transition-registry.yaml": _derive_navigation_transitions_from_blueprints(root, baseline_sha, process_model),
     }
     documents.update(_derive_screen_blueprints(baseline_sha, process_model))
+    # Merge-preserving: read each existing output and preserve human-filled
+    # fields, adding only new seed/derived entries (audit category 1 clobber fix).
+    for relative, document in list(documents.items()):
+        existing = _load_json(root.joinpath(*Path(relative).parts))
+        if existing is None:
+            continue
+        doc_type = document.get("document_type", "")
+        if doc_type == "screen-blueprint":
+            documents[relative] = _merge_screen_blueprint(existing, document)
+        else:
+            documents[relative] = merge_preserving(existing, document, _MERGE_LIST_FIELDS.get(doc_type, {}))
     contracts = _load_contracts()
     errors: list[str] = []
     for relative, document in documents.items():

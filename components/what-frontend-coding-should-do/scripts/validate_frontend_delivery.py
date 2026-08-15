@@ -12,6 +12,8 @@ from copy import deepcopy
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable, Iterable
 
+from jsonschema import Draft202012Validator
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from frontend_backend_contract import (
     ContractModelError,
@@ -115,6 +117,53 @@ def _collect_opt_in_visibility(root: Path, documents: dict[str, dict[str, Any]],
 COMPONENT_ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_ROOT = COMPONENT_ROOT / "references" / "schemas"
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+
+# JSON Schema validation (batch 3): map each document_type to its
+# ``references/schemas/<document_type>.schema.json`` and validate against it so
+# pattern/minItems/const/format constraints — which the contract model
+# (required_paths/enum_paths) cannot express — actually take effect. Schemas are
+# cached; a document_type without a schema file is skipped (contract-only).
+_SCHEMA_CACHE: dict[str, dict[str, Any] | None] = {}
+
+
+def _load_schema(document_type: str) -> dict[str, Any] | None:
+    """Load and cache the JSON Schema for a document_type, or None if absent."""
+    if document_type not in _SCHEMA_CACHE:
+        path = SCHEMA_ROOT / f"{document_type}.schema.json"
+        schema: dict[str, Any] | None = None
+        if path.is_file():
+            try:
+                schema = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                schema = None
+        _SCHEMA_CACHE[document_type] = schema
+    return _SCHEMA_CACHE[document_type]
+
+
+def _validate_against_schema(document_type: str, document: dict[str, Any]) -> list[str]:
+    """Return JSON Schema validation errors for a document, or [] when no schema.
+
+    Only **non-conflicting** constraints are enforced: ``pattern`` and ``format``
+    (which validate the *value* of fields that already exist). ``required`` /
+    ``minItems`` / ``minLength`` / ``enum`` / ``const`` are NOT enforced here —
+    the producers intentionally scaffold missing fields and empty lists as the
+    "human must fill" fail-closed signal, so enforcing those would reject every
+    fresh scaffold (they are already covered, more loosely, by the contract
+    model's required_paths/enum_paths and the cross-check gates). This closes the
+    audit's capability_id-pattern hole (e.g. ``SYSTEM.APP-CLIENT``) without
+    breaking the fail-closed-by-omission design.
+    """
+    schema = _load_schema(document_type)
+    if schema is None:
+        return []
+    errors: list[str] = []
+    validator = Draft202012Validator(schema)
+    for error in sorted(validator.iter_errors(document), key=lambda e: list(e.absolute_path)):
+        if error.validator not in ("pattern", "format"):
+            continue
+        location = "/".join(str(part) for part in error.absolute_path) or "(root)"
+        errors.append(f"schema 校验失败 {location}: {error.message}")
+    return errors
 TASK_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 PLANNED_TYPES = {
     "frontend-lifecycle",
@@ -381,6 +430,7 @@ def validate_document(
         return [f"未知 document_type: {document_type}"]
     normalized = _normalized_lifecycle(document) if document_type == "frontend-lifecycle" else document
     errors = _validate_required_and_enums(document_type, normalized, contract)
+    errors.extend(_validate_against_schema(document_type, normalized))
     blueprint_sha = normalized.get("blueprint_sha256")
     if document_type not in {
         "blueprint-baseline", "blueprint-decision-delta", "blueprint-delta-acceptance-receipt",
@@ -1003,6 +1053,26 @@ def _cross_check_page_composition(root: Path, documents: dict[str, dict[str, Any
         if isinstance(page, dict) and isinstance(page.get("id"), str):
             page_ids.add(page["id"])
 
+    # PR-10: pre-collect surface_kind / view-switch groups for sibling counting.
+    surface_kinds: dict[str, str] = {}
+    view_groups: dict[str, list[str]] = {}
+    for document in screen_blueprints.values():
+        page = document.get("page")
+        if not isinstance(page, dict):
+            continue
+        pid = page.get("id")
+        if not isinstance(pid, str):
+            continue
+        kind = page.get("surface_kind", "page")
+        if isinstance(kind, str):
+            surface_kinds[pid] = kind
+        if kind == "view":
+            view_switch = page.get("view_switch")
+            if isinstance(view_switch, dict):
+                group_id = view_switch.get("group")
+                if isinstance(group_id, str) and group_id:
+                    view_groups.setdefault(group_id, []).append(pid)
+
     for relative, document in screen_blueprints.items():
         page = document.get("page")
         if not isinstance(page, dict):
@@ -1027,25 +1097,79 @@ def _cross_check_page_composition(root: Path, documents: dict[str, dict[str, Any
                             errors.append(f"{relative}: region {region_id} 引用未登记 slot {slot_key!r}")
 
         actions = page.get("actions")
+        button_groups = page.get("button_groups") or []
+        valid_group_ids = {
+            str(g["id"]) for g in button_groups
+            if isinstance(g, dict) and isinstance(g.get("id"), str)
+        }
+
+        def _check_action(action: dict, context: str = "") -> None:
+            action_id = blueprint_action_id(action)
+            if not action_id or _is_todo(action_id):
+                return
+            base_id = blueprint_action_base_id(action_id)
+            if base_id not in valid_actions:
+                errors.append(f"{relative}: {context}action {action_id!r} 引用未登记 action")
+                return
+            slot_override = action.get("slot", "")
+            forbidden = valid_actions[base_id].get("forbidden_slots") or []
+            if not _is_todo(slot_override) and slot_override in forbidden:
+                errors.append(f"{relative}: {context}action {action_id!r} 禁止使用 slot {slot_override!r}")
+            # PR-06: button grouping / alignment semantics.
+            group_id = action.get("group")
+            if isinstance(group_id, str) and group_id and not _is_todo(group_id) and group_id not in valid_group_ids:
+                errors.append(f"{relative}: {context}action {action_id!r} 引用未声明 button_group {group_id!r}")
+            align = action.get("align")
+            if isinstance(align, str) and align and align not in {"left", "right", "center"}:
+                errors.append(f"{relative}: {context}action {action_id!r} align={align!r} 非法（仅允许 left/right/center）")
+
         if isinstance(actions, list):
             for action in actions:
-                if not isinstance(action, dict):
+                if isinstance(action, dict):
+                    _check_action(action)
+
+        if isinstance(button_groups, list):
+            for group in button_groups:
+                if not isinstance(group, dict):
                     continue
-                action_id = blueprint_action_id(action)
-                if not action_id or _is_todo(action_id):
+                gid = str(group.get("id") or "?")
+                align = group.get("align")
+                if isinstance(align, str) and align and align not in {"left", "right", "center"}:
+                    errors.append(f"{relative}: button_group {gid!r} align={align!r} 非法（仅允许 left/right/center）")
+
+        # PR-07: modals own action set + trigger_action must also be registered.
+        modals = page.get("modals")
+        if isinstance(modals, list):
+            for modal in modals:
+                if not isinstance(modal, dict):
                     continue
-                # PR3 item 11: strip the ':instance_id' suffix before looking
-                # the action up in action-placement-registry (which indexes the
-                # base action id). The instanced id is reported in the error for
-                # traceability, but the registry lookup uses the base id.
-                base_id = blueprint_action_base_id(action_id)
-                if base_id not in valid_actions:
-                    errors.append(f"{relative}: 引用未登记 action {action_id!r}")
-                    continue
-                slot_override = action.get("slot", "")
-                forbidden = valid_actions[base_id].get("forbidden_slots") or []
-                if not _is_todo(slot_override) and slot_override in forbidden:
-                    errors.append(f"{relative}: action {action_id!r} 禁止使用 slot {slot_override!r}")
+                modal_id = str(modal.get("id") or "?")
+                trigger = modal.get("trigger_action")
+                if isinstance(trigger, str) and trigger and not _is_todo(trigger):
+                    base_trigger = blueprint_action_base_id(trigger)
+                    if base_trigger not in valid_actions:
+                        errors.append(f"{relative}: modal {modal_id!r} trigger_action {trigger!r} 引用未登记 action")
+                for action in modal.get("actions", []) or []:
+                    if isinstance(action, dict):
+                        _check_action(action, context=f"modal {modal_id!r} ")
+
+        # PR-10: surface_kind/view_switch semantic constraints.
+        page_id = page.get("id")
+        surface_kind = surface_kinds.get(page_id, "page")
+        navigation = page.get("navigation") or {}
+        if surface_kind == "subpage":
+            parent = navigation.get("parent")
+            if not isinstance(parent, str) or _is_todo(parent):
+                errors.append(f"{relative}: surface_kind=subpage 但 navigation.parent 未声明")
+        elif surface_kind == "view":
+            view_switch = page.get("view_switch")
+            group_id = view_switch.get("group") if isinstance(view_switch, dict) else None
+            if not isinstance(group_id, str) or not group_id or _is_todo(group_id):
+                errors.append(f"{relative}: surface_kind=view 但 view_switch.group 未声明")
+            elif len(view_groups.get(group_id, [])) < 2:
+                errors.append(
+                    f"{relative}: view_switch.group {group_id!r} 仅有 1 个 view（view switch 至少需要 2 个 sibling）"
+                )
 
     if isinstance(nav_registry, dict):
         for transition in nav_registry.get("transitions", []) or []:
@@ -1175,7 +1299,7 @@ def _cross_check_prototype_extraction(root: Path) -> list[str]:
     except ImportError as exc:
         return [f"原型提取脚本不可用，无法校验原型双层提取: {exc}"]
     try:
-        if not prototype_module.is_prototype_derived(root):
+        if not (prototype_module.is_prototype_derived(root) or prototype_module.is_spec_derived(root)):
             return []
         report = prototype_module.check_prototype_extraction(root)
     except Exception as exc:  # noqa: BLE001

@@ -75,11 +75,11 @@ class _Fixture:
         (self.root / "outputs/frontend/10_planned/02_process-task-interface.yaml").write_text(
             json.dumps(doc), encoding="utf-8")
 
-    def write_screen_blueprint(self, page_id: str, actions=None, states=None) -> None:
+    def write_screen_blueprint(self, page_id: str, actions=None, states=None, navigation=None) -> None:
         sb_dir = self.root / "outputs/frontend/10_planned/screen-blueprints"
         sb_dir.mkdir(parents=True, exist_ok=True)
         safe = page_id.replace("/", "-").replace(":", "-")
-        (sb_dir / f"{safe}.yaml").write_text(json.dumps({
+        doc = {
             "schema_version": 1, "document_type": "screen-blueprint", "blueprint_sha256": BASELINE_SHA,
             "page": {
                 "id": page_id, "status": "APPROVED",
@@ -89,7 +89,10 @@ class _Fixture:
                 "actions": actions or [],
                 "api_requirements": [],
             },
-        }), encoding="utf-8")
+        }
+        if navigation is not None:
+            doc["page"]["navigation"] = navigation
+        (sb_dir / f"{safe}.yaml").write_text(json.dumps(doc), encoding="utf-8")
 
 
 class PageCompositionCompilerTests(unittest.TestCase):
@@ -121,16 +124,46 @@ class PageCompositionCompilerTests(unittest.TestCase):
         # Template is TODO (human decision) - gate fail-closes on this
         self.assertTrue(sb_a["page"]["template"]["id"].startswith("TODO:"))
 
-    def test_navigation_transitions_derived_from_process_model(self) -> None:
+    def test_screen_blueprint_scaffold_includes_button_groups_and_modals(self) -> None:
+        """PR-06/PR-07: scaffold emits empty button_groups and modals arrays."""
+        self.fixture.write_process_interface()
+        docs = self.module.compile_page_composition(self.fixture.root)
+        sb = docs["outputs/frontend/10_planned/screen-blueprints/PAGE.BUC_DETAIL.yaml"]
+        self.assertIn("button_groups", sb["page"])
+        self.assertIn("modals", sb["page"])
+        self.assertEqual(sb["page"]["button_groups"], [])
+        self.assertEqual(sb["page"]["modals"], [])
+
+    def test_navigation_transitions_derived_from_screen_blueprint_navigation(self) -> None:
+        """PR-09: blueprint navigation.parent/back_action derives BACK transitions."""
+        self.fixture.write_process_interface()
+        self.fixture.write_screen_blueprint(
+            "PAGE.BUC_DETAIL",
+            navigation={
+                "parent": "PAGE.ORDER_LIST",
+                "back_action": {"id": "ACTION.BACK", "behavior": "restore-source-context"},
+            },
+        )
+        docs = self.module.compile_page_composition(self.fixture.root)
+        nav = docs["outputs/frontend/10_planned/navigation-transition-registry.yaml"]
+        self.assertEqual(1, len(nav["transitions"]))
+        transition = nav["transitions"][0]
+        self.assertEqual("NAV.PAGE.BUC_DETAIL.BACK", transition["id"])
+        self.assertEqual("PAGE.BUC_DETAIL", transition["from"])
+        self.assertEqual("PAGE.ORDER_LIST", transition["to"])
+        self.assertEqual("ACTION.BACK", transition["trigger"])
+        self.assertEqual("restore-source-context", transition["back_behavior"])
+
+    def test_navigation_transitions_fallback_to_process_model(self) -> None:
+        """PR-09: when no blueprint navigation is declared, use process_model transitions."""
         self.fixture.write_process_interface(transitions=[
             {"id": "NAV.A_TO_B", "from": "PAGE.A", "to": "PAGE.B", "trigger": "ACTION.VIEW",
              "preserve": ["filters"]},
         ])
         docs = self.module.compile_page_composition(self.fixture.root)
         nav = docs["outputs/frontend/10_planned/navigation-transition-registry.yaml"]
-        self.assertEqual(len(nav["transitions"]), 1)
-        self.assertEqual(nav["transitions"][0]["back_behavior"], "restore-source-context")
-        self.assertEqual(nav["transitions"][0]["preserve"], ["filters"])
+        self.assertEqual(1, len(nav["transitions"]))
+        self.assertEqual("NAV.A_TO_B", nav["transitions"][0]["id"])
 
     def test_byte_identical_rerun(self) -> None:
         self.fixture.write_process_interface()

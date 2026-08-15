@@ -31,6 +31,11 @@ templates:
       - PAGE_SLOT.CONTENT
       - PAGE_SLOT.FOOTER_ACTIONS
     scroll_rule: content region scrolls; header sticky
+    expected_states:
+      - loading
+      - ready
+      - empty
+      - error
 
   - id: PAGE.DETAIL
     name_zh: 详情页
@@ -50,6 +55,11 @@ templates:
       - PAGE_SLOT.CONTENT_NAVIGATION
       - PAGE_SLOT.CONTENT
     scroll_rule: content region scrolls; header sticky
+    expected_states:
+      - loading
+      - ready
+      - not_found
+      - error
 
   - id: PAGE.FORM
     name_zh: 独立表单页
@@ -66,6 +76,11 @@ templates:
       - PAGE_SLOT.FOOTER_ACTIONS
       - PAGE_SLOT.SAVE_STATUS
     scroll_rule: full page scroll; footer actions pinned
+    expected_states:
+      - idle
+      - editing
+      - submitting
+      - error
 
   - id: PAGE.EDITABLE_WORKSPACE
     name_zh: 复杂编辑工作台
@@ -83,6 +98,11 @@ templates:
       - PAGE_SLOT.CONTENT
       - PAGE_SLOT.FOOTER_ACTIONS
     scroll_rule: content region scrolls; header sticky
+    expected_states:
+      - loading
+      - ready
+      - editing
+      - error
 
   - id: PAGE.MASTER_DETAIL
     name_zh: 主从页
@@ -99,6 +119,11 @@ templates:
       - PAGE_SLOT.CONTENT
       - PAGE_SLOT.SIDEBAR
     scroll_rule: master/detail split scroll
+    expected_states:
+      - loading
+      - ready
+      - empty
+      - error
 
   - id: PAGE.DASHBOARD
     name_zh: 仪表盘
@@ -112,6 +137,10 @@ templates:
       - PAGE_SLOT.PRIMARY_ACTIONS
       - PAGE_SLOT.CONTENT
     scroll_rule: content region scrolls
+    expected_states:
+      - loading
+      - ready
+      - error
 
   - id: PAGE.WIZARD
     name_zh: 多步骤向导
@@ -128,6 +157,11 @@ templates:
       - PAGE_SLOT.CONTENT
       - PAGE_SLOT.FOOTER_ACTIONS
     scroll_rule: full page scroll; step indicator sticky
+    expected_states:
+      - idle
+      - active
+      - submitting
+      - error
 
   - id: PAGE.COMPARE
     name_zh: 比较页
@@ -140,6 +174,11 @@ templates:
       - PAGE_SLOT.TITLE
       - PAGE_SLOT.CONTENT
     scroll_rule: content region scrolls
+    expected_states:
+      - loading
+      - ready
+      - empty
+      - error
 
   - id: PAGE.IMPORT
     name_zh: 导入页
@@ -154,6 +193,11 @@ templates:
       - PAGE_SLOT.CONTENT
       - PAGE_SLOT.FOOTER_ACTIONS
     scroll_rule: full page scroll; footer actions pinned
+    expected_states:
+      - idle
+      - uploading
+      - processing
+      - error
 
   - id: PAGE.TASK_CENTER
     name_zh: 异步任务中心
@@ -166,3 +210,8 @@ templates:
       - PAGE_SLOT.TITLE
       - PAGE_SLOT.CONTENT
     scroll_rule: content region scrolls
+    expected_states:
+      - loading
+      - ready
+      - empty
+      - error

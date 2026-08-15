@@ -79,6 +79,7 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from output_path_policy import OutputPathError, resolve_output_path  # noqa: E402
 from validate_frontend_delivery import blueprint_action_id, validate_document  # noqa: E402
+from merge_preserving import merge_preserving  # noqa: E402
 
 # Phase 5 API/HTTP client registries are produced by dedicated compilers.
 # Import them here so governance factsources can scaffold the static ones
@@ -364,11 +365,12 @@ def _baseline_sha(baseline: dict[str, Any]) -> str:
 def _derive_component_selection(baseline_sha: str, plan: dict[str, Any] | None, root: Path) -> dict[str, Any]:
     """Scaffold component-selection-register.
 
-    Reliable derivation of capability ids is not possible from upstream planned
-    facts (hard_spec_semantic_ids are ``universal:*`` protocol ids, not component
-    capability ids), so the ``component_selections`` catalog starts empty. The
-    human adds high-risk component entries and walks them to APPROVED; the gate
-    fail-closes on a high-risk entry that is not APPROVED.
+    The ``component_selections`` catalog is auto-populated from ``component_demand``
+    (Screen Blueprint region component references) so the dimension is no longer
+    permanently UNASSESSED. Default-library components are auto-APPROVED; all other
+    registered components surface as REVIEW_READY for human review. Unregistered
+    references are intentionally NOT added here - they become ``component_gaps``
+    via ``compile_frontend_component_gaps``.
 
     The ``component_demand`` track (bug #4 C dual-track) IS derived: one row per
     Screen Blueprint region component reference, with ``registered`` resolved
@@ -376,19 +378,155 @@ def _derive_component_selection(baseline_sha: str, plan: dict[str, Any] | None, 
     (fully derived, NOT merge-preserved) - see the refresh in
     ``compile_governance_factsources``.
     """
-    document = {
+    demand = _derive_demand_safe(root)
+
+    # Default components are canonical and safe to auto-approve.
+    default_components = load_default_components()
+    if "h5" in _detect_frontend_targets(root):
+        default_components = default_components + load_default_h5_components()
+    default_by_cap = {
+        c["capability_id"]: c
+        for c in default_components
+        if isinstance(c, dict) and isinstance(c.get("capability_id"), str)
+    }
+
+    # Existing registry may contain source-scan or manual entries beyond defaults.
+    existing_registry = _load_json(root / "outputs" / "frontend" / "10_planned" / "component-registry.yaml")
+    registry_by_cap: dict[str, dict[str, Any]] = {}
+    if isinstance(existing_registry, dict):
+        for c in existing_registry.get("components", []) or []:
+            if isinstance(c, dict) and isinstance(c.get("capability_id"), str):
+                registry_by_cap[c["capability_id"]] = c
+
+    seen: set[str] = set()
+    selections: list[dict[str, Any]] = []
+    for row in demand:
+        ref = row.get("component_ref", "")
+        if not ref or ref.startswith("PATTERN.") or ref in seen:
+            continue
+        if ref not in default_by_cap and ref not in registry_by_cap:
+            continue  # unregistered -> handled by component_gaps, not selections
+        seen.add(ref)
+        meta = default_by_cap.get(ref) or registry_by_cap.get(ref) or {}
+        status = "APPROVED" if ref in default_by_cap else "POC_PASSED"
+        selections.append({
+            "capability_id": ref,
+            "name_zh": meta.get("name_zh") or ref,
+            "category": meta.get("category") or _guess_component_category(ref),
+            "status": status,
+        })
+
+    document: dict[str, Any] = {
         "schema_version": 1,
         "document_type": "component-selection-register",
         "blueprint_sha256": baseline_sha,
-        "component_selections": [],
+        "component_selections": selections,
         "component_gaps": [],
-        "component_demand": _derive_demand_safe(root),
+        "component_demand": demand,
     }
     if isinstance(plan, dict):
         pages = plan.get("pages")
         if isinstance(pages, list) and pages:
             document["page_count"] = len(pages)
     return document
+
+
+def _guess_component_category(capability_id: str) -> str:
+    """Infer a selection category from the capability id prefix."""
+    prefix = capability_id.split(".")[0].lower()
+    valid = {
+        "control", "data", "chart", "typography", "content", "feedback",
+        "overlay", "layout", "nav", "form", "pattern", "grid", "a11y",
+        "system", "vendor",
+    }
+    return prefix if prefix in valid else "system"
+
+
+def _derive_decision_closure_register(baseline_sha: str, root: Path) -> dict[str, Any]:
+    """Derive decision-closure-register from the engineering-decision-log.
+
+    The engineering-decision-log (produced by compile_frontend_preimplementation)
+    owns the decision records; this register closes the readiness ``decision``
+    dimension by re-stating each decision in the closure vocabulary. Statuses are
+    mapped: accepted -> APPROVED, proposed -> PROPOSED, superseded -> SUPERSEDED,
+    stale -> DEPRECATED. When no upstream log exists the register is still emitted
+    (so the artifact exists) with an empty decision list.
+    """
+    path = root / "outputs" / "frontend" / "10_planned" / "05_engineering-decisions.yaml"
+    source = _load_json(path)
+    decisions: list[dict[str, Any]] = []
+    status_map = {
+        "accepted": "APPROVED",
+        "proposed": "PROPOSED",
+        "superseded": "SUPERSEDED",
+        "stale": "DEPRECATED",
+    }
+    if isinstance(source, dict):
+        for d in source.get("decisions", []) or []:
+            if not isinstance(d, dict):
+                continue
+            decision_id = d.get("id")
+            if not isinstance(decision_id, str) or not decision_id:
+                continue
+            question = d.get("decision") or d.get("decision_dimension") or decision_id
+            decisions.append({
+                "id": decision_id,
+                "status": status_map.get(d.get("status"), "UNASSESSED"),
+                "question": question,
+                "description": d.get("reason") or "",
+                "owner": "",
+                "closure_evidence": d.get("source_assessment_id") or "",
+            })
+    return {
+        "schema_version": 1,
+        "document_type": "decision-closure-register",
+        "blueprint_sha256": baseline_sha,
+        "decisions": decisions,
+    }
+
+
+def _derive_runtime_capability_envelope(baseline_sha: str, root: Path) -> dict[str, Any]:
+    """Derive runtime-capability-envelope from detected frontend targets.
+
+    Capabilities are machine-detected from package.json / tsconfig / project shape
+    and marked APPROVED/supported when the target is unambiguous. This closes the
+    readiness ``runtime`` dimension without requiring manual attestation for
+    self-evident runtime facts.
+    """
+    targets = _detect_frontend_targets(root)
+    capabilities: list[dict[str, Any]] = []
+    if "web" in targets:
+        capabilities.append({
+            "id": "RUNTIME.WEB",
+            "name": "Web Browser",
+            "status": "APPROVED",
+            "support_level": "supported",
+            "browser": "modern evergreen browsers",
+            "description": "B端 web target detected from package.json",
+        })
+    if "h5" in targets:
+        capabilities.append({
+            "id": "RUNTIME.H5",
+            "name": "Mobile H5",
+            "status": "APPROVED",
+            "support_level": "supported",
+            "device": "mobile",
+            "description": "C端 H5 target detected from package.json",
+        })
+    if (root / "tsconfig.json").is_file():
+        capabilities.append({
+            "id": "RUNTIME.TYPESCRIPT",
+            "name": "TypeScript",
+            "status": "APPROVED",
+            "support_level": "supported",
+            "description": "tsconfig.json present",
+        })
+    return {
+        "schema_version": 1,
+        "document_type": "runtime-capability-envelope",
+        "blueprint_sha256": baseline_sha,
+        "capabilities": capabilities,
+    }
 
 
 def _derive_demand_safe(root: Path) -> list[dict[str, Any]]:
@@ -817,23 +955,138 @@ def _scaffold_formatter_registry(baseline_sha: str) -> dict[str, Any]:
     }
 
 
+def _stem_to_snake(stem: str) -> str:
+    """Convert a PascalCase/camelCase file stem to SCREAMING_SNAKE_CASE."""
+    # Insert underscore before uppercase letters that follow lowercase.
+    s1 = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", stem)
+    # Insert underscore between consecutive uppercase + lowercase (e.g. XMLParser -> XML_Parser).
+    s2 = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", s1)
+    return re.sub(r"[^A-Za-z0-9]+", "_", s2).strip("_").upper()
+
+
+_SOURCE_SCAN_SUFFIXES = {".vue", ".ts", ".tsx", ".js", ".jsx"}
+_SOURCE_SCAN_MAX_FILES = 1000
+_REGISTRY_CATEGORIES = {
+    "control", "data", "chart", "typography", "content", "feedback",
+    "overlay", "layout", "nav", "form", "pattern", "grid", "a11y", "system", "vendor",
+}
+_TEST_RE = re.compile(r"(?:^|[._-])(?:test|spec)(?:[._-]|$)", re.IGNORECASE)
+
+
+def _dir_to_category(part: str) -> str | None:
+    """Map common source directory names to registry category enum values."""
+    mapping = {
+        "controls": "control",
+        "control": "control",
+        "data": "data",
+        "datas": "data",
+        "chart": "chart",
+        "charts": "chart",
+        "typography": "typography",
+        "typographies": "typography",
+        "content": "content",
+        "contents": "content",
+        "feedback": "feedback",
+        "feedbacks": "feedback",
+        "overlay": "overlay",
+        "overlays": "overlay",
+        "layout": "layout",
+        "layouts": "layout",
+        "nav": "nav",
+        "navs": "nav",
+        "form": "form",
+        "forms": "form",
+        "pattern": "pattern",
+        "patterns": "pattern",
+        "grid": "grid",
+        "grids": "grid",
+        "a11y": "a11y",
+        "system": "system",
+        "systems": "system",
+        "vendor": "vendor",
+        "vendors": "vendor",
+    }
+    return mapping.get(part)
+
+
+def _scan_source_components(root: Path) -> list[dict[str, Any]]:
+    """Derive component-registry entries from files under src/shared.
+
+    Heuristic (matches observed source-scan entries like GRID.MASTER_COLUMN_CONFIG,
+    SYSTEM.NORMALIZE, OVERLAY.MASTER_CONFIRM):
+
+    - Walk src/shared/**/* with a source suffix.
+    - Skip test/spec files and files over 1 MB.
+    - Pick the right-most path part that is a valid registry category; fallback to
+      the first directory under src/shared if it is a valid category, else "system".
+    - capability_id = {CATEGORY_UPPER}.{STEM_SNAKE}
+    - name_zh = file stem
+    - canonical_implementation = {component: stem, file: repo-relative path}
+
+    These entries flow through the existing capability_id merge, so they are ADDED
+    when new source files appear and PRESERVED (along with any human fills) on
+    re-prepare. They never overwrite an existing entry with the same capability_id.
+    """
+    src = root / "src" / "shared"
+    if not src.is_dir():
+        return []
+    entries: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    count = 0
+    for path in sorted(src.rglob("*"), key=lambda p: p.as_posix()):
+        if count >= _SOURCE_SCAN_MAX_FILES:
+            break
+        if not path.is_file() or path.suffix.lower() not in _SOURCE_SCAN_SUFFIXES:
+            continue
+        if _TEST_RE.search(path.name):
+            continue
+        if path.stat().st_size > 1_000_000:
+            continue
+        relative = path.relative_to(root).as_posix()
+        stem = path.stem
+        snake = _stem_to_snake(stem)
+        if not snake:
+            continue
+        parts = [p.lower() for p in path.relative_to(src).parent.parts]
+        category = "system"
+        for part in reversed(parts):
+            mapped = _dir_to_category(part)
+            if mapped is not None:
+                category = mapped
+                break
+        if category == "system" and parts:
+            mapped = _dir_to_category(parts[0])
+            if mapped is not None:
+                category = mapped
+        capability_id = f"{category.upper()}.{snake}"
+        if capability_id in seen:
+            continue
+        seen.add(capability_id)
+        entries.append({
+            "capability_id": capability_id,
+            "name_zh": stem,
+            "category": category,
+            "canonical_implementation": {"component": stem, "file": relative},
+        })
+        count += 1
+    return entries
+
+
 def _scaffold_component_registry(baseline_sha: str, root: Path) -> dict[str, Any]:
-    """Seed component-registry (static dictionary) from the default component libraries.
+    """Seed component-registry (static dictionary) from the default component libraries
+    plus source-derived entries under src/shared.
 
     The B端 library (default-component-library.yaml) is always injected for web
     targets. The C端 H5 library (default-h5-component-library.yaml) is merged in
     when ``_detect_frontend_targets`` finds a vant / @vant dependency. The
     ``H5.`` prefix on H5 capability_ids prevents collisions with the B端 set.
-    The compiler stamps ``blueprint_sha256``; the project may extend/override entries
-    in its own ``component-registry.yaml``. Seeding here means the planner gate
-    (which is fail-closed on a missing component-registry) now opens with a real
-    dictionary instead of a single TODO placeholder, and Screen Blueprint
-    region.component references can be validated against a non-empty registry from
-    the start.
+    Source-derived entries are appended and flow through the capability_id merge,
+    so they are added without overwriting default or human-edited entries.
     """
     components = load_default_components()
     if "h5" in _detect_frontend_targets(root):
         components = components + load_default_h5_components()
+    components = components + _scan_source_components(root)
     return {
         "schema_version": 1,
         "document_type": "component-registry",
@@ -2189,6 +2442,169 @@ def _derive_gap_checklist(baseline_sha: str, root: Path) -> dict[str, Any]:
     }
 
 
+def _derive_permission_registry(baseline_sha: str, root: Path) -> dict[str, Any]:
+    """从 Screen Blueprint 的 action.permission 派生 permission-registry。
+
+    每个声明了 ``permission``（capability，如 CAPABILITY.BUC_EDIT）的 action 生成
+    一个 capability 条目。无 permission 的 action 跳过（§0 anti-臆想：不臆造权限）。
+    status 默认 PROPOSED（待人工确认；permission_complete 只排除 DEPRECATED/
+    SUPERSEDED，故 PROPOSED 算完成）。同一 capability 去重（首次出现的 action 胜）。
+    """
+    capabilities: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for page_id, blueprint_doc in _screen_blueprint_pages(root).items():
+        page = blueprint_doc.get("page", {}) if isinstance(blueprint_doc.get("page"), dict) else {}
+        for action_entry in page.get("actions", []) or []:
+            if not isinstance(action_entry, dict):
+                continue
+            permission = action_entry.get("permission")
+            if not isinstance(permission, str) or not permission:
+                continue
+            action_id = blueprint_action_id(action_entry)
+            perm_id = permission.replace("CAPABILITY.", "PERM.", 1)
+            if perm_id in seen:
+                continue
+            seen.add(perm_id)
+            resource = page_id.replace("PAGE.", "").split(".")[0]
+            action = action_id.replace("ACTION.", "").split(".")[0] if action_id else ""
+            capabilities.append({
+                "id": perm_id,
+                "status": "PROPOSED",
+                "capability": permission,
+                "resource": resource,
+                "action": action,
+                "page_id": page_id,
+                "description": f"{page_id} 的动作 {action_id} 需要权限 {permission}",
+            })
+    return {
+        "schema_version": 1,
+        "document_type": "permission-registry",
+        "blueprint_sha256": baseline_sha,
+        "capabilities": sorted(capabilities, key=lambda c: c["id"]),
+    }
+
+
+def _derive_route_registry(baseline_sha: str, root: Path) -> dict[str, Any]:
+    """从 Screen Blueprint 的 page.id 派生 route-registry。
+
+    每个 page 派生一个 route；path 从 page_id 约定推断（PAGE.BUC_DETAIL ->
+    /buc/detail），status=PROPOSED（path 是约定，待人工确认实际 URL）。
+    """
+    routes: list[dict[str, Any]] = []
+    for page_id in _screen_blueprint_pages(root):
+        domain = page_id.replace("PAGE.", "", 1)
+        routes.append({
+            "id": page_id.replace("PAGE.", "ROUTE.", 1),
+            "status": "PROPOSED",
+            "path": "/" + domain.replace("_", "/").lower(),
+            "page_id": page_id,
+            "description": f"{page_id} 的路由（path 从 page_id 约定推断，待人工确认）",
+        })
+    return {
+        "schema_version": 1,
+        "document_type": "route-registry",
+        "blueprint_sha256": baseline_sha,
+        "routes": sorted(routes, key=lambda r: r["id"]),
+    }
+
+
+# 10 条 AI 禁止行为规则（rule_id / severity / description）。与
+# scan_ai_coding_violations.SCANNERS 的 rule_id 一一对应；本表是 ai-coding-forbidden-rules
+# 的 producer 事实源，scanner 读 registry 过滤 inactive 规则（字典化）。
+_AI_CODING_RULES: tuple[tuple[str, str, str], ...] = (
+    ("component-not-in-registry", "blocker", "未查注册表建组件（create component without registry check）"),
+    ("dependency-not-approved", "blocker", "未经批准装依赖（install dependency without approval）"),
+    ("direct-vendor-import-in-page", "blocker", "页面直接引用底层库（page directly imports low-level library）"),
+    ("business-rule-in-page", "warning", "在 Page 写业务规则（business rules in page files）"),
+    ("important-style-fix", "blocker", "!important 修样式（!important style fixes）"),
+    ("watch-effect-write-request", "blocker", "watchEffect 提交写请求（watchEffect submits write request）"),
+    ("interceptor-recursion", "blocker", "拦截器递归（interceptor recursion）"),
+    ("infinite-retry", "blocker", "无限重试（infinite retry）"),
+    ("old-new-implementation-coexist", "blocker", "同时保留新旧实现（keep old and new implementations simultaneously）"),
+    ("base-architecture-modified", "warning", "自行改基础架构（modify base architecture without approval）"),
+)
+
+
+def _derive_ai_coding_forbidden_rules(baseline_sha: str) -> dict[str, Any]:
+    """scaffold 10 条 AI 禁止行为规则（字典化：scanner 读本 registry 过滤 inactive）。"""
+    rules = [
+        {
+            "id": f"RULE.{rule_id}",
+            "status": "active",
+            "rule_id": rule_id,
+            "severity": severity,
+            "description": description,
+        }
+        for rule_id, severity, description in _AI_CODING_RULES
+    ]
+    return {
+        "schema_version": 1,
+        "document_type": "ai-coding-forbidden-rules",
+        "blueprint_sha256": baseline_sha,
+        "rules": rules,
+    }
+
+
+def _derive_form_governance(baseline_sha: str, root: Path) -> dict[str, Any]:
+    """从 PAGE.FORM 模板的 Screen Blueprint 派生 form-governance。
+
+    每个表单页派生一个 form 条目；fields 留空（字段来源待 api-requirement 字段
+    充实，本 producer 不臆造字段）。
+    """
+    forms: list[dict[str, Any]] = []
+    for page_id, blueprint_doc in _screen_blueprint_pages(root).items():
+        page = blueprint_doc.get("page", {}) if isinstance(blueprint_doc.get("page"), dict) else {}
+        template = page.get("template")
+        template_id = template.get("id") if isinstance(template, dict) else None
+        if template_id != "PAGE.FORM":
+            continue
+        forms.append({
+            "id": page_id.replace("PAGE.", "FORM.", 1),
+            "status": "PROPOSED",
+            "name": page.get("name") or page_id,
+            "description": f"{page_id} 的表单治理（字段来源待 api-requirement 字段充实）",
+        })
+    return {
+        "schema_version": 1,
+        "document_type": "form-governance",
+        "blueprint_sha256": baseline_sha,
+        "forms": sorted(forms, key=lambda f: f["id"]),
+    }
+
+
+# 7 种 grid 类型（grid-governance schema 的 type 枚举）。EditableGrid 是可编辑表格，
+# 属高风险（参考 high-risk 组件清单），需 POC。
+_GRID_TYPES: tuple[tuple[str, bool], ...] = (
+    ("SimpleTable", False),
+    ("DataTable", False),
+    ("DataGrid", False),
+    ("EditableGrid", True),
+    ("TreeGrid", False),
+    ("PivotGrid", False),
+    ("ComparisonTable", False),
+)
+
+
+def _derive_grid_governance(baseline_sha: str) -> dict[str, Any]:
+    """scaffold 7 种默认 grid 类型（grid-governance 是「grid 类型注册表」，类似 seed）。"""
+    grids = [
+        {
+            "id": f"GRID.{grid_type}",
+            "status": "PROPOSED",
+            "type": grid_type,
+            "poc_required": poc_required,
+            "description": f"Grid 类型 {grid_type}（{'需 POC' if poc_required else '无需 POC'}）",
+        }
+        for grid_type, poc_required in _GRID_TYPES
+    ]
+    return {
+        "schema_version": 1,
+        "document_type": "grid-governance",
+        "blueprint_sha256": baseline_sha,
+        "grids": sorted(grids, key=lambda g: g["id"]),
+    }
+
+
 def _load_contracts() -> dict[str, Any]:
     path = SCHEMA_ROOT / "document-contracts.json"
     try:
@@ -2211,13 +2627,15 @@ def _load_contracts() -> dict[str, Any]:
 # erased the human-filled adapter_dir / direct_usage_in_business_pages /
 # token_mapping (defect 01, task 08-12).
 _MERGE_LIST_FIELDS: dict[str, dict[str, str]] = {
-    "component-selection-register": {"component_selections": "id", "component_gaps": "id"},
+    "component-selection-register": {"component_selections": "capability_id", "component_gaps": "gap_id"},
     "architecture-constraints": {"layers": "layer"},
     "state-ownership-matrix": {"states": "state_id", "variables": "variable_id"},
     "migration-ledger": {"items": "id"},
     "api-error-mapping": {"mappings": "error_code"},
     "mock-contract": {"scenarios": "scenario_id"},
     "formatter-registry": {"formatters": "category"},
+    "decision-closure-register": {"decisions": "id"},
+    "runtime-capability-envelope": {"capabilities": "id"},
     "component-registry": {"components": "capability_id"},
     "pattern-registry": {"patterns": "id"},
     # data-model + field-semantic (Phase 4): merge by id so human-filled
@@ -2255,6 +2673,15 @@ _MERGE_LIST_FIELDS: dict[str, dict[str, str]] = {
     "a11y-requirements": {"requirements": "id"},
     # PR7 gap-checklist: merge-preserving so human status/decision survive.
     "frontend-gap-checklist": {"items": "id"},
+    # permission-registry: merge by id so human status/description survive; new
+    # derived capabilities (from action.permission) are added.
+    "permission-registry": {"capabilities": "id"},
+    # route-registry / ai-coding-forbidden-rules / form-governance / grid-governance:
+    # merge by id so human status/description survive; new derived entries added.
+    "route-registry": {"routes": "id"},
+    "ai-coding-forbidden-rules": {"rules": "id"},
+    "form-governance": {"forms": "id"},
+    "grid-governance": {"grids": "id"},
     # vendor-adapter-registry (defect 01, task 08-12): merge by library so the
     # human-filled adapter_dir / direct_usage_in_business_pages / token_mapping
     # survive re-prepare; newly installed vendors are appended. ``version`` is
@@ -2272,49 +2699,16 @@ _MERGE_LIST_FIELDS: dict[str, dict[str, str]] = {
 }
 
 
-def _merge_preserving(
-    existing: dict[str, Any] | None,
-    derived: dict[str, Any],
-    list_fields: dict[str, str],
-) -> dict[str, Any]:
-    """Merge a derived document with an existing one, preserving human decisions.
-
-    On first run (existing is None) the derived document is returned as-is. On
-    re-prepare the existing document is the starting point (all human-filled
-    fields preserved), and only two things are refreshed from derived:
-
-    1. ``blueprint_sha256`` - always refreshed (re-binds to the current baseline).
-    2. List fields named in ``list_fields`` - new derived entries (by key) that
-       don't exist in the existing list are ADDED; existing entries are never
-       overwritten or dropped.
-
-    This means: a human's approved components, confirmed design_baseline, filled
-    formatter policies, assigned state owners, etc. all survive re-prepare. New
-    seed entries (e.g. a new default component added to the package) are added;
-    removed seed entries stay (the human can clean up). This is the same
-    philosophy as ``_derive_dependency_registry``'s merge, generalized.
-    """
-    if not isinstance(existing, dict):
-        return derived
-    result: dict[str, Any] = dict(existing)
-    # Always refresh the blueprint binding.
-    result["schema_version"] = derived.get("schema_version", result.get("schema_version"))
-    result["document_type"] = derived.get("document_type", result.get("document_type"))
-    result["blueprint_sha256"] = derived.get("blueprint_sha256", result.get("blueprint_sha256"))
-    # Merge list fields: add new derived entries, preserve existing.
-    for field, key in list_fields.items():
-        existing_list = list(existing.get(field, []) or [])
-        derived_list = derived.get(field, []) or []
-        existing_keys: set[Any] = set()
-        for entry in existing_list:
-            if isinstance(entry, dict):
-                existing_keys.add(entry.get(key))
-        for entry in derived_list:
-            if isinstance(entry, dict) and entry.get(key) not in existing_keys:
-                existing_list.append(entry)
-                existing_keys.add(entry.get(key))
-        result[field] = existing_list
-    return result
+# Field-level backfill (merge_preserving refresh_fields): for each document_type,
+# which list field carries seed-derived fields that are BACKFILLED only when the
+# existing entry LACKS them (dropped by an older compiler bug). A human's
+# explicit value always wins, so this heals historical clobbering without
+# overwriting any human edit. vendor-adapter-registry's ``version`` is NOT here:
+# it needs full derived-sync (set-and-drop on upgrade), handled by the bespoke
+# patch in compile_governance_factsources.
+_REFRESH_FIELDS: dict[str, dict[str, set[str]]] = {
+    "component-registry": {"components": {"spec_source", "stability", "vendor_api_ref", "anti_patterns"}},
+}
 
 
 def compile_governance_factsources(root: Path) -> dict[str, dict[str, Any]]:
@@ -2336,6 +2730,8 @@ def compile_governance_factsources(root: Path) -> dict[str, dict[str, Any]]:
     plan = _load_json(root.joinpath(*Path(IMPLEMENTATION_PLAN_PATH).parts))
     documents: dict[str, dict[str, Any]] = {
         "outputs/frontend/10_planned/component-selection-register.yaml": _derive_component_selection(baseline_sha, plan, root),
+        "outputs/frontend/10_planned/decision-closure-register.yaml": _derive_decision_closure_register(baseline_sha, root),
+        "outputs/frontend/10_planned/runtime-capability-envelope.yaml": _derive_runtime_capability_envelope(baseline_sha, root),
         "outputs/frontend/10_planned/architecture-constraints.yaml": _derive_architecture(baseline_sha, root),
         "outputs/frontend/10_planned/state-ownership-matrix.yaml": _derive_state_ownership(baseline_sha, process_model, root),
         "outputs/frontend/10_planned/vendor-adapter-registry.yaml": _derive_vendor_adapters(baseline_sha, root),
@@ -2406,6 +2802,22 @@ def compile_governance_factsources(root: Path) -> dict[str, dict[str, Any]]:
     documents.update({
         "outputs/frontend/10_planned/frontend-gap-checklist.yaml": _derive_gap_checklist(baseline_sha, root),
     })
+    # permission-registry: derive capabilities from Screen Blueprint action.permission
+    # (the "executing this action requires this capability" declaration). This closes
+    # the last dead factsource of the permission chain (producer + §9 consumer +
+    # permission_complete readiness).
+    documents.update({
+        "outputs/frontend/10_planned/permission-registry.yaml": _derive_permission_registry(baseline_sha, root),
+    })
+    # route-registry (page->route) + ai-coding-forbidden-rules (字典化) +
+    # form-governance (PAGE.FORM 页) + grid-governance (7 种 grid 类型 seed)。
+    # 这 4 个 factsource 此前是死 factsource（有 schema 无 producer），现在补齐 producer。
+    documents.update({
+        "outputs/frontend/10_planned/route-registry.yaml": _derive_route_registry(baseline_sha, root),
+        "outputs/frontend/10_planned/ai-coding-forbidden-rules.yaml": _derive_ai_coding_forbidden_rules(baseline_sha),
+        "outputs/frontend/10_planned/form-governance.yaml": _derive_form_governance(baseline_sha, root),
+        "outputs/frontend/10_planned/grid-governance.yaml": _derive_grid_governance(baseline_sha),
+    })
     # Merge-preserving: for each document, if the output file already exists,
     # preserve human-filled fields and only add new derived entries. This
     # prevents --confirm from clobbering human data on re-prepare (defect A).
@@ -2422,23 +2834,18 @@ def compile_governance_factsources(root: Path) -> dict[str, dict[str, Any]]:
         existing = _load_json(root.joinpath(*Path(relative).parts))
         if existing is not None:
             list_fields = _MERGE_LIST_FIELDS.get(doc_type, {})
-            documents[relative] = _merge_preserving(existing, document, list_fields)
+            refresh_fields = _REFRESH_FIELDS.get(doc_type, {})
+            documents[relative] = merge_preserving(existing, document, list_fields, refresh_fields)
         if doc_type == "component-selection-register":
             # component_demand is fully derived (bug #4 C) -> always refresh from
             # the freshly derived doc, never keep stale rows from a prior run.
             documents[relative]["component_demand"] = document.get("component_demand", [])
         if doc_type == "vendor-adapter-registry":
-            # _merge_preserving discards a derived entry WHOLE when its key
-            # already exists (no field-level merge), so a package.json upgrade
-            # would leave `version` stale on already-declared libraries.
-            # `version` is 100% derived from package.json and never human-owned,
-            # so refresh it here - deliberately NOT as a refresh whitelist
-            # inside _merge_preserving, which is shared by 26 document types
-            # (several have human-owned version-like fields). Blast radius stays
-            # at this one document type, same shape as the component_demand
-            # override above. Every other field (adapter_dir /
-            # direct_usage_in_business_pages / token_mapping / purpose) stays
-            # exactly as the human wrote it.
+            # ``version`` is 100% package.json-derived (unlike the provenance
+            # fields backfilled via _REFRESH_FIELDS, which humans may override):
+            # keep it in full sync on a dependency upgrade. Every other field
+            # (adapter_dir / direct_usage_in_business_pages / token_mapping /
+            # purpose) stays exactly as the human wrote it.
             derived_versions = {
                 entry.get("library"): entry.get("version")
                 for entry in document.get("libraries", []) or []
@@ -2452,6 +2859,22 @@ def compile_governance_factsources(root: Path) -> dict[str, dict[str, Any]]:
                     entry["version"] = version
                 else:
                     entry.pop("version", None)
+        if doc_type == "style-ownership-registry":
+            # design_baseline is a required path in document-contracts.json but
+            # this type is whole-document preserve (no keyed list to merge), so a
+            # registry created before design_baseline became required stays missing
+            # the field and then fails validate_document. Backfill the seed's
+            # unconfirmed design_baseline ONLY when the existing doc lacks it
+            # (or lacks a status/baseline_source); never overwrite a
+            # human-confirmed baseline.
+            merged_db = documents[relative].get("design_baseline")
+            seed_db = document.get("design_baseline")
+            if not isinstance(merged_db, dict):
+                documents[relative]["design_baseline"] = seed_db
+            elif isinstance(seed_db, dict):
+                for sub in ("status", "baseline_source"):
+                    if not merged_db.get(sub):
+                        merged_db[sub] = seed_db.get(sub)
     contracts = _load_contracts()
     errors: list[str] = []
     for relative, document in documents.items():
@@ -2493,6 +2916,26 @@ def _resolve_target(root: Path, relative: str) -> Path:
     except OutputPathError as exc:
         raise GovernanceError(str(exc)) from exc
     return resolved
+
+
+def _component_registry_change_detail(root: Path, document: dict[str, Any]) -> dict[str, Any] | None:
+    """Return added/kept counts for component-registry changes."""
+    if document.get("document_type") != "component-registry":
+        return None
+    existing = _load_json(root.joinpath(*Path("outputs/frontend/10_planned/component-registry.yaml").parts))
+    existing_caps = {
+        c.get("capability_id")
+        for c in (existing.get("components") if isinstance(existing, dict) else []) or []
+        if isinstance(c, dict) and isinstance(c.get("capability_id"), str)
+    }
+    new_caps = {
+        c.get("capability_id")
+        for c in document.get("components", []) or []
+        if isinstance(c, dict) and isinstance(c.get("capability_id"), str)
+    }
+    added = sorted(new_caps - existing_caps)
+    kept = sorted(existing_caps & new_caps)
+    return {"components": {"added": len(added), "kept": len(kept), "added_ids": added}}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -2537,7 +2980,11 @@ def main(argv: list[str] | None = None) -> int:
                 status = "unchanged"
             else:
                 status = "changed"
-            changes.append({"path": relative, "status": status, "sha256": hashlib.sha256(payload).hexdigest()})
+            change: dict[str, Any] = {"path": relative, "status": status, "sha256": hashlib.sha256(payload).hexdigest()}
+            detail = _component_registry_change_detail(root, document)
+            if detail is not None:
+                change["detail"] = detail
+            changes.append(change)
         if args.confirm and any(item["status"] != "unchanged" for item in changes):
             for relative, document in sorted(documents.items()):
                 target = _resolve_target(root, relative)

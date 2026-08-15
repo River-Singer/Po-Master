@@ -201,5 +201,35 @@ class AuditUiuxLifecycleGateTests(unittest.TestCase):
             reconcile(authorized, incomplete, "USER-OWNER", "2026-07-15T12:00:00+08:00")
 
 
+    def test_technical_audit_output_allowed_in_10_planned(self) -> None:
+        """PR-04: technical audit may write to 10_planned during migration."""
+        import os
+        import subprocess
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            baseline_path = root / "baseline.yaml"
+            findings_path = root / "findings.yaml"
+            baseline_path.write_text(json.dumps(baseline()), encoding="utf-8")
+            findings_path.write_text(json.dumps(findings()), encoding="utf-8")
+            env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
+            result = subprocess.run(
+                [
+                    sys.executable, str(SCRIPTS / "compile_frontend_technical_audit.py"),
+                    "--project-root", str(root),
+                    "--baseline", str(baseline_path),
+                    "--findings", str(findings_path),
+                    "--output", "outputs/frontend/10_planned/03_technical-assessment.yaml",
+                    "--confirm",
+                ],
+                capture_output=True, text=True, env=env, check=False,
+            )
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertTrue(
+                (root / "outputs/frontend/10_planned/03_technical-assessment.yaml").is_file()
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
