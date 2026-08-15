@@ -82,7 +82,39 @@
           "items": {
             "type": "string"
           }
+        },
+        "must_reuse": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/reuse-item"},
+          "description": "本页必须复用的既有能力，防止重复造轮子。"
+        },
+        "planned_changes": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/planned-change"},
+          "description": "本页计划新增/修改/删除的代码单元。"
         }
+      },
+      "additionalProperties": true
+    },
+    "reuse-item": {
+      "type": "object",
+      "required": ["type", "path"],
+      "properties": {
+        "type": {"enum": ["component", "service", "hook", "util"], "description": "复用类型"},
+        "path": {"type": "string", "minLength": 1, "description": "必须复用的既有 ID/路径"},
+        "requirement": {"type": "string", "description": "复用要求"}
+      },
+      "additionalProperties": true
+    },
+    "planned-change": {
+      "type": "object",
+      "required": ["change_type", "path"],
+      "properties": {
+        "change_type": {"enum": ["add", "modify", "delete"], "description": "变更类型"},
+        "path": {"type": "string", "minLength": 1, "description": "计划变更的路径/符号"},
+        "reason": {"type": "string"},
+        "stable_id": {"type": "string"},
+        "risk": {"type": "string"}
       },
       "additionalProperties": true
     }

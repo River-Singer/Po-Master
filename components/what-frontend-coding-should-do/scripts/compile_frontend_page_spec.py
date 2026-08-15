@@ -1559,15 +1559,49 @@ def _render_page_spec_md(
             "```text",
             forbidden_block,
             "```",
-            "### 14.3 必须复用",
-            "| 类型 | ID/路径 | 复用要求 |",
-            "|---|---|---|",
-            "| TODO | TODO | TODO |",
-            "### 14.4 计划新增、修改、删除",
-            "| 变更类型 | 路径/符号 | 原因 | 关联稳定ID | 风险 |",
-            "|---|---|---|---|---|",
-            "| TODO | TODO | TODO | TODO | TODO |",
         ])
+        # 14.3 必须复用（bind must_reuse）。空态用「> 说明」而非 | TODO |，
+        # 让 _md_section_is_todo 不命中（boundary 存在但无额外复用项 = 明确结论）。
+        must_reuse = boundary.get("must_reuse") or []
+        lines.append("### 14.3 必须复用")
+        if must_reuse:
+            lines.extend([
+                "",
+                "| 类型 | ID/路径 | 复用要求 |",
+                "|---|---|---|",
+            ])
+            for item in must_reuse:
+                if not isinstance(item, dict):
+                    continue
+                lines.append(
+                    f"| {_md_cell(item.get('type'))} | `{_md_cell(item.get('path'))}` | {_md_cell(item.get('requirement'))} |"
+                )
+        else:
+            lines.extend([
+                "",
+                "> 本页无额外必须复用项（公共复用能力已在架构约束/组件注册表声明）。",
+            ])
+        # 14.4 计划新增、修改、删除（bind planned_changes）。
+        planned = boundary.get("planned_changes") or []
+        lines.append("### 14.4 计划新增、修改、删除")
+        if planned:
+            lines.extend([
+                "",
+                "| 变更类型 | 路径/符号 | 原因 | 关联稳定ID | 风险 |",
+                "|---|---|---|---|---|",
+            ])
+            for item in planned:
+                if not isinstance(item, dict):
+                    continue
+                lines.append(
+                    f"| {_md_cell(item.get('change_type'))} | `{_md_cell(item.get('path'))}` | {_md_cell(item.get('reason'))} | "
+                    f"`{_md_cell(item.get('stable_id'))}` | {_md_cell(item.get('risk'))} |"
+                )
+        else:
+            lines.extend([
+                "",
+                "> 本页无计划变更（新增页面实现见 FRONTEND-IMPLEMENTATION-BRIEF）。",
+            ])
     else:
         lines.extend([
             "",

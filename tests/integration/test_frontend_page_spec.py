@@ -1062,6 +1062,36 @@ class PageSpecPR4SectionBindingTests(unittest.TestCase):
         self.assertIn("HTTP Client", md)
         self.assertNotIn("implementation-boundary-plan 暂无本页条目", md)
 
+    def test_section_14_renders_must_reuse_and_planned_changes(self) -> None:
+        self.fixture.write_implementation_boundary_plan([{
+            "id": "BOUNDARY.PAGE.X", "page_id": "PAGE.X", "status": "PROPOSED",
+            "scope": "PAGE.X",
+            "allowed_layers": ["region:REGION.CONTENT"],
+            "forbidden_layers": ["HTTP Client"],
+            "must_reuse": [{"type": "component", "path": "CONTROL.BUTTON", "requirement": "按钮必须复用"}],
+            "planned_changes": [{"change_type": "add", "path": "src/pages/x/index.vue", "reason": "新增页面"}],
+        }])
+        md = self._scaffold_md()
+        self.assertIn("CONTROL.BUTTON", md)
+        self.assertIn("按钮必须复用", md)
+        self.assertIn("src/pages/x/index.vue", md)
+        self.assertIn("### 14.3 必须复用", md)
+        self.assertIn("### 14.4 计划新增、修改、删除", md)
+
+    def test_section_14_empty_reuse_renders_note_not_todo(self) -> None:
+        self.fixture.write_implementation_boundary_plan([{
+            "id": "BOUNDARY.PAGE.X", "page_id": "PAGE.X", "status": "PROPOSED",
+            "scope": "PAGE.X",
+            "allowed_layers": ["region:REGION.CONTENT"],
+            "forbidden_layers": ["HTTP Client"],
+        }])
+        md = self._scaffold_md()
+        self.assertIn("本页无额外必须复用项", md)
+        self.assertIn("本页无计划变更", md)
+        # 关键：§14 空态（boundary 存在但 must_reuse/planned_changes 空）不被
+        # _md_section_is_todo 判定为 TODO（attest 交叉检查不误报）。
+        self.assertFalse(self.module._md_section_is_todo(md, 14))
+
     def test_section_15_renders_negative_constraints(self) -> None:
         self.fixture.write_negative_constraint([{
             "id": "NEG.PAGE.X.DELETE", "page_id": "PAGE.X", "status": "PROPOSED",
