@@ -120,6 +120,24 @@ class FrontendDeliveryV3ContractTests(unittest.TestCase):
         self.assertTrue(any("hard_spec_context.task_id" in error for error in errors), errors)
         authorized["implementation_authorization"]["hard_spec_context"]["task_id"] = "TASK-ORDER-1"
 
+        # 未注入空态（hard-spec 校验可选时）应合法：semantic_ids/digest/mode 全空。
+        authorized["implementation_authorization"]["hard_spec_context"] = {
+            "schema_version": 1,
+            "document_type": "trellis-hard-spec-context-attestation",
+            "task_id": "TASK-ORDER-1",
+            "semantic_ids": [],
+            "mode_semantic_ids": {"implement": [], "check": []},
+            "digest": "",
+        }
+        self.assertEqual([], VALIDATOR.validate_document("frontend-lifecycle", authorized, self.contracts))
+
+        # 半空态（有 semantic_ids 但 digest 空）仍应被拒：确保放宽只针对精确空态。
+        authorized["implementation_authorization"]["hard_spec_context"]["semantic_ids"] = [
+            "universal:security-protocol"
+        ]
+        errors = VALIDATOR.validate_document("frontend-lifecycle", authorized, self.contracts)
+        self.assertTrue(any("digest" in error for error in errors), errors)
+
         authorized["tracks"]["backend_contract"]["state"] = "proposal-drafting"
         errors = VALIDATOR.validate_document("frontend-lifecycle", authorized, self.contracts)
         self.assertTrue(any("proposal" in error for error in errors), errors)

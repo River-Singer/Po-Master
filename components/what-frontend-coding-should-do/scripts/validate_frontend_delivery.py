@@ -395,24 +395,31 @@ def _validate_lifecycle(document: dict[str, Any]) -> list[str]:
                 if context.get("document_type") != "trellis-hard-spec-context-attestation":
                     errors.append("hard_spec_context.document_type 无效")
                 semantic_ids = context.get("semantic_ids")
-                if (
-                    not isinstance(semantic_ids, list)
-                    or not semantic_ids
-                    or semantic_ids != sorted(set(semantic_ids))
-                    or any(
-                        not isinstance(value, str)
-                        or not re.fullmatch(r"universal:[a-z0-9]+(?:-[a-z0-9]+)*", value)
-                        for value in semantic_ids
-                    )
-                ):
-                    errors.append("hard_spec_context.semantic_ids 必须是排序且去重的 universal:* 列表")
-                if not SHA256_RE.fullmatch(str(context.get("digest", ""))):
-                    errors.append("hard_spec_context.digest 必须是有效 SHA-256")
+                digest_value = str(context.get("digest", ""))
                 mode_ids = context.get("mode_semantic_ids")
-                if not isinstance(mode_ids, dict) or any(
-                    mode_ids.get(mode) != semantic_ids for mode in ("implement", "check")
-                ):
-                    errors.append("hard_spec_context 两种模式必须完整覆盖 semantic_ids")
+                uninjected = (
+                    semantic_ids == []
+                    and digest_value == ""
+                    and mode_ids == {"implement": [], "check": []}
+                )
+                if not uninjected:
+                    if (
+                        not isinstance(semantic_ids, list)
+                        or not semantic_ids
+                        or semantic_ids != sorted(set(semantic_ids))
+                        or any(
+                            not isinstance(value, str)
+                            or not re.fullmatch(r"universal:[a-z0-9]+(?:-[a-z0-9]+)*", value)
+                            for value in semantic_ids
+                        )
+                    ):
+                        errors.append("hard_spec_context.semantic_ids 必须是排序且去重的 universal:* 列表")
+                    if not SHA256_RE.fullmatch(digest_value):
+                        errors.append("hard_spec_context.digest 必须是有效 SHA-256")
+                    if not isinstance(mode_ids, dict) or any(
+                        mode_ids.get(mode) != semantic_ids for mode in ("implement", "check")
+                    ):
+                        errors.append("hard_spec_context 两种模式必须完整覆盖 semantic_ids")
         if mode == "contract-first-parallel" and backend not in {
             "not-applicable", "proposal-synced", "confirmed", "baseline", "controlled-change", "integration-verified"
         }:

@@ -1041,7 +1041,7 @@ def _authorize_v3(
     if not errors:
         if project_root is None:
             errors.append("v3 implementation authorization 必须提供 project_root")
-        else:
+        elif hard_spec_ids:
             try:
                 context_receipt = verify_trellis_hard_spec_context(
                     project_root, trellis_task_dir, hard_spec_ids, expected_task_id=task_id
@@ -1050,10 +1050,23 @@ def _authorize_v3(
                 errors.append(f"frontend-hard-spec Trellis context 校验失败: {exc}")
     if errors:
         raise LifecycleError(errors)
-    assert context_receipt is not None
-    normalized_hard_spec_ids = list(context_receipt["semantic_ids"])
-    context_evidence_sha256 = str(context_receipt["digest"])
-    context_attestation = _planned_hard_spec_attestation(context_receipt)
+    if context_receipt is not None:
+        normalized_hard_spec_ids = list(context_receipt["semantic_ids"])
+        context_evidence_sha256 = str(context_receipt["digest"])
+        context_attestation = _planned_hard_spec_attestation(context_receipt)
+    else:
+        # hard-spec 注入是初始化职责（install_spec_enforcement），授权时无 hard-spec-id 则跳过校验。
+        normalized_hard_spec_ids: list[str] = []
+        context_evidence_sha256 = ""
+        context_attestation = {
+            "schema_version": 1,
+            "document_type": "trellis-hard-spec-context-attestation",
+            "task_id": task_id,
+            "semantic_ids": [],
+            "mode_semantic_ids": {"implement": [], "check": []},
+            "digest": "",
+        }
+    assert project_root is not None and task_id is not None
     assert project_root is not None and task_id is not None
     try:
         p2_receipt = build_p2_authorization_receipt(
@@ -1112,21 +1125,23 @@ def _authorize_v3(
     updated.setdefault("gates", {})["P1"] = {
         "state": "passed", "evidence_refs": [_digest(readiness), _digest(uiux)], "blockers": []
     }
+    evidence_refs = [
+        f"authorization-sha256:{_digest(updated['implementation_authorization'])}",
+        f"p2-authorization-receipt:sha256={p2_receipt_sha256}",
+        *(
+            [
+                f"backend-proposal-contract-sha256:{backend_attestation['contract_sha256']}",
+                f"backend-proposal-receipt-sha256:{backend_attestation['producer_receipt_sha256']}",
+            ]
+            if backend_attestation is not None else []
+        ),
+    ]
+    if normalized_hard_spec_ids:
+        evidence_refs.append(f"trellis-context-receipt:sha256={context_evidence_sha256}")
+        evidence_refs.extend(f"hard-spec-id:{value}" for value in normalized_hard_spec_ids)
     updated["gates"]["P2"] = {
         "state": "passed",
-        "evidence_refs": [
-            f"authorization-sha256:{_digest(updated['implementation_authorization'])}",
-            f"trellis-context-receipt:sha256={context_evidence_sha256}",
-            f"p2-authorization-receipt:sha256={p2_receipt_sha256}",
-            *(
-                [
-                    f"backend-proposal-contract-sha256:{backend_attestation['contract_sha256']}",
-                    f"backend-proposal-receipt-sha256:{backend_attestation['producer_receipt_sha256']}",
-                ]
-                if backend_attestation is not None else []
-            ),
-            *[f"hard-spec-id:{value}" for value in normalized_hard_spec_ids],
-        ],
+        "evidence_refs": evidence_refs,
         "blockers": [],
     }
     return updated
@@ -2325,7 +2340,7 @@ def main(argv: list[str] | None = None) -> int:
     auth.add_argument("--backend-contract", type=Path)
     auth.add_argument("--implementation-mode", choices=sorted(IMPLEMENTATION_MODES), default="integrated")
     auth.add_argument("--trellis-task-dir", type=Path)
-    auth.add_argument("--hard-spec-id", action="append", default=[])
+    auth.add_argument("--hard-spec-id", action="append", default=[], help="仅初始化 spec 时必填，授权时可选")
     auth.add_argument("--task-id")
     auth.add_argument("--actor", required=True)
     auth.add_argument("--authorized-at", required=True)

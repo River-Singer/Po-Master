@@ -362,6 +362,40 @@ class FrontendLifecycleV3Tests(unittest.TestCase):
                 "07-15-order",
             )
 
+    def test_authorize_without_hard_spec_skips_context_verification(self) -> None:
+        authorized = authorize(
+            create_lifecycle(SHA, [MODULE]),
+            readiness(),
+            uiux_spec(),
+            "USER-OWNER",
+            "2026-07-15T10:00:00+08:00",
+            [MODULE],
+            [],
+            "2026-07-17T10:00:00+08:00",
+            ["blueprint changes", "backend proposal drifts"],
+            "contract-first-parallel",
+            self.backend_contract,
+            self.root,
+            self.task_dir,
+            None,
+            "07-15-order",
+        )
+        context = authorized["implementation_authorization"]["hard_spec_context"]
+        self.assertEqual([], context["semantic_ids"])
+        self.assertEqual("", context["digest"])
+        self.assertEqual({"implement": [], "check": []}, context["mode_semantic_ids"])
+        self.assertEqual("07-15-order", context["task_id"])
+        refs = authorized["gates"]["P2"]["evidence_refs"]
+        self.assertFalse(any(ref.startswith("trellis-context-receipt:") for ref in refs))
+        self.assertFalse(any(ref.startswith("hard-spec-id:") for ref in refs))
+        contracts = json.loads(
+            (
+                PACKAGE_ROOT
+                / "components/what-frontend-coding-should-do/references/schemas/document-contracts.json"
+            ).read_text(encoding="utf-8")
+        )
+        self.assertEqual([], validate_document("frontend-lifecycle", authorized, contracts))
+
     def test_v3_authorize_cannot_bypass_native_trellis_context(self) -> None:
         arguments = (
             create_lifecycle(SHA, [MODULE]),
