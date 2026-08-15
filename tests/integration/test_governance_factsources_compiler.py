@@ -1638,6 +1638,19 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
         self.assertEqual(by_id["GRID.MASTER_COLUMN_CONFIG"]["canonical_implementation"]["file"], "src/shared/grid/MasterColumnConfig.vue")
         self.assertIn("OVERLAY.MASTER_CONFIRM", by_id)
 
+    def test_component_registry_source_scan_skips_utility_lib(self) -> None:
+        # Utility modules under src/shared/lib (calc/http) are not UI components
+        # and must not be derived into the registry as SYSTEM.* entries.
+        self.fixture.write_src()
+        for rel in ("src/shared/lib/calc/engine.ts", "src/shared/lib/http/config.ts"):
+            path = self.fixture.root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("export const x = 1;", encoding="utf-8")
+        docs = self.module.compile_governance_factsources(self.fixture.root)
+        caps = {c["capability_id"] for c in docs["outputs/frontend/10_planned/component-registry.yaml"]["components"]}
+        self.assertNotIn("SYSTEM.ENGINE", caps)
+        self.assertNotIn("SYSTEM.CONFIG", caps)
+
     def test_component_registry_source_scan_skips_tests_and_maps_category(self) -> None:
         ui_dir = self.fixture.root / "src/shared/ui/controls"
         ui_dir.mkdir(parents=True, exist_ok=True)

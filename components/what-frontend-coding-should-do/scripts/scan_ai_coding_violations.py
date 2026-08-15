@@ -48,6 +48,14 @@ OUTPUT_PATH = "outputs/frontend/20_verified/ai-coding-violations.yaml"
 
 _SOURCE_SUFFIXES = {".ts", ".tsx", ".js", ".jsx", ".vue", ".mjs", ".mts"}
 
+# Rule 1 (component-not-in-registry) only inspects UI component files. Utility
+# modules (src/shared/lib, vendor adapters like src/shared/grid) and non-component
+# suffixes (.ts/.js) are not components, so the canonical component dirs are
+# whitelisted below (src/components + src/ui kept as conventional fallbacks).
+_COMPONENT_DIRS = ("src/shared/ui/", "src/shared/h5-ui/", "src/components/", "src/ui/")
+_COMPONENT_SUFFIXES = {".vue", ".tsx", ".jsx"}
+_TEST_RE = re.compile(r"(?:^|[._-])(?:test|spec)(?:[._-]|$)", re.IGNORECASE)
+
 _IMPORT_RE = re.compile(
     r"""(?:\bfrom\s*|import\s*\(?\s*|export\s+[^;]*from\s*)['\"]([^'\"]+)['\"]""",
     re.MULTILINE,
@@ -191,8 +199,15 @@ def _scan_unregistered_components(root: Path, violations: list[dict[str, Any]]) 
     registered = _registered_component_ids(root)
     for path in _source_files(root):
         relative = _relative(root, path)
-        # Only check shared/ui component files (pages are allowed to be local).
-        if not any(part in relative for part in ("src/shared/", "src/components/", "src/ui/")):
+        # Only check UI component files (pages are allowed to be local). Utility
+        # modules under src/shared/lib and vendor adapters (src/shared/grid,
+        # src/shared/element-plus) are not components and are excluded by the
+        # directory whitelist + component-suffix + test-file filters below.
+        if not relative.startswith(_COMPONENT_DIRS):
+            continue
+        if path.suffix.lower() not in _COMPONENT_SUFFIXES:
+            continue
+        if _TEST_RE.search(path.name):
             continue
         stem = path.stem
         if stem in registered:

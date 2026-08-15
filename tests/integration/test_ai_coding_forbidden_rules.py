@@ -150,6 +150,50 @@ export function OrderPage() {
         rules = {v["rule"] for v in report["violations"]}
         self.assertIn("component-not-in-registry", rules)
 
+    def test_shared_lib_utility_not_flagged_as_component(self) -> None:
+        # Utility modules under src/shared/lib and vendor adapter dirs are not UI
+        # components, so component-not-in-registry must not flag them.
+        self._write_source("src/shared/lib/calc/engine.ts", "export function calc() {}")
+        self._write_source("src/shared/lib/http/config.ts", "export const base = '/api'")
+        self._write_source("src/shared/grid/ag-grid-locale.ts", "export const locale = {}")
+        self._write_source("src/shared/element-plus/index.ts", "export * from 'element-plus'")
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "--project-root", str(self.root)],
+            capture_output=True, text=True, encoding="utf-8", check=False,
+            env=UTF8_ENV,
+        )
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        report = json.loads(result.stdout)
+        rules = {v["rule"] for v in report["violations"]}
+        self.assertNotIn("component-not-in-registry", rules, report["violations"])
+
+    def test_component_test_file_not_flagged(self) -> None:
+        # Component test/spec files (e.g. React Foo.test.tsx) are not components
+        # themselves and must be skipped.
+        self._write_source("src/components/Button.test.tsx", "export default function Button() { return null; }")
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "--project-root", str(self.root)],
+            capture_output=True, text=True, encoding="utf-8", check=False,
+            env=UTF8_ENV,
+        )
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        report = json.loads(result.stdout)
+        rules = {v["rule"] for v in report["violations"]}
+        self.assertNotIn("component-not-in-registry", rules, report["violations"])
+
+    def test_unregistered_component_in_fallback_dir_flagged(self) -> None:
+        # The fallback dirs src/components/ and src/ui/ are still checked.
+        self._write_source("src/components/UnregisteredWidget.vue", "<template><div /></template>")
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "--project-root", str(self.root)],
+            capture_output=True, text=True, encoding="utf-8", check=False,
+            env=UTF8_ENV,
+        )
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        report = json.loads(result.stdout)
+        rules = {v["rule"] for v in report["violations"]}
+        self.assertIn("component-not-in-registry", rules)
+
     def test_deprecated_rule_is_skipped_by_scanner(self) -> None:
         # 字典化：ai-coding-forbidden-rules.yaml 里 component-not-in-registry 标
         # deprecated，scanner 读 registry 后跳过该规则（不再误报）。

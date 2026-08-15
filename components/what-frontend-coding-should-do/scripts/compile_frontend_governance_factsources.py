@@ -1048,16 +1048,21 @@ def _scan_source_components(root: Path) -> list[dict[str, Any]]:
         if not snake:
             continue
         parts = [p.lower() for p in path.relative_to(src).parent.parts]
-        category = "system"
+        category = None
         for part in reversed(parts):
             mapped = _dir_to_category(part)
             if mapped is not None:
                 category = mapped
                 break
-        if category == "system" and parts:
+        if category is None and parts:
             mapped = _dir_to_category(parts[0])
             if mapped is not None:
                 category = mapped
+        if category is None:
+            # No known component category in the path (e.g. src/shared/lib/calc,
+            # src/shared/http, src/shared/element-plus) -> utility/adapter module,
+            # not a component. Skip instead of falling through to SYSTEM.*.
+            continue
         capability_id = f"{category.upper()}.{snake}"
         if capability_id in seen:
             continue

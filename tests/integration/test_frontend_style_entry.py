@@ -121,9 +121,24 @@ class FrontendStyleEntryTests(unittest.TestCase):
         result = self.style_entry.generate_style_entry(self.fixture.root)
         self.assertTrue(result["changed"])
         generated = (self.fixture.root / "src/styles/index.css").read_text(encoding="utf-8")
-        self.assertIn("src/styles/tokens.css", generated)
-        self.assertIn("src/styles/reset.css", generated)
-        self.assertIn("src/styles/base.css", generated)
+        self.assertIn("./tokens.css", generated)
+        self.assertIn("./reset.css", generated)
+        self.assertIn("./base.css", generated)
+
+    def test_relative_import_paths_pass(self) -> None:
+        # Vite-idiomatic relative @import paths (./tokens.css) resolve against the
+        # global entry and must match the registry's full-path style_entries.
+        self.fixture.write_style_file(
+            "src/styles/index.css",
+            "@import './tokens.css';\n"
+            "@import './reset.css';\n"
+            "@import './base.css';\n",
+        )
+        self.fixture.write_style_file("src/styles/tokens.css", "")
+        self.fixture.write_style_file("src/styles/reset.css", "")
+        self.fixture.write_style_file("src/styles/base.css", "")
+        report = self.style_entry.compile_style_entry(self.fixture.root)
+        self.assertEqual(report["errors"], [], report["errors"])
 
 
 if __name__ == "__main__":

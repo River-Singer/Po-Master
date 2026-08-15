@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import posixpath
 import re
 import sys
 import tempfile
@@ -86,8 +87,14 @@ def _load_style_ownership(root: Path) -> dict[str, Any]:
     raise StyleEntryError("无法加载 style-ownership-registry 且默认 seed 无效")
 
 
-def _style_entry_content(style_entries: list[dict[str, Any]]) -> str:
-    """Deterministic global-entry CSS content from declared style_entries."""
+def _style_entry_content(style_entries: list[dict[str, Any]], global_entry: str) -> str:
+    """Deterministic global-entry CSS content from declared style_entries.
+
+    Emits ``@import`` specifiers relative to the global entry (Vite resolves
+    ``./tokens.css`` against the importing file; a full path like
+    ``src/styles/tokens.css`` would not resolve without an alias).
+    """
+    base_dir = posixpath.dirname(global_entry)
     lines = [
         "/* PoMaster generated global style entry - DO NOT HAND-EDIT ORDER */",
         "/* Source of truth: outputs/frontend/10_planned/style-ownership-registry.yaml */",
@@ -98,7 +105,8 @@ def _style_entry_content(style_entries: list[dict[str, Any]]) -> str:
         layer = entry.get("layer", "")
         required = entry.get("required", False)
         prefix = "" if required else "/* optional */ "
-        lines.append(f"{prefix}@import '{file_path}'; /* layer: {layer} */")
+        rel = posixpath.relpath(file_path, base_dir)
+        lines.append(f"{prefix}@import './{rel}'; /* layer: {layer} */")
     lines.append("")
     return "\n".join(lines)
 
@@ -106,6 +114,20 @@ def _style_entry_content(style_entries: list[dict[str, Any]]) -> str:
 def _parse_imports(text: str) -> list[str]:
     """Return the imported paths in the order they appear."""
     return [match.group(1).strip() for match in _IMPORT_RE.finditer(text)]
+
+
+def _normalize_import(specifier: str, global_entry: str) -> str:
+    """Normalize an @import specifier to a repo-relative POSIX path.
+
+    ``./x`` and ``../x`` are resolved against the global entry directory; an
+    already repo-relative path (``src/styles/tokens.css``) passes through
+    unchanged. This lets the checker accept both the Vite-idiomatic relative
+    form and the full-path form written by older generators.
+    """
+    if specifier.startswith(("./", "../")):
+        base_dir = posixpath.dirname(global_entry)
+        return posixpath.normpath(posixpath.join(base_dir, specifier))
+    return specifier
 
 
 def compile_style_entry(root: Path) -> dict[str, Any]:
@@ -159,12 +181,13 @@ def compile_style_entry(root: Path) -> dict[str, Any]:
         raise StyleEntryError(f"无法读取全局样式入口 {target}: {exc}") from exc
 
     actual_files = _parse_imports(text)
+    normalized_actual = [_normalize_import(f, global_entry) for f in actual_files]
     report["actual_files"] = actual_files
 
-    missing_files = [f for f in expected_files if f not in actual_files]
-    extra_files = [f for f in actual_files if f not in expected_files]
-    # Order: compare actual_files filtered to expected, in expected order.
-    filtered_actual = [f for f in actual_files if f in expected_files]
+    missing_files = [f for f in expected_files if f not in normalized_actual]
+    extra_files = [f for f in normalized_actual if f not in expected_files]
+    # Order: compare normalized actual files filtered to expected, in expected order.
+    filtered_actual = [f for f in normalized_actual if f in expected_files]
     out_of_order = filtered_actual != expected_files
 
     report["missing_files"] = missing_files
@@ -217,7 +240,7 @@ def generate_style_entry(root: Path) -> dict[str, Any]:
     style_entries = registry.get("style_entries") or []
     global_entry = registry.get("global_entry", "")
     target = root.joinpath(*Path(global_entry).parts)
-    payload = _style_entry_content(style_entries)
+    payload = _style_entry_content(style_entries, global_entry)
     changed = _atomic_write(target, payload)
     return {
         "global_entry": global_entry,
