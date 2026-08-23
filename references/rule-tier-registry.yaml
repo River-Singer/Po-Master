@@ -1,0 +1,229 @@
+# =============================================================================
+# 规则分级注册表 L0-L4（Rule Tier Registry）— factsource F2
+#
+# 45 个 universal 前端协议 → L0-L4 全量映射 + P 级一致性。
+# 执行矩阵：L0/L1/L2 阻断写入；L3/L4 永不阻断写入（记录+警告）。
+# 硬规则（防 S7 重演）：L3/L4 永不阻断写入——违反此规则的实现即 PR 缺陷。
+#
+# 来源：.trellis/tasks/08-23-governance-kernel-evolution/prd.md §1.2/第 11 章（决策 D5）。
+# 协议正文 append-only 零改动；本注册表是分级唯一事实源。
+# 校验器：pomaster/scripts/validate_rule_tiers.py（覆盖 45 全量 + P 级一致性 + 执行矩阵）。
+# =============================================================================
+document_type: rule-tier-registry
+schema_version: 1
+description: >-
+  universal 协议（pomaster/components/frontend-hard-spec/assets/universal/NN-*.md）
+  到 L0-L4 规则分级的全量映射。默认按协议优先级映射（P0→L0/L1、P1→L1/L2、
+  P2→L3），逐协议按主题人工判断在带内选择层级；偏离默认层级的条目必须携带
+  非空 override_reason。新协议原生带 level 后本注册表退化为一致性校验。
+
+# -----------------------------------------------------------------------------
+# 分级定义与执行矩阵。
+# -----------------------------------------------------------------------------
+tiers:
+  L0:
+    name: GOVERNANCE_INVARIANT
+    meaning: 治理宪法，任何角色不可绕过（反臆想/引用完整性/写入安全/Authority 越权禁令/planned 不得冒充 verified）
+    enforcement: blocks_write
+    exemption: 仅 owner 级类型化 waiver（留痕）
+  L1:
+    name: CURRENT_BASELINE
+    meaning: 当前技术基线，可通过 ACR 演进（技术栈选型/框架/构建/状态库/目录架构与层边界/前后端职责边界）
+    enforcement: blocks_write
+    exemption: ACR APPROVED 或 Deviation Permit
+  L2:
+    name: DOMAIN_CONTRACT
+    meaning: 当前业务/契约事实（API 契约/字段语义/状态机/权限码/组件契约/错误码）
+    enforcement: blocks_write
+    exemption: 走对应 registry 的受控变更
+  L3:
+    name: ENGINEERING_POLICY
+    meaning: 推荐实现方式（页面模板偏好/Feature 目录结构建议/数据获取方式/测试策略偏好）
+    enforcement: never_blocks_write
+    never_blocks_write: true
+    on_violation: 记录 + 警告进 drift-register（松紧度仪表盘）
+    escalation:
+      violation_threshold: 3
+      action: propose-upgrade-to-L2
+      target_tier: L2
+      requires_human_confirmation: true
+  L4:
+    name: TASK_LOCAL
+    meaning: 任务局部决策，用完即弃（本任务的临时取舍）
+    enforcement: never_blocks_write
+    never_blocks_write: true
+    on_violation: 仅记录在任务产物中
+
+# -----------------------------------------------------------------------------
+# 优先级 → 层级默认映射带。带内选非默认层（default_tier）必须写 override_reason；
+# 出带（如 P2→L0）一律非法，先走协议优先级变更（append-only 受控）。
+# -----------------------------------------------------------------------------
+default_priority_mapping:
+  P0:
+    tiers: [L0, L1]
+    default_tier: L1
+  P1:
+    tiers: [L1, L2]
+    default_tier: L2
+  P2:
+    tiers: [L3]
+    default_tier: L3
+
+# -----------------------------------------------------------------------------
+# 45 个协议全量映射（file 为 universal/ 下的固定文件名）。
+# tier 为 L3/L4 的条目必须声明 never_blocks_write: true。
+# -----------------------------------------------------------------------------
+protocol_tiers:
+  # --- P0：治理/安全/环境/跨层契约底线（带 L0/L1，默认 L1） ---
+  - file: 01-development-checklist-protocol.md
+    priority: P0
+    tier: L0
+    override_reason: 验证证据纪律是宪法条款——无证据不得宣称完成（"planned 不得冒充 verified"的 L0 典型内容）
+  - file: 02-ai-generated-code-protocol.md
+    priority: P0
+    tier: L0
+    override_reason: 反臆想协议（无来源必须 UNRESOLVED/TODO_CONFIRM），PRD L0 首要典型内容
+  - file: 03-acceptance-gate-protocol.md
+    priority: P0
+    tier: L1
+  - file: 04-security-protocol.md
+    priority: P0
+    tier: L0
+    override_reason: 安全边界属治理不变量（任务裁决：安全/隐私类归 L0）
+  - file: 05-environment-configuration-protocol.md
+    priority: P0
+    tier: L1
+  - file: 06-change-governance-protocol.md
+    priority: P0
+    tier: L1
+  - file: 07-frontend-backend-communication-protocol.md
+    priority: P0
+    tier: L1
+  - file: 08-role-responsibility-protocol.md
+    priority: P0
+    tier: L1
+  - file: 09-module-boundary-protocol.md
+    priority: P0
+    tier: L1
+  - file: 10-engineering-tooling-protocol.md
+    priority: P0
+    tier: L1
+  # --- P1：核心架构/数据/UI/高频工程（带 L1/L2，默认 L2） ---
+  - file: 11-dependency-package-management-protocol.md
+    priority: P1
+    tier: L1
+    override_reason: 依赖/锁文件/供应链审查锁定构建基线——依赖漂移即基线漂移（S3），属 L1 典型"框架/构建"
+  - file: 12-business-rules-protocol.md
+    priority: P1
+    tier: L2
+  - file: 13-monetary-precision-protocol.md
+    priority: P1
+    tier: L2
+  - file: 14-data-model-protocol.md
+    priority: P1
+    tier: L2
+  - file: 15-request-api-protocol.md
+    priority: P1
+    tier: L2
+  - file: 16-error-handling-protocol.md
+    priority: P1
+    tier: L2
+  - file: 17-permission-protocol.md
+    priority: P1
+    tier: L2
+  - file: 18-state-management-protocol.md
+    priority: P1
+    tier: L1
+    override_reason: 状态库选型与状态分层模型属技术基线（PRD L1 典型内容明确列"状态库"）
+  - file: 19-cache-protocol.md
+    priority: P1
+    tier: L2
+  - file: 20-testing-protocol.md
+    priority: P1
+    tier: L2
+  - file: 21-design-system-protocol.md
+    priority: P1
+    tier: L2
+  - file: 22-theme-protocol.md
+    priority: P1
+    tier: L2
+  - file: 23-accessibility-protocol.md
+    priority: P1
+    tier: L2
+  - file: 24-component-protocol.md
+    priority: P1
+    tier: L2
+  - file: 25-page-structure-protocol.md
+    priority: P1
+    tier: L2
+  - file: 26-style-layout-protocol.md
+    priority: P1
+    tier: L2
+  - file: 27-rendering-state-protocol.md
+    priority: P1
+    tier: L2
+  - file: 28-form-protocol.md
+    priority: P1
+    tier: L2
+  - file: 29-routing-url-protocol.md
+    priority: P1
+    tier: L2
+  - file: 30-data-grid-protocol.md
+    priority: P1
+    tier: L2
+  - file: 31-performance-protocol.md
+    priority: P1
+    tier: L2
+  - file: 32-file-import-export-protocol.md
+    priority: P1
+    tier: L2
+  - file: 34-monitoring-logging-protocol.md
+    priority: P1
+    tier: L2
+  - file: 42-browser-runtime-lifecycle-protocol.md
+    priority: P1
+    tier: L2
+  - file: 43-time-temporal-protocol.md
+    priority: P1
+    tier: L2
+  - file: 45-browser-storage-protocol.md
+    priority: P1
+    tier: L2
+  # --- P2：发布/运营/兼容/协作完善（带 L3，默认 L3；纯实现偏好与运营类） ---
+  - file: 33-release-versioning-protocol.md
+    priority: P2
+    tier: L3
+    never_blocks_write: true
+  - file: 35-mock-protocol.md
+    priority: P2
+    tier: L3
+    never_blocks_write: true
+  - file: 36-feature-flag-protocol.md
+    priority: P2
+    tier: L3
+    never_blocks_write: true
+  - file: 37-browser-device-compatibility-protocol.md
+    priority: P2
+    tier: L3
+    never_blocks_write: true
+  - file: 38-internationalization-protocol.md
+    priority: P2
+    tier: L3
+    never_blocks_write: true
+  - file: 39-copywriting-protocol.md
+    priority: P2
+    tier: L3
+    never_blocks_write: true
+  - file: 40-analytics-protocol.md
+    priority: P2
+    tier: L3
+    never_blocks_write: true
+  - file: 41-design-handoff-protocol.md
+    priority: P2
+    tier: L3
+    never_blocks_write: true
+  # --- 44 隐私（P0，L0 覆盖） ---
+  - file: 44-privacy-data-lifecycle-protocol.md
+    priority: P0
+    tier: L0
+    override_reason: 隐私数据最小化/留存/清理属治理不变量（任务裁决：安全/隐私类归 L0）

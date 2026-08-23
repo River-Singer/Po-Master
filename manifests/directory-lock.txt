@@ -29,6 +29,9 @@ pomaster/
 │  ├─ sop-node-map.md
 │  ├─ skill-catalog-contract.md
 │  ├─ skill-index.md
+│  ├─ decision-vocabulary.yaml
+│  ├─ governance-concept-ledger.yaml
+│  ├─ rule-tier-registry.yaml
 │  └─ skills/
 │     └─ .gitkeep
 ├─ scripts/
@@ -46,7 +49,9 @@ pomaster/
 │  ├─ install_spec_enforcement.py
 │  ├─ pomaster.py
 │  ├─ pomaster_transaction.py
-│  └─ router.py
+│  ├─ router.py
+│  ├─ validate_decision_vocabulary.py
+│  └─ validate_rule_tiers.py
 ├─ tests/
 │  ├─ contracts/
 │  ├─ integration/

@@ -17,7 +17,7 @@
     "what-documenter-should-do"
   ],
   "structure": {
-    "canonical_tree_sha256": "35d3489e2cc7550504d311b9e9066c5099d40fe67decf21d5dc1cae80a95d725",
+    "canonical_tree_sha256": "f567ea2c2b1f57eb9b13743c99b96143120806938f933db4479ba21bf633da4d",
     "controlled_children": [
       {
         "path": ".",
@@ -106,6 +106,9 @@
           "sop-node-map.md",
           "skill-catalog-contract.md",
           "skill-index.md",
+          "decision-vocabulary.yaml",
+          "governance-concept-ledger.yaml",
+          "rule-tier-registry.yaml",
           "skills"
         ],
         "required": [
@@ -118,6 +121,9 @@
           "sop-node-map.md",
           "skill-catalog-contract.md",
           "skill-index.md",
+          "decision-vocabulary.yaml",
+          "governance-concept-ledger.yaml",
+          "rule-tier-registry.yaml",
           "skills"
         ]
       },
@@ -147,7 +153,9 @@
           "evaluate_semantic_completeness.py",
           "pomaster.py",
           "pomaster_transaction.py",
-          "router.py"
+          "router.py",
+          "validate_decision_vocabulary.py",
+          "validate_rule_tiers.py"
         ],
         "required": [
           "verify_directory_lock.py",
@@ -164,7 +172,9 @@
           "evaluate_semantic_completeness.py",
           "pomaster.py",
           "pomaster_transaction.py",
-          "router.py"
+          "router.py",
+          "validate_decision_vocabulary.py",
+          "validate_rule_tiers.py"
         ]
       },
       {

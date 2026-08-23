@@ -1,0 +1,177 @@
+# =============================================================================
+# 治理判定统一词汇表（Governance Decision Vocabulary）— factsource F1
+#
+# 判定对象："当前治理事实（存量 outputs + spec）面对本次需求是否仍然成立且足够"。
+# 判定时点：任何文档写入与开发授权之前（Existing Truth Gate 第 3 道，PR-3 接入）。
+#
+# 来源：.trellis/tasks/08-23-governance-kernel-evolution/prd.md §1.1/§1.1.1（决策 D2）。
+# lane：meta（PoMaster 自身治理）。生命周期：PR-1 建，append-only。
+# 校验器：pomaster/scripts/validate_decision_vocabulary.py（fail-closed）。
+# =============================================================================
+document_type: decision-vocabulary
+schema_version: 1
+description: >-
+  五态判定词汇 + 与现有三套分类（gap-checklist / page-readiness / maintain receipt）
+  的机器可读映射表 + maintain admission 正交声明。这是全部能力域引用判定词汇的
+  唯一定义处；能力域文档出现新的判定状态定义即为缺陷。
+
+# -----------------------------------------------------------------------------
+# 五态。document_mutation 词汇：DENIED / LIMITED / GOVERNANCE / ACR-route。
+# development 词汇：ALLOWED / BLOCKED。
+# noop_note 仅 SATISFIED 允许且必须存在。
+# -----------------------------------------------------------------------------
+decision_states:
+  SATISFIED:
+    meaning: 存量治理事实已定义且足以支撑本次需求
+    document_mutation: DENIED
+    development: ALLOWED
+    noop_note: >-
+      NO-OP 是一等公民成功结果：放行开发、阻断文档改动（Mutation Permit=NONE）。
+      判 SATISFIED 必须产生持久化 receipt，不是无痕跳过——否则跨 session 无法
+      区分"判定过且够"与"根本没判"（PR-3 落地 receipt 持久化）。
+  GAP:
+    meaning: 存量正确但缺少本次必需的定义
+    document_mutation: LIMITED
+    development: BLOCKED
+    development_note: BLOCKED until 治理完成
+    mutation_note: 只许补 Gap Analysis 列出的对象
+  CONFLICT:
+    meaning: 存量事实互相冲突或疑似错误抽象（含 S1/S2 反例场景）
+    document_mutation: GOVERNANCE
+    development: BLOCKED
+    mutation_note: 修正性治理
+  UNCERTAIN:
+    meaning: 来源不足，无法判定
+    document_mutation: DENIED
+    development: BLOCKED
+    development_note: TODO_CONFIRM，禁止猜测；AI 不得补语义
+  EVOLUTION_REQUIRED:
+    meaning: 本次需求击穿存量架构假设（不等于存量错误，也不等于普通缺口）
+    document_mutation: ACR-route
+    development: BLOCKED
+    development_note: BLOCKED until ACR APPROVED
+
+# -----------------------------------------------------------------------------
+# 五态 ↔ 现有三套分类的映射表（PRD §1.1.1）。
+# 映射不到的显式写 value: null + no_equivalent: true。
+# 各列 vocabulary 必须与来源文件中的真实枚举一致（校验器内置同源静态集核对）。
+# -----------------------------------------------------------------------------
+mapping:
+  gap_checklist:
+    source_files:
+      - components/what-frontend-coding-should-do/references/schemas/document-contracts.json
+      - components/what-frontend-coding-should-do/scripts/compile_frontend_governance_factsources.py
+    source_note: >-
+      document-contracts.json 的 frontend-gap-checklist items[].status 枚举
+      （filled/not_filled/na）；compile_frontend_governance_factsources.py 是
+      scaffold 生产者（初始 status=not_filled，人工决策后置 filled）。
+    vocabulary:
+      - filled
+      - not_filled
+      - na
+    by_state:
+      SATISFIED:
+        values: [filled]
+        condition: 相关维度全 filled 且判定支撑
+      GAP:
+        values: [not_filled]
+        condition: 任一相关维度 not_filled
+      CONFLICT:
+        value: null
+        no_equivalent: true
+        note: 超出 gap-checklist 语义——它只表达"填没填"，不表达事实冲突
+      UNCERTAIN:
+        value: null
+        no_equivalent: true
+        note: 维度 status 缺省/null 未判定；枚举词汇中无等价词
+      EVOLUTION_REQUIRED:
+        value: null
+        no_equivalent: true
+        note: 超出 gap-checklist 语义——假设失效不是"填没填"
+  page_readiness:
+    source_files:
+      - components/what-frontend-coding-should-do/scripts/compile_frontend_page_spec.py
+    source_note: >-
+      _derive_readiness 的 12 维三态（bool|null：null = 对应治理层未采纳或
+      not_applicable）；页级 status READY/CONDITIONAL（DRAFT 为初始待确认态）。
+    dimension_vocabulary: [true, false, null]
+    page_status_vocabulary:
+      - READY
+      - CONDITIONAL
+      - DRAFT
+    by_state:
+      SATISFIED:
+        values: [true]
+        page_statuses: [READY]
+        condition: 相关维度全 true 且相关页 READY
+      GAP:
+        values: [false, null]
+        condition: 任一相关维 false/null（页停在 DRAFT 未确认）
+      CONFLICT:
+        value: null
+        no_equivalent: true
+        note: 超出 page-readiness 语义
+      UNCERTAIN:
+        values: [null]
+        condition: 相关维 null（对应治理层未采纳，无法判定）
+      EVOLUTION_REQUIRED:
+        value: null
+        no_equivalent: true
+        note: 超出 page-readiness 语义
+  maintain_receipt:
+    source_files:
+      - components/what-bp-should-do/original/scripts/emit_bp_maintenance_receipt.py
+      - pomaster/references/maintenance-contract.md
+    source_note: >-
+      emit_bp_maintenance_receipt.py 的 --decision choices 四值；
+      receipt 语义契约见 maintenance-contract.md。
+    vocabulary:
+      - changed
+      - already_current
+      - no_relevant_impact
+      - blocked
+    by_state:
+      SATISFIED:
+        values: [already_current]
+        condition: 存量已足够，写入后收据为 already_current
+      GAP:
+        values: [changed]
+        condition: 治理补齐后写入，收据为 changed（治理后）
+      CONFLICT:
+        values: [blocked]
+        condition: 内容冲突类被阻断，收据为 blocked
+      UNCERTAIN:
+        value: null
+        no_equivalent: true
+        note: receipt 无"无法判定"值；UNCERTAIN 是开发前判定，不产生写入收据
+      EVOLUTION_REQUIRED:
+        value: null
+        no_equivalent: true
+        note: receipt 无"假设失效"值；EVOLUTION_REQUIRED 路由 ACR，不走普通 maintain 写入
+
+# -----------------------------------------------------------------------------
+# 正交声明（强制，PRD §1.1.1）：admission 与五态不归并。
+# -----------------------------------------------------------------------------
+orthogonality:
+  statement: >-
+    maintain admission 分类与五态判定正交、不归并。admission 回答"写入路径与
+    基线 hash 的关系"（写入时判定）；五态回答"存量治理事实对本次需求是否成立
+    且足够"（开发前判定）；receipt decision 是写入后收据。三个时点各司其职，
+    任何把三者归并成一套词汇的实现都是缺陷。
+  merge_forbidden: true
+  decision_points:
+    five_state_decision: 开发前——任何文档写入与开发授权之前（Existing Truth Gate 第 3 道）
+    maintain_admission: 写入时——maintain 事务边界（classify_maintenance_admission）
+    receipt_decision: 写入后——收据（changed/already_current/no_relevant_impact/blocked）
+  admission_classes:
+    - id: provenance-advance
+      meaning: authority/verified facts/deterministic artifacts 均未变，仅推进任务溯源
+    - id: rebind
+      meaning: authority 或 scope 变化，显式 dry-run-first 重绑
+    - id: takeover
+      meaning: 缺失或不可信 legacy lineage，显式接管并开启新 trusted genesis
+    - id: legacy-baseline-observed
+      meaning: 首次观察到不可信 legacy 基线（未授权 takeover 时）
+  admission_source_files:
+    - pomaster/scripts/pomaster_transaction.py
+    - pomaster/references/maintenance-contract.md

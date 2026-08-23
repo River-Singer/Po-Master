@@ -1,0 +1,128 @@
+# =============================================================================
+# 治理概念账本（Governance Concept Ledger）— PRD §1.7 落地
+#
+# 防治理体系自身熵增：本演进任务（08-23-governance-kernel-evolution）新增顶层
+# 概念硬上限 32 个具名条目，不得再增。每 PR 交付时更新本账本（新增/合并/删除）。
+# 记账规则：连续两个 PR 只增不减（条目总数不减少）→ 触发设计复审。
+#
+# 来源：.trellis/tasks/08-23-governance-kernel-evolution/prd.md §1.7。
+# =============================================================================
+document_type: governance-concept-ledger
+schema_version: 1
+budget_limit: 32
+rule: 连续两个 PR 只增不减（具名条目数不减少）触发设计复审
+accounting_note: >-
+  五态按 5 计、L0-L4 按 5 计、Permit 家族按 3 计，其余每概念 1；
+  当前 total_count = 32 = budget_limit（满编，新增概念必须先合并或删除旧概念）。
+
+concepts:
+  - name: 五态判定词汇（SATISFIED/GAP/CONFLICT/UNCERTAIN/EVOLUTION_REQUIRED）
+    count: 5
+    introduced_by_pr: PR-1
+    status: delivered
+    carrier: pomaster/references/decision-vocabulary.yaml
+  - name: NO-OP（一等公民成功结果 + 持久化 receipt）
+    count: 1
+    introduced_by_pr: PR-1
+    status: planned
+    carrier: 词汇侧随 F1 落地；receipt 持久化在 PR-3（Existing Truth Gate）
+  - name: L0-L4 规则分级（GOVERNANCE_INVARIANT/CURRENT_BASELINE/DOMAIN_CONTRACT/ENGINEERING_POLICY/TASK_LOCAL）
+    count: 5
+    introduced_by_pr: PR-1
+    status: delivered
+    carrier: pomaster/references/rule-tier-registry.yaml
+  - name: 统一治理状态机骨架（一个骨架三处特化：架构对象/ACR 流程/Layer 生命周期）
+    count: 1
+    introduced_by_pr: PR-2
+    status: planned
+    carrier: 架构对象状态机字段（PR-2）；ACR/Layer 特化见 PR-6/7a
+  - name: Permit 家族（Mutation Permit / Deviation Permit / Code Mutation Permit）
+    count: 3
+    introduced_by_pr: PR-3/PR-6/PR-7b
+    status: planned
+    carrier: Mutation Permit 非独立文件——maintain 事务 payload permit 段 + existing-truth-report 投影
+  - name: Authority Map
+    count: 1
+    introduced_by_pr: PR-2
+    status: planned
+    carrier: authority-map.yaml（schema 进 PoMaster，值进消费项目）
+  - name: stack-baseline
+    count: 1
+    introduced_by_pr: PR-2
+    status: planned
+    carrier: capability→technology→version→owner→status + 内嵌 assumptions/revisit_triggers
+  - name: entity-registry
+    count: 1
+    introduced_by_pr: PR-4
+    status: planned
+    carrier: apis/domains/features/stores/permissions 五维度；components 引用 component-registry
+  - name: Gate pipeline（六道 Gate 按判定成本排序）
+    count: 1
+    introduced_by_pr: PR-4
+    status: planned
+    carrier: run_gate_pipeline.py；component_gaps 接入第 5 道参考实现
+  - name: ACR（Architecture Change Request 变更单）
+    count: 1
+    introduced_by_pr: PR-6
+    status: planned
+    carrier: acr-ledger.yaml + manage_acr.py；L1 豁免通道
+  - name: assumptions/revisit_triggers（带失效条件的架构决策）
+    count: 1
+    introduced_by_pr: PR-6
+    status: planned
+    carrier: 内嵌 stack-baseline/architecture-constraints 决策条目；trigger 命中→EVOLUTION_REQUIRED
+  - name: Governed Code Unit（人类审查/授权/验证的最小单元）
+    count: 1
+    introduced_by_pr: PR-7b
+    status: planned
+    carrier: code-unit-registry.yaml（只登记 Unit 边界）
+  - name: 七级粒度塔（System→Domain→Capability→Layer→Module→Unit→File）
+    count: 1
+    introduced_by_pr: PR-7a
+    status: planned
+    carrier: 七级塔 schema + architecture-constraints 扩展
+  - name: Change Localization Chain（Requirement→…→Unit→文件投影）
+    count: 1
+    introduced_by_pr: PR-7b
+    status: planned
+    carrier: analyze_change_localization.py（registry 组合视图 DAG，不引入图存储）
+  - name: Architecture Challenge（开发中合理挑战通道）
+    count: 1
+    introduced_by_pr: PR-9
+    status: planned
+    carrier: maintain 事件链新 event_type；只能进 ACR PROPOSED
+  - name: verify checkpoint（事件链验证检查点）
+    count: 1
+    introduced_by_pr: PR-9
+    status: planned
+    carrier: checkpoints/ 每 N 事件存链头 hash；事件一条不删
+  - name: Evidence Level（[P][S][A][C][I][Q] 六级证据）
+    count: 1
+    introduced_by_pr: PR-8b
+    status: planned
+    carrier: schema 字段扩展；UNRESOLVED 承接 UNCERTAIN
+  - name: 语义角色（Identity/Context/Status/Input/Derived/Calculated/Reference/Metadata/Action）
+    count: 1
+    introduced_by_pr: PR-8b
+    status: planned
+    carrier: field-semantic/data-model/api-requirement 等 schema 字段
+  - name: Surface 类型（modal/drawer/in-page-view/swipe-panel 一等化）
+    count: 1
+    introduced_by_pr: PR-8a
+    status: planned
+    carrier: surface 类型枚举 + entry trigger + 独立提取条目
+  - name: 分母对账（DOM 特征计数 vs 登记数 fail-closed）
+    count: 1
+    introduced_by_pr: PR-8a
+    status: planned
+    carrier: regex 级特征计数对账脚本
+  - name: existing-truth-report（五态判定报告）
+    count: 1
+    introduced_by_pr: PR-3
+    status: planned
+    carrier: outputs/frontend/10_planned/existing-truth/<task>.yaml；进 drift-register 审计
+  - name: maintain-decision 投影（七种决策分类的事件投影）
+    count: 1
+    introduced_by_pr: PR-5
+    status: planned
+    carrier: event payload 投影非平行事实源；五态 + BLOCKED 并入 CONFLICT 语境不再造第七词
