@@ -165,6 +165,12 @@ pomaster/
    │           └─ backend-to-test/
    ├─ what-architect-should-do/
    │  ├─ SKILL.md
+   │  ├─ references/
+   │  │  └─ schemas/
+   │  │     ├─ authority-map.schema.json
+   │  │     └─ stack-baseline.schema.json
+   │  ├─ scripts/
+   │  │  └─ validate_architecture_baseline.py
    │  └─ skills/
    │     ├─ check-project-structure/
    │     │  └─ SKILL.md

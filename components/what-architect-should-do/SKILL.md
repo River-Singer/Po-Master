@@ -23,6 +23,15 @@ description: "Route architecture-audit and framework-selection sub-skills for en
 - **`architecture-advisor`** - 组件能力选型强制 7 步（能力盘点->家族->高风险选型->POC->注册表->Vendor Adapter->页面开发准入）+ Component Architecture Gate，产出 `COMPONENT_ARCHITECTURE_READY` / `PAGE_DEVELOPMENT_BLOCKED`。N3。路径：[`skills/architecture-advisor/SKILL.md`](skills/architecture-advisor/SKILL.md)
 - **`entropy-audit`** - 前端熵增持续审计--18 项指标（未登记组件/同语义组件/`!important`/原生控件/死代码/多套状态库等）+ 趋势基线 + 阈值降级 `FRONTEND_GOVERNANCE_DEGRADED`；是 `frontend-planner` 阶段 4 熵增审计 scan 的执行引擎。N3。路径：[`skills/entropy-audit/SKILL.md`](skills/entropy-audit/SKILL.md)
 
+## 架构基线（Authority Map + Stack Baseline）
+
+本 component 维护两个治理事实源的 schema 与校验器（PRD 能力域 C；schema 在 PoMaster、值文件在消费项目 `outputs/frontend/10_planned/`，opt-in by 文件存在——不建则一切相关门禁静默，删除即回滚）：
+
+- **authority-map.yaml**（F3）：每类治理事实 `{fact_type, owner_lane, source_pattern}`——谁有权定义什么。`--proposal` 越权检查：actor lane 与 fact_type owner 不匹配 → error 并指引走 ACR（PR-6）或由 owner lane 提交。
+- **stack-baseline.yaml**（F4）：`{capability_id, technology, version_constraint?, owner_lane, status, assumptions[], revisit_triggers[]}`——版本化技术栈基线；status 用架构对象状态机（PROPOSED/CURRENT/CHALLENGED/MIGRATING/DEPRECATED/RETIRED）；同 capability 多 technology = blocker（S3）。`scan_unauthorized_vendor_usage.py` 在该文件存在时升级为 capability 归属校验。
+
+统一入口：`python scripts/validate_architecture_baseline.py --project-root <项目根> [--scaffold --confirm]`（校验只读永不写盘；scaffold 生成 TODO 骨架、已存在文件永不覆盖）。schema 见 `references/schemas/`。
+
 ## 使用协议
 
 1. 用户描述需求 → 主 agent 跑 `python scripts/router.py --intent "<用户原话>"`

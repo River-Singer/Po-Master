@@ -1,7 +1,8 @@
 """Contract tests for the governance concept ledger (PRD §1.7).
 
 Pins the budget ceiling, the 32-entry accounting, the required fields, and the
-PR-1 delivery statuses (five states + L0-L4 delivered, everything else planned).
+PR-1/PR-2 delivery statuses (five states + L0-L4 + Authority Map +
+stack-baseline + assumptions/revisit_triggers schema fields delivered).
 """
 from __future__ import annotations
 
@@ -37,12 +38,18 @@ class GovernanceConceptLedgerContractTests(unittest.TestCase):
             self.assertIn(concept["status"], {"planned", "delivered"}, concept["name"])
             self.assertGreaterEqual(int(concept["count"]), 1, concept["name"])
 
-    def test_pr1_marks_five_states_and_tiers_delivered(self) -> None:
+    def test_delivered_set_matches_pr1_and_pr2(self) -> None:
+        """PR-1 delivers 五态 + L0-L4; PR-2 additionally delivers Authority Map,
+        stack-baseline and the assumptions/revisit_triggers schema fields
+        (their ACR consumption stays planned in PR-6)."""
         by_name = {concept["name"]: concept for concept in self.ledger["concepts"]}
         delivered = [name for name, concept in by_name.items() if concept["status"] == "delivered"]
-        self.assertEqual(2, len(delivered), "PR-1 delivers exactly the five-state vocabulary and L0-L4 tiers")
+        self.assertEqual(5, len(delivered), delivered)
         self.assertTrue(any("五态判定词汇" in name for name in delivered))
         self.assertTrue(any("L0-L4" in name for name in delivered))
+        self.assertTrue(any("Authority Map" == name for name in delivered))
+        self.assertTrue(any("stack-baseline" == name for name in delivered))
+        self.assertTrue(any("assumptions/revisit_triggers" in name for name in delivered))
         for name, concept in by_name.items():
             if concept["status"] != "delivered":
                 self.assertEqual("planned", concept["status"], name)

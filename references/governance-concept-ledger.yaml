@@ -44,13 +44,13 @@ concepts:
   - name: Authority Map
     count: 1
     introduced_by_pr: PR-2
-    status: planned
-    carrier: authority-map.yaml（schema 进 PoMaster，值进消费项目）
+    status: delivered
+    carrier: authority-map.schema.json（what-architect-should-do）+ 值文件 outputs/frontend/10_planned/authority-map.yaml + validate_architecture_baseline.py（校验/scaffold/S4 越权检查；Gate pipeline 集成在 PR-4）
   - name: stack-baseline
     count: 1
     introduced_by_pr: PR-2
-    status: planned
-    carrier: capability→technology→version→owner→status + 内嵌 assumptions/revisit_triggers
+    status: delivered
+    carrier: stack-baseline.schema.json + 值文件 outputs/frontend/10_planned/stack-baseline.yaml + capability 唯一/状态机/assumptions 校验 + scan_unauthorized_vendor_usage 对接（S3）
   - name: entity-registry
     count: 1
     introduced_by_pr: PR-4
@@ -68,9 +68,9 @@ concepts:
     carrier: acr-ledger.yaml + manage_acr.py；L1 豁免通道
   - name: assumptions/revisit_triggers（带失效条件的架构决策）
     count: 1
-    introduced_by_pr: PR-6
-    status: planned
-    carrier: 内嵌 stack-baseline/architecture-constraints 决策条目；trigger 命中→EVOLUTION_REQUIRED
+    introduced_by_pr: PR-2/PR-6
+    status: delivered
+    carrier: schema 字段+非空校验随 PR-2 交付（stack-baseline 条目）；trigger 命中→EVOLUTION_REQUIRED 的消费在 PR-6（ACR）
   - name: Governed Code Unit（人类审查/授权/验证的最小单元）
     count: 1
     introduced_by_pr: PR-7b

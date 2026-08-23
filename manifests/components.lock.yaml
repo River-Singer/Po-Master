@@ -17,7 +17,7 @@
     "what-documenter-should-do"
   ],
   "structure": {
-    "canonical_tree_sha256": "f567ea2c2b1f57eb9b13743c99b96143120806938f933db4479ba21bf633da4d",
+    "canonical_tree_sha256": "705a3d9010b38ea20b698810178c3b194f70c6b7b1450899d413ad5507a8541d",
     "controlled_children": [
       {
         "path": ".",
@@ -1015,11 +1015,44 @@
         "path": "components/what-architect-should-do",
         "allowed": [
           "SKILL.md",
+          "references",
+          "scripts",
           "skills"
         ],
         "required": [
           "SKILL.md",
+          "references",
+          "scripts",
           "skills"
+        ]
+      },
+      {
+        "path": "components/what-architect-should-do/references",
+        "allowed": [
+          "schemas"
+        ],
+        "required": [
+          "schemas"
+        ]
+      },
+      {
+        "path": "components/what-architect-should-do/references/schemas",
+        "allowed": [
+          "authority-map.schema.json",
+          "stack-baseline.schema.json"
+        ],
+        "required": [
+          "authority-map.schema.json",
+          "stack-baseline.schema.json"
+        ]
+      },
+      {
+        "path": "components/what-architect-should-do/scripts",
+        "allowed": [
+          "validate_architecture_baseline.py"
+        ],
+        "required": [
+          "validate_architecture_baseline.py"
         ]
       },
       {

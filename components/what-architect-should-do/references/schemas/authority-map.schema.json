@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/authority-map.schema.json",
+  "title": "PoMaster Authority Map",
+  "description": "Machine-readable authority map (governance factsource F3, PRD chapter 6): which lane owns each class of governance fact. The schema ships in PoMaster (what-architect-should-do); the value file lives in the consumer project at outputs/frontend/10_planned/authority-map.yaml and is opt-in by file existence - without it every authority check stays silent (upgrade/rollback symmetric, PRD 12.2). When present, the Authority Gate (pipeline step 2 of PRD 1.6) fails closed on owner-lane mismatch and points the actor at the ACR channel instead of a dead end (scenario S4).",
+  "type": "object",
+  "required": ["document_type", "schema_version", "fact_types"],
+  "properties": {
+    "document_type": {
+      "const": "authority-map"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "updated_at": {
+      "type": "string",
+      "description": "Last human edit timestamp; intentionally free-form (re-runs must stay byte-identical, so scaffolded files omit it)."
+    },
+    "fact_types": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/fact_type"
+      },
+      "description": "One row per governed fact class. fact_type MUST be unique across rows (validate_architecture_baseline.py fails closed on duplicates)."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "owner_lane": {
+      "enum": ["frontend", "backend", "bp", "architect", "designer", "documenter"],
+      "description": "Lane enum aligned with the pomaster.py lanes (scripts/pomaster.py lane choices)."
+    },
+    "fact_type": {
+      "type": "object",
+      "required": ["fact_type", "owner_lane", "source_pattern"],
+      "properties": {
+        "fact_type": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+          "description": "Governed fact class. Shipped vocabulary (12 words): api_contract / business_fields / business_rules / frontend_technology / backend_technology / technology_selection / component_identity / visual_tokens / architecture_baseline / state_model / permission_model / error_model. The vocabulary is intentionally extensible: new words join through a controlled schema revision, and the validator pins the format (snake_case) + uniqueness, not membership - a proposal whose fact_type is not governed by this map fails closed instead."
+        },
+        "owner_lane": {
+          "$ref": "#/$defs/owner_lane"
+        },
+        "source_pattern": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Where the value files of this fact class live (repo-relative path or glob), e.g. outputs/frontend/10_planned/api-requirement-registry.yaml. Empty is a validation error."
+        },
+        "description": {
+          "type": "string",
+          "description": "Human explanation of what this fact class covers (scaffolded files ship a seeded explanation; the owner_lane + source_pattern are the architect's decision fields)."
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/stack-baseline.schema.json",
+  "title": "PoMaster Stack Baseline",
+  "description": "Versioned technology-stack baseline (governance factsource F4, PRD chapter 6 / decision D4): locks capability -> technology with owner lane + architecture-object lifecycle status + decision assumptions. The schema ships in PoMaster (what-architect-should-do); the value file lives in the consumer project at outputs/frontend/10_planned/stack-baseline.yaml and is opt-in by file existence - without it the vendor scanner behaves exactly as before; with it the scanner upgrades from known-name matching to capability-ownership checks (scenario S3). One entry per capability_id: two entries sharing a capability_id (same capability, multiple technologies) is a blocker. L1 CURRENT_BASELINE rule (PRD 1.2): replacing a locked technology without an approved ACR is an authority violation, not just drift.",
+  "type": "object",
+  "required": ["document_type", "schema_version", "entries"],
+  "properties": {
+    "document_type": {
+      "const": "stack-baseline"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "blueprint_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "updated_at": {
+      "type": "string",
+      "description": "Last human edit timestamp; intentionally free-form (scaffolded files omit it so re-runs stay byte-identical)."
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/entry"
+      },
+      "description": "One row per capability. Entries are edited in place when a technology is replaced: technology becomes the successor, supersedes records the replaced technology, status walks the state machine."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "owner_lane": {
+      "enum": ["frontend", "backend", "bp", "architect", "designer", "documenter"],
+      "description": "Lane enum aligned with the pomaster.py lanes. Must stay consistent with the authority-map owners of technology_selection / frontend_technology (validate_architecture_baseline.py cross-checks)."
+    },
+    "status": {
+      "enum": ["PROPOSED", "CURRENT", "CHALLENGED", "MIGRATING", "DEPRECATED", "RETIRED"],
+      "description": "Architecture-object specialization of the unified governance state machine (PRD 1.3): PROPOSED -> CURRENT <=> CHALLENGED -> MIGRATING -> CURRENT'; CURRENT -> DEPRECATED -> RETIRED. REJECTED is an ACR-process state and MUST NOT appear on entries. Snapshot transition rules enforced by validate_architecture_baseline.py: a PROPOSED entry must not declare supersedes (an unapproved replacement - route through the ACR first); a MIGRATING entry must declare supersedes (a migration names the technology it moves away from); a RETIRED entry must not declare supersedes (terminal boundary - no outbound transition); supersedes must differ from the entry's own technology; supersede chains must not cycle."
+    },
+    "entry": {
+      "type": "object",
+      "required": ["capability_id", "technology", "owner_lane", "status"],
+      "properties": {
+        "capability_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9]*(?:[._-][A-Za-z0-9]+)*$",
+          "description": "Capability the technology is selected for, e.g. DATA.EDITABLE_GRID / editable-grid / CHART.LINE (aligned with the component-registry capability vocabulary; the component dimension keeps referencing component-registry rather than rewriting it)."
+        },
+        "technology": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The selected engine, e.g. ag-grid. The vendor scanner normalizes this when matching imports (case/punctuation-insensitive)."
+        },
+        "version_constraint": {
+          "type": "string",
+          "description": "Pinned version / range, e.g. ^33.0.0. Optional; absence means unconstrained."
+        },
+        "owner_lane": {
+          "$ref": "#/$defs/owner_lane"
+        },
+        "status": {
+          "$ref": "#/$defs/status"
+        },
+        "assumptions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Conditions the selection depends on, e.g. [enterprise-virtualization-required]. REQUIRED non-empty for CURRENT / CHALLENGED / MIGRATING entries (baseline decisions carry their failure conditions - PRD chapter 7). The ACR flow (PR-6) consumes these; a requirement that breaks an assumption routes to EVOLUTION_REQUIRED, not CONFLICT (scenario S8)."
+        },
+        "revisit_triggers": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Events that invalidate the assumptions and force a re-decision, e.g. [licensing-unacceptable, performance-target-missed]. REQUIRED non-empty for CURRENT / CHALLENGED / MIGRATING entries."
+        },
+        "introduced_by": {
+          "type": "string",
+          "description": "Task id / ACR id that introduced this entry (traceability)."
+        },
+        "supersedes": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The technology this entry replaces (edit-in-place lineage). Subject to the transition rules on $defs/status."
+        }
+      },
+      "additionalProperties": true,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": ["CURRENT", "CHALLENGED", "MIGRATING"]
+              }
+            }
+          },
+          "then": {
+            "required": ["assumptions", "revisit_triggers"]
+          }
+        }
+      ]
+    }
+  }
+}
