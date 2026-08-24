@@ -17,7 +17,7 @@
     "what-documenter-should-do"
   ],
   "structure": {
-    "canonical_tree_sha256": "705a3d9010b38ea20b698810178c3b194f70c6b7b1450899d413ad5507a8541d",
+    "canonical_tree_sha256": "672f1a595300d0f7c7bbc322db6d1e6c542bffd887da1dd4ae4e1a7178b539d3",
     "controlled_children": [
       {
         "path": ".",
@@ -456,6 +456,7 @@
           "document-contracts.json",
           "environment-readiness.schema.json",
           "error-to-ui-state.schema.json",
+          "existing-truth-report.schema.json",
           "field-semantic-registry.schema.json",
           "form-governance.schema.json",
           "formatter-registry.schema.json",
@@ -520,6 +521,7 @@
           "document-contracts.json",
           "environment-readiness.schema.json",
           "error-to-ui-state.schema.json",
+          "existing-truth-report.schema.json",
           "field-semantic-registry.schema.json",
           "form-governance.schema.json",
           "formatter-registry.schema.json",
@@ -630,6 +632,7 @@
           "compile_uiux_functional_spec.py",
           "content_attribute_surfaces.py",
           "delivery_truth_contract.py",
+          "evaluate_existing_truth.py",
           "frontend_backend_contract.py",
           "manage_blueprint_feedback.py",
           "manage_frontend_action_responsibility.py",
@@ -689,6 +692,7 @@
           "compile_uiux_functional_spec.py",
           "content_attribute_surfaces.py",
           "delivery_truth_contract.py",
+          "evaluate_existing_truth.py",
           "frontend_backend_contract.py",
           "manage_blueprint_feedback.py",
           "manage_frontend_action_responsibility.py",

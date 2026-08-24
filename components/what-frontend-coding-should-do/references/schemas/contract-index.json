@@ -404,6 +404,10 @@
     {
       "path": "outputs/frontend/10_planned/frontend-gap-checklist.yaml",
       "document_type": "frontend-gap-checklist"
+    },
+    {
+      "path": "outputs/frontend/10_planned/existing-truth/<task-id>.yaml",
+      "document_type": "existing-truth-report"
     }
   ],
   "compiled_paths": [
@@ -428,7 +432,8 @@
     "outputs/handoffs/frontend-to-bp",
     "outputs/handoffs/frontend-to-backend/source",
     "outputs/handoffs/frontend-to-backend/sync-receipts",
-    "outputs/frontend/30_generated/page-specs"
+    "outputs/frontend/30_generated/page-specs",
+    "outputs/frontend/10_planned/existing-truth"
   ],
   "lifecycle_tracks": {
     "planning": [

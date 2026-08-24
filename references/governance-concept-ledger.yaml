@@ -12,7 +12,8 @@ schema_version: 1
 budget_limit: 32
 rule: 连续两个 PR 只增不减（具名条目数不减少）触发设计复审
 accounting_note: >-
-  五态按 5 计、L0-L4 按 5 计、Permit 家族按 3 计，其余每概念 1；
+  五态按 5 计、L0-L4 按 5 计、Permit 家族按 3 计（PR-3 起 Mutation Permit 1 条
+  delivered + Deviation/Code Permit 1 条 planned 分行记账，总数不变），其余每概念 1；
   当前 total_count = 32 = budget_limit（满编，新增概念必须先合并或删除旧概念）。
 
 concepts:
@@ -24,8 +25,8 @@ concepts:
   - name: NO-OP（一等公民成功结果 + 持久化 receipt）
     count: 1
     introduced_by_pr: PR-1
-    status: planned
-    carrier: 词汇侧随 F1 落地；receipt 持久化在 PR-3（Existing Truth Gate）
+    status: delivered
+    carrier: 词汇侧随 F1 落地；PR-3 交付 receipt 持久化（existing-truth 报告落盘即 receipt，含判定时间与生效状态）+ 写阻断 hook 的 NO-OP outputs deny（S5）
   - name: L0-L4 规则分级（GOVERNANCE_INVARIANT/CURRENT_BASELINE/DOMAIN_CONTRACT/ENGINEERING_POLICY/TASK_LOCAL）
     count: 5
     introduced_by_pr: PR-1
@@ -36,11 +37,16 @@ concepts:
     introduced_by_pr: PR-2
     status: planned
     carrier: 架构对象状态机字段（PR-2）；ACR/Layer 特化见 PR-6/7a
-  - name: Permit 家族（Mutation Permit / Deviation Permit / Code Mutation Permit）
-    count: 3
-    introduced_by_pr: PR-3/PR-6/PR-7b
+  - name: Mutation Permit（按次文档写入许可，四级 NONE/LIMITED/CORRECTION/EVOLUTION）
+    count: 1
+    introduced_by_pr: PR-3
+    status: delivered
+    carrier: 非独立文件——existing-truth-report 内嵌投影（evaluate_existing_truth.py 从聚合判定自动推导：SATISFIED→NONE/GAP→LIMITED/CONFLICT→CORRECTION/EVOLUTION_REQUIRED→EVOLUTION/UNCERTAIN→NONE）+ 未来 maintain 事务 payload permit 段（PR-5）
+  - name: Deviation Permit / Code Mutation Permit（受控技术债 + 代码修改边界许可）
+    count: 2
+    introduced_by_pr: PR-6/PR-7b
     status: planned
-    carrier: Mutation Permit 非独立文件——maintain 事务 payload permit 段 + existing-truth-report 投影
+    carrier: F8/F9 + code-unit-registry；复用 PR-3 落地的 Permit 公共字段族（id/type/holder/reason/bound_to/scope/granted_by/expires_when/status）
   - name: Authority Map
     count: 1
     introduced_by_pr: PR-2
@@ -119,8 +125,8 @@ concepts:
   - name: existing-truth-report（五态判定报告）
     count: 1
     introduced_by_pr: PR-3
-    status: planned
-    carrier: outputs/frontend/10_planned/existing-truth/<task>.yaml；进 drift-register 审计
+    status: delivered
+    carrier: outputs/frontend/10_planned/existing-truth/<task>.yaml + existing-truth-report.schema.json + evaluate_existing_truth.py（--evaluate/--check/--ack 分级确认 D6）+ 写阻断 hook NO-OP/LIMITED 消费（S5/S6/S8）。drift-register 接入显式 DEFERRED（待办，后续 PR/任务接手：现有 drift producer 在开发后验证通道，无开发前判定槽位；过渡期以 --check 的 pending_acks 作可审计视图，不硬造槽位）
   - name: maintain-decision 投影（七种决策分类的事件投影）
     count: 1
     introduced_by_pr: PR-5

@@ -442,6 +442,10 @@ def validate_document(
     if document_type not in {
         "blueprint-baseline", "blueprint-decision-delta", "blueprint-delta-acceptance-receipt",
         "frontend-p2-authorization-receipt", "frontend-current-state",
+        # The existing-truth report (F6, PR-3) judges the requirement against
+        # the existing facts; it is judgment-derived, not blueprint-bound, so
+        # no blueprint_sha256 binding applies.
+        "existing-truth-report",
     }:
         if not isinstance(blueprint_sha, str) or not SHA256_RE.fullmatch(blueprint_sha):
             errors.append("blueprint_sha256 必须是 64 位小写 SHA-256")

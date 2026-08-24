@@ -2757,6 +2757,58 @@
           false
         ]
       }
+    },
+    "existing-truth-report": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "task_id",
+        "judgments",
+        "overall_verdict",
+        "effective",
+        "mutation_permit",
+        "mutation_permit.type",
+        "mutation_permit.bound_to",
+        "mutation_permit.scope",
+        "mutation_permit.scope.allowed",
+        "mutation_permit.scope.denied"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "existing-truth-report"
+        ],
+        "judgments[].verdict": [
+          "SATISFIED",
+          "GAP",
+          "CONFLICT",
+          "UNCERTAIN",
+          "EVOLUTION_REQUIRED"
+        ],
+        "judgments[].source": [
+          "machine",
+          "ai"
+        ],
+        "judgments[].ack.status": [
+          "not_required",
+          "pending",
+          "acked",
+          "not_applicable"
+        ],
+        "overall_verdict": [
+          "SATISFIED",
+          "GAP",
+          "CONFLICT",
+          "UNCERTAIN",
+          "EVOLUTION_REQUIRED"
+        ],
+        "mutation_permit.type": [
+          "NONE",
+          "LIMITED",
+          "CORRECTION",
+          "EVOLUTION"
+        ]
+      }
     }
   }
 }

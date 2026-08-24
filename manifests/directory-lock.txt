@@ -163,6 +163,12 @@ pomaster/
    │        └─ handoffs/
    │           ├─ backend-to-bp/
    │           └─ backend-to-test/
+   ├─ what-frontend-coding-should-do/
+   │  ├─ references/
+   │  │  └─ schemas/
+   │  │     └─ existing-truth-report.schema.json
+   │  └─ scripts/
+   │     └─ evaluate_existing_truth.py
    ├─ what-architect-should-do/
    │  ├─ SKILL.md
    │  ├─ references/

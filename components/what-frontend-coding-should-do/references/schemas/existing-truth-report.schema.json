@@ -1,0 +1,259 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/existing-truth-report.schema.json",
+  "title": "PoMaster Existing-Truth Report",
+  "description": "Five-state judgment report (governance factsource F6, PRD chapter 5 / §1.1 / §3.1): does the existing governance truth (存量 outputs + spec) still hold and suffice for THIS task's requirement? Written per task by evaluate_existing_truth.py to outputs/frontend/10_planned/existing-truth/<task-id>.yaml BEFORE any document write or development authorization (Gate pipeline slot 3). Every judgment carries its source (machine|ai) and non-empty evidence referencing real factsource positions - a verdict without evidence fails closed (anti-fabrication, scenario S6). The verdict vocabulary is NOT defined here: the enum must stay identical to decision-vocabulary.yaml decision_states (pomaster/references/, factsource F1) - a contract test pins the alignment. The Mutation Permit section (F7) is EMBEDDED in this report (PRD §1.4: the permit is a report projection + future maintain-transaction payload segment, never an independent file - no parallel fact source). SATISFIED + permit NONE + effective = the NO-OP first-class success: development allowed, outputs/** document writes denied by the write gate hook (scenario S5), with this persisted report as the durable receipt.",
+  "type": "object",
+  "required": ["document_type", "schema_version", "task_id", "judgments", "overall_verdict", "effective", "mutation_permit"],
+  "properties": {
+    "document_type": {
+      "const": "existing-truth-report"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "task_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+      "description": "The task this judgment belongs to. Also the report filename stem and the hook's report lookup key (resolve_active_task task directory name)."
+    },
+    "generated_at": {
+      "type": "string",
+      "description": "ISO-8601 UTC timestamp of the last --evaluate / --ack run (receipt time - distinguishes 'judged and sufficient' from 'never judged' across sessions)."
+    },
+    "initiated_by_lane": {
+      "enum": ["frontend", "backend", "bp", "architect", "designer", "documenter", "unspecified"],
+      "description": "Lane that initiated the task (the judging lane). 'unspecified' until declared via --lane."
+    },
+    "requirement": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "This task's requirement delta (CLI text or file content). Feeds the deterministic revisit_triggers matching (scenario S8). Empty when not supplied."
+        },
+        "source": {
+          "enum": ["cli", "file", "none"]
+        }
+      },
+      "additionalProperties": false
+    },
+    "ack_policy": {
+      "type": "object",
+      "description": "D6 tiered ack, declared in the report header (human-editable; merge-preserving on re-run): ai-source judgments from a lane listed in ai_ack_required_lanes require a --ack before the report is effective. Default: every lane requires ack.",
+      "properties": {
+        "ai_ack_required_lanes": {
+          "type": "array",
+          "items": {
+            "enum": ["frontend", "backend", "bp", "architect", "designer", "documenter"]
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "judgments": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/judgment"
+      },
+      "description": "One judgment per localized subject (page / gap-checklist item scope / stack-baseline assumption). Machine-checkable questions (entity existence, permission-code match, reference closure, deterministic trigger matching) are answered source=machine by deterministic checks; what cannot be closed is UNCERTAIN + todo_confirm=true - the AI must NOT fill in semantics (anti-fabrication, PRD §3.1)."
+    },
+    "overall_verdict": {
+      "$ref": "#/$defs/verdict",
+      "description": "Aggregate with the pinned precedence CONFLICT > EVOLUTION_REQUIRED > UNCERTAIN > GAP > SATISFIED; empty judgments aggregate to UNCERTAIN."
+    },
+    "effective": {
+      "type": "boolean",
+      "description": "true only when every judgment is effective (machine ack not_required, or ai acked / lane-exempt). A not-yet-effective SATISFIED must NOT activate the hook's NO-OP outputs denial (S6 mirror protection)."
+    },
+    "sources_adopted": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Which opt-in factsources were actually read (page-readiness / gap-checklist / stack-baseline). Empty list + UNCERTAIN aggregate = the honest 'nothing adopted, cannot judge' state - never fabricated judgments."
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "mutation_permit": {
+      "$ref": "#/$defs/mutation_permit"
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "verdict": {
+      "enum": ["SATISFIED", "GAP", "CONFLICT", "UNCERTAIN", "EVOLUTION_REQUIRED"],
+      "description": "The five governance decision states - authoritative definition in pomaster/references/decision-vocabulary.yaml (F1, PRD §1.1). This enum must stay byte-identical to F1's decision_states keys (pinned by test_existing_truth_report_schema)."
+    },
+    "judgment": {
+      "type": "object",
+      "required": ["judgment_id", "subject", "verdict", "source", "evidence", "ack"],
+      "properties": {
+        "judgment_id": {
+          "type": "string",
+          "pattern": "^JT-[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "description": "Stable id derived from the subject (not a sequence number) so re-runs merge by identity."
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What was judged, e.g. page:PAGE.DETAIL / gap-checklist:PAGE.X / assumption:DATA.EDITABLE_GRID."
+        },
+        "verdict": {
+          "$ref": "#/$defs/verdict"
+        },
+        "source": {
+          "enum": ["machine", "ai"],
+          "description": "machine = deterministic check result (its evidence is the check outcome); ai = semantic sufficiency judgment (its evidence must cite real existing-fact positions - a fabricated verdict cannot pass --check)."
+        },
+        "todo_confirm": {
+          "type": "boolean",
+          "description": "true iff verdict=UNCERTAIN: the judgment could not be closed and awaits confirmation - guessing is forbidden."
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/evidence"
+          },
+          "description": "Non-empty on every judgment (fail-closed): each item points at a real project file + field + observed value."
+        },
+        "note": {
+          "type": "string"
+        },
+        "ack": {
+          "type": "object",
+          "required": ["status"],
+          "properties": {
+            "status": {
+              "enum": ["not_required", "pending", "acked", "not_applicable"],
+              "description": "D6: machine judgments are not_required (auto-effective); ai judgments start pending and need the lane owner's --ack; not_applicable when the judging lane is exempt in ack_policy."
+            },
+            "by": {
+              "type": "string",
+              "description": "Who acked (person/lane). Empty until acked."
+            },
+            "at": {
+              "type": "string",
+              "description": "ISO-8601 UTC ack timestamp."
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": true,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "verdict": {
+                "const": "UNCERTAIN"
+              }
+            }
+          },
+          "then": {
+            "required": ["todo_confirm"]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "source": {
+                "const": "ai"
+              }
+            }
+          },
+          "then": {
+            "required": ["todo_confirm"]
+          }
+        }
+      ]
+    },
+    "evidence": {
+      "type": "object",
+      "required": ["file", "field", "value"],
+      "properties": {
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Project-relative path of the existing fact cited (must exist on disk at --check time - fabricated references fail closed)."
+        },
+        "field": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The field inside that file, e.g. pages[PAGE.DETAIL].readiness.component_complete."
+        },
+        "value": {
+          "description": "The observed value (bool/number/string)."
+        }
+      },
+      "additionalProperties": false
+    },
+    "mutation_permit": {
+      "type": "object",
+      "required": ["id", "type", "holder", "reason", "bound_to", "scope", "granted_by", "expires_when", "status"],
+      "description": "Mutation Permit (Permit family public schema, PRD §1.4), auto-derived from the aggregate: SATISFIED->NONE / GAP->LIMITED (allowed = the objects the Gap Analysis lists) / CONFLICT->CORRECTION / EVOLUTION_REQUIRED->EVOLUTION (ACR route) / UNCERTAIN->NONE (document_mutation=DENIED). Embedded projection - the maintain transaction payload carries the same permit segment (PR-5); there is never an independent permit file.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^MP-[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+        },
+        "type": {
+          "enum": ["NONE", "LIMITED", "CORRECTION", "EVOLUTION"]
+        },
+        "holder": {
+          "type": "string",
+          "description": "Lane/agent holding the permit (the initiating lane)."
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "bound_to": {
+          "type": "string",
+          "description": "task_id (or future event_id / acr_id) this permit is scoped to."
+        },
+        "scope": {
+          "type": "object",
+          "required": ["allowed", "denied"],
+          "properties": {
+            "allowed": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "Project-relative paths this permit allows to be written. For LIMITED the write gate hook denies any outputs/** path not matched here."
+            },
+            "denied": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "Descriptive denial surface, e.g. outputs/** (for LIMITED: outside scope.allowed)."
+            }
+          },
+          "additionalProperties": false
+        },
+        "granted_by": {
+          "type": "string",
+          "minLength": 1
+        },
+        "expires_when": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": ["ACTIVE", "PENDING_ACK", "EXPIRED"],
+          "description": "PENDING_ACK while any ai judgment still awaits its ack (the permit has not taken effect); ACTIVE once the report is effective; EXPIRED after task closeout."
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

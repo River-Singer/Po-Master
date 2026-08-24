@@ -1851,6 +1851,99 @@ WRITE_GATE_HOOK_INJECTION = (
 # --- file-layer write gate (PreToolUse on Edit|Write|MultiEdit) --------------
 
 
+# pomaster:write-gate-start
+def _pomaster_existing_truth_gate(cwd, target, input_data):
+    """PR-3 existing-truth NO-OP gate: return a deny reason or None (allow).
+
+    Reads outputs/frontend/10_planned/existing-truth/<active-task>.yaml for
+    the ACTIVE task. When the report is effective AND mutation_permit.type
+    is NONE with overall_verdict=SATISFIED, every write under the project
+    root's outputs/** is denied (NO-OP is a first-class success - scenario
+    S5 anti drive-by governance). When the permit is LIMITED, outputs/**
+    writes outside permit.scope.allowed are denied. A not-yet-effective
+    report (ai judgment still pending ack) never activates the denial
+    (scenario S6 mirror protection). Missing report / parse failure / ANY
+    unexpected condition -> None (allow) - the hook must never wedge
+    development (fail-open principle preserved).
+    """
+    import sys as _sys2
+    from pathlib import Path as _Path2
+    try:
+        root = _Path2(cwd).resolve()
+    except Exception:
+        return None
+    while root != root.parent:
+        try:
+            if (root / ".git").exists() or (root / ".trellis").is_dir():
+                break
+        except Exception:
+            return None
+        root = root.parent
+    try:
+        outputs_root = root / "outputs"
+        resolved = _Path2(target).resolve()
+        inside = resolved == outputs_root or outputs_root in resolved.parents
+        if not inside:
+            return None  # non-outputs path: the existing allowlist logic owns it
+        scripts_dir = root / ".trellis" / "scripts"
+        if str(scripts_dir) not in _sys2.path:
+            _sys2.path.insert(0, str(scripts_dir))
+        from common.active_task import resolve_active_task  # type: ignore[import-not-found]
+        active = resolve_active_task(_Path2(root), input_data, platform=None)
+        if not getattr(active, "task_path", None) or getattr(active, "stale", False):
+            return None
+        report_path = (
+            root / "outputs" / "frontend" / "10_planned" / "existing-truth"
+            / (_Path2(active.task_path).name + ".yaml")
+        )
+        if not report_path.is_file():
+            return None
+        try:
+            import yaml as _yaml
+        except Exception:
+            return None
+        report = _yaml.safe_load(report_path.read_text(encoding="utf-8"))
+        if not isinstance(report, dict) or report.get("effective") is not True:
+            return None
+        permit = report.get("mutation_permit")
+        if not isinstance(permit, dict):
+            return None
+        permit_type = permit.get("type")
+        scope = permit.get("scope") if isinstance(permit.get("scope"), dict) else {}
+        allowed = scope.get("allowed") if isinstance(scope.get("allowed"), list) else []
+        if permit_type == "NONE" and report.get("overall_verdict") == "SATISFIED":
+            return (
+                "Existing-Truth NO-OP 生效：本任务存量判定 SATISFIED 且 Mutation "
+                "Permit=NONE——NO-OP 是一等公民成功结果，本次无需任何治理文档改动，"
+                "outputs/ 写入被拒绝（防“顺手治理”，S5）。如判定已过时：先重新评估"
+                "（evaluate_existing_truth.py）或走 ACR / Existing-truth NO-OP active: "
+                "the existing facts satisfy this task (overall_verdict=SATISFIED, "
+                "Mutation Permit=NONE) - NO-OP is a first-class success result; "
+                "outputs/** writes are denied (anti drive-by governance, S5). To "
+                "change the verdict, re-evaluate via evaluate_existing_truth.py or "
+                "route an ACR."
+            )
+        if permit_type == "LIMITED":
+            rel = resolved.relative_to(root).as_posix()
+            for entry in allowed:
+                if not isinstance(entry, str) or not entry:
+                    continue
+                base = entry.rstrip("/")
+                if rel == base or rel.startswith(base + "/"):
+                    return None  # inside the Gap Analysis allowance
+            return (
+                "Existing-Truth permit=LIMITED：目标不在 Mutation Permit 的 "
+                "scope.allowed 内——只允许补 Gap Analysis 列出的对象 / "
+                "Existing-truth permit=LIMITED: the target is outside "
+                "permit.scope.allowed - only the objects listed by the Gap "
+                "Analysis may be written (see the existing-truth report)."
+            )
+        return None
+    except Exception:
+        return None
+# pomaster:write-gate-end
+
+
 def _pomaster_write_gate_hook_main():
     """PreToolUse on Edit|Write|MultiEdit: deny source writes when the active
     frontend task's planner gate has not passed.
@@ -1898,6 +1991,21 @@ def _pomaster_write_gate_hook_main():
         if not p.is_absolute():
             p = (_Path(cwd) / p)
         p = p.resolve()
+
+        # --- existing-truth NO-OP gate (PR-3) ----------------------------------
+        # Runs BEFORE the outputs early-allow so an effective SATISFIED report
+        # (Mutation Permit=NONE) wins over the allowlist and denies outputs/**
+        # writes. Fails open (allow) on any unexpected condition; non-outputs
+        # paths fall straight through to the existing logic below (byte-for-
+        # byte unchanged behavior when no report exists).
+        _f6_reason = _pomaster_existing_truth_gate(cwd, p, input_data)
+        if _f6_reason:
+            print(_json.dumps({"hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": "deny",
+                "permissionDecisionReason": _f6_reason,
+            }}, ensure_ascii=False))
+            _sys.exit(0)
 
         # --- path allowlist: only real source code is gated -------------------
         norm = p.as_posix().lower()

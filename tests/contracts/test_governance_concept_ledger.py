@@ -1,8 +1,9 @@
 """Contract tests for the governance concept ledger (PRD §1.7).
 
 Pins the budget ceiling, the 32-entry accounting, the required fields, and the
-PR-1/PR-2 delivery statuses (five states + L0-L4 + Authority Map +
-stack-baseline + assumptions/revisit_triggers schema fields delivered).
+PR-1/PR-2/PR-3 delivery statuses (five states + L0-L4 + Authority Map +
+stack-baseline + assumptions/revisit_triggers schema fields + NO-OP receipt
+persistence + existing-truth report + Mutation Permit delivered).
 """
 from __future__ import annotations
 
@@ -38,21 +39,37 @@ class GovernanceConceptLedgerContractTests(unittest.TestCase):
             self.assertIn(concept["status"], {"planned", "delivered"}, concept["name"])
             self.assertGreaterEqual(int(concept["count"]), 1, concept["name"])
 
-    def test_delivered_set_matches_pr1_and_pr2(self) -> None:
+    def test_delivered_set_matches_pr1_pr2_and_pr3(self) -> None:
         """PR-1 delivers 五态 + L0-L4; PR-2 additionally delivers Authority Map,
         stack-baseline and the assumptions/revisit_triggers schema fields
-        (their ACR consumption stays planned in PR-6)."""
+        (their ACR consumption stays planned in PR-6); PR-3 additionally
+        delivers NO-OP (persisted receipt), the existing-truth report and
+        Mutation Permit (Deviation/Code Permit stay planned in PR-6/PR-7b)."""
         by_name = {concept["name"]: concept for concept in self.ledger["concepts"]}
         delivered = [name for name, concept in by_name.items() if concept["status"] == "delivered"]
-        self.assertEqual(5, len(delivered), delivered)
+        self.assertEqual(8, len(delivered), delivered)
         self.assertTrue(any("五态判定词汇" in name for name in delivered))
         self.assertTrue(any("L0-L4" in name for name in delivered))
         self.assertTrue(any("Authority Map" == name for name in delivered))
         self.assertTrue(any("stack-baseline" == name for name in delivered))
         self.assertTrue(any("assumptions/revisit_triggers" in name for name in delivered))
+        self.assertTrue(any("NO-OP" in name for name in delivered))
+        self.assertTrue(any("existing-truth-report" in name for name in delivered))
+        self.assertTrue(any("Mutation Permit" in name for name in delivered))
         for name, concept in by_name.items():
             if concept["status"] != "delivered":
                 self.assertEqual("planned", concept["status"], name)
+
+    def test_permit_family_accounting_survives_the_pr3_split(self) -> None:
+        """PR-3 splits the Permit family entry (Mutation delivered, Deviation/
+        Code planned) without changing the 32-entry budget accounting."""
+        by_name = {concept["name"]: concept for concept in self.ledger["concepts"]}
+        mutation = next(name for name in by_name if name.startswith("Mutation Permit"))
+        rest = next(name for name in by_name if name.startswith("Deviation Permit"))
+        self.assertEqual(1, by_name[mutation]["count"])
+        self.assertEqual(2, by_name[rest]["count"])
+        self.assertEqual("delivered", by_name[mutation]["status"])
+        self.assertEqual("planned", by_name[rest]["status"])
 
     def test_two_pr_review_rule_present(self) -> None:
         rule = str(self.ledger["rule"])

@@ -227,6 +227,24 @@ python pomaster/scripts/publish_skill.py --destination .claude/skills/pomaster
 
 Always run dry-run first; the publisher retries WinError 5/32/33 automatically.
 
+## Judge the existing truth before writing governance docs (NO-OP is success)
+
+Before any document write or development authorization, judge whether the EXISTING governance facts still hold and suffice for THIS task (Existing Truth Gate, PR-3 / PRD chapter 5). SATISFIED is a first-class success result (NO-OP): development proceeds, governance-document mutation is denied, and the persisted report is the durable receipt — across sessions one can tell "judged and sufficient" from "never judged".
+
+- Report: `outputs/frontend/10_planned/existing-truth/<task-id>.yaml` (factsource F6; schema `references/schemas/existing-truth-report.schema.json`). Every judgment carries `{judgment_id, subject, verdict, source: machine|ai, evidence[], ack}`; the verdict vocabulary is NOT redefined here — it is read from `pomaster/references/decision-vocabulary.yaml` (F1) and a drift fails closed.
+- Machine checks (source=machine, deterministic, localized reads only — never a repo scan): page-readiness five-state mapping (any dim false → GAP; null → UNCERTAIN; all true + READY → SATISFIED), gap-checklist `not_filled` items (→ GAP), and stack-baseline `revisit_triggers` matching against the requirement text (a hit → EVOLUTION_REQUIRED *candidate* with ACR routing text, S8; a trigger that cannot be matched leaves an ai UNCERTAIN slot with `todo_confirm` — the AI must not invent semantics, S6).
+- Mutation Permit (F7) is EMBEDDED in the report as a projection (never an independent file): type auto-derived from the aggregate (SATISFIED→NONE / GAP→LIMITED with `scope.allowed` = the gap objects / CONFLICT→CORRECTION / EVOLUTION_REQUIRED→EVOLUTION / UNCERTAIN→NONE). Aggregate precedence is pinned: CONFLICT > EVOLUTION_REQUIRED > UNCERTAIN > GAP > SATISFIED (empty → UNCERTAIN, never fabrication).
+- Tiered ack (decision D6): machine judgments are auto-effective; ai judgments start `pending` and need the lane owner's `--ack` before the report is `effective`. A pending ack is legal (does not fail `--check`) but a not-effective SATISFIED never activates the hook's NO-OP denial (S6 mirror protection). `--check` fails closed on missing evidence, evidence citing files that do not exist, verdicts outside the vocabulary, aggregate/permit inconsistencies, and ack-rule violations; it also reports `pending_acks` as the auditable view (drift-register integration is deferred — the verification lane's drift producer has no natural pre-development slot).
+- Write gate: when the ACTIVE task's report is effective with `permit.type=NONE` + `overall_verdict=SATISFIED`, the `frontend-write-gate.py` hook denies `outputs/**` writes (anti drive-by governance, S5); with `LIMITED`, it denies outputs writes outside `permit.scope.allowed`. Missing/unparseable report → allow (fail-open preserved).
+
+```text
+python <component>/scripts/evaluate_existing_truth.py --project-root . --task <task-id> --evaluate [--requirement "<需求 delta 文本|文件路径>"] [--pages PAGE.A,PAGE.B] [--lane frontend]
+python <component>/scripts/evaluate_existing_truth.py --project-root . --task <task-id> --check
+python <component>/scripts/evaluate_existing_truth.py --project-root . --task <task-id> --ack <judgment-id> --by <ack 人/lane>
+```
+
+Re-running `--evaluate` is merge-preserving: ai judgments, acks and the `ack_policy` header are human content and survive; machine judgments refresh with the facts. This gate feeds (does not replace) the P0-P2 planning gates — its inputs are the existing factsources, its output feeds the P2 authorization decision (PR-4 wires it into the six-gate pipeline).
+
 ## Keep the Anatomy descriptive, not normative
 
 Include product purpose, actors, operations, pages, states, permissions, recovery, actual data/state flow, backend use, exact project-relative files and stable symbols, API/schema coordinates, tests, runtime/build entry points, bidirectional impact, drift, and verification.
