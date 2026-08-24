@@ -51,7 +51,8 @@ pomaster/
 │  ├─ pomaster_transaction.py
 │  ├─ router.py
 │  ├─ validate_decision_vocabulary.py
-│  └─ validate_rule_tiers.py
+│  ├─ validate_rule_tiers.py
+│  └─ maintain_decision.py
 ├─ tests/
 │  ├─ contracts/
 │  ├─ integration/

@@ -130,5 +130,5 @@ concepts:
   - name: maintain-decision 投影（七种决策分类的事件投影）
     count: 1
     introduced_by_pr: PR-5
-    status: planned
-    carrier: event payload 投影非平行事实源；五态 + BLOCKED 并入 CONFLICT 语境不再造第七词
+    status: delivered
+    carrier: scripts/maintain_decision.py（plan 阶段只读决策 lane：F6 effective 采纳 verdict + stack-baseline revisit_triggers 命中→EVOLUTION_REQUIRED 走 ACR；词汇五态+BLOCKED 全部读自 F1，CORRECTION_REQUIRED 并入 CONFLICT 语境不再造第七词；admission 与五态正交互存）+ 决策段随不可变 root event 载荷 + 事务终结投影 outputs/audit/maintain-decision.yaml（event_id 溯源、可从事件链重放重生成、写入失败仅 warning 不阻断）；commit() 事务语义零改动（tests/contracts/test_maintain_transaction_contract.py 基线锁定）

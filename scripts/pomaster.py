@@ -117,6 +117,17 @@ from aggregate_maintenance_receipts import (  # noqa: E402
     FIXED_COMPONENT_IDS,
     aggregate as aggregate_maintenance_receipts,
 )
+from maintain_decision import (  # noqa: E402
+    DECISION_DOCUMENT_TYPE,
+    DECISION_PHASE,
+    DECISION_PROJECTION_PATH,
+    DecisionLaneError,
+    build_decision_projection,
+    decision_section_for_event,
+    plan_maintenance_decision,
+    verify_decision_projection,
+    write_decision_projection,
+)
 from compile_indexes import (  # noqa: E402
     IndexCompiler,
     IndexError as CompileIndexError,
@@ -1358,6 +1369,7 @@ def _root_event_envelope(
     maintained_at: str,
     previous_event_id: str | None,
     components: list[dict[str, str]],
+    decision: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     components = sorted(components, key=lambda item: item["component_id"])
     body: dict[str, Any] = {
@@ -1380,6 +1392,12 @@ def _root_event_envelope(
             "components": components,
         })),
     }
+    if decision is not None:
+        # PR-5 plan-phase decision lane (PRD ch.10 / F14): a derived decision
+        # section rides the immutable root event; the projection under
+        # outputs/audit/ is regenerated from it, never maintained in parallel.
+        # Legacy runs (no derivable decision) keep the exact pre-PR-5 shape.
+        body["decision"] = decision
     body["event_id"] = event_id(body)
     return body
 
@@ -1792,6 +1810,48 @@ def _plan_root_maintenance_event(
                 if previous_path.is_file()
                 else None
             )
+    # PR-5 plan-phase decision lane (read-only): derive the seven-category
+    # decision section (five states from F1 + BLOCKED) from the F6 report
+    # (adopted verbatim when effective) and/or deterministic stack-baseline
+    # revisit_triggers (PR-3 _trigger_matches reuse). This writes nothing and
+    # never alters any existing classification or admission logic; a failure
+    # degrades to an honest verdict_source=none section instead of blocking
+    # maintenance.
+    component_admissions = {
+        component_id: str(plan["component_event"].get("event_type"))
+        for component_id, plan in sorted(component_plans.items())
+        if isinstance(plan.get("component_event"), dict)
+        and isinstance(plan["component_event"].get("event_type"), str)
+    }
+    try:
+        decision_plan = plan_maintenance_decision(
+            root,
+            task_id=args.task_id,
+            review_range=args.review_range,
+            explicit_requirement=(
+                args.reason if getattr(args, "reason_explicit", False) else None
+            ),
+            component_admissions=component_admissions,
+        )
+    except (DecisionLaneError, OSError, UnicodeError, ValueError) as exc:
+        decision_plan = {
+            "schema_version": 1,
+            "document_type": DECISION_DOCUMENT_TYPE,
+            "task_id": args.task_id,
+            "review_range": args.review_range,
+            "phase": DECISION_PHASE,
+            "vocabulary": [],
+            "verdict": None,
+            "verdict_source": "none",
+            "development": None,
+            "evidence": [],
+            "admission": dict(sorted(component_admissions.items())),
+            "permit": None,
+            "routing": [],
+            "unresolved": [],
+            "notes": [f"decision lane degraded (read-only, non-blocking): {exc}"],
+        }
+
     if (
         existing_root_event
         and existing_root_event.get("task_id") == args.task_id
@@ -1807,7 +1867,25 @@ def _plan_root_maintenance_event(
         root_event_path = f"{ROOT_EVENT_ROOT}/{root_event['event_id']}.yaml"
         root_event_payload = canonical(root_event)
         root_event_created = False
+        # An intent-stable replay reuses the immutable event VERBATIM: the
+        # projection (F14) derives from the event's own decision section, so a
+        # replayed event_id keeps an idempotent, non-drifting projection. The
+        # freshly computed section stays plan metadata only.
+        event_decision = (
+            root_event.get("decision")
+            if isinstance(root_event.get("decision"), dict)
+            else None
+        )
+        if (
+            event_decision is None
+            and decision_section_for_event(decision_plan) is not None
+        ):
+            decision_plan["notes"].append(
+                "reused immutable event predates the decision lane; embedding "
+                "requires a new maintenance intent (append-only)"
+            )
     else:
+        event_decision = decision_section_for_event(decision_plan)
         root_event = _root_event_envelope(
             task_id=args.task_id,
             review_range=args.review_range,
@@ -1818,11 +1896,24 @@ def _plan_root_maintenance_event(
                 previous_root_event_id if isinstance(previous_root_event_id, str) else None
             ),
             components=component_refs,
+            decision=event_decision,
         )
         root_event_path, root_event_payload, root_event_created = ensure_immutable_event(
             root, event_root=ROOT_EVENT_ROOT, event=root_event
         )
         payloads[root_event_path] = root_event_payload
+
+    decision_report: dict[str, Any] = {
+        **decision_plan,
+        "embedded_in_event": event_decision is not None,
+        "event_verdict": (
+            event_decision.get("verdict") if isinstance(event_decision, dict) else None
+        ),
+        "source_event_id": root_event["event_id"],
+        "projection_path": DECISION_PROJECTION_PATH,
+        "projection_written": None,
+        "projection_warning": None,
+    }
 
     root_current_state: dict[str, Any] = {
         "schema_version": 1,
@@ -1845,6 +1936,7 @@ def _plan_root_maintenance_event(
         "root_event": root_event,
         "root_event_created": root_event_created,
         "root_current_state": root_current_state,
+        "maintenance_decision": decision_report,
         "read_set_sha256": dict(sorted(root_read_set.items())),
     }
 
@@ -2449,6 +2541,42 @@ def _plan(args: argparse.Namespace) -> tuple[dict[str, bytes], dict[str, Any]]:
     return payloads, metadata
 
 
+def _finalize_decision_projection(
+    root: Path, metadata: dict[str, Any], *, confirm: bool
+) -> None:
+    """Write the F14 decision projection at transaction finalization (PR-5).
+
+    Called AFTER ``commit()`` on confirmed runs whose root event carries a
+    decision section. The projection is a derived artifact replayable from the
+    immutable event chain, so any failure is recorded as a warning on the
+    ``maintenance_decision`` report and never blocks the committed transaction.
+    """
+
+    decision_report = metadata.get("maintenance_decision")
+    if not (
+        confirm
+        and isinstance(decision_report, dict)
+        and decision_report.get("embedded_in_event")
+    ):
+        return
+    try:
+        projection = build_decision_projection(metadata["root_event"])
+        write_result = write_decision_projection(root, projection)
+        decision_report["projection_written"] = bool(write_result.get("written"))
+        consistency = verify_decision_projection(root)
+        if not consistency.get("ok"):
+            decision_report["projection_warning"] = (
+                "decision projection failed its consistency check: "
+                + "; ".join(consistency.get("errors", []))
+            )
+    except Exception as exc:  # noqa: BLE001 - derived artifact, never blocking
+        decision_report["projection_written"] = False
+        decision_report["projection_warning"] = (
+            f"decision projection write failed (transaction unaffected, "
+            f"projection is regenerable): {exc}"
+        )
+
+
 def main(argv: list[str] | None = None) -> int:
     _configure_utf8_console()
     parser = argparse.ArgumentParser(description=__doc__)
@@ -2556,6 +2684,7 @@ def main(argv: list[str] | None = None) -> int:
     ):
         parser.error(f"{args.command} requires explicit --actor and --reason")
     args.actor = (args.actor or f"trellis-task:{args.task_id}").strip()
+    args.reason_explicit = bool((args.reason or "").strip())
     args.reason = (args.reason or "maintain current verified delivery facts").strip()
     try:
         root = args.project_root.resolve()
@@ -2770,6 +2899,11 @@ def main(argv: list[str] | None = None) -> int:
                 "changed_outputs": changed,
             }
         )
+        # F14 decision projection (PRD ch.10): written at transaction
+        # finalization, AFTER commit() - the projection is a derived artifact
+        # replayable from the immutable event chain, so a write failure must
+        # never block or invalidate the committed transaction (warning only).
+        _finalize_decision_projection(root, metadata, confirm=args.confirm)
         print(json.dumps({
             "ok": True,
             "dry_run": not args.confirm,

@@ -20,11 +20,21 @@ SCRIPT_ROOT = (
 )
 CONTRACT_PATH = SCRIPT_ROOT / "backend_guide_contract.py"
 sys.path.insert(0, os.fspath(SCRIPT_ROOT))
-SPEC = importlib.util.spec_from_file_location("backend_guide_contract", CONTRACT_PATH)
-assert SPEC and SPEC.loader
-GUIDES = importlib.util.module_from_spec(SPEC)
-sys.modules[SPEC.name] = GUIDES
-SPEC.loader.exec_module(GUIDES)
+# Reuse a cached instance instead of clobbering sys.modules: earlier-collected
+# modules (e.g. tests/contracts/* executing scripts/pomaster.py) may already
+# have imported backend_guide_contract, and manage_backend_lifecycle binds its
+# GuideContractError at first import. Unconditionally re-executing the spec
+# here used to create a second class identity and broke
+# test_backend_lifecycle's assertRaises identity checks (PR-5 contract-baseline
+# fallout fix - test infra only, no production change).
+if "backend_guide_contract" in sys.modules:
+    GUIDES = sys.modules["backend_guide_contract"]
+else:
+    SPEC = importlib.util.spec_from_file_location("backend_guide_contract", CONTRACT_PATH)
+    assert SPEC and SPEC.loader
+    GUIDES = importlib.util.module_from_spec(SPEC)
+    sys.modules[SPEC.name] = GUIDES
+    SPEC.loader.exec_module(GUIDES)
 
 
 class BackendGuideTests(unittest.TestCase):

@@ -165,6 +165,24 @@ authority changes require explicit `rebind`, and untrusted legacy state requires
 explicit `takeover`. Neither action waives evidence, generated-body, event
 collision, output-ownership, or transaction CAS gates.
 
+The plan phase also emits a read-only `maintenance_decision` section
+(`scripts/maintain_decision.py`): a seven-category decision (the five states of
+`references/decision-vocabulary.yaml` plus `BLOCKED`, CORRECTION_REQUIRED merged
+into the CONFLICT context - the vocabulary is read from F1, never hardcoded).
+When an effective existing-truth report (F6,
+`outputs/frontend/10_planned/existing-truth/<task-id>.yaml`) exists its
+`overall_verdict` is adopted verbatim and its Mutation Permit type rides along;
+otherwise deterministic stack-baseline `revisit_triggers` matching (PR-3
+`_trigger_matches`, imported not copied) may yield `EVOLUTION_REQUIRED` routed
+to the ACR. The admission classes stay orthogonal to the five states and are
+carried beside them, never merged. A derivable decision section rides the
+immutable root event and is projected at transaction finalization into
+`outputs/audit/maintain-decision.yaml` (F14) - a faithful projection of the
+event payload traced by `event_id`, regenerated from the event chain, never
+maintained in parallel; its write failure is a warning and never blocks the
+committed transaction. Projects without F6 or stack-baseline keep the exact
+pre-existing event shape and write no projection.
+
 Frontend root maintenance runs the component's real scan → evidence reconcile
 → UI-content truth → lifecycle → backend handoff → Anatomy pipeline in one
 transaction overlay. Use `--frontend-verification-evidence` when implementation

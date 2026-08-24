@@ -17,7 +17,7 @@
     "what-documenter-should-do"
   ],
   "structure": {
-    "canonical_tree_sha256": "3efe123f9ac14736e4ec5814e0f64acaa589e7832be894bd656ceebb8652390d",
+    "canonical_tree_sha256": "5964495e0703c804357d976efe0d73c1b4dd3d3b866d86992ed9df94668e6e11",
     "controlled_children": [
       {
         "path": ".",
@@ -155,7 +155,8 @@
           "pomaster_transaction.py",
           "router.py",
           "validate_decision_vocabulary.py",
-          "validate_rule_tiers.py"
+          "validate_rule_tiers.py",
+          "maintain_decision.py"
         ],
         "required": [
           "verify_directory_lock.py",
@@ -174,7 +175,8 @@
           "pomaster_transaction.py",
           "router.py",
           "validate_decision_vocabulary.py",
-          "validate_rule_tiers.py"
+          "validate_rule_tiers.py",
+          "maintain_decision.py"
         ]
       },
       {
