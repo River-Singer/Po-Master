@@ -17,7 +17,7 @@
     "what-documenter-should-do"
   ],
   "structure": {
-    "canonical_tree_sha256": "672f1a595300d0f7c7bbc322db6d1e6c542bffd887da1dd4ae4e1a7178b539d3",
+    "canonical_tree_sha256": "b22cdb277c6b57770cb6968383084ca3221d5a253268fefaab9b00e104f1bc77",
     "controlled_children": [
       {
         "path": ".",
@@ -642,6 +642,7 @@
           "output_path_policy.py",
           "react_content_adapter.py",
           "reconcile_frontend_verification.py",
+          "reconcile_prototype_denominators.py",
           "render_frontend_anatomy.py",
           "scan_ai_coding_violations.py",
           "scan_css_violations.py",
@@ -702,6 +703,7 @@
           "output_path_policy.py",
           "react_content_adapter.py",
           "reconcile_frontend_verification.py",
+          "reconcile_prototype_denominators.py",
           "render_frontend_anatomy.py",
           "scan_ai_coding_violations.py",
           "scan_css_violations.py",

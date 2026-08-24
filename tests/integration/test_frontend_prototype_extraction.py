@@ -40,7 +40,12 @@ MISSED_ASPECTS = (
     "keyboard_behavior",
     "api_contract",
     "audit",
+    # PR-8a (S10/S11): hidden_surfaces / in_page_forms / in_page_tables.
+    "hidden_surfaces",
+    "in_page_forms",
+    "in_page_tables",
 )
+LEGACY_MISSED_ASPECTS = MISSED_ASPECTS[:11]
 
 
 def _load_module(name: str, path: Path):
@@ -270,6 +275,27 @@ class PrototypeExtractionGateTests(unittest.TestCase):
         self.assertEqual([], report["errors"])
         self.assertEqual("copy", report["style_adoption"])
 
+    def test_complete_pair_without_local_html_keeps_reconciliation_silent(self) -> None:
+        """PR-8a backward compat (PRD 12.3): prototype_ref points at no local
+        HTML file, so the reconciliation sub-report key is OMITTED entirely -
+        the report's key set (hence stdout) is byte-identical to the pre-8a
+        gate, with zero added errors."""
+        fixture = self.fixture()
+        fixture.write_ux_content()
+        fixture.write_visual()
+        report = self.check(fixture)
+        self.assertEqual([], report["errors"])
+        self.assertNotIn("denominator_reconciliation", report)
+        # Exact pre-8a key set ("ok" is added by main(), not by the check).
+        self.assertEqual(
+            {
+                "applicable", "baseline_source", "ux_content_path", "visual_path",
+                "errors", "warnings", "ux_content_exists", "visual_exists",
+                "screen_blueprint_pages", "prototype_ref", "style_adoption",
+            },
+            set(report),
+        )
+
     # --- the no-lost-UX-content guarantee ---------------------------------
 
     def test_unaddressed_missed_aspect_blocks(self) -> None:
@@ -301,6 +327,92 @@ class PrototypeExtractionGateTests(unittest.TestCase):
         fixture.write_visual()
         report = self.check(fixture)
         self.assertTrue(any("缺少必查项: audit" in e for e in report["errors"]))
+
+    # --- PR-8a: the three new extraction-completeness aspects (S10/S11) -----
+
+    def test_new_aspect_unaddressed_blocks(self) -> None:
+        fixture = self.fixture()
+        document = fixture.write_ux_content()
+        next(
+            item for item in document["pages"][0]["missed_aspects_checklist"]
+            if item["aspect"] == "hidden_surfaces"
+        )["addressed"] = False
+        _write(fixture.planned / "prototype-ux-content-spec.yaml", document)
+        fixture.write_visual()
+        report = self.check(fixture)
+        self.assertTrue(any("未闭环原型缺失项: hidden_surfaces" in e for e in report["errors"]))
+
+    def test_dropped_new_aspect_blocks(self) -> None:
+        """A legacy 11-aspect file now fails the 14-aspect gate until backfilled."""
+        fixture = self.fixture()
+        document = fixture.write_ux_content()
+        document["pages"][0]["missed_aspects_checklist"] = [
+            item for item in document["pages"][0]["missed_aspects_checklist"]
+            if item["aspect"] in LEGACY_MISSED_ASPECTS
+        ]
+        _write(fixture.planned / "prototype-ux-content-spec.yaml", document)
+        fixture.write_visual()
+        report = self.check(fixture)
+        joined = " ".join(report["errors"])
+        self.assertIn("缺少必查项: hidden_surfaces", joined)
+        self.assertIn("缺少必查项: in_page_forms", joined)
+        self.assertIn("缺少必查项: in_page_tables", joined)
+
+    # --- PR-8a Surface 一等化: page-level surface registrations -------------
+
+    def test_dangling_page_surface_blocks(self) -> None:
+        """surface_type 非 page 而无 entry_trigger = 悬空交互面，fail-closed."""
+        fixture = self.fixture()
+        document = fixture.write_ux_content()
+        document["pages"][0]["surfaces"] = [
+            {"id": "SURFACE.ORDER_DETAIL.ADJUST", "surface_type": "modal", "description": "调差弹窗"},
+        ]
+        _write(fixture.planned / "prototype-ux-content-spec.yaml", document)
+        fixture.write_visual()
+        report = self.check(fixture)
+        self.assertTrue(any("缺少 entry_trigger" in e for e in report["errors"]))
+        self.assertTrue(any("悬空" in e for e in report["errors"]))
+
+    def test_invalid_page_surface_type_blocks(self) -> None:
+        fixture = self.fixture()
+        document = fixture.write_ux_content()
+        document["pages"][0]["surfaces"] = [
+            {"id": "SURFACE.X", "surface_type": "popup", "entry_trigger": "打开"},
+        ]
+        _write(fixture.planned / "prototype-ux-content-spec.yaml", document)
+        fixture.write_visual()
+        report = self.check(fixture)
+        self.assertTrue(any("surface_type" in e and "非法" in e for e in report["errors"]))
+
+    def test_duplicate_page_surface_ids_block(self) -> None:
+        fixture = self.fixture()
+        document = fixture.write_ux_content()
+        document["pages"][0]["surfaces"] = [
+            {"id": "SURFACE.ORDER_DETAIL.ADJUST", "surface_type": "modal",
+             "entry_trigger": "action=ADJUST 打开"},
+            {"id": "SURFACE.ORDER_DETAIL.ADJUST", "surface_type": "drawer",
+             "entry_trigger": "action=ADJUST 打开"},
+        ]
+        _write(fixture.planned / "prototype-ux-content-spec.yaml", document)
+        fixture.write_visual()
+        report = self.check(fixture)
+        self.assertTrue(any("surfaces id 重复" in e for e in report["errors"]))
+
+    def test_registered_page_surfaces_pass(self) -> None:
+        fixture = self.fixture()
+        document = fixture.write_ux_content()
+        document["pages"][0]["surfaces"] = [
+            {"id": "SURFACE.ORDER_DETAIL.ADJUST", "surface_type": "modal",
+             "entry_trigger": "PAGE.ORDER_DETAIL 的 action=ADJUST 打开",
+             "description": "订单调差弹窗"},
+            {"id": "SURFACE.ORDER_DETAIL.FILTER", "surface_type": "drawer",
+             "entry_trigger": "PAGE.ORDER_DETAIL 的 action=FILTER 打开",
+             "description": "筛选侧滑"},
+        ]
+        _write(fixture.planned / "prototype-ux-content-spec.yaml", document)
+        fixture.write_visual()
+        report = self.check(fixture)
+        self.assertEqual([], report["errors"])
 
     # --- three-layer substance --------------------------------------------
 
@@ -471,6 +583,9 @@ class PrototypeExtractionGateTests(unittest.TestCase):
         # does not pretend the prototype's omissions have been resolved.
         self.assertEqual(len(MISSED_ASPECTS), len(page["missed_aspects_checklist"]))
         self.assertTrue(all(not i["addressed"] for i in page["missed_aspects_checklist"]))
+        # PR-8a: every scaffolded page carries an empty surfaces skeleton so
+        # in-page interactive surfaces have a registration slot.
+        self.assertEqual([], page["surfaces"])
         # style_adoption is left undecided: a human must choose it.
         visual = documents["outputs/frontend/10_planned/prototype-visual-spec.yaml"]
         self.assertTrue(visual["style_adoption"].startswith("TODO"))
@@ -512,6 +627,54 @@ class PrototypeExtractionGateTests(unittest.TestCase):
         self.assertEqual("READY", completed["pages"][0]["status"])
         # The absent sibling is created by the same run.
         self.assertTrue((fixture.planned / "prototype-visual-spec.yaml").is_file())
+
+    def test_scaffold_backfills_legacy_eleven_aspect_file(self) -> None:
+        """PR-8a merge-preserving re-run: a legacy 11-aspect extraction gains
+        exactly the three new unaddressed aspects; every human field survives."""
+        fixture = self.fixture()
+        document = fixture.write_ux_content()
+        document["pages"][0]["missed_aspects_checklist"] = [
+            item for item in document["pages"][0]["missed_aspects_checklist"]
+            if item["aspect"] in LEGACY_MISSED_ASPECTS
+        ]
+        _write(fixture.planned / "prototype-ux-content-spec.yaml", document)
+        target = fixture.planned / "prototype-ux-content-spec.yaml"
+
+        exit_code = self.module.main([
+            "--project-root", str(fixture.root), "--scaffold", "--confirm",
+        ])
+        self.assertEqual(0, exit_code)
+        backfilled = json.loads(target.read_text(encoding="utf-8"))
+        checklist = backfilled["pages"][0]["missed_aspects_checklist"]
+        self.assertEqual(14, len(checklist))
+        appended = [item for item in checklist if item["aspect"] not in LEGACY_MISSED_ASPECTS]
+        self.assertEqual(
+            {"hidden_surfaces", "in_page_forms", "in_page_tables"},
+            {item["aspect"] for item in appended},
+        )
+        self.assertTrue(all(item["addressed"] is False for item in appended))
+        # Human content is untouched: legacy resolutions, scope elements, refs.
+        legacy_items = [item for item in checklist if item["aspect"] in LEGACY_MISSED_ASPECTS]
+        self.assertTrue(all(item["addressed"] is True for item in legacy_items))
+        self.assertEqual(
+            document["pages"][0]["scope_extraction"]["content_elements"],
+            backfilled["pages"][0]["scope_extraction"]["content_elements"],
+        )
+        self.assertEqual(
+            document["pages"][0]["screen_blueprint_ref"],
+            backfilled["pages"][0]["screen_blueprint_ref"],
+        )
+        # A second re-run changes nothing (byte-identical idempotence).
+        after_first = target.read_bytes()
+        self.assertEqual(0, self.module.main([
+            "--project-root", str(fixture.root), "--scaffold", "--confirm",
+        ]))
+        self.assertEqual(after_first, target.read_bytes())
+        # The backfilled aspects now fail the 14-aspect gate until a human
+        # closes them - the scaffold never pretends they were resolved.
+        fixture.write_visual()
+        report = self.check(fixture)
+        self.assertTrue(any("未闭环原型缺失项: hidden_surfaces" in e for e in report["errors"]))
 
 
 class PrototypeExtractionValidatorWiringTests(unittest.TestCase):

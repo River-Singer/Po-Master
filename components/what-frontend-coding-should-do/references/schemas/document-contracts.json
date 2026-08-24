@@ -1293,6 +1293,13 @@
           "evidence",
           "approved",
           "deprecated"
+        ],
+        "surfaces[].surface_type": [
+          "modal",
+          "drawer",
+          "in-page-view",
+          "swipe-panel",
+          "page"
         ]
       }
     },
@@ -1526,6 +1533,18 @@
         "pages[].status": [
           "DRAFT",
           "READY"
+        ],
+        "pages[].surfaces[].surface_type": [
+          "modal",
+          "drawer",
+          "in-page-view",
+          "swipe-panel",
+          "page"
+        ],
+        "pages[].denominator_exceptions[].feature_type": [
+          "surface",
+          "form_field",
+          "table"
         ]
       }
     },

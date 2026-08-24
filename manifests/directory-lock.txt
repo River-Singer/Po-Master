@@ -168,7 +168,8 @@ pomaster/
    │  │  └─ schemas/
    │  │     └─ existing-truth-report.schema.json
    │  └─ scripts/
-   │     └─ evaluate_existing_truth.py
+   │     ├─ evaluate_existing_truth.py
+   │     └─ reconcile_prototype_denominators.py
    ├─ what-architect-should-do/
    │  ├─ SKILL.md
    │  ├─ references/

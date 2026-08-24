@@ -1,9 +1,10 @@
 """Contract tests for the governance concept ledger (PRD §1.7).
 
 Pins the budget ceiling, the 32-entry accounting, the required fields, and the
-PR-1/PR-2/PR-3 delivery statuses (five states + L0-L4 + Authority Map +
+PR-1/PR-2/PR-3/PR-8a delivery statuses (five states + L0-L4 + Authority Map +
 stack-baseline + assumptions/revisit_triggers schema fields + NO-OP receipt
-persistence + existing-truth report + Mutation Permit delivered).
+persistence + existing-truth report + Mutation Permit + Surface 类型 + 分母对账
+delivered).
 """
 from __future__ import annotations
 
@@ -39,15 +40,17 @@ class GovernanceConceptLedgerContractTests(unittest.TestCase):
             self.assertIn(concept["status"], {"planned", "delivered"}, concept["name"])
             self.assertGreaterEqual(int(concept["count"]), 1, concept["name"])
 
-    def test_delivered_set_matches_pr1_pr2_and_pr3(self) -> None:
+    def test_delivered_set_matches_pr1_pr2_pr3_and_pr8a(self) -> None:
         """PR-1 delivers 五态 + L0-L4; PR-2 additionally delivers Authority Map,
         stack-baseline and the assumptions/revisit_triggers schema fields
         (their ACR consumption stays planned in PR-6); PR-3 additionally
         delivers NO-OP (persisted receipt), the existing-truth report and
-        Mutation Permit (Deviation/Code Permit stay planned in PR-6/PR-7b)."""
+        Mutation Permit (Deviation/Code Permit stay planned in PR-6/PR-7b);
+        PR-8a additionally delivers Surface 类型 and 分母对账 (both already
+        budgeted; delivered count 8 -> 10)."""
         by_name = {concept["name"]: concept for concept in self.ledger["concepts"]}
         delivered = [name for name, concept in by_name.items() if concept["status"] == "delivered"]
-        self.assertEqual(8, len(delivered), delivered)
+        self.assertEqual(10, len(delivered), delivered)
         self.assertTrue(any("五态判定词汇" in name for name in delivered))
         self.assertTrue(any("L0-L4" in name for name in delivered))
         self.assertTrue(any("Authority Map" == name for name in delivered))
@@ -56,6 +59,8 @@ class GovernanceConceptLedgerContractTests(unittest.TestCase):
         self.assertTrue(any("NO-OP" in name for name in delivered))
         self.assertTrue(any("existing-truth-report" in name for name in delivered))
         self.assertTrue(any("Mutation Permit" in name for name in delivered))
+        self.assertTrue(any("Surface 类型" in name for name in delivered))
+        self.assertTrue(any("分母对账" in name for name in delivered))
         for name, concept in by_name.items():
             if concept["status"] != "delivered":
                 self.assertEqual("planned", concept["status"], name)

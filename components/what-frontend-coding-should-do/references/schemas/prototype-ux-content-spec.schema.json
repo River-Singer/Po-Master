@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://pomaster.local/schemas/prototype-ux-content-spec.schema.json",
   "title": "PoMaster Frontend Prototype UX Content Spec",
-  "description": "Machine-readable factsource recording what was extracted from a prototype for the UX Scope / Structure / Skeleton layers (Jesse James Garrett's Elements of User Experience layers 2-4). Lives at outputs/frontend/10_planned/prototype-ux-content-spec.yaml (JSON-formatted YAML, like the other 10_planned artifacts). This is one of the TWO prototype extraction outputs; the other is prototype-visual-spec.yaml (Surface layer). Splitting them lets a project freely decide whether to adopt the prototype's visual styling (style_adoption in prototype-visual-spec) WITHOUT ever losing the prototype's UX content. Strategy layer (layer 1) is NOT governed here: it is BP product truth (outputs/bp/**). This spec does NOT duplicate 08_uiux-functional-spec.yaml or screen-blueprints/<page-id>.yaml; it records the prototype extraction itself, the missed-aspects closure, and the alignment references into those artifacts. The gate is conditional: it activates only when style-ownership-registry.yaml declares design_baseline.baseline_source == 'prototype-derived'. Per outputs/archive/discussions/log-20260731.md section 4, a prototype MUST NOT be coded directly; it MUST be compiled into a Screen Blueprint first, and the aspects a prototype typically fails to express MUST be explicitly closed.",
+  "description": "Machine-readable factsource recording what was extracted from a prototype for the UX Scope / Structure / Skeleton layers (Jesse James Garrett's Elements of User Experience layers 2-4). Lives at outputs/frontend/10_planned/prototype-ux-content-spec.yaml (JSON-formatted YAML, like the other 10_planned artifacts). This is one of the TWO prototype extraction outputs; the other is prototype-visual-spec.yaml (Surface layer). Splitting them lets a project freely decide whether to adopt the prototype's visual styling (style_adoption in prototype-visual-spec) WITHOUT ever losing the prototype's UX content. Strategy layer (layer 1) is NOT governed here: it is BP product truth (outputs/bp/**). This spec does NOT duplicate 08_uiux-functional-spec.yaml or screen-blueprints/<page-id>.yaml; it records the prototype extraction itself, the missed-aspects closure, and the alignment references into those artifacts. The gate is conditional: it activates only when style-ownership-registry.yaml declares design_baseline.baseline_source == 'prototype-derived'. Per outputs/archive/discussions/log-20260731.md section 4, a prototype MUST NOT be coded directly; it MUST be compiled into a Screen Blueprint first, and the aspects a prototype typically fails to express MUST be explicitly closed. PR-8a (08-23 PRD chapter 4, scenarios S10/S11): the checklist grows to FOURTEEN aspects (hidden_surfaces / in_page_forms / in_page_tables added - dialogs, drawers, swipe panels and in-page views must all be registered as surfaces; in-page form fields must all reach form-governance; in-page table columns must all reach the data-model grid layer), each page may register its interactive surfaces (pages[].surfaces), and reconcile_prototype_denominators.py reconciles DOM feature counts against those registrations.",
   "type": "object",
   "required": ["document_type", "schema_version", "prototype_ref", "extracted_layers", "pages"],
   "properties": {
@@ -71,7 +71,17 @@
           "type": "array",
           "minItems": 1,
           "items": {"$ref": "#/$defs/missed-aspect"},
-          "description": "The aspects a prototype typically fails to express (log-20260731.md section 4). Every item MUST be explicitly addressed before the page is READY: this is the mechanism that guarantees no UX content is lost when a prototype is the design source."
+          "description": "The aspects a prototype typically fails to express (log-20260731.md section 4 + PR-8a S10/S11). Every item MUST be explicitly addressed before the page is READY: this is the mechanism that guarantees no UX content is lost when a prototype is the design source."
+        },
+        "surfaces": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/surface-declaration"},
+          "description": "PR-8a Surface 一等化: interactive surfaces this page opens (modal / drawer / in-page-view / swipe-panel, plus page-typed sub-views). Registering them here gives the in-page interfaces beyond the menu tree a denominator, so reconcile_prototype_denominators.py can fail closed when the prototype's DOM features outnumber the registrations (scenario S10)."
+        },
+        "denominator_exceptions": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/denominator-exception"},
+          "description": "Explicit, per-feature noise exemptions for the PR-8a denominator reconciliation (e.g. a hidden template block, a global search box). Each entry is itemised (feature_type + count + reason) and validated fail-closed: the exempted count can never exceed the DOM feature count for that page, and whole-class exemption is forbidden. Never a silent relaxation."
         }
       },
       "additionalProperties": true
@@ -230,9 +240,12 @@
             "real_data_volume",
             "keyboard_behavior",
             "api_contract",
-            "audit"
+            "audit",
+            "hidden_surfaces",
+            "in_page_forms",
+            "in_page_tables"
           ],
-          "description": "The aspect prototypes typically fail to express (log-20260731.md section 4: 权限/错误/加载/空数据/并发冲突/保存失败/部分成功/真实数据量/键盘行为/接口/审计)."
+          "description": "The aspect prototypes typically fail to express (log-20260731.md section 4: 权限/错误/加载/空数据/并发冲突/保存失败/部分成功/真实数据量/键盘行为/接口/审计; PR-8a S10/S11: hidden_surfaces=弹窗/抽屉/侧滑/页内视图是否全部登记为 surfaces; in_page_forms=页内表单字段是否全进 form-governance; in_page_tables=页内表格列是否全进 data-model grid 层)."
         },
         "addressed": {
           "type": "boolean",
@@ -245,6 +258,61 @@
         "resolved_in": {
           "type": "string",
           "description": "The artifact that now owns this aspect, e.g. outputs/frontend/10_planned/permission-registry.yaml."
+        }
+      },
+      "additionalProperties": true
+    },
+    "surface-declaration": {
+      "type": "object",
+      "required": ["id", "surface_type"],
+      "description": "PR-8a: one interactive surface declared at page level. The id must be unique within the page; a non-page surface_type must carry an entry_trigger (if/then below, plus the compiler's fail-closed dangling check).",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Stable surface id, e.g. SURFACE.ORDER_DETAIL.ADJUST_DIALOG."
+        },
+        "surface_type": {
+          "enum": ["modal", "drawer", "in-page-view", "swipe-panel", "page"],
+          "description": "Same vocabulary as application-surface-registry.surface_type (PR-8a Surface 一等化)."
+        },
+        "entry_trigger": {
+          "type": "string",
+          "minLength": 1,
+          "description": "How the surface opens, e.g. 'PAGE.ORDER_DETAIL 的 action=ADJUST_AMOUNT 打开'. Required when surface_type is modal/drawer/in-page-view/swipe-panel - a surface without an entry trigger is dangling and blocks the gate."
+        },
+        "description": {
+          "type": "string",
+          "description": "One-line summary of what the surface shows."
+        }
+      },
+      "additionalProperties": true,
+      "if": {
+        "properties": {
+          "surface_type": {"enum": ["modal", "drawer", "in-page-view", "swipe-panel"]}
+        },
+        "required": ["surface_type"]
+      },
+      "then": {"required": ["entry_trigger"]}
+    },
+    "denominator-exception": {
+      "type": "object",
+      "required": ["feature_type", "count", "reason"],
+      "description": "PR-8a: one itemised noise exemption for the denominator reconciliation. The count subtracts from the page's DOM feature count of that feature_type; it can never exceed the DOM count and there is no whole-class wildcard.",
+      "properties": {
+        "feature_type": {
+          "enum": ["surface", "form_field", "table"],
+          "description": "Which DOM feature group the exemption applies to (surface = the DOM signatures of the modal/drawer/swipe-panel types: dialog tag, role=\"dialog\", class words modal/drawer/carousel/swiper/slider-panel/swipe-panel; form_field = input/select/textarea; table = table). Types without a DOM signature (in-page-view, page) never join the counting reconciliation, so no exemption exists for them."
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "How many DOM feature occurrences are exempted. Fail-closed: the per-page total for one feature_type may not exceed that page's DOM feature count."
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Why these occurrences are noise, e.g. '隐藏的 <template> 块，运行时由 JS 克隆'. An exemption without a reason is invalid."
         }
       },
       "additionalProperties": true

@@ -17,17 +17,25 @@ coverage gate silent on the application-surface denominator.
 
 Each surface declares:
 
-  id          - stable surface id (e.g. SURFACE.COST_WORKSPACE)
-  name        - human-readable name
-  kind        - page | non_page | widget | api | external_link
-  page_id     - required when kind=page; must map to a Screen Blueprint page
-  disposition - required when kind != page; explains where the surface lives
-  owner       - accountable role/person
-  source_ref  - design manifest / scope doc that declared this surface
-  status      - candidate | evidence | approved | deprecated
+  id            - stable surface id (e.g. SURFACE.COST_WORKSPACE)
+  name          - human-readable name
+  kind          - page | non_page | widget | api | external_link
+  surface_type  - optional PR-8a interactive type: modal | drawer |
+                  in-page-view | swipe-panel | page
+  entry_trigger - REQUIRED when surface_type is one of the four non-page
+                  interactive types: how the surface opens (e.g.
+                  'PAGE.COST 的 action=ADJUST_COST 打开'). A non-page surface
+                  without an entry trigger is dangling - fail-closed here
+                  (scenario S10; the Conflict Gate consumes the same judgment).
+  page_id       - required when kind=page; must map to a Screen Blueprint page
+  disposition   - required when kind != page; explains where the surface lives
+  owner         - accountable role/person
+  source_ref    - design manifest / scope doc that declared this surface
+  status        - candidate | evidence | approved | deprecated
 
 The compiler validates shape, normalizes fields, and emits a fail-closed registry
-that the Page Spec coverage gate consumes.
+that the Page Spec coverage gate consumes (and that the PR-8a denominator
+reconciliation counts as registered interactive surfaces).
 """
 
 from __future__ import annotations
@@ -57,6 +65,11 @@ OUTPUT_PATH = "outputs/frontend/10_planned/application-surface-registry.yaml"
 _SURFACE_ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.:-]*$")
 _VALID_KINDS = {"page", "non_page", "widget", "api", "external_link"}
 _VALID_STATUSES = {"candidate", "evidence", "approved", "deprecated"}
+# PR-8a Surface 一等化: the interactive surface_type vocabulary plus the
+# non-page subset that REQUIRES an entry_trigger (a surface without an entry
+# trigger is dangling - nothing reconciles against it, scenario S10).
+_VALID_SURFACE_TYPES = {"modal", "drawer", "in-page-view", "swipe-panel", "page"}
+_INTERACTIVE_SURFACE_TYPES = {"modal", "drawer", "in-page-view", "swipe-panel"}
 
 
 class ApplicationSurfaceError(ValueError):
@@ -132,6 +145,22 @@ def _validate_surface(surface: Any, index: int) -> list[str]:
             errors.append(
                 f"{label} ({sid or '?'}) kind={kind} 时必须声明 disposition（非页面处置说明）"
             )
+    # PR-8a: surface_type is optional, but when it declares a non-page
+    # interactive type the surface MUST carry an entry_trigger - a modal nobody
+    # opens is a dangling surface and the denominator reconciliation would count
+    # DOM features with no registered entry (fail-closed, scenario S10).
+    surface_type = surface.get("surface_type")
+    if surface_type is not None and surface_type not in _VALID_SURFACE_TYPES:
+        errors.append(
+            f"{label} ({sid or '?'}) surface_type 必须是 {sorted(_VALID_SURFACE_TYPES)} 之一，当前: {surface_type!r}"
+        )
+    if surface_type in _INTERACTIVE_SURFACE_TYPES:
+        entry_trigger = surface.get("entry_trigger")
+        if not isinstance(entry_trigger, str) or not entry_trigger.strip():
+            errors.append(
+                f"{label} ({sid or '?'}) surface_type={surface_type} 时必须声明 entry_trigger"
+                "（交互面必须有入口，悬空 surface 不得登记）"
+            )
     return errors
 
 
@@ -152,6 +181,12 @@ def _normalize_surface(surface: dict[str, Any]) -> dict[str, Any]:
     page_id = surface.get("page_id")
     if isinstance(page_id, str) and page_id.strip():
         normalized["page_id"] = page_id.strip()
+    surface_type = surface.get("surface_type")
+    if isinstance(surface_type, str) and surface_type.strip():
+        normalized["surface_type"] = surface_type.strip()
+    entry_trigger = surface.get("entry_trigger")
+    if isinstance(entry_trigger, str) and entry_trigger.strip():
+        normalized["entry_trigger"] = entry_trigger.strip()
     disposition = surface.get("disposition")
     if isinstance(disposition, str) and disposition.strip():
         normalized["disposition"] = disposition.strip()

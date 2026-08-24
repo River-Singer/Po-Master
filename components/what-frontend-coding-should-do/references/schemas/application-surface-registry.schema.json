@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://pomaster.local/schemas/application-surface-registry.schema.json",
   "title": "PoMaster Frontend Application Surface Registry",
-  "description": "Official factsource for the project-wide application surface denominator (GAP-POM-001). Lives at outputs/frontend/10_planned/application-surface-registry.yaml (JSON-formatted YAML). It is derived from the project-specific input manifest at outputs/frontend/00_input/application-surface-manifest.yaml and is independent of the process-task-interface page denominator. The Page Spec coverage gate uses this registry as the second denominator: every surface of kind=page must map to a Screen Blueprint page and have a READY/CONDITIONAL page-readiness entry; non-page surfaces must declare a disposition. The compiler does NOT auto-create pages from surfaces.",
+  "description": "Official factsource for the project-wide application surface denominator (GAP-POM-001). Lives at outputs/frontend/10_planned/application-surface-registry.yaml (JSON-formatted YAML). It is derived from the project-specific input manifest at outputs/frontend/00_input/application-surface-manifest.yaml and is independent of the process-task-interface page denominator. The Page Spec coverage gate uses this registry as the second denominator: every surface of kind=page must map to a Screen Blueprint page and have a READY/CONDITIONAL page-readiness entry; non-page surfaces must declare a disposition. The compiler does NOT auto-create pages from surfaces. PR-8a (08-23 PRD chapter 4, scenario S10): interactive surfaces beyond the menu tree - modal / drawer / in-page-view / swipe-panel - are first-class via surface_type; a non-page surface_type MUST carry an entry_trigger (how the surface opens, e.g. 'PAGE.COST action=ADJUST_COST'), because a surface without an entry trigger is dangling and unextractable. The dangling check is enforced fail-closed by compile_frontend_application_surface.py (manifest -> registry) and consumed by the prototype denominator reconciliation.",
   "type": "object",
   "required": ["document_type", "schema_version", "surfaces"],
   "properties": {
@@ -46,6 +46,15 @@
           "enum": ["page", "non_page", "widget", "api", "external_link"],
           "description": "Classification of the surface. page surfaces must map to a Screen Blueprint page; non-page surfaces must declare a disposition."
         },
+        "surface_type": {
+          "enum": ["modal", "drawer", "in-page-view", "swipe-panel", "page"],
+          "description": "PR-8a Surface 一等化: the interactive-surface type. Optional; 'page' may be stated explicitly or omitted. When the value is one of modal/drawer/in-page-view/swipe-panel the surface is an interactive surface and MUST declare entry_trigger (enforced fail-closed by the compiler and the if/then below)."
+        },
+        "entry_trigger": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Required when surface_type is a non-page interactive type: how the surface is opened, e.g. 'PAGE.COST 的 action=ADJUST_COST 打开'. A non-page surface without an entry trigger is dangling - there is no denominator entry to reconcile against, so the Conflict Gate input fails closed."
+        },
         "page_id": {
           "type": "string",
           "description": "Required when kind=page. Must match a Screen Blueprint page.id."
@@ -69,7 +78,14 @@
         },
         "notes": {"type": "string"}
       },
-      "additionalProperties": true
+      "additionalProperties": true,
+      "if": {
+        "properties": {
+          "surface_type": {"enum": ["modal", "drawer", "in-page-view", "swipe-panel"]}
+        },
+        "required": ["surface_type"]
+      },
+      "then": {"required": ["entry_trigger"]}
     }
   }
 }

@@ -115,13 +115,13 @@ concepts:
   - name: Surface 类型（modal/drawer/in-page-view/swipe-panel 一等化）
     count: 1
     introduced_by_pr: PR-8a
-    status: planned
-    carrier: surface 类型枚举 + entry trigger + 独立提取条目
+    status: delivered
+    carrier: application-surface-registry surface_type+entry_trigger（if/then + compile_frontend_application_surface 悬空 fail-closed）+ prototype-ux-content-spec 页级 surfaces[] 登记（compile_frontend_prototype_extraction --check 悬空校验）；Conflict Gate 本体在 PR-4
   - name: 分母对账（DOM 特征计数 vs 登记数 fail-closed）
     count: 1
     introduced_by_pr: PR-8a
-    status: planned
-    carrier: regex 级特征计数对账脚本
+    status: delivered
+    carrier: reconcile_prototype_denominators.py（regex 特征计数 surface/form_field/table vs surfaces+form-governance+data-model grid 层登记，不等即 blocker，S10/S11）；接入 compile_frontend_prototype_extraction --check 联动（HTML 存在时）
   - name: existing-truth-report（五态判定报告）
     count: 1
     introduced_by_pr: PR-3

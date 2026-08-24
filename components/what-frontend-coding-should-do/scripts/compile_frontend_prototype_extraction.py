@@ -43,12 +43,31 @@ Cross-checks (fail-closed):
   Blueprint is covered by a page extraction (no silently skipped page).
 - Every page is ``status: READY`` with all three layers extracted.
 - Every ``missed_aspects_checklist`` item is ``addressed: true`` with a
-  substantive ``resolution`` - the no-lost-UX-content guarantee.
+  substantive ``resolution`` - the no-lost-UX-content guarantee. PR-8a grows
+  the checklist to FOURTEEN aspects (hidden_surfaces / in_page_forms /
+  in_page_tables added): dialogs, drawers, swipe panels and in-page views must
+  all be registered as surfaces, in-page form fields must all reach
+  form-governance, in-page table columns must all reach the data-model grid
+  layer (scenarios S10/S11).
+- Every ``pages[].surfaces[]`` entry declares a valid surface_type; a non-page
+  surface_type without a non-TODO ``entry_trigger`` is a DANGLING surface and
+  blocks (there is no denominator entry to reconcile against).
 - ``style_adoption`` is declared; when it is ``copy`` or ``adapt`` the
   ``token_chain_ref`` MUST match the project's declared token chain, so extracted
   visuals land in the token source of truth instead of page-local CSS.
 - Both artifacts cite the same ``prototype_ref``, and it matches the confirmed
   ``design_baseline.source_ref``.
+- PR-8a denominator reconciliation: when ``prototype_ref`` resolves to local
+  HTML, ``reconcile_prototype_denominators.py`` counts the DOM features
+  (surfaces / form fields / tables) per page-scoped file and fails closed when
+  the counts diverge from the registrations (S10/S11). Without local HTML the
+  behaviour is byte-identical to the pre-8a gate (PRD 12.3).
+
+``--scaffold --confirm`` is merge-preserving on re-run: an existing ux-content
+file keeps every human-filled field and only gains checklist aspects that the
+current gate requires but the file lacks (a legacy 11-aspect file gains exactly
+the three PR-8a aspects, unaddressed). It never rewrites a file that needs
+nothing, so a completed extraction stays byte-identical.
 """
 
 from __future__ import annotations
@@ -80,8 +99,9 @@ SPEC_DERIVED = "spec-derived"
 DESIGN_EVIDENCE_SOURCES = {PROTOTYPE_DERIVED, SPEC_DERIVED}
 EXTRACTION_SOURCES = {"prototype", "spec"}
 
-# The aspects a prototype typically fails to express (log-20260731.md section 4).
-# Every one MUST be explicitly closed before a page is READY.
+# The aspects a prototype typically fails to express (log-20260731.md section 4,
+# plus the PR-8a extraction-completeness aspects for scenarios S10/S11). Every
+# one MUST be explicitly closed before a page is READY.
 MISSED_ASPECTS = (
     "permission",
     "error",
@@ -94,7 +114,16 @@ MISSED_ASPECTS = (
     "keyboard_behavior",
     "api_contract",
     "audit",
+    # PR-8a (08-23 PRD chapter 4): 弹窗/抽屉/侧滑/页内视图全部登记为 surfaces；
+    # 页内表单字段全进 form-governance；页内表格列全进 data-model grid 层。
+    "hidden_surfaces",
+    "in_page_forms",
+    "in_page_tables",
 )
+
+# PR-8a Surface 一等化 vocabulary (shared with application-surface-registry).
+SURFACE_TYPES = ("modal", "drawer", "in-page-view", "swipe-panel", "page")
+INTERACTIVE_SURFACE_TYPES = frozenset({"modal", "drawer", "in-page-view", "swipe-panel"})
 
 # Token categories of universal:design-system (21-design-system-protocol).
 TOKEN_CATEGORIES = (
@@ -277,6 +306,10 @@ def _scaffold_ux_content(
                 {"aspect": aspect, "addressed": False, "resolution": "", "resolved_in": ""}
                 for aspect in MISSED_ASPECTS
             ],
+            # PR-8a: in-page interactive surfaces (modal/drawer/in-page-view/
+            # swipe-panel) register here so the denominator reconciliation has
+            # a per-page numerator. Empty skeleton = no surface claimed yet.
+            "surfaces": [],
         })
     return {
         "schema_version": 1,
@@ -430,6 +463,7 @@ def _check_ux_content(
                     )
 
         _check_missed_aspects(page_id, page.get("missed_aspects_checklist"), errors)
+        _check_surfaces(page_id, page.get("surfaces"), errors)
 
         unresolved = page.get("unresolved")
         if isinstance(unresolved, list) and unresolved and page.get("status") == "READY":
@@ -484,6 +518,48 @@ def _check_missed_aspects(page_id: str, checklist: Any, errors: list[str]) -> No
     for aspect in MISSED_ASPECTS:
         if aspect not in seen:
             errors.append(f"原型提取页面 {page_id} 的 missed_aspects_checklist 缺少必查项: {aspect}")
+
+
+def _check_surfaces(page_id: str, surfaces: Any, errors: list[str]) -> None:
+    """PR-8a Surface 一等化: in-page interactive surfaces must not dangle.
+
+    Absent/empty ``surfaces`` is legal (a page with no dialog/drawer simply has
+    none - the denominator reconciliation, not this check, catches a prototype
+    whose DOM features outnumber the registrations). When surfaces ARE declared,
+    each must be a well-formed entry with a unique id and a valid surface_type,
+    and every non-page surface_type must carry a substantive ``entry_trigger``:
+    a modal nobody opens is a dangling surface, the machine input for the
+    Conflict Gate (PRD chapter 4), and it fails closed here.
+    """
+    if surfaces is None:
+        return
+    if not isinstance(surfaces, list):
+        errors.append(f"原型提取页面 {page_id} 的 surfaces 必须是数组")
+        return
+    seen: set[str] = set()
+    for index, surface in enumerate(surfaces):
+        if not isinstance(surface, dict):
+            errors.append(f"原型提取页面 {page_id} surfaces[{index}] 必须是对象")
+            continue
+        surface_id = surface.get("id")
+        if not isinstance(surface_id, str) or not surface_id:
+            errors.append(f"原型提取页面 {page_id} surfaces[{index}] 缺少非空 id")
+        elif surface_id in seen:
+            errors.append(f"原型提取页面 {page_id} surfaces id 重复: {surface_id}（重复登记会虚增分母分子）")
+        else:
+            seen.add(surface_id)
+        surface_type = surface.get("surface_type")
+        if surface_type not in SURFACE_TYPES:
+            errors.append(
+                f"原型提取页面 {page_id} surface {surface_id or '?'} surface_type={surface_type!r} 非法"
+                f"（仅允许 {', '.join(SURFACE_TYPES)}）"
+            )
+            continue
+        if surface_type in INTERACTIVE_SURFACE_TYPES and _is_todo(surface.get("entry_trigger")):
+            errors.append(
+                f"原型提取页面 {page_id} surface {surface_id or '?'} "
+                f"surface_type={surface_type} 缺少 entry_trigger - 悬空交互面（无入口即无对账分母）"
+            )
 
 
 def _check_visual(
@@ -643,6 +719,37 @@ def check_prototype_extraction(root: Path) -> dict[str, Any]:
         )
 
     report["style_adoption"] = visual_document.get("style_adoption", "")
+
+    # PR-8a denominator reconciliation (S10/S11): runs only when the cited
+    # prototype resolves to local HTML. Without HTML the sub-report key is
+    # OMITTED entirely (not ``applicable: False``) so the stdout of a project
+    # without prototype HTML stays byte-identical to the pre-8a gate (PRD 12.3).
+    try:
+        import reconcile_prototype_denominators as reconcile_module  # noqa: E402
+    except ImportError as exc:
+        errors.append(f"分母对账脚本不可用，无法校验原型提取完整性: {exc}")
+    else:
+        try:
+            reconciliation = reconcile_module.reconcile_prototype_denominators(root)
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"分母对账失败: {exc}")
+        else:
+            if reconciliation.get("applicable"):
+                report["denominator_reconciliation"] = reconciliation
+                for blocker in reconciliation.get("blockers", []):
+                    errors.append(
+                        "分母对账: "
+                        + str(blocker.get("detail") or blocker.get("feature_type") or "blocker")
+                    )
+                # Visibility for the one fail-open point: a page that could not
+                # be scoped to a denominator HTML file did not participate in
+                # the counting. Warning (not error) - PRD 12.3 keeps projects
+                # without per-page frame refs unblocked.
+                for unscoped_page in reconciliation.get("unscoped_pages") or []:
+                    report["warnings"].append(
+                        f"分母对账: 页面 {unscoped_page} 无法定位到 HTML 分母"
+                        "（目录多文件且缺 prototype_frame_ref）- 该页未参与计数对账"
+                    )
     return report
 
 
@@ -661,6 +768,52 @@ def _atomic_write(target: Path, payload: bytes) -> bool:
     finally:
         Path(temporary).unlink(missing_ok=True)
     return True
+
+
+def _try_load_json(path: Path) -> dict[str, Any] | None:
+    """Tolerant load for merge-preserving backfill (None on any parse failure).
+
+    A corrupt existing file is left byte-identical: the scaffold never destroys
+    evidence, and the --check mode is the place that reports the parse failure.
+    """
+    try:
+        return _load_json(path)
+    except (PrototypeExtractionError, OSError, ValueError):
+        return None
+
+
+def _backfill_missed_aspects(existing: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+    """Merge-preserving backfill of required checklist aspects (PR-8a).
+
+    A legacy 11-aspect extraction gains exactly the aspects the current
+    (14-aspect) gate requires, each unaddressed; every human-filled field,
+    entry, and aspect keeps its value untouched. Returns the document and
+    whether anything was added. When nothing is missing the caller must NOT
+    rewrite the file, so a completed extraction stays byte-identical.
+    """
+    pages = existing.get("pages")
+    if not isinstance(pages, list):
+        return existing, False
+    changed = False
+    for page in pages:
+        if not isinstance(page, dict):
+            continue
+        checklist = page.get("missed_aspects_checklist")
+        if not isinstance(checklist, list):
+            continue
+        seen = {
+            item.get("aspect")
+            for item in checklist
+            if isinstance(item, dict) and isinstance(item.get("aspect"), str)
+        }
+        for aspect in MISSED_ASPECTS:
+            if aspect in seen:
+                continue
+            checklist.append(
+                {"aspect": aspect, "addressed": False, "resolution": "", "resolved_in": ""}
+            )
+            changed = True
+    return existing, changed
 
 
 def _resolve_target(root: Path, relative: str) -> Path:
@@ -705,10 +858,17 @@ def main(argv: list[str] | None = None) -> int:
                 payload_bytes = _canonical(document)
                 if not target.is_file():
                     status = "added"
-                elif target.read_bytes() == payload_bytes:
-                    status = "unchanged"
                 else:
-                    status = "changed"
+                    if relative == UX_CONTENT_PATH:
+                        # Preview the merge-preserving backfill: --confirm never
+                        # clobbers human work, it only adds missing required
+                        # checklist aspects (PR-8a).
+                        existing = _try_load_json(target)
+                        if isinstance(existing, dict):
+                            backfilled, changed = _backfill_missed_aspects(existing)
+                            if changed:
+                                payload_bytes = _canonical(backfilled)
+                    status = "unchanged" if target.read_bytes() == payload_bytes else "changed"
                 changes.append({
                     "path": relative,
                     "status": status,
@@ -716,11 +876,19 @@ def main(argv: list[str] | None = None) -> int:
                 })
             if args.confirm:
                 for relative, document in sorted(documents.items()):
-                    # Never clobber a human-completed extraction with a scaffold.
                     target = _resolve_target(root, relative)
-                    if target.is_file():
+                    if not target.is_file():
+                        _atomic_write(target, _canonical(document))
                         continue
-                    _atomic_write(target, _canonical(document))
+                    if relative == UX_CONTENT_PATH:
+                        # Merge-preserving re-run (PR-8a): backfill missing
+                        # required aspects only; never rewrite an already
+                        # complete extraction, never drop human content.
+                        existing = _try_load_json(target)
+                        if isinstance(existing, dict):
+                            backfilled, changed = _backfill_missed_aspects(existing)
+                            if changed:
+                                _atomic_write(target, _canonical(backfilled))
             print(json.dumps(
                 {"ok": True, "dry_run": not args.confirm, "changes": changes},
                 ensure_ascii=False, indent=2, sort_keys=True,

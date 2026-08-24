@@ -137,6 +137,53 @@ class ApplicationSurfaceCompilerTests(unittest.TestCase):
         self.assertEqual(1, result.returncode)
         self.assertIn("disposition", result.stderr)
 
+    # --- PR-8a Surface 一等化 ----------------------------------------------
+
+    def test_interactive_surface_type_without_entry_trigger_blocks(self) -> None:
+        """S10 机器判据: surface_type 非 page 而无 entry_trigger = 悬空 surface."""
+        self.fixture.write_manifest([
+            {"id": "SURFACE.X", "name": "X", "kind": "page", "page_id": "PAGE.X"},
+            {"id": "SURFACE.ADJUST", "name": "调差弹窗", "kind": "widget",
+             "disposition": "embedded in PAGE.COST", "surface_type": "modal"},
+        ])
+        result = self._run()
+        self.assertEqual(1, result.returncode)
+        self.assertIn("entry_trigger", result.stderr)
+        self.assertIn("悬空", result.stderr)
+
+    def test_invalid_surface_type_blocks(self) -> None:
+        self.fixture.write_manifest([
+            {"id": "SURFACE.X", "name": "X", "kind": "page", "page_id": "PAGE.X",
+             "surface_type": "popup"},
+        ])
+        result = self._run()
+        self.assertEqual(1, result.returncode)
+        self.assertIn("surface_type 必须", result.stderr)
+
+    def test_interactive_surface_with_entry_trigger_normalizes_through(self) -> None:
+        self.fixture.write_manifest([
+            {"id": "SURFACE.X", "name": "X", "kind": "page", "page_id": "PAGE.X"},
+            {"id": "SURFACE.ADJUST", "name": "调差侧滑", "kind": "widget",
+             "disposition": "embedded in PAGE.COST", "surface_type": "drawer",
+             "entry_trigger": "PAGE.COST 的 action=ADJUST_COST 打开", "page_id": "PAGE.COST"},
+        ])
+        result = self._run("--confirm")
+        self.assertEqual(0, result.returncode, result.stderr)
+        registry = json.loads(
+            (self.fixture.planned_dir / "application-surface-registry.yaml").read_text(encoding="utf-8")
+        )
+        surface = next(s for s in registry["surfaces"] if s["id"] == "SURFACE.ADJUST")
+        self.assertEqual("drawer", surface["surface_type"])
+        self.assertEqual("PAGE.COST 的 action=ADJUST_COST 打开", surface["entry_trigger"])
+
+    def test_explicit_page_surface_type_needs_no_entry_trigger(self) -> None:
+        self.fixture.write_manifest([
+            {"id": "SURFACE.X", "name": "X", "kind": "page", "page_id": "PAGE.X",
+             "surface_type": "page"},
+        ])
+        result = self._run()
+        self.assertEqual(0, result.returncode, result.stderr)
+
     def test_duplicate_surface_id(self) -> None:
         self.fixture.write_manifest([
             {"id": "SURFACE.X", "name": "X1", "kind": "page", "page_id": "PAGE.X"},
