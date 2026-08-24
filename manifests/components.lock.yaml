@@ -17,7 +17,7 @@
     "what-documenter-should-do"
   ],
   "structure": {
-    "canonical_tree_sha256": "b22cdb277c6b57770cb6968383084ca3221d5a253268fefaab9b00e104f1bc77",
+    "canonical_tree_sha256": "3efe123f9ac14736e4ec5814e0f64acaa589e7832be894bd656ceebb8652390d",
     "controlled_children": [
       {
         "path": ".",
@@ -454,6 +454,7 @@
           "decision-closure-register.schema.json",
           "dependency-registry.schema.json",
           "document-contracts.json",
+          "entity-registry.schema.json",
           "environment-readiness.schema.json",
           "error-to-ui-state.schema.json",
           "existing-truth-report.schema.json",
@@ -519,6 +520,7 @@
           "decision-closure-register.schema.json",
           "dependency-registry.schema.json",
           "document-contracts.json",
+          "entity-registry.schema.json",
           "environment-readiness.schema.json",
           "error-to-ui-state.schema.json",
           "existing-truth-report.schema.json",
@@ -633,6 +635,7 @@
           "content_attribute_surfaces.py",
           "delivery_truth_contract.py",
           "evaluate_existing_truth.py",
+          "evaluate_new_entity.py",
           "frontend_backend_contract.py",
           "manage_blueprint_feedback.py",
           "manage_frontend_action_responsibility.py",
@@ -644,6 +647,7 @@
           "reconcile_frontend_verification.py",
           "reconcile_prototype_denominators.py",
           "render_frontend_anatomy.py",
+          "run_gate_pipeline.py",
           "scan_ai_coding_violations.py",
           "scan_css_violations.py",
           "scan_frontend_facts.py",
@@ -694,6 +698,7 @@
           "content_attribute_surfaces.py",
           "delivery_truth_contract.py",
           "evaluate_existing_truth.py",
+          "evaluate_new_entity.py",
           "frontend_backend_contract.py",
           "manage_blueprint_feedback.py",
           "manage_frontend_action_responsibility.py",
@@ -705,6 +710,7 @@
           "reconcile_frontend_verification.py",
           "reconcile_prototype_denominators.py",
           "render_frontend_anatomy.py",
+          "run_gate_pipeline.py",
           "scan_ai_coding_violations.py",
           "scan_css_violations.py",
           "scan_frontend_facts.py",

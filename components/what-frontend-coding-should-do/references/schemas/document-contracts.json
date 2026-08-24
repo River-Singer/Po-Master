@@ -2828,6 +2828,61 @@
           "EVOLUTION"
         ]
       }
+    },
+    "entity-registry": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "dimension",
+        "entities"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "entity-registry"
+        ],
+        "dimension": [
+          "apis",
+          "domains",
+          "features",
+          "stores",
+          "permissions"
+        ],
+        "entities[].dimension": [
+          "apis",
+          "domains",
+          "features",
+          "stores",
+          "permissions"
+        ],
+        "entities[].owner_lane": [
+          "frontend",
+          "backend",
+          "bp",
+          "architect",
+          "designer",
+          "documenter"
+        ],
+        "entities[].status": [
+          "PROPOSED",
+          "CURRENT",
+          "CHALLENGED",
+          "MIGRATING",
+          "DEPRECATED",
+          "RETIRED"
+        ],
+        "entities[].created_via": [
+          "new_entity_gate",
+          "seed",
+          "migration"
+        ],
+        "entities[].ten_question_record.conclusion": [
+          "REUSE",
+          "EXTEND",
+          "CONFIGURE",
+          "NEW"
+        ]
+      }
     }
   }
 }

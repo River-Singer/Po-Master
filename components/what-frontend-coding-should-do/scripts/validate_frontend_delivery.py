@@ -444,8 +444,12 @@ def validate_document(
         "frontend-p2-authorization-receipt", "frontend-current-state",
         # The existing-truth report (F6, PR-3) judges the requirement against
         # the existing facts; it is judgment-derived, not blueprint-bound, so
-        # no blueprint_sha256 binding applies.
+        # no blueprint_sha256 binding applies. The entity-registry (F5, PR-4)
+        # accumulates per-dimension entities across tasks (created_via
+        # new_entity_gate/seed/migration) - likewise not bound to one
+        # blueprint hash.
         "existing-truth-report",
+        "entity-registry",
     }:
         if not isinstance(blueprint_sha, str) or not SHA256_RE.fullmatch(blueprint_sha):
             errors.append("blueprint_sha256 必须是 64 位小写 SHA-256")

@@ -408,6 +408,26 @@
     {
       "path": "outputs/frontend/10_planned/existing-truth/<task-id>.yaml",
       "document_type": "existing-truth-report"
+    },
+    {
+      "path": "outputs/frontend/10_planned/entity-registry/apis.yaml",
+      "document_type": "entity-registry"
+    },
+    {
+      "path": "outputs/frontend/10_planned/entity-registry/domains.yaml",
+      "document_type": "entity-registry"
+    },
+    {
+      "path": "outputs/frontend/10_planned/entity-registry/features.yaml",
+      "document_type": "entity-registry"
+    },
+    {
+      "path": "outputs/frontend/10_planned/entity-registry/stores.yaml",
+      "document_type": "entity-registry"
+    },
+    {
+      "path": "outputs/frontend/10_planned/entity-registry/permissions.yaml",
+      "document_type": "entity-registry"
     }
   ],
   "compiled_paths": [
@@ -433,7 +453,8 @@
     "outputs/handoffs/frontend-to-backend/source",
     "outputs/handoffs/frontend-to-backend/sync-receipts",
     "outputs/frontend/30_generated/page-specs",
-    "outputs/frontend/10_planned/existing-truth"
+    "outputs/frontend/10_planned/existing-truth",
+    "outputs/frontend/10_planned/entity-registry"
   ],
   "lifecycle_tracks": {
     "planning": [

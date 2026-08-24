@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/entity-registry.schema.json",
+  "title": "PoMaster Entity Registry",
+  "description": "Unified per-dimension entity registry (governance factsource F5, PRD chapter 2 / §14.3 D7 / capability domain C): ONE schema shared by the five file dimensions apis / domains / features / stores / permissions, each living at outputs/frontend/10_planned/entity-registry/<dimension>.yaml (opt-in by file presence; a new-entity proposal for a dimension whose registry file does not exist fails closed with build-the-registry-first guidance). The components dimension deliberately has NO file here - it references the existing component-registry (D7: components 引用现有 component-registry 不重写). An entity created through the New Entity Gate must carry its complete ten-question record (ten_question_record: the nine per-question answers with evidence references + the REUSE/EXTEND/CONFIGURE/NEW conclusion, scenario S1) - the record is the proof that REUSE/EXTEND/CONFIGURE could not solve the need. Entity status follows the architecture-object specialization of the unified governance state machine (PRD §1.3); REJECTED is an ACR-process state and never appears on entries.",
+  "type": "object",
+  "required": ["document_type", "schema_version", "dimension", "entities"],
+  "properties": {
+    "document_type": {
+      "const": "entity-registry"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "dimension": {
+      "enum": ["apis", "domains", "features", "stores", "permissions"],
+      "description": "Which dimension this file governs. Must match the filename stem (apis.yaml carries dimension=apis); the five files are independent opt-ins."
+    },
+    "generated_at": {
+      "type": "string"
+    },
+    "entities": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/entity"
+      },
+      "description": "One row per registered entity. Dimension-specific fields are allowed (additionalProperties on the entry) so e.g. apis rows can carry endpoint/method while stores rows carry persistence hints - the unified skeleton below is what the New Entity Gate reads."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "entity": {
+      "type": "object",
+      "required": ["id", "name", "dimension", "owner_lane", "status", "summary", "created_via"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$",
+          "description": "Stable entity id inside its dimension (e.g. API.ORDER.LIST / PERM.ORDER.VIEW / STORE.ORDER_LIST). The New Entity Gate's existing-search matches on it exactly."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Human/implementation name (e.g. CreateTextButton). Component Identity != Visual Representation: [新建]/[+]/[+新建] prototype variants are NOT three ids."
+        },
+        "dimension": {
+          "enum": ["apis", "domains", "features", "stores", "permissions"]
+        },
+        "owner_lane": {
+          "enum": ["frontend", "backend", "bp", "architect", "designer", "documenter"],
+          "description": "Lane that owns this entity's facts (authority-map governs who may change it)."
+        },
+        "status": {
+          "enum": ["PROPOSED", "CURRENT", "CHALLENGED", "MIGRATING", "DEPRECATED", "RETIRED"],
+          "description": "Architecture-object specialization of the unified governance state machine (PRD §1.3). REJECTED is an ACR-process state and must not appear here (mirror of stack-baseline)."
+        },
+        "summary": {
+          "type": "string",
+          "description": "What the entity is, semantically. The existing-search keyword-matches on it (never only on the visual/presentation words, S1)."
+        },
+        "created_via": {
+          "enum": ["new_entity_gate", "seed", "migration"],
+          "description": "new_entity_gate = passed evaluate_new_entity.py (ten_question_record required); seed = bootstrapped from the default libraries / initial governance; migration = imported from a legacy registry."
+        },
+        "ten_question_record": {
+          "$ref": "#/$defs/ten_question_record"
+        }
+      },
+      "additionalProperties": true,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "created_via": {
+                "const": "new_entity_gate"
+              }
+            }
+          },
+          "then": {
+            "required": ["ten_question_record"]
+          }
+        }
+      ]
+    },
+    "ten_question_record": {
+      "type": "object",
+      "required": ["answers", "conclusion"],
+      "description": "The New Entity Gate ten questions (GPT conversation theme C): ① Existing Search ② Semantic Difference ③ Behavioral Difference ④ Lifecycle ⑤ Permission ⑥ State ⑦ Contract ⑧ Why Variant-Config-Composition Cannot Solve ⑨ Duplication Risk ⑩ REUSE-EXTEND-NEW conclusion. Questions ①-⑨ are answer rows; ⑩ is the conclusion field. S1 interception: ②③⑤ all NONE + presentation-only difference => NEW is DENIED => REUSE+VARIANT.",
+      "properties": {
+        "answers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/answer"
+          }
+        },
+        "conclusion": {
+          "enum": ["REUSE", "EXTEND", "CONFIGURE", "NEW"],
+          "description": "Question ⑩: the REUSE-EXTEND-NEW verdict the record claims. evaluate_new_entity.py independently re-derives whether the claim holds (machine-checkable parts: existing search, difference-evidence requirement, duplication risk)."
+        }
+      },
+      "additionalProperties": false
+    },
+    "answer": {
+      "type": "object",
+      "required": ["question", "answer"],
+      "properties": {
+        "question": {
+          "enum": [
+            "existing_search",
+            "semantic_difference",
+            "behavioral_difference",
+            "lifecycle",
+            "permission",
+            "state",
+            "contract",
+            "why_variant_config_composition_insufficient",
+            "duplication_risk"
+          ]
+        },
+        "answer": {
+          "type": "string",
+          "description": "The claimed answer. For the three difference questions (semantic/behavioral/permission) the machine reads it as NONE (empty / 'none' / '无' / '无差异' / 'n/a') or as a DIFFERENCE CLAIM - a claim without evidence references fails closed (anti-fabrication: the AI must not invent differences to pass the gate)."
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidence"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "evidence": {
+      "type": "object",
+      "required": ["file", "field", "value"],
+      "properties": {
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Project-relative path of the fact the difference claim rests on (must exist on disk when the gate runs - fabricated references fail closed)."
+        },
+        "field": {
+          "type": "string",
+          "minLength": 1
+        },
+        "value": {
+          "description": "The observed value."
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

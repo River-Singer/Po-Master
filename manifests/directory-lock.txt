@@ -166,10 +166,13 @@ pomaster/
    ├─ what-frontend-coding-should-do/
    │  ├─ references/
    │  │  └─ schemas/
+   │  │     ├─ entity-registry.schema.json
    │  │     └─ existing-truth-report.schema.json
    │  └─ scripts/
    │     ├─ evaluate_existing_truth.py
-   │     └─ reconcile_prototype_denominators.py
+   │     ├─ evaluate_new_entity.py
+   │     ├─ reconcile_prototype_denominators.py
+   │     └─ run_gate_pipeline.py
    ├─ what-architect-should-do/
    │  ├─ SKILL.md
    │  ├─ references/

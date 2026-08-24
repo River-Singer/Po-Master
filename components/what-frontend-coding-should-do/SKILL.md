@@ -250,6 +250,24 @@ python <component>/scripts/evaluate_existing_truth.py --project-root . --task <t
 
 Re-running `--evaluate` is merge-preserving: ai judgments, acks and the `ack_policy` header are human content and survive; machine judgments refresh with the facts. This gate feeds (does not replace) the P0-P2 planning gates — its inputs are the existing factsources, its output feeds the P2 authorization decision (PR-4 wires it into the six-gate pipeline).
 
+## Prove REUSE before registering a NEW entity (New Entity Gate + six-gate pipeline)
+
+Before registering a new governance entity (component / api / domain / feature / store / permission), run it through the New Entity Gate ten questions (PR-4 / PRD chapter 0 S1): ① Existing Search ② Semantic Difference ③ Behavioral Difference ④ Lifecycle ⑤ Permission ⑥ State ⑦ Contract ⑧ Why Variant-Config-Composition Cannot Solve ⑨ Duplication Risk ⑩ REUSE-EXTEND-NEW conclusion. S1 interception is machine-enforced: when ②③⑤ are all NONE (or missing) with no evidence — presentation-only difference — the claimed NEW is DENIED with REUSE+VARIANT guidance citing the most similar existing entity (`[新建]` / `[+]` / `[+新建]` are three presentations of one component, not three components).
+
+- Registries (F5, decision D7 — unified schema `references/schemas/entity-registry.schema.json`, one file per dimension, opt-in by file presence): `outputs/frontend/10_planned/entity-registry/{apis,domains,features,stores,permissions}.yaml`. An entry carries `{id, name, dimension, owner_lane, status, summary, created_via: new_entity_gate|seed|migration, ten_question_record?}` (dimension-specific fields allowed; the full ten-question record is REQUIRED on `created_via: new_entity_gate` entries). A proposal for a dimension whose registry file does not exist fails closed with build-the-registry-first guidance. The components dimension has NO file — it queries the existing component-registry/pattern-registry.
+- Machine-checkable parts: ① existing search (exact id + shared-keyword matching over every registered entity → `similar_entities`), ②③⑤ difference claims must cite real evidence `{file, field, value}` (a claim without evidence — or citing a nonexistent file — fails closed: the AI must not invent differences to pass the gate), ⑨ duplication risk generated per registry entry. All-NONE differences with no similar entity is honestly UNCERTAIN_CONFIRM_REQUIRED (never a fabricated ALLOW).
+- Decision output: `ALLOW_NEW | DENIED_REUSE_VARIANT | UNCERTAIN_CONFIRM_REQUIRED`; DENIED exits 1. Read-only — the gate never writes.
+
+```text
+python <component>/scripts/evaluate_new_entity.py --project-root . --proposal <proposal.json|yaml>
+```
+
+The six gates run as one pipeline (PRD §1.6 order, cheap first, first DENY terminates): ① MutationScope (F6 permit scope vs `--changes`) → ② Authority (PR-2 authority-map owner vs actor lane) → ③ ExistingTruth (F6 overall_verdict; SATISFIED+effective arms the NO-OP short-circuit) → ④ Conflict (cross-registry reference closure) → ⑤ NewEntity (this gate + the COMPONENT-GAP reference implementation wired in from `compile_frontend_component_gaps`, not rewritten) → ⑥ ArchCompliance (stack-baseline capability ownership scan). SATISFIED+effective with no conflict short-circuits: development allowed, document writes stay denied, gates 5/6 skipped (`short_circuited: true`). Every gate is opt-in: missing factsource → NOT_APPLICABLE; a project with none of the files gets `ok: true` with an explicitly empty judgment (`overall: null`) — zero behaviour change. Single gates can be probed with `--gate <name>`.
+
+```text
+python <component>/scripts/run_gate_pipeline.py --project-root . --task <task-id> [--changes <list.json> | --change <path>] [--authority-proposal <file> --actor-lane <lane>] [--proposal <file>] [--gate <name>]
+```
+
 ## Keep the Anatomy descriptive, not normative
 
 Include product purpose, actors, operations, pages, states, permissions, recovery, actual data/state flow, backend use, exact project-relative files and stable symbols, API/schema coordinates, tests, runtime/build entry points, bidirectional impact, drift, and verification.

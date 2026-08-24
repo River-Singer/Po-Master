@@ -60,13 +60,13 @@ concepts:
   - name: entity-registry
     count: 1
     introduced_by_pr: PR-4
-    status: planned
-    carrier: apis/domains/features/stores/permissions 五维度；components 引用 component-registry
+    status: delivered
+    carrier: 统一 schema entity-registry.schema.json（WF references/schemas）按维度分文件 apis/domains/features/stores/permissions（opt-in by 文件存在；未注册维度 fail；components 引用现有 component-registry 不重写，D7）+ evaluate_new_entity.py 消费（S1 拦截）
   - name: Gate pipeline（六道 Gate 按判定成本排序）
     count: 1
     introduced_by_pr: PR-4
-    status: planned
-    carrier: run_gate_pipeline.py；component_gaps 接入第 5 道参考实现
+    status: delivered
+    carrier: run_gate_pipeline.py（WF scripts；MutationScope→Authority→ExistingTruth→Conflict→NewEntity→ArchCompliance，便宜先查、任一 DENY 终止、SATISFIED+effective NO-OP 短路跳过 5/6、单道 --gate 可独立调用、全链 opt-in）；component_gaps 接入第 5 道参考实现（调 compile_frontend_component_gaps 不重写）
   - name: ACR（Architecture Change Request 变更单）
     count: 1
     introduced_by_pr: PR-6
