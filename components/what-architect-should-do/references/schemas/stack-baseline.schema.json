@@ -86,6 +86,11 @@
           "type": "string",
           "minLength": 1,
           "description": "The technology this entry replaces (edit-in-place lineage). Subject to the transition rules on $defs/status."
+        },
+        "acr_id": {
+          "type": "string",
+          "pattern": "^ACR-[0-9]{3,}$",
+          "description": "The ACR (outputs/frontend/10_planned/acr-ledger.yaml, PR-6) that authorized the current state - REQUIRED-in-practice for CHALLENGED / MIGRATING entries once the ledger is adopted: validate_architecture_baseline.check_acr_linkage treats a disturbed-status entry without an APPROVED-or-beyond ACR as an unapproved baseline change (scenario S8 counter-example). Optional elsewhere."
         }
       },
       "additionalProperties": true,

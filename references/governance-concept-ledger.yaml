@@ -36,17 +36,22 @@ concepts:
     count: 1
     introduced_by_pr: PR-2
     status: planned
-    carrier: 架构对象状态机字段（PR-2）；ACR/Layer 特化见 PR-6/7a
+    carrier: 架构对象状态机字段（PR-2）+ ACR 流程态七态特化（PR-6，manage_acr.py 转移表 fail-closed）；Layer 生命周期特化见 PR-7a——三处特化齐备前整行保持 planned 记账
   - name: Mutation Permit（按次文档写入许可，四级 NONE/LIMITED/CORRECTION/EVOLUTION）
     count: 1
     introduced_by_pr: PR-3
     status: delivered
     carrier: 非独立文件——existing-truth-report 内嵌投影（evaluate_existing_truth.py 从聚合判定自动推导：SATISFIED→NONE/GAP→LIMITED/CONFLICT→CORRECTION/EVOLUTION_REQUIRED→EVOLUTION/UNCERTAIN→NONE）+ 未来 maintain 事务 payload permit 段（PR-5）
-  - name: Deviation Permit / Code Mutation Permit（受控技术债 + 代码修改边界许可）
-    count: 2
-    introduced_by_pr: PR-6/PR-7b
+  - name: Deviation Permit（受控技术债：allowed_legacy/restrictions/new_forbidden/expires_when）
+    count: 1
+    introduced_by_pr: PR-6
+    status: delivered
+    carrier: deviation-permits.schema.json + 值文件 outputs/frontend/10_planned/deviation-permits.yaml + manage_acr.py --check 过期检测（event:acr-implemented/migration-complete 机器解析、ISO 日期、显式人工条件按未满足上报；过期未清 ACTIVE=blocker）+ clear 子命令清偿留痕；closeout 消费 DEFERRED 至 PR-9 对账报告挂载点（PRD 第 9 章 closeout 消费对账报告归属 PR-9），不硬造槽位
+  - name: Code Mutation Permit（代码修改边界许可，Governed Code Unit 粒度）
+    count: 1
+    introduced_by_pr: PR-7b
     status: planned
-    carrier: F8/F9 + code-unit-registry；复用 PR-3 落地的 Permit 公共字段族（id/type/holder/reason/bound_to/scope/granted_by/expires_when/status）
+    carrier: code-unit-registry.yaml（PR-7b）；复用 PR-3/PR-6 已落地的 Permit 公共字段族（id/type/holder/reason/bound_to/scope/granted_by/expires_when/status）
   - name: Authority Map
     count: 1
     introduced_by_pr: PR-2
@@ -70,13 +75,13 @@ concepts:
   - name: ACR（Architecture Change Request 变更单）
     count: 1
     introduced_by_pr: PR-6
-    status: planned
-    carrier: acr-ledger.yaml + manage_acr.py；L1 豁免通道
+    status: delivered
+    carrier: acr-ledger.schema.json（七态流程态 + if/then 按状态强制时间戳链 + impact_assessment 15 项词表）+ deviation-permits.schema.json + manage_acr.py（create/review/approve/baseline-update/spec-update/allow-implementation/reject/list/check/clear/scaffold；跳步拒绝、REJECTED 终态、approve/reject/baseline-update 按 authority-map owner lane 校验、baseline-update 写前 old_value CAS + 候选文档过 validate_architecture_baseline + merge-preserving）+ 值侧闭环 validate_architecture_baseline.check_acr_linkage（CHALLENGED/MIGRATING 条目必须引用 APPROVED+ 的 ACR——未批准基线变更 blocker，ledger 文件存在才激活）；L1 豁免通道达成
   - name: assumptions/revisit_triggers（带失效条件的架构决策）
     count: 1
     introduced_by_pr: PR-2/PR-6
     status: delivered
-    carrier: schema 字段+非空校验随 PR-2 交付（stack-baseline 条目）；trigger 命中→EVOLUTION_REQUIRED 的消费在 PR-6（ACR）
+    carrier: schema 字段+非空校验随 PR-2 交付（stack-baseline 条目）；trigger 命中→EVOLUTION_REQUIRED 的消费在 PR-6（ACR）。PR-6 消费面补全：evaluate_existing_truth 读 architecture-constraints layer 级 assumptions/revisit_triggers（复用同一 _trigger_matches，layer 未声明字段时零行为变化）+ manage_acr baseline-update 把新假设写回基线条目（S8 复跑不再 EVOLUTION_REQUIRED 的闭环）
   - name: Governed Code Unit（人类审查/授权/验证的最小单元）
     count: 1
     introduced_by_pr: PR-7b

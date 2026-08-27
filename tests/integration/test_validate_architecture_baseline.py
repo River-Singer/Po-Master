@@ -469,6 +469,86 @@ class AuthorityProposalTests(unittest.TestCase):
             self.assertTrue(any("ACR" in e for e in payload["errors"]), payload["errors"])
 
 
+class AcrLinkageTests(unittest.TestCase):
+    """PR-6 值侧闭环：CHALLENGED/MIGRATING 条目必须引用 APPROVED+ 的 ACR。
+
+    Opt-in by ledger existence (S8 counter-example): without
+    acr-ledger.yaml the outputs are identical to pre-PR-6 (the PR-2 suites
+    above stay untouched and green); with an adopted ledger a disturbed-status
+    entry without an approved ACR is 未批准基线变更.
+    """
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.module = _load_module()
+
+    def _ledger(self, entries: list[dict]) -> dict:
+        return {"document_type": "acr-ledger", "schema_version": 1, "entries": entries}
+
+    def _migrating_entry(self, **overrides) -> dict:
+        entry = {
+            "capability_id": "DATA.EDITABLE_GRID", "technology": "mastergrid",
+            "owner_lane": "architect", "status": "MIGRATING",
+            "supersedes": "ag-grid",
+            "assumptions": ["needs-modern-virtualization"],
+            "revisit_triggers": ["licensing-unacceptable"],
+        }
+        entry.update(overrides)
+        return entry
+
+    def _baseline(self, entries: list[dict]) -> dict:
+        return {"document_type": "stack-baseline", "schema_version": 1, "entries": entries}
+
+    def test_check_is_silent_without_ledger(self) -> None:
+        self.assertEqual(
+            [], self.module.check_acr_linkage(self._baseline([self._migrating_entry()]), None),
+        )
+
+    def test_missing_or_unknown_or_unapproved_reference_blocked(self) -> None:
+        baseline = self._baseline([
+            self._migrating_entry(),                              # no acr_id
+            self._migrating_entry(capability_id="OTHER.X", acr_id="ACR-999"),
+            self._migrating_entry(capability_id="THIRD.Y", acr_id="ACR-001"),
+        ])
+        ledger = self._ledger([{"acr_id": "ACR-001", "status": "PROPOSED"}])
+        errors = self.module.check_acr_linkage(baseline, ledger)
+        self.assertEqual(3, len(errors), errors)
+        self.assertTrue(all("未批准基线变更" in e for e in errors), errors)
+        self.assertTrue(any("缺少 acr_id" in e for e in errors))
+        self.assertTrue(any("不存在" in e for e in errors))
+        self.assertTrue(any("尚未 APPROVED" in e for e in errors))
+
+    def test_approved_and_beyond_references_pass(self) -> None:
+        for status in ("APPROVED", "BASELINE_UPDATED", "SPEC_UPDATED", "IMPLEMENTATION_ALLOWED"):
+            baseline = self._baseline([self._migrating_entry(acr_id="ACR-001")])
+            ledger = self._ledger([{"acr_id": "ACR-001", "status": status}])
+            self.assertEqual([], self.module.check_acr_linkage(baseline, ledger), status)
+
+    def test_undisturbed_statuses_are_exempt(self) -> None:
+        entries = [
+            self._migrating_entry(status=status, supersedes=None if status != "MIGRATING" else "ag-grid")
+            for status in ("CURRENT", "DEPRECATED")
+        ] + [self._migrating_entry()]
+        entries[-1]["capability_id"] = "GRID.TWO"
+        # All rows lack acr_id; only CHALLENGED/MIGRATING matter once adopted.
+        entries = [e for e in entries]
+        baseline = self._baseline(entries)
+        ledger = self._ledger([])
+        errors = self.module.check_acr_linkage(baseline, ledger)
+        # CURRENT / DEPRECATED rows never appear; MIGRATING row flagged only.
+        self.assertEqual(1, len(errors), errors)
+
+    def test_full_validation_report_includes_ledger_presence_flag(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = _Project(Path(tmp))
+            project.write_authority_map()
+            project.write_stack_baseline()
+            report = self.module.validate_architecture_baseline(Path(tmp))
+            self.assertTrue(report["ok"], report["errors"])
+            self.assertIn("acr_ledger_present", report["checks"])
+            self.assertFalse(report["checks"]["acr_ledger_present"])
+
+
 class ScaffoldTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:

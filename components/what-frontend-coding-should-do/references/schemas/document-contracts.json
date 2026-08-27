@@ -2883,6 +2883,48 @@
           "NEW"
         ]
       }
+    },
+    "acr-ledger": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "entries"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "acr-ledger"
+        ],
+        "entries[].status": [
+          "PROPOSED",
+          "REVIEWED",
+          "APPROVED",
+          "BASELINE_UPDATED",
+          "SPEC_UPDATED",
+          "IMPLEMENTATION_ALLOWED",
+          "REJECTED"
+        ]
+      }
+    },
+    "deviation-permits": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "permits"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "deviation-permits"
+        ],
+        "permits[].type": [
+          "deviation"
+        ],
+        "permits[].status": [
+          "ACTIVE",
+          "CLEARED"
+        ]
+      }
     }
   }
 }

@@ -54,6 +54,16 @@
           "type": "array",
           "items": {"type": "string"},
           "description": "Imports this layer MUST NOT make (dependency-direction guard). e.g. shared MUST NOT import features/pages/entities."
+        },
+        "assumptions": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1},
+          "description": "Optional (PR-6, opt-in): conditions this layer-level decision depends on - the architecture-constraints twin of stack-baseline entry assumptions. Adding it makes the layer participate in the Existing Truth Gate: a requirement that breaks an assumption routes to EVOLUTION_REQUIRED, not CONFLICT (scenario S8). Absent -> zero behaviour change."
+        },
+        "revisit_triggers": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1},
+          "description": "Optional (PR-6, opt-in): events that invalidate the assumptions and force a re-decision. Consumed by evaluate_existing_truth.py through the SAME deterministic _trigger_matches used for stack-baseline (no duplicated matcher); an approved change updates these via ACR baseline-update."
         }
       },
       "additionalProperties": true

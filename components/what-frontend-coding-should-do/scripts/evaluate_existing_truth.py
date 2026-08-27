@@ -32,6 +32,11 @@ Machine-checkable questions run as deterministic checks (source=machine):
     the note routes to the ACR). Triggers that cannot be machine-matched
     leave an ai judgment slot: source=ai, UNCERTAIN, todo_confirm - the AI
     must not invent semantics.
+  - architecture-constraints (PR-6, per-layer opt-in): layers that declare
+    assumptions/revisit_triggers participate through the SAME deterministic
+    matcher (never a copied rule) with identical EVOLUTION_REQUIRED / ai-slot
+    semantics; layers without those fields - and reports of projects whose
+    constraints file carries none - are untouched (zero behaviour change).
 
 Anti-fabrication (scenario S6): every judgment carries non-empty evidence
 {file, field, value} citing REAL factsource positions; --check fails closed
@@ -106,6 +111,10 @@ EXISTING_TRUTH_DIR = "outputs/frontend/10_planned/existing-truth"
 PAGE_READINESS_PATH = "outputs/frontend/10_planned/page-readiness-registry.yaml"
 GAP_CHECKLIST_PATH = "outputs/frontend/10_planned/frontend-gap-checklist.yaml"
 STACK_BASELINE_PATH = "outputs/frontend/10_planned/stack-baseline.yaml"
+# PR-6: layer-level decision assumptions (architecture-constraints twin of
+# stack-baseline). The FILE being present changes nothing by itself - a layer
+# only participates when IT declares assumptions/revisit_triggers.
+ARCHITECTURE_CONSTRAINTS_PATH = "outputs/frontend/10_planned/architecture-constraints.yaml"
 
 # Aggregate precedence (pinned by integration tests): any CONFLICT wins, then
 # EVOLUTION_REQUIRED, then UNCERTAIN, then GAP, else SATISFIED.
@@ -451,6 +460,89 @@ def _stack_baseline_judgments(
     return judgments
 
 
+def _layers_declare_assumptions(document: dict[str, Any] | None) -> bool:
+    """True when at least one layer declares assumptions/revisit_triggers."""
+    if not isinstance(document, dict):
+        return False
+    for layer in document.get("layers", []) or []:
+        if not isinstance(layer, dict):
+            continue
+        for field in ("assumptions", "revisit_triggers"):
+            values = [item for item in layer.get(field, []) or [] if isinstance(item, str) and item.strip()]
+            if values:
+                return True
+    return False
+
+
+def _architecture_constraints_judgments(
+    document: dict[str, Any] | None, requirement_text: str
+) -> list[dict[str, Any]]:
+    """PR-6: layer-level assumption watching, REUSING the S8 stack matcher.
+
+    Only layers that actually declare ``revisit_triggers`` / ``assumptions``
+    participate (opt-in per layer): a machine-matched trigger yields the same
+    EVOLUTION_REQUIRED judgment as the stack-baseline path (same
+    ``_trigger_matches`` - never a copied rule), while an un-matched declared
+    trigger leaves the identical ai UNCERTAIN slot. Layers without those
+    fields produce no judgment at all, so consumers that never adopt the
+    fields see byte-identical reports.
+    """
+    if document is None:
+        return []
+    norm_text, norm_tokens = _normalize_text(requirement_text) if requirement_text else ("", frozenset())
+    judgments: list[dict[str, Any]] = []
+    for layer in document.get("layers", []) or []:
+        if not isinstance(layer, dict):
+            continue
+        layer_name = layer.get("layer") if isinstance(layer.get("layer"), str) and layer["layer"].strip() else "<unknown>"
+        triggers = [t for t in layer.get("revisit_triggers", []) or [] if isinstance(t, str) and t.strip()]
+        assumptions = [a for a in layer.get("assumptions", []) or [] if isinstance(a, str) and a.strip()]
+        if not triggers and not assumptions:
+            continue
+        subject = f"assumption:layer:{layer_name}"
+        matched = next(
+            (trigger for trigger in triggers if _trigger_matches(trigger, norm_text, norm_tokens)),
+            None,
+        )
+        if matched is not None:
+            judgments.append({
+                "judgment_id": _judgment_id(subject),
+                "subject": subject,
+                "verdict": "EVOLUTION_REQUIRED",
+                "source": "machine",
+                "todo_confirm": False,
+                "evidence": [
+                    _evidence(ARCHITECTURE_CONSTRAINTS_PATH, f"layers[{layer_name}].revisit_triggers", matched),
+                    _evidence(ARCHITECTURE_CONSTRAINTS_PATH, f"layers[{layer_name}].responsibility", layer.get("responsibility")),
+                ],
+                "note": (
+                    f"需求命中 revisit_trigger {matched!r}（layer {layer_name}）——本次需求击穿存量架构假设；{ACR_GUIDANCE}"
+                ),
+                "ack": {"status": MACHINE_ACK, "by": "", "at": ""},
+            })
+        else:
+            judgments.append({
+                "judgment_id": _judgment_id(subject),
+                "subject": subject,
+                "verdict": "UNCERTAIN",
+                "source": "ai",
+                "todo_confirm": True,
+                "evidence": [
+                    _evidence(
+                        ARCHITECTURE_CONSTRAINTS_PATH,
+                        f"layers[{layer_name}].assumptions",
+                        assumptions[0] if assumptions else triggers[0],
+                    ),
+                ],
+                "note": (
+                    f"layer {layer_name} 声明了假设/触发器但机器无法闭合——判定本次需求是否击穿："
+                    f"命中则改判 EVOLUTION_REQUIRED（{ACR_GUIDANCE}）；无法闭合保持 UNCERTAIN，禁止凭空判定"
+                ),
+                "ack": {"status": PENDING_ACK, "by": "", "at": ""},
+            })
+    return judgments
+
+
 # ---------------------------------------------------------------------------
 # report assembly (merge-preserving)
 # ---------------------------------------------------------------------------
@@ -549,6 +641,7 @@ def evaluate_existing_truth(
     readiness = _load_json(root.joinpath(*PurePosixPath(PAGE_READINESS_PATH).parts))
     gap_checklist = _load_json(root.joinpath(*PurePosixPath(GAP_CHECKLIST_PATH).parts))
     stack_baseline = _load_json(root.joinpath(*PurePosixPath(STACK_BASELINE_PATH).parts))
+    arch_constraints = _load_json(root.joinpath(*PurePosixPath(ARCHITECTURE_CONSTRAINTS_PATH).parts))
     if not pages and isinstance(readiness, dict):
         # No localization given: page scope = the pages the readiness registry
         # already knows (a bounded registry read, never a repo scan).
@@ -571,6 +664,11 @@ def evaluate_existing_truth(
         sources.append("frontend-gap-checklist")
     if stack_baseline is not None:
         sources.append("stack-baseline")
+    # architecture-constraints counts as an adopted source ONLY when some layer
+    # actually declares assumptions/revisit_triggers: a file whose layers carry
+    # no such fields leaves sources_adopted (and everything else) unchanged.
+    if _layers_declare_assumptions(arch_constraints):
+        sources.append("architecture-constraints")
 
     # Requirement replay: when --requirement is not re-supplied, replay the
     # requirement.text persisted in the report header so machine trigger
@@ -589,6 +687,7 @@ def evaluate_existing_truth(
     fresh.extend(_readiness_judgments(readiness, pages))
     fresh.extend(_gap_checklist_judgments(gap_checklist, pages))
     fresh.extend(_stack_baseline_judgments(stack_baseline, replay_text))
+    fresh.extend(_architecture_constraints_judgments(arch_constraints, replay_text))
 
     # Backfill-if-missing merge (batch-2 precedent): a judgment_id that
     # already exists as a HUMAN-TOUCHED ai judgment is preserved VERBATIM -

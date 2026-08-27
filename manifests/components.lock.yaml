@@ -17,7 +17,7 @@
     "what-documenter-should-do"
   ],
   "structure": {
-    "canonical_tree_sha256": "5964495e0703c804357d976efe0d73c1b4dd3d3b866d86992ed9df94668e6e11",
+    "canonical_tree_sha256": "ee2a3016ca7cb7efd737b2550fd59f77ff93350a6b928ad9c7d4cfbc34d9f322",
     "controlled_children": [
       {
         "path": ".",
@@ -1052,20 +1052,26 @@
       {
         "path": "components/what-architect-should-do/references/schemas",
         "allowed": [
+          "acr-ledger.schema.json",
           "authority-map.schema.json",
+          "deviation-permits.schema.json",
           "stack-baseline.schema.json"
         ],
         "required": [
+          "acr-ledger.schema.json",
           "authority-map.schema.json",
+          "deviation-permits.schema.json",
           "stack-baseline.schema.json"
         ]
       },
       {
         "path": "components/what-architect-should-do/scripts",
         "allowed": [
+          "manage_acr.py",
           "validate_architecture_baseline.py"
         ],
         "required": [
+          "manage_acr.py",
           "validate_architecture_baseline.py"
         ]
       },

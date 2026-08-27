@@ -29,6 +29,12 @@ Validation (read-only, fail-closed; never writes):
   item's ``fact_type`` owner must match the declared actor lane; a mismatch is
   an error that points at the ACR (PR-6) or the owner lane instead of a dead
   end. A fact_type the authority-map does not govern fails closed.
+- value-side ACR closure (PR-6, activates ONLY when
+  ``outputs/frontend/10_planned/acr-ledger.yaml`` exists): a stack-baseline
+  entry in status CHALLENGED / MIGRATING must name an ``acr_id`` that resolves
+  to an ACR whose status is APPROVED or beyond - anything else is 未批准基线变更
+  (an unapproved baseline change, scenario S8 counter-example). Without the
+  ledger file this whole branch is silent (opt-in by file presence, PRD 12.3).
 
 Scaffold (``--scaffold``, dry-run by default, ``--confirm`` to write): creates
 skeleton value files under ``outputs/frontend/10_planned/`` with TODO decision
@@ -68,6 +74,9 @@ if sys.platform.startswith("win"):
 
 AUTHORITY_MAP_REL = "outputs/frontend/10_planned/authority-map.yaml"
 STACK_BASELINE_REL = "outputs/frontend/10_planned/stack-baseline.yaml"
+# F8 (PR-6): adopted ACR ledger. Its presence flips the value-side closure on:
+# CHALLENGED / MIGRATING stack-baseline entries must trace an approved ACR.
+ACR_LEDGER_REL = "outputs/frontend/10_planned/acr-ledger.yaml"
 # Scaffolding only ever writes inside the frontend planned root (the F3/F4 value
 # files live there even though the architect lane maintains them - PRD chapter 2).
 SCAFFOLD_ALLOWED_ROOT = "outputs/frontend/10_planned"
@@ -100,6 +109,17 @@ AUTHORITY_RELEVANT_FACT_TYPES = ("technology_selection", "frontend_technology")
 # (PRD 1.3). REJECTED is an ACR-process state and never appears on entries.
 STACK_STATUSES = ("PROPOSED", "CURRENT", "CHALLENGED", "MIGRATING", "DEPRECATED", "RETIRED")
 BASELINE_HOLDING_STATUSES = ("CURRENT", "CHALLENGED", "MIGRATING")
+
+# Entry statuses that mean "the locked baseline has been disturbed": they must
+# trace a governed change once the ACR ledger is adopted (S8 counter-example -
+# flipping an entry to MIGRATING without walking the ACR flow is an unapproved
+# baseline change, not drift-with-a-note). The check activates ONLY when
+# outputs/frontend/10_planned/acr-ledger.yaml exists (opt-in by file presence):
+# without the ledger the validator behaves exactly as before (PRD 12.3).
+ACR_LINKED_STATUSES = ("CHALLENGED", "MIGRATING")
+APPROVED_PLUS_ACR_STATUSES = (
+    "APPROVED", "BASELINE_UPDATED", "SPEC_UPDATED", "IMPLEMENTATION_ALLOWED",
+)
 
 _FACT_TYPE_DESCRIPTIONS = {
     "api_contract": "API 契约事实（接口路径/请求/响应/错误码）",
@@ -354,6 +374,66 @@ def validate_stack_baseline(
 
 
 # ---------------------------------------------------------------------------
+# value-side ACR closure (PR-6, scenario S8 counter-example)
+# ---------------------------------------------------------------------------
+
+def check_acr_linkage(
+    stack_baseline: dict[str, Any],
+    acr_ledger: dict[str, Any] | None,
+) -> list[str]:
+    """CHALLENGED/MIGRATING entries must trace an APPROVED-or-beyond ACR.
+
+    Opt-in by ledger existence: with no acr-ledger.yaml adopted the caller
+    passes None and this check stays silent (legacy consumers see zero change).
+    Once adopted, an entry whose status disturbed the locked baseline must name
+    its ``acr_id``, that ACR must exist, and it must have walked at least past
+    APPROVED - anything else is reported as 未批准基线变更 (an unapproved
+    baseline change; the S3 vendor scan already covers the source side, this
+    covers the value side).
+    """
+    errors: list[str] = []
+    if acr_ledger is None:
+        return errors
+    index: dict[str, dict[str, Any]] = {}
+    if isinstance(acr_ledger, dict):
+        for entry in acr_ledger.get("entries", []) or []:
+            if isinstance(entry, dict) and isinstance(entry.get("acr_id"), str):
+                index[entry["acr_id"]] = entry
+
+    entries = stack_baseline.get("entries", []) or []
+    for position, entry in enumerate(entries):
+        if not isinstance(entry, dict):
+            continue
+        status = entry.get("status")
+        if status not in ACR_LINKED_STATUSES:
+            continue
+        capability_id = entry.get("capability_id")
+        where = f"stack-baseline.entries[{position}] ({capability_id})"
+        acr_id = entry.get("acr_id")
+        if not _non_empty_str(acr_id):
+            errors.append(
+                f"{where}: status {status} 表示基线已被扰动但缺少 acr_id——"
+                f"未批准基线变更（blocker；{ACR_GUIDANCE}），须回退 status 或补走 "
+                "ACR 全链（create→review→approve→baseline-update）"
+            )
+            continue
+        record = index.get(str(acr_id))
+        if record is None:
+            errors.append(
+                f"{where}: 引用的 {acr_id!r} 在 acr-ledger 中不存在"
+                f"——未批准基线变更（fail-closed；{ACR_GUIDANCE}）"
+            )
+            continue
+        acr_status = record.get("status")
+        if acr_status not in APPROVED_PLUS_ACR_STATUSES:
+            errors.append(
+                f"{where}: 引用的 {acr_id!r} 尚未 APPROVED（当前 {acr_status!r}）"
+                f"——未批准基线变更（blocker；{ACR_GUIDANCE}）"
+            )
+    return errors
+
+
+# ---------------------------------------------------------------------------
 # authority proposal check (S4)
 # ---------------------------------------------------------------------------
 
@@ -442,11 +522,13 @@ def validate_architecture_baseline(
     stack_baseline_path: Path | str | None = None,
     proposal_path: Path | str | None = None,
     actor_lane: str | None = None,
+    acr_ledger_path: Path | str | None = None,
 ) -> dict[str, Any]:
     """Validate the opt-in architecture baseline factsources. Read-only."""
     root = Path(project_root).resolve()
     am_path = Path(authority_map_path) if authority_map_path else root.joinpath(*PurePosixPath(AUTHORITY_MAP_REL).parts)
     sb_path = Path(stack_baseline_path) if stack_baseline_path else root.joinpath(*PurePosixPath(STACK_BASELINE_REL).parts)
+    ledger_path = Path(acr_ledger_path) if acr_ledger_path else root.joinpath(*PurePosixPath(ACR_LEDGER_REL).parts)
 
     errors: list[str] = []
     authority_map, am_error = _load_yaml(am_path)
@@ -455,11 +537,17 @@ def validate_architecture_baseline(
     stack_baseline, sb_error = _load_yaml(sb_path)
     if sb_error:
         errors.append(sb_error)
+    acr_ledger, ledger_error = _load_yaml(ledger_path)
+    if ledger_error:
+        errors.append(f"acr-ledger: {ledger_error}")
 
     if authority_map is not None:
         errors.extend(validate_authority_map(authority_map))
     if stack_baseline is not None:
         errors.extend(validate_stack_baseline(stack_baseline, authority_map))
+    # Value-side closure (PR-6): activates only when the ledger file exists.
+    if stack_baseline is not None and acr_ledger is not None:
+        errors.extend(check_acr_linkage(stack_baseline, acr_ledger))
 
     proposal: Any = None
     if proposal_path is not None:
@@ -484,6 +572,7 @@ def validate_architecture_baseline(
         "checks": {
             "authority_map_present": authority_map is not None,
             "stack_baseline_present": stack_baseline is not None,
+            "acr_ledger_present": acr_ledger is not None,
             "fact_type_count": len(authority_map.get("fact_types", []) or []) if isinstance(authority_map, dict) else 0,
             "entry_count": len(stack_baseline.get("entries", []) or []) if isinstance(stack_baseline, dict) else 0,
             "status_counts": status_counts,
@@ -610,6 +699,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--project-root", type=Path, default=Path.cwd())
     parser.add_argument("--authority-map", type=Path, help=f"path override (default {AUTHORITY_MAP_REL} under the project root)")
     parser.add_argument("--stack-baseline", type=Path, help=f"path override (default {STACK_BASELINE_REL} under the project root)")
+    parser.add_argument("--acr-ledger", type=Path, help=f"path override (default {ACR_LEDGER_REL} under the project root)")
     parser.add_argument("--proposal", type=Path, help="proposal JSON: [{fact_type, target, change}] or {actor_lane, changes}; enables the S4 authority check")
     parser.add_argument("--actor-lane", choices=list(VALID_LANES), help="lane submitting the proposal (required unless the proposal document declares actor_lane)")
     parser.add_argument("--scaffold", action="store_true", help="scaffold the opt-in skeleton files (dry-run; pair with --confirm to write)")
@@ -628,6 +718,7 @@ def main(argv: list[str] | None = None) -> int:
             stack_baseline_path=args.stack_baseline,
             proposal_path=args.proposal,
             actor_lane=args.actor_lane,
+            acr_ledger_path=args.acr_ledger,
         )
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return 0 if report["ok"] else 1

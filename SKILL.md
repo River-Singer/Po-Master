@@ -235,5 +235,5 @@ folders remain governed by their component/content locks.
 - lifecycle_lanes: `5` (`frontend`, `backend`, `architect`, `designer`, `documenter`)
 - frontend_protocols: `45`
 - backend_protocols: `32`; backend_stack_overlays: `14`
-- frontend_document_types: `101`; frontend_machine_paths: `105`
+- frontend_document_types: `103`; frontend_machine_paths: `107`
 <!-- POMASTER-CONTRACT-SNAPSHOT:END -->

@@ -410,6 +410,14 @@
       "document_type": "existing-truth-report"
     },
     {
+      "path": "outputs/frontend/10_planned/acr-ledger.yaml",
+      "document_type": "acr-ledger"
+    },
+    {
+      "path": "outputs/frontend/10_planned/deviation-permits.yaml",
+      "document_type": "deviation-permits"
+    },
+    {
       "path": "outputs/frontend/10_planned/entity-registry/apis.yaml",
       "document_type": "entity-registry"
     },

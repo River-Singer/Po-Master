@@ -1,0 +1,262 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/acr-ledger.schema.json",
+  "title": "PoMaster ACR Ledger",
+  "description": "Architecture Change Request ledger (governance factsource F8, PRD chapter 7 / capability domain D): 受控变化的正式出口（L1 CURRENT_BASELINE 的唯一豁免通道）。技术路线不是禁止变化，是禁止「没有治理过程的变化」：一个需求击穿存量架构假设（revisit_trigger 命中，S8）时路由到这里而不是被当违规处死。The schema ships in PoMaster (what-architect-should-do); the value file lives in the consumer project at outputs/frontend/10_planned/acr-ledger.yaml and is opt-in by file existence - without it every ACR check stays silent (upgrade/rollback symmetric, PRD 12.2/12.3). Status machine is the ACR specialization of the unified governance state machine (PRD 1.3): PROPOSED -> REVIEWED -> APPROVED -> BASELINE_UPDATED -> SPEC_UPDATED -> IMPLEMENTATION_ALLOWED, with PROPOSED/REVIEWED -> REJECTED as the single terminal shortcut. Skipped transitions are rejected fail-closed by manage_acr.py; APPROVED (and beyond) demands reviewer + decider provenance, BASELINE_UPDATED (and beyond) demands the applied-at stamp (the step that actually wrote the stack-baseline/architecture-constraints change - skipping it means an unapproved baseline edit), IMPLEMENTATION_ALLOWED demands the full-chain stamps. Impact assessment follows the GPT-inventory 15 evaluation dimensions (Trigger / Existing Assumption / Broken Assumption / Current Limitation / Proposed Capability / Owner Layer / API / Data / Backend / Security / Performance / Migration / Compatibility / Test / Rollback); migration_plan is incremental by design - big-bang rewrites are forbidden.",
+  "type": "object",
+  "required": ["document_type", "schema_version", "entries"],
+  "properties": {
+    "document_type": {
+      "const": "acr-ledger"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "updated_at": {
+      "type": "string",
+      "description": "Last human/tool edit timestamp; intentionally free-form (scaffolded files omit it so re-runs stay byte-identical)."
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/entry"
+      },
+      "description": "One row per ACR. Entries are append-and-advance in place: manage_acr.py walks the state machine and never deletes rows (history keeps the audit trail)."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "owner_lane": {
+      "enum": ["frontend", "backend", "bp", "architect", "designer", "documenter"],
+      "description": "Lane enum aligned with the pomaster.py lanes (consistent with authority-map / stack-baseline)."
+    },
+    "status": {
+      "enum": ["PROPOSED", "REVIEWED", "APPROVED", "BASELINE_UPDATED", "SPEC_UPDATED", "IMPLEMENTATION_ALLOWED", "REJECTED"],
+      "description": "ACR 流程态（统一治理状态机的 ACR 特化，PRD 1.3）：PROPOSED -> REVIEWED -> APPROVED -> BASELINE_UPDATED -> SPEC_UPDATED -> IMPLEMENTATION_ALLOWED；PROPOSED|REVIEWED -> REJECTED（终态）。manage_acr.py enforces the transition table fail-closed: any skipped step (e.g. approve directly from PROPOSED) is rejected, and no operation may leave REJECTED."
+    },
+    "trigger": {
+      "type": "object",
+      "required": ["description"],
+      "properties": {
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "description": "触发本次变更的需求描述（击穿假设的那句话，如: support custom function in formulas）。"
+        },
+        "source_ref": {
+          "type": "string",
+          "description": "来源引用：命中的 revisit_trigger 及其位置（如 outputs/frontend/10_planned/stack-baseline.yaml entries[FORMULA.ENGINE].revisit_triggers=custom-function-required）或任务/页面 id。"
+        }
+      },
+      "additionalProperties": true,
+      "description": "Trigger: what requirement arrived and where it is recorded - the EVOLUTION_REQUIRED routing evidence trail."
+    },
+    "impact_assessment": {
+      "type": "object",
+      "properties": {
+        "trigger": {"type": "string"},
+        "existing_assumption": {"type": "string"},
+        "broken_assumption": {"type": "string"},
+        "current_limitation": {"type": "string"},
+        "proposed_capability": {"type": "string"},
+        "owner_layer": {"type": "string"},
+        "api": {"type": "string"},
+        "data": {"type": "string"},
+        "backend": {"type": "string"},
+        "security": {"type": "string"},
+        "performance": {"type": "string"},
+        "migration": {"type": "string"},
+        "compatibility": {"type": "string"},
+        "test": {"type": "string"},
+        "rollback": {"type": "string"}
+      },
+      "additionalProperties": false,
+      "description": "演进评估 15 项逐条（GPT inventory §D）。All 15 keys must be non-empty before APPROVED (enforced by manage_acr.py; the schema pins the exact vocabulary - a 16th key cannot slip in)."
+    },
+    "baseline_change": {
+      "type": "object",
+      "required": ["target", "updates"],
+      "properties": {
+        "target": {
+          "enum": ["stack-baseline", "architecture-constraints"],
+          "description": "Which governed factsource the approved change applies to."
+        },
+        "capability_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Required when target=stack-baseline: the entry being changed (matched against stack-baseline.entries[].capability_id)."
+        },
+        "layer": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Required when target=architecture-constraints: the layer row being changed (matched against layers[].layer)."
+        },
+        "updates": {
+          "type": "object",
+          "patternProperties": {
+            ".+": {
+              "type": "object",
+              "properties": {
+                "old_value": {"description": "Expected current value (CAS precondition; a mismatch aborts the whole apply - concurrency drift defense)."},
+                "new_value": {"description": "Approved replacement value."}
+              },
+              "required": ["new_value"],
+              "additionalProperties": true
+            }
+          },
+          "additionalProperties": false,
+          "minProperties": 1,
+          "description": "Field-level patches applied by `manage_acr.py baseline-update`. old_value matching is exact-deep-equality semantics (missing field == null); a field already equal to new_value counts as already-applied so a crashed two-file write can be retried safely."
+        }
+      },
+      "additionalProperties": true,
+      "description": " baseline_change 变更目标 + 旧值 + 新值。Only `baseline-update` may write these values into the consumer factsource; editing stack-baseline/architecture-constraints directly while skipping this step is an unapproved baseline change (blocked once the ledger is adopted)."
+    },
+    "migration_step": {
+      "anyOf": [
+        {"type": "string", "minLength": 1},
+        {
+          "type": "object",
+          "required": ["step"],
+          "properties": {
+            "step": {"type": "string", "minLength": 1},
+            "done": {"type": "boolean", "description": "Completed marker; the machine-readable fact behind expires_when=event:migration-complete:<ACR-ID> on Deviation Permits."},
+            "done_at": {"type": "string"}
+          },
+          "additionalProperties": true
+        }
+      ]
+    },
+    "entry": {
+      "type": "object",
+      "required": ["acr_id", "title", "status", "trigger", "submitted_by", "submitted_at"],
+      "properties": {
+        "acr_id": {
+          "type": "string",
+          "pattern": "^ACR-[0-9]{3,}$",
+          "description": "ACR 标识。Format-pinned and unique across the ledger (duplicate/unknown ids fail closed in manage_acr.py)."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "description": "一句话概括本次受控变化（如 公式引擎支持自定义函数 DSL）。"
+        },
+        "status": {
+          "$ref": "#/$defs/status"
+        },
+        "trigger": {
+          "$ref": "#/$defs/trigger"
+        },
+        "impact_assessment": {
+          "$ref": "#/$defs/impact_assessment"
+        },
+        "baseline_change": {
+          "$ref": "#/$defs/baseline_change"
+        },
+        "migration_plan": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/migration_step"
+          },
+          "description": "渐进迁移步骤（禁止大爆炸重构）；steps carry done markers consumed by Deviation Permit expiry events."
+        },
+        "supersedes": {
+          "type": "string",
+          "pattern": "^ACR-[0-9]{3,}$",
+          "description": "Optional id of an earlier ACR this one replaces (lineage; referenced id must exist)."
+        },
+        "submitted_by": {
+          "$ref": "#/$defs/owner_lane",
+          "description": "发起 lane（任意 lane 可发起 challenge/submit；只有 PROPOSED 入口）."
+        },
+        "reviewed_by": {
+          "type": "string",
+          "minLength": 1,
+          "description": "技术评审人 lane（review 步骤记录；APPROVED 起必须存在）。"
+        },
+        "decided_by": {
+          "type": "string",
+          "minLength": 1,
+          "description": "决策 lane（approve/reject 记录；按 authority-map 的 technology_selection/architecture_baseline owner 校验，无 map 时默认 architect 且要求显式 --lane）。"
+        },
+        "rejection_reason": {
+          "type": "string",
+          "minLength": 1,
+          "description": "拒绝理由（REJECTED 必填；非 REJECTED 状态不得携带）。"
+        },
+        "submitted_at": {"type": "string"},
+        "reviewed_at": {"type": "string"},
+        "decided_at": {"type": "string"},
+        "baseline_applied_at": {
+          "type": "string",
+          "description": "baseline-update 实际写盘时间（该步是唯一允许写 stack-baseline/architecture-constraints 变更值的通道）。"
+        },
+        "spec_updated_at": {
+          "type": "string",
+          "description": "SPEC_UPDATED 时间（.trellis/spec 当前态重编译完成的记账戳）。"
+        },
+        "implementation_allowed_at": {
+          "type": "string",
+          "description": "IMPLEMENTATION_ALLOWED 时间（全链时间戳闭环的最后一段）。"
+        },
+        "history": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "action": {"type": "string", "minLength": 1},
+              "actor": {"type": "string", "minLength": 1},
+              "at": {"type": "string", "minLength": 1}
+            },
+            "required": ["action", "at"],
+            "additionalProperties": true
+          },
+          "description": "Append-only action log; created/applied events land here in order (audit trail, never rewritten)."
+        },
+        "deviations": {
+          "type": "array",
+          "items": {"type": "string", "pattern": "^DEV-[0-9]{3,}$"},
+          "description": "本 ACR 附带签发的 Deviation Permit id 列表（references into deviation-permits.yaml; checked to exist when that file is adopted）。"
+        }
+      },
+      "additionalProperties": true,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {"enum": ["APPROVED", "BASELINE_UPDATED", "SPEC_UPDATED", "IMPLEMENTATION_ALLOWED"]}
+            }
+          },
+          "then": {"required": ["reviewed_by", "decided_by", "reviewed_at", "decided_at"]}
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {"enum": ["BASELINE_UPDATED", "SPEC_UPDATED", "IMPLEMENTATION_ALLOWED"]}
+            }
+          },
+          "then": {"required": ["baseline_applied_at"]}
+        },
+        {
+          "if": {
+            "properties": {"status": {"enum": ["SPEC_UPDATED", "IMPLEMENTATION_ALLOWED"]}}
+          },
+          "then": {"required": ["spec_updated_at"]}
+        },
+        {
+          "if": {
+            "properties": {"status": {"const": "IMPLEMENTATION_ALLOWED"}}
+          },
+          "then": {"required": ["implementation_allowed_at"]}
+        },
+        {
+          "if": {
+            "properties": {"status": {"const": "REJECTED"}}
+          },
+          "then": {"required": ["rejection_reason"]}
+        }
+      ],
+      "description": "ACR 变更单条目。State-provenance is enforced twice: jsonschema if/then here mirrors manage_acr.py's runtime transition table, so even a hand-edited ledger cannot fake an ADVANCED state without carrying its provenance stamps (--check recomputes and fails closed)."
+    }
+  }
+}

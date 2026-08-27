@@ -32,6 +32,18 @@ description: "Route architecture-audit and framework-selection sub-skills for en
 
 统一入口：`python scripts/validate_architecture_baseline.py --project-root <项目根> [--scaffold --confirm]`（校验只读永不写盘；scaffold 生成 TODO 骨架、已存在文件永不覆盖）。schema 见 `references/schemas/`。
 
+## 演进通道（ACR + Deviation Permit）
+
+技术路线不是禁止变化，是禁止「没有治理过程的变化」。当需求击穿存量架构假设（revisit_trigger 命中 → 判定 EVOLUTION_REQUIRED 而非 CONFLICT），或合理需求被 L1 CURRENT_BASELINE 卡死时，走 ACR 受控变化通道——这是 L1 的唯一正式豁免出口：
+
+- **acr-ledger.yaml**（F8）：七态流程态 `PROPOSED→REVIEWED→APPROVED→BASELINE_UPDATED→SPEC_UPDATED→IMPLEMENTATION_ALLOWED`；`PROPOSED/REVIEWED→REJECTED`（终态）。jsonschema if/then 按状态强制证据链：APPROVED 起必带 reviewed_by/decided_by + 演进评估 15 项逐条；BASELINE_UPDATED 起必带 baseline_applied_at；IMPLEMENTATION_ALLOWED 必带全链时间戳。
+- **deviation-permits.yaml**（F9）：受控技术债条目 `{id, type=deviation, holder, reason, bound_to, scope, granted_by, expires_when, status}` + 特化字段 `allowed_legacy/restrictions/new_forbidden`；expires_when 必填（`event:acr-implemented:<ID>` / `event:migration-complete:<ID>` / ISO 日期 / 显式人工条件）。
+- **状态机纪律（fail-closed）**：跳步拒绝（PROPOSED 不能直接 approve）；REJECTED 终态不可再推进且必须记录理由；approve/reject/baseline-update 要求显式 `--lane` 且必须等于 authority-map 解析的 owner lane（无 map 时默认 architect）；重复/非法 ACR id 拒绝。
+- **BASELINE_UPDATED 联动**：只有这一步把 baseline_change 写进消费项目 stack-baseline/architecture-constraints——逐字段 old_value CAS 校验防并发漂移，候选文档先过结构校验，merge-preserving。跳过此步手改基线文件 = 未批准基线变更：值侧由 `validate_architecture_baseline.py` 核对 CHALLENGED/MIGRATING 条目的 acr_id → APPROVED+（ledger 文件存在才激活），实现侧由 vendor 扫描拦截。
+- **假设闭环（S8）**：baseline-update 同时更新条目的 assumptions/revisit_triggers——复跑判定不再 EVOLUTION_REQUIRED；migration 完成事件驱动 Deviation Permit 过期（过期未清 ACTIVE = blocker），`clear --permit DEV-x --by <lane>` 清偿留痕。
+
+统一入口：`python scripts/manage_acr.py --project-root <项目根> scaffold|create|review|approve|reject|baseline-update|spec-update|allow-implementation|list|check|clear [选项]`。schema 见 `references/schemas/acr-ledger.schema.json`、`references/schemas/deviation-permits.schema.json`。
+
 ## 使用协议
 
 1. 用户描述需求 → 主 agent 跑 `python scripts/router.py --intent "<用户原话>"`

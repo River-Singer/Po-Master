@@ -178,9 +178,12 @@ pomaster/
    │  ├─ SKILL.md
    │  ├─ references/
    │  │  └─ schemas/
+   │  │     ├─ acr-ledger.schema.json
    │  │     ├─ authority-map.schema.json
+   │  │     ├─ deviation-permits.schema.json
    │  │     └─ stack-baseline.schema.json
    │  ├─ scripts/
+   │  │  ├─ manage_acr.py
    │  │  └─ validate_architecture_baseline.py
    │  └─ skills/
    │     ├─ check-project-structure/

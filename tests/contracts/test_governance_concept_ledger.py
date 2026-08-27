@@ -1,10 +1,12 @@
 """Contract tests for the governance concept ledger (PRD §1.7).
 
 Pins the budget ceiling, the 32-entry accounting, the required fields, and the
-PR-1/PR-2/PR-3/PR-8a/PR-4/PR-5 delivery statuses (five states + L0-L4 + Authority
-Map + stack-baseline + assumptions/revisit_triggers schema fields + NO-OP receipt
-persistence + existing-truth report + Mutation Permit + Surface 类型 + 分母对账 +
-entity-registry + Gate pipeline + maintain-decision projection delivered).
+PR-1..PR-6 delivery statuses (five states + L0-L4 + Authority Map +
+stack-baseline + assumptions/revisit_triggers schema fields + NO-OP receipt
+persistence + existing-truth report + Mutation Permit + Deviation Permit + ACR
++ Surface 类型 + 分母对账 + entity-registry + Gate pipeline + maintain-decision
+projection delivered; Code Mutation Permit and the unified state machine row
+stay planned).
 """
 from __future__ import annotations
 
@@ -40,19 +42,22 @@ class GovernanceConceptLedgerContractTests(unittest.TestCase):
             self.assertIn(concept["status"], {"planned", "delivered"}, concept["name"])
             self.assertGreaterEqual(int(concept["count"]), 1, concept["name"])
 
-    def test_delivered_set_matches_pr1_pr2_pr3_pr8a_pr4_and_pr5(self) -> None:
+    def test_delivered_set_matches_pr1_through_pr6(self) -> None:
         """PR-1 delivers 五态 + L0-L4; PR-2 additionally delivers Authority Map,
         stack-baseline and the assumptions/revisit_triggers schema fields
         (their ACR consumption stays planned in PR-6); PR-3 additionally
         delivers NO-OP (persisted receipt), the existing-truth report and
-        Mutation Permit (Deviation/Code Permit stay planned in PR-6/PR-7b);
-        PR-8a additionally delivers Surface 类型 and 分母对账 (both already
-        budgeted; delivered count 8 -> 10). PR-4 additionally delivers
-        entity-registry and Gate pipeline (delivered 10 -> 12). PR-5
-        additionally delivers the maintain-decision projection (12 -> 13)."""
+        Mutation Permit; PR-8a additionally delivers Surface 类型 and 分母对账
+        (both already budgeted; delivered count 8 -> 10). PR-4 additionally
+        delivers entity-registry and Gate pipeline (delivered 10 -> 12). PR-5
+        additionally delivers the maintain-decision projection (12 -> 13).
+        PR-6 additionally delivers the ACR ledger and Deviation Permit
+        (Code Mutation Permit stays planned in PR-7b; the unified state
+        machine row stays planned until PR-7a completes its third
+        specialization) - delivered 13 -> 15."""
         by_name = {concept["name"]: concept for concept in self.ledger["concepts"]}
         delivered = [name for name, concept in by_name.items() if concept["status"] == "delivered"]
-        self.assertEqual(13, len(delivered), delivered)
+        self.assertEqual(15, len(delivered), delivered)
         self.assertTrue(any("五态判定词汇" in name for name in delivered))
         self.assertTrue(any("L0-L4" in name for name in delivered))
         self.assertTrue(any("Authority Map" == name for name in delivered))
@@ -61,6 +66,8 @@ class GovernanceConceptLedgerContractTests(unittest.TestCase):
         self.assertTrue(any("NO-OP" in name for name in delivered))
         self.assertTrue(any("existing-truth-report" in name for name in delivered))
         self.assertTrue(any("Mutation Permit" in name for name in delivered))
+        self.assertTrue(any(name.startswith("Deviation Permit") for name in delivered))
+        self.assertTrue(any(name.startswith("ACR") for name in delivered))
         self.assertTrue(any("Surface 类型" in name for name in delivered))
         self.assertTrue(any("分母对账" in name for name in delivered))
         self.assertTrue(any("entity-registry" == name for name in delivered))
@@ -70,16 +77,29 @@ class GovernanceConceptLedgerContractTests(unittest.TestCase):
             if concept["status"] != "delivered":
                 self.assertEqual("planned", concept["status"], name)
 
-    def test_permit_family_accounting_survives_the_pr3_split(self) -> None:
-        """PR-3 splits the Permit family entry (Mutation delivered, Deviation/
-        Code planned) without changing the 32-entry budget accounting."""
+    def test_acr_deferred_closeout_consumption_is_explicit(self) -> None:
+        """closeout 消费不得静默丢弃：PR-6 记账为 DEFERRED 至 PR-9 挂载点。"""
+        by_name = {concept["name"]: concept for concept in self.ledger["concepts"]}
+        deviation = next(
+            concept for name, concept in by_name.items() if name.startswith("Deviation Permit")
+        )
+        self.assertIn("DEFERRED", str(deviation["carrier"]))
+        self.assertIn("PR-9", str(deviation["carrier"]))
+
+    def test_permit_family_accounting_survives_the_pr3_and_pr6_splits(self) -> None:
+        """PR-3 splits Mutation (delivered) from Deviation/Code (planned);
+        PR-6 further splits Deviation into its own DELIVERED row without
+        changing the 32-entry budget accounting (3 rows still sum to 3)."""
         by_name = {concept["name"]: concept for concept in self.ledger["concepts"]}
         mutation = next(name for name in by_name if name.startswith("Mutation Permit"))
-        rest = next(name for name in by_name if name.startswith("Deviation Permit"))
+        deviation = next(name for name in by_name if name.startswith("Deviation Permit"))
+        code = next(name for name in by_name if name.startswith("Code Mutation Permit"))
         self.assertEqual(1, by_name[mutation]["count"])
-        self.assertEqual(2, by_name[rest]["count"])
+        self.assertEqual(1, by_name[deviation]["count"])
+        self.assertEqual(1, by_name[code]["count"])
         self.assertEqual("delivered", by_name[mutation]["status"])
-        self.assertEqual("planned", by_name[rest]["status"])
+        self.assertEqual("delivered", by_name[deviation]["status"])
+        self.assertEqual("planned", by_name[code]["status"])
 
     def test_two_pr_review_rule_present(self) -> None:
         rule = str(self.ledger["rule"])

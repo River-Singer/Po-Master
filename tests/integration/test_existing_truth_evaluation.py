@@ -147,6 +147,17 @@ class _ConsumerProject:
             encoding="utf-8",
         )
 
+    def write_architecture_constraints(self, layers: list[dict]) -> None:
+        (self.planned / "architecture-constraints.yaml").write_text(
+            json.dumps({
+                "document_type": "architecture-constraints", "schema_version": 1,
+                "blueprint_sha256": "a" * 64,
+                "architecture_name": "FSD",
+                "layers": layers,
+            }),
+            encoding="utf-8",
+        )
+
     # -- report access ----------------------------------------------------------
 
     @property
@@ -509,6 +520,110 @@ class S8EvolutionScenarioTests(unittest.TestCase):
         self.assertEqual("EVOLUTION_REQUIRED", judgment["verdict"])
         self.assertEqual("EVOLUTION_REQUIRED", report["overall_verdict"])
         self.assertEqual("EVOLUTION", report["mutation_permit"]["type"])
+
+
+class ArchitectureConstraintsAssumptionTests(unittest.TestCase):
+    """PR-6: architecture-constraints layer 级假设监视（opt-in，零行为漂移）。
+
+    - 无 assumptions/revisit_triggers 字段的 layer（以及整份无字段的文件）不产生
+      任何新判定，sources_adopted 也不新增条目——现状逐字节保持；
+    - 声明了 revisit_triggers 的 layer 复用与 stack-baseline 完全相同的
+      _trigger_matches（不复制规则）：命中 → machine EVOLUTION_REQUIRED，
+      未命中 → ai UNCERTAIN slot；
+    - 人工 ack 的 slot 在重跑后保留（merge-preserving 同管线）。
+    """
+
+    def setUp(self) -> None:
+        self.project = _ConsumerProject()
+        self.addCleanup(self.project.cleanup)
+
+    def test_layers_without_fields_change_nothing(self) -> None:
+        self.project.write_architecture_constraints([
+            {"layer": "shared/ui", "responsibility": "atoms", "public_api": "@/shared/ui"},
+            {"layer": "features/buc", "responsibility": "features", "public_api": "@/features/buc",
+             "forbidden_imports": ["@/pages"]},
+        ])
+        result = self.project.run_compiler(
+            "--task", "demo-task", "--evaluate", "--requirement", "custom function formulas"
+        )
+        self.assertEqual(0, result.returncode, result.stderr)
+        report = self.project.report()
+        self.assertEqual([], report["judgments"])
+        self.assertEqual([], report["sources_adopted"], report["sources_adopted"])
+        self.assertEqual("UNCERTAIN", report["overall_verdict"])
+
+    def test_declared_trigger_hit_is_machine_evolution(self) -> None:
+        self.project.write_architecture_constraints([
+            {"layer": "features/formula", "responsibility": "formula features",
+             "public_api": "@/features/formula",
+             "assumptions": ["formula-rendering-is-display-only"],
+             "revisit_triggers": ["editable-formula-required"]},
+        ])
+        result = self.project.run_compiler(
+            "--task", "demo-task", "--evaluate",
+            "--requirement", "users demand editable formula cells",
+        )
+        self.assertEqual(0, result.returncode, result.stderr)
+        report = self.project.report()
+        self.assertEqual("EVOLUTION_REQUIRED", report["overall_verdict"])
+        self.assertIn("architecture-constraints", report["sources_adopted"])
+        judgment = next(j for j in report["judgments"]
+                        if j["subject"] == "assumption:layer:features/formula")
+        self.assertEqual("machine", judgment["source"])
+        self.assertEqual("EVOLUTION_REQUIRED", judgment["verdict"])
+        self.assertFalse(judgment["todo_confirm"])
+        self.assertIn("ACR", judgment["note"])
+        self.assertEqual(
+            "outputs/frontend/10_planned/architecture-constraints.yaml",
+            judgment["evidence"][0]["file"],
+        )
+        # Machine verdict flows into the EVOLUTION permit projection.
+        self.assertEqual("EVOLUTION", report["mutation_permit"]["type"])
+
+    def test_declared_but_unmatched_trigger_leaves_ai_slot(self) -> None:
+        self.project.write_architecture_constraints([
+            {"layer": "features/formula", "responsibility": "formula features",
+             "public_api": "@/features/formula",
+             "revisit_triggers": ["editable-formula-required"]},
+        ])
+        result = self.project.run_compiler(
+            "--task", "demo-task", "--evaluate", "--requirement", "add a login page"
+        )
+        self.assertEqual(0, result.returncode, result.stderr)
+        report = self.project.report()
+        slot = next(j for j in report["judgments"]
+                    if j["subject"] == "assumption:layer:features/formula")
+        self.assertEqual("ai", slot["source"])
+        self.assertEqual("UNCERTAIN", slot["verdict"])
+        self.assertTrue(slot["todo_confirm"])
+        self.assertEqual("pending", slot["ack"]["status"])
+        self.assertFalse(report["effective"])
+
+    def test_acked_layer_slot_survives_reevaluate(self) -> None:
+        self.project.write_architecture_constraints([
+            {"layer": "features/formula", "responsibility": "formula features",
+             "public_api": "@/features/formula",
+             "revisit_triggers": ["editable-formula-required"]},
+        ])
+        first = self.project.run_compiler(
+            "--task", "demo-task", "--evaluate", "--requirement", "add a login page"
+        )
+        self.assertEqual(0, first.returncode, first.stderr)
+        ack = self.project.run_compiler(
+            "--task", "demo-task", "--ack", "JT-assumption:layer:features-formula",
+            "--by", "architect-owner",
+        )
+        self.assertEqual(0, ack.returncode, ack.stderr)
+        again = self.project.run_compiler(
+            "--task", "demo-task", "--evaluate", "--requirement", "add a login page"
+        )
+        self.assertEqual(0, again.returncode, again.stderr)
+        merged = next(
+            j for j in self.project.report()["judgments"]
+            if j["subject"] == "assumption:layer:features/formula"
+        )
+        self.assertEqual("acked", merged["ack"]["status"])
+        self.assertEqual("architect-owner", merged["ack"]["by"])
 
 
 class TriggerStopwordTests(unittest.TestCase):

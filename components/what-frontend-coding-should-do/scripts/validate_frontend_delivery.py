@@ -447,9 +447,13 @@ def validate_document(
         # no blueprint_sha256 binding applies. The entity-registry (F5, PR-4)
         # accumulates per-dimension entities across tasks (created_via
         # new_entity_gate/seed/migration) - likewise not bound to one
-        # blueprint hash.
+        # blueprint hash. The ACR ledger (F8) and deviation permits (F9,
+        # PR-6) are standing ledgers accumulated across governed changes -
+        # same reasoning (an ACR outlives any single blueprint).
         "existing-truth-report",
         "entity-registry",
+        "acr-ledger",
+        "deviation-permits",
     }:
         if not isinstance(blueprint_sha, str) or not SHA256_RE.fullmatch(blueprint_sha):
             errors.append("blueprint_sha256 必须是 64 位小写 SHA-256")

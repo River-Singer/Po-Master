@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/deviation-permits.schema.json",
+  "title": "PoMaster Deviation Permits",
+  "description": "Deviation Permit registry (governance factsource F9, PRD chapter 7 / PRD 1.4 Permit family): 受控技术债的正式通道——legacy 暂存不等于违规，但必须带失效条件。Entry shape = the shared Permit common fields (id / type / holder / reason / bound_to / scope.allowed+denied / granted_by / expires_when / status) specialized with the GPT-inventory deviation triple: allowed_legacy (MIGRATING 期间 legacy MAY remain), restrictions, new_forbidden (new code MUST use the replacement; new usage of legacy paths FORBIDDEN). The schema ships in PoMaster (what-architect-should-do); the value file lives in the consumer project at outputs/frontend/10_planned/deviation-permits.yaml and is opt-in by file existence - without it every permit check stays silent (upgrade/rollback symmetric). expires_when is REQUIRED and takes one of three forms: an event reference (`event:acr-implemented:<ACR-ID>` - that ACR reached IMPLEMENTATION_ALLOWED; `event:migration-complete:<ACR-ID>` - all migration_plan steps done) whose fact is machine-resolved by manage_acr.py --check, an ISO date expression (permit expires on/after that day), or any other explicit free-form condition (cannot be machine-judged; reported as unsatisfied/unverifiable rather than guessed). An ACTIVE permit whose expiry condition is machine-verified as reached is a blocker: 过期未清的受控技术债 = 失控技术债.",
+  "type": "object",
+  "required": ["document_type", "schema_version", "permits"],
+  "properties": {
+    "document_type": {
+      "const": "deviation-permits"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "updated_at": {
+      "type": "string",
+      "description": "Last human/tool edit timestamp; intentionally free-form (scaffolded files omit it so re-runs stay byte-identical)."
+    },
+    "permits": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/permit"
+      },
+      "description": "One row per Deviation Permit. Ids are DEV-prefixed and unique (manage_acr.py --check fails closed on duplicates)."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "status": {
+      "enum": ["ACTIVE", "CLEARED"],
+      "description": "Permit lifecycle: ACTIVE (the deviation window is open) -> CLEARED (legacy removed / debt paid, with cleared_by + cleared_at provenance). CLEARED permits never re-open."
+    },
+    "scope": {
+      "type": "object",
+      "properties": {
+        "allowed": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Paths/modules where the legacy pattern MAY remain during the migration window."
+        },
+        "denied": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Explicitly out-of-bounds areas even inside the window."
+        }
+      },
+      "additionalProperties": true
+    },
+    "permit": {
+      "type": "object",
+      "required": [
+        "id", "type", "holder", "reason", "bound_to", "scope",
+        "granted_by", "expires_when", "status"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^DEV-[0-9]{3,}$",
+          "description": "Permit id; ACR entries reference these ids through their deviations[] list."
+        },
+        "type": {
+          "const": "deviation",
+          "description": "Permit-family discriminator (PRD 1.4): this file only ever holds type=deviation rows; Mutation Permit lives in the existing-truth report projection and Code Mutation Permit arrives with PR-7b."
+        },
+        "holder": {
+          "type": "string",
+          "minLength": 1,
+          "description": "承担该技术债的 lane/team（lane 名或团队标识）。"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "description": "为什么允许这个偏离（迁移窗口的理由，一句话可审计）。"
+        },
+        "bound_to": {
+          "type": "string",
+          "minLength": 1,
+          "description": "绑定对象：task_id | event_id | acr_id（通常是其所属 ACR，如 ACR-001）。"
+        },
+        "scope": {
+          "$ref": "#/$defs/scope"
+        },
+        "granted_by": {
+          "type": "string",
+          "minLength": 1,
+          "description": "签发方（architect lane；PRD 1.4：ACR 附带或 architect lane 签发）。"
+        },
+        "expires_when": {
+          "type": "string",
+          "minLength": 1,
+          "description": "失效条件（必填）：`event:acr-implemented:<ACR-ID>` | `event:migration-complete:<ACR-ID>` | ISO 日期表达式 | 其它显式人工条件文本（无法机器判定时按未满足上报，不臆测）。"
+        },
+        "status": {
+          "$ref": "#/$defs/status"
+        },
+        "allowed_legacy": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "迁移窗口内允许暂存的 legacy 面（文件/模块/模式清单）——deviation 特化字段一。"
+        },
+        "restrictions": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "窗口内的附加约束（如 只读、禁止新页面引用）——deviation 特化字段二。"
+        },
+        "new_forbidden": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "新代码必须走替换路径、禁止再引入的清单（GPT inventory: new code MUST use new）——deviation 特化字段三。"
+        },
+        "granted_at": {"type": "string"},
+        "cleared_by": {
+          "type": "string",
+          "minLength": 1,
+          "description": "清除人（CLEARED 状态必填）。"
+        },
+        "cleared_at": {
+          "type": "string",
+          "minLength": 1,
+          "description": "清除时间（CLEARED 状态必填）。"
+        }
+      },
+      "additionalProperties": true,
+      "allOf": [
+        {
+          "if": {"properties": {"status": {"const": "CLEARED"}}},
+          "then": {"required": ["cleared_by", "cleared_at"]}
+        }
+      ]
+    }
+  }
+}
