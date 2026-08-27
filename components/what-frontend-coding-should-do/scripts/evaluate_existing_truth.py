@@ -729,6 +729,18 @@ def evaluate_existing_truth(
         existing.get("initiated_by_lane") if isinstance(existing.get("initiated_by_lane"), str) else None
     ) or "unspecified"
 
+    # PR-7b: the Code Mutation Permit projection (bound into this report by
+    # analyze_change_localization.py --bind) is analyze's single-key owned
+    # derived section - carried over verbatim (backfill-if-missing / preserve)
+    # so a re-evaluation never clobbers it. Absent => nothing appears (the
+    # pre-PR-7b report shape stays byte-identical).
+    code_mutation_permit = existing.get("code_mutation_permit")
+    code_permit_out = (
+        code_mutation_permit
+        if isinstance(code_mutation_permit, dict) and code_mutation_permit.get("type") == "code_mutation"
+        else None
+    )
+
     allowed_states = set(load_decision_states())
     verdicts = [j["verdict"] for j in merged_judgments if j.get("verdict") in allowed_states]
     overall = aggregate_verdict(verdicts, allowed_states)
@@ -738,7 +750,7 @@ def evaluate_existing_truth(
     notes: list[str] = []
     if not sources:
         notes.append("无可判定事实源（page-readiness/gap-checklist/stack-baseline 均未采纳）——整体 UNCERTAIN，禁止臆想判定")
-    return {
+    report_out = {
         "schema_version": 1,
         "document_type": "existing-truth-report",
         "task_id": task_id,
@@ -753,6 +765,12 @@ def evaluate_existing_truth(
         "mutation_permit": permit,
         "notes": notes,
     }
+    if code_permit_out is not None:
+        # Key-ordered placement is irrelevant (canonical dump sorts keys); the
+        # section belongs to analyze_change_localization --bind and survives
+        # re-evaluation verbatim.
+        report_out["code_mutation_permit"] = code_permit_out
+    return report_out
 
 
 # ---------------------------------------------------------------------------

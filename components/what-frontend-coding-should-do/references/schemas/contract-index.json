@@ -436,6 +436,10 @@
     {
       "path": "outputs/frontend/10_planned/entity-registry/permissions.yaml",
       "document_type": "entity-registry"
+    },
+    {
+      "path": "outputs/frontend/10_planned/code-unit-registry.yaml",
+      "document_type": "code-unit-registry"
     }
   ],
   "compiled_paths": [

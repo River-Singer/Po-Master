@@ -28,8 +28,8 @@ description: >-
   System→Domain→Capability→Layer→Module→Governed Code Unit→File/Symbol 七级
   粒度模型。status 词汇：existing（载体真实存在且治理闭环）/ partial（载体存在
   但治理未闭环，如 producer 派生仍以 TODO 占位常见）/ reserved（本 PR 只留位，
-  载体待后续 PR 落地）。L5 为 PR-7b 预留（code-unit-registry + Code Mutation
-  Permit + Change Localization Chain），其 carrier 必须为空列表。
+  载体待后续 PR 落地）。L5（code-unit-registry + Code Mutation Permit +
+  Change Localization Chain）已随 PR-7b 落地转 existing；七级全部有真实载体。
 
 levels:
   # ---------------------------------------------------------------------------
@@ -110,15 +110,18 @@ levels:
     name: GOVERNED_CODE_UNIT
     object: Governed Code Unit
     governance_points: 人类审查/授权/验证的最小单元（只登记 Unit 边界，不逐文件登记 D9）
-    status: reserved
-    reserved_note: >-
-      PR-7b 预留位（决策 D10）：code-unit-registry.schema.json 计划落点
-      what-frontend-coding-should-do/references/schemas/，值文件
-      outputs/frontend/10_planned/code-unit-registry.yaml（opt-in by 文件存在）；
-      配套 Code Mutation Permit + analyze_change_localization.py 变更定位链。
-      落地前不得在本级引用不存在的载体路径（carrier 必须保持空列表，
-      校验器强制：reserved 级别 ⇔ 空 carrier）。
-    carrier: []
+    status: existing
+    prd_note: >-
+      PR-7b 已交付（决策 D9/D10）：schema 落 what-frontend-coding-should-do/
+      references/schemas/code-unit-registry.schema.json，值文件为消费项目
+      outputs/frontend/10_planned/code-unit-registry.yaml（单文件、opt-in by
+      文件存在）；Code Mutation Permit 是 analyze_change_localization.py 的
+      投影段 + 写阻断 hook 消费的内嵌态——不是独立文件（F7 同哲学）。
+    carrier:
+      - path: components/what-frontend-coding-should-do/references/schemas/code-unit-registry.schema.json
+        role: Governed Code Unit 注册表 schema（D9 铁律：source_paths 只收目录或终止 /** 子树边界；change_policy=frozen ⇒ policy_ref if/then）
+      - path: components/what-frontend-coding-should-do/scripts/analyze_change_localization.py
+        role: Change Localization Chain（Requirement→Domain→Capability→Layer→Unit→文件投影）+ Code Mutation Permit 派生/--bind/--check
 
   # ---------------------------------------------------------------------------
   - level: L6

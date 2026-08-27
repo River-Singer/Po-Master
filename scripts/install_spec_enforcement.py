@@ -1944,6 +1944,188 @@ def _pomaster_existing_truth_gate(cwd, target, input_data):
 # pomaster:write-gate-end
 
 
+# pomaster:code-unit-gate-start
+def _pomaster_code_unit_gate(cwd, target, input_data):
+    """PR-7b Code Mutation Permit gate: return a deny reason or None (allow).
+
+    Scoped by the L5 Governed Code Unit registry (outputs/frontend/
+    10_planned/code-unit-registry.yaml, opt-in by file presence, D9: only unit
+    boundaries are registered, never individual files). Ordered fail-open -
+    ANY missing precondition returns None so pre-PR-7b behavior stays
+    byte-identical while the registry is absent:
+
+      1. no registry / unparseable -> None (projects that never opted in keep
+         their exact previous hook bytes);
+      2. active task unresolvable or stale -> None;
+      3. target path covered by NO unit boundary -> None (unregistered source
+         stays ungated: File-level truth is an L6 projection, not a unit);
+      4. the writing task's F6 report carries no ACTIVE code_mutation_permit
+         -> deny ONLY frozen-covered units (default-deny posture), otherwise
+         fall through (binding a permit via analyze_change_localization.py
+         --bind is what arms ordinary units);
+      5. DEPRECATED-layer tiered enforcement (PRD chapter 8: new references
+         into a DEPRECATED layer = blocker) fires only under the explicit
+         opt-in switch architecture-constraints.dependency_enforcement =
+         by_layer_status; default-absent keeps current behavior unchanged;
+      6. covered unit outside permit.scope.allowed_units -> bilingual deny
+         naming the unit + permit scope + rerun-analyze guidance.
+
+    Never wedges development: every unexpected shape falls open to allow.
+    """
+    import sys as _sys3
+    from pathlib import Path as _Path3
+    try:
+        root = _Path3(cwd).resolve()
+    except Exception:
+        return None
+    while root != root.parent:
+        try:
+            if (root / ".git").exists() or (root / ".trellis").is_dir():
+                break
+        except Exception:
+            return None
+        root = root.parent
+    try:
+        registry_path = root / "outputs" / "frontend" / "10_planned" / "code-unit-registry.yaml"
+        if not registry_path.is_file():
+            return None
+        try:
+            import yaml as _yaml3
+        except Exception:
+            return None
+        try:
+            registry = _yaml3.safe_load(registry_path.read_text(encoding="utf-8"))
+        except Exception:
+            return None
+        units = registry.get("units") if isinstance(registry, dict) else None
+        if not isinstance(units, list) or not units:
+            return None
+        scripts_dir = root / ".trellis" / "scripts"
+        if str(scripts_dir) not in _sys3.path:
+            _sys3.path.insert(0, str(scripts_dir))
+        from common.active_task import resolve_active_task  # type: ignore[import-not-found]
+        try:
+            active = resolve_active_task(_Path3(root), input_data, platform=None)
+        except Exception:
+            return None
+        if not getattr(active, "task_path", None) or getattr(active, "stale", False):
+            return None
+        try:
+            resolved = _Path3(target).resolve()
+            rel = resolved.relative_to(root).as_posix().lower()
+        except Exception:
+            return None
+
+        def _covered(unit):
+            boundaries = unit.get("source_paths") if isinstance(unit.get("source_paths"), list) else []
+            for boundary in boundaries:
+                if not isinstance(boundary, str) or not boundary.strip():
+                    continue
+                base = boundary.strip().replace("\\\\", "/").rstrip("/")
+                if base.endswith("/**"):
+                    base = base[:-3]
+                base = base.rstrip("/").lower()
+                if base and (rel == base or rel.startswith(base + "/")):
+                    return True
+            return False
+
+        hit_units = sorted(
+            (unit for unit in units if isinstance(unit, dict) and _covered(unit)),
+            key=lambda unit: str(unit.get("unit_id", "")),
+        )
+        if not hit_units:
+            return None
+
+        # Active task's own F6 report hosts the projected code permit
+        # (single-key owner written by analyze_change_localization.py --bind).
+        report_path = (
+            root / "outputs" / "frontend" / "10_planned" / "existing-truth"
+            / (_Path3(active.task_path).name + ".yaml")
+        )
+        permit = None
+        try:
+            if report_path.is_file():
+                report = _yaml3.safe_load(report_path.read_text(encoding="utf-8"))
+                permit = report.get("code_mutation_permit") if isinstance(report, dict) else None
+        except Exception:
+            permit = None
+        scope = permit.get("scope") if isinstance(permit, dict) and isinstance(permit.get("scope"), dict) else {}
+        raw_allowed = scope.get("allowed_units") if isinstance(scope.get("allowed_units"), list) else []
+        allowed_units = [item for item in raw_allowed if isinstance(item, str)]
+        permit_active = isinstance(permit, dict) and permit.get("status") == "ACTIVE"
+
+        # --- DEPRECATED-layer tiered enforcement (opt-in switch) --------------
+        try:
+            arch_path = root / "outputs" / "frontend" / "10_planned" / "architecture-constraints.yaml"
+            arch = None
+            if arch_path.is_file():
+                arch = _yaml3.safe_load(arch_path.read_text(encoding="utf-8"))
+        except Exception:
+            arch = None
+        if isinstance(arch, dict) and arch.get("dependency_enforcement") == "by_layer_status":
+            incoming = input_data.get("tool_input", {}) or {}
+            added_chunks = [
+                str(incoming.get(key)) for key in ("new_string", "content")
+                if isinstance(incoming.get(key), str)
+            ]
+            edits = incoming.get("edits") if isinstance(incoming.get("edits"), list) else []
+            for edit in edits:
+                if isinstance(edit, dict) and isinstance(edit.get("new_string"), str):
+                    added_chunks.append(edit["new_string"])
+            added_text = "\\n".join(added_chunks).lower()
+            deprecated_layers = sorted({
+                str(layer.get("layer")).strip()
+                for layer in (arch.get("layers") or [])
+                if isinstance(layer, dict) and isinstance(layer.get("layer"), str)
+                and layer.get("status") == "DEPRECATED"
+            })
+            for layer_name in deprecated_layers:
+                if layer_name.lower() in added_text:
+                    return (
+                        "DEPRECATED 层新引用被拦：本次写入内容引入了对层 '" + layer_name + "' 的新引用"
+                        "（dependency_enforcement=by_layer_status 分级执行：DEPRECATED 层新引用 = blocker）。"
+                        "请通过 manage_acr.py 恢复层状态或立项迁移，或直接移除该引用 / "
+                        "DEPRECATED-layer tiered enforcement: this edit introduces a new reference to "
+                        "layer '" + layer_name + "' which is BLOCKED (new references into a DEPRECATED "
+                        "layer are blockers). Route manage_acr.py to restore/migrate the layer or drop "
+                        "the reference."
+                    )
+
+        # --- frozen units default-deny, then permit-scope containment ---------
+        for unit in hit_units:
+            uid_raw = unit.get("unit_id")
+            uid = uid_raw if isinstance(uid_raw, str) and uid_raw else "<unnamed-unit>"
+            in_scope = uid in allowed_units
+            policy = unit.get("change_policy")
+            if policy == "frozen" and not in_scope:
+                policy_ref = unit.get("policy_ref")
+                anchor = "缺 policy_ref 决策锚点"
+                if isinstance(policy_ref, str) and policy_ref.strip():
+                    anchor = "policy_ref=" + repr(policy_ref)
+                return (
+                    "Frozen Governed Code Unit 写入被拒：'" + uid + "' 已冻结（" + anchor + "）"
+                    "且未被 ACTIVE Code Mutation Permit 的 scope.allowed_units 授权——冻结单元默认拒绝修改。"
+                    "重跑 analyze_change_localization.py --task <id> --requirement '<变更意图>' --bind 获取正确 "
+                    "scope；解冻须走 architect lane 的 manage_acr.py / Frozen code unit '" + uid
+                    + "' is not authorized by an ACTIVE Code Mutation Permit (frozen units default-deny; "
+                    "rerun analyze_change_localization.py to mint a scoped permit; unfreeze via manage_acr.py)."
+                )
+            if permit_active and not in_scope:
+                listed = ", ".join(allowed_units) if allowed_units else "<空>"
+                return (
+                    "Code Mutation Permit 边界外写入被拒：目标落在 Governed Code Unit '" + uid
+                    + "' 的 source_paths 边界内，但任务 Permit.scope.allowed_units=[" + listed
+                    + "] 未授权该 Unit。重跑 analyze_change_localization.py --task <id> --requirement "
+                    "'<变更意图>' --bind 生成包含正确 Unit 集的许可后再写 / Write target falls inside "
+                    "code unit '" + uid + "' but outside permit.scope.allowed_units - rerun "
+                    "analyze_change_localization.py to mint a correctly scoped Code Mutation Permit."
+                )
+        return None
+    except Exception:
+        return None
+# pomaster:code-unit-gate-end
+
+
 def _pomaster_write_gate_hook_main():
     """PreToolUse on Edit|Write|MultiEdit: deny source writes when the active
     frontend task's planner gate has not passed.
@@ -2004,6 +2186,22 @@ def _pomaster_write_gate_hook_main():
                 "hookEventName": "PreToolUse",
                 "permissionDecision": "deny",
                 "permissionDecisionReason": _f6_reason,
+            }}, ensure_ascii=False))
+            _sys.exit(0)
+
+        # --- code-unit scope gate (PR-7b) --------------------------------------
+        # Runs AFTER the existing-truth gate and BEFORE the path allowlist per
+        # PRD chapter 8 / DoD: unit-scoped Code Mutation Permit containment +
+        # frozen default-deny + opt-in DEPRECATED-layer tiered enforcement.
+        # Fails open on every missing precondition; without
+        # code-unit-registry.yaml its output is byte-identical to the
+        # pre-PR-7b hook (pinned by tests).
+        _cmp_reason = _pomaster_code_unit_gate(cwd, p, input_data)
+        if _cmp_reason:
+            print(_json.dumps({"hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": "deny",
+                "permissionDecisionReason": _cmp_reason,
             }}, ensure_ascii=False))
             _sys.exit(0)
 

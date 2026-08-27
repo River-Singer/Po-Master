@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pomaster.local/schemas/code-unit-registry.schema.json",
+  "title": "PoMaster Governed Code Unit Registry",
+  "description": "L5 Governed Code Unit registry (factsource F10, PRD chapter 8 / section 14.3 D9 / PR-7b). A Governed Code Unit is the smallest chunk of responsibility worth an independent human review - NOT a file. Iron rule D9: this registry records UNIT BOUNDARIES only; source_paths declares the boundary of a unit as directories or terminal /** globs, never an enumeration of concrete files (file-level truth stays an L6 scan projection). Lives at outputs/frontend/10_planned/code-unit-registry.yaml, single file, opt-in by file presence: projects that never create it keep every gate/hook/analyzer byte-identical. Feeds the Change Localization Chain (analyze_change_localization.py), the Code Mutation Permit scope and the write-gate hook's unit-scope denial. Entry status reuses the architecture-object specialization of the unified governance state machine (PRD 1.3); an absent status defaults to CURRENT (legacy-row zero-change rule). change_policy=controlled|frozen gates who may mutate the unit: frozen entries MUST carry a permit reference (policy_ref) naming the decision that froze them, checked both by this schema's if/then and by analyze_change_localization.py --check.",
+  "type": "object",
+  "required": ["document_type", "schema_version", "units"],
+  "properties": {
+    "document_type": {
+      "const": "code-unit-registry"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "generated_at": {
+      "type": "string"
+    },
+    "notes": {
+      "type": "string"
+    },
+    "units": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/unit"},
+      "description": "One row per Governed Code Unit. Deliberately unordered-friendly: matchers never depend on row order."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "change_policy": {
+      "enum": ["standard", "controlled", "frozen"],
+      "description": "Mutation gate for the unit (GPT eight-questions review posture): standard = normal review flow; controlled = changes require citing their localization evidence (permit/bound task); frozen = default-deny, every mutation needs an explicit active Code Mutation Permit whose scope.allowed_units lists this unit AND a non-empty policy_ref anchor (ACR id / waiver id / review permit) that explains why it exists frozen. Absent field defaults to standard (legacy zero-change)."
+    },
+    "unit": {
+      "type": "object",
+      "required": ["unit_id", "name", "responsibility", "owner", "source_paths"],
+      "properties": {
+        "unit_id": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+$",
+          "description": "Stable unit id (kebab, mirrors reconcile_frontend_verification.STABLE_ID_RE convention, e.g. ORDER-FLOW / AUTH-SESSION). Consumers and dependencies.units must cite these ids exactly."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Human name shown to reviewers (e.g. order flow domain store)."
+        },
+        "responsibility": {
+          "type": "string",
+          "description": "Why this unit exists - the one-paragraph answer to 'what is this block responsible for'. The Change Localization Chain keyword-matches on this text, so write semantics, not file lists."
+        },
+        "owner": {
+          "enum": ["frontend", "backend", "bp", "architect", "designer", "documenter"],
+          "description": "Lane accountable for the unit's facts and review (authority-map governs who may change the registration itself)."
+        },
+        "public_contract": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "The imports/APIs other units may rely on (import paths, exported symbols, exposed component capability ids such as CONTROL.BUTTON). The chain matches capabilities against this list; keep it the SURFACE, not the inventory."
+        },
+        "dependencies": {
+          "type": "object",
+          "properties": {
+            "units": {
+              "type": "array",
+              "items": {"type": "string"},
+              "description": "Unit ids this unit depends on (must exist in units[].unit_id; --check fails closed on dangling ids)."
+            },
+            "layers": {
+              "type": "array",
+              "items": {"type": "string"},
+              "description": "architecture-constraints layers[] names this unit lives against / imports from. When one of these layers carries lifecycle status DEPRECATED, dependency_enforcement=by_layer_status (opt-in switch on architecture-constraints) turns NEW references into a write-blocking deny (PRD chapter 8 line: DEPRECATED-layer new reference = blocker)."
+            }
+          },
+          "additionalProperties": false
+        },
+        "consumers": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Unit ids known to consume this unit (reverse edge kept human-readable; --check warns when it disagrees with dependencies.units of the cited units)."
+        },
+        "source_paths": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]*(?:/[a-zA-Z0-9][a-zA-Z0-9_-]*)*(?:/\\*\\*)?$"
+          },
+          "description": "UNIT BOUNDARY declaration (D9 iron rule): POSIX project-relative directory boundaries or terminal /** subtree globs (e.g. src/features/order or src/features/order/**). Concrete FILE paths are forbidden here by the pattern - file-level truth belongs to the L6 scan projection, never to this registry. Denial in the write hook uses prefix containment against these boundaries."
+        },
+        "tests_paths": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]*(?:/[a-zA-Z0-9][a-zA-Z0-9_-]*)*(?:/\\*\\*)?$"
+          },
+          "description": "Same boundary discipline as source_paths, for the unit's tests (fed into files_hint so reviewers see where the proof lives)."
+        },
+        "change_policy": {"$ref": "#/$defs/change_policy"},
+        "policy_ref": {
+          "type": "string",
+          "description": "Permit/decision anchor that froze the unit (e.g. ACR-2026-08-001, WAIVER-x, MP-y): REQUIRED when change_policy=frozen."
+        },
+        "status": {
+          "enum": ["PROPOSED", "CURRENT", "CHALLENGED", "MIGRATING", "DEPRECATED", "RETIRED"],
+          "description": "Architecture-object specialization of the unified governance state machine (PRD 1.3); REJECTED is an ACR-process state and must not appear. Absent defaults to CURRENT."
+        }
+      },
+      "additionalProperties": true,
+      "allOf": [
+        {
+          "if": {
+            "properties": {"change_policy": {"const": "frozen"}},
+            "required": ["change_policy"]
+          },
+          "then": {
+            "required": ["policy_ref"],
+            "description": "A frozen unit must say WHO froze it and under which decision anchor - a mutation without that reference is denied by the write gate."
+          }
+        }
+      ]
+    }
+  }
+}

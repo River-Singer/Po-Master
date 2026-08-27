@@ -3,10 +3,11 @@
 Pins the budget ceiling, the 32-entry accounting, the required fields, and the
 PR-1..PR-9 delivery statuses (five states + L0-L4 + Authority Map +
 stack-baseline + assumptions/revisit_triggers schema fields + NO-OP receipt
-persistence + existing-truth report + Mutation Permit + Deviation Permit + ACR
+persistence + existing-truth report + all three Permit-family members + ACR
 + Surface 类型 + 分母对账 + entity-registry + Gate pipeline + maintain-decision
-projection + Architecture Challenge + verify checkpoint delivered; Code
-Mutation Permit and the unified state machine row stay planned).
+projection + Architecture Challenge + verify checkpoint + Governed Code Unit +
+Change Localization Chain delivered; Evidence Level and 语义角色 stay planned
+for PR-8b).
 """
 from __future__ import annotations
 
@@ -54,12 +55,13 @@ class GovernanceConceptLedgerContractTests(unittest.TestCase):
         additionally delivers Architecture Challenge and verify checkpoint
         (15 -> 17). PR-7a additionally delivers the granularity tower AND
         flips the unified-state-machine row to delivered by completing its
-        third specialization, the Layer lifecycle (17 -> 19); Code Mutation
-        Permit + Governed Code Unit + Change Localization Chain stay planned
-        in PR-7b and Evidence Level / 语义角色 stay planned in PR-8b."""
+        third specialization, the Layer lifecycle (17 -> 19). PR-7b flips the
+        three remaining kernel rows - Code Mutation Permit + Governed Code Unit
+        + Change Localization Chain - to delivered (19 -> 22); Evidence Level /
+        语义角色 stay planned for PR-8b."""
         by_name = {concept["name"]: concept for concept in self.ledger["concepts"]}
         delivered = [name for name, concept in by_name.items() if concept["status"] == "delivered"]
-        self.assertEqual(19, len(delivered), delivered)
+        self.assertEqual(22, len(delivered), delivered)
         self.assertTrue(any("五态判定词汇" in name for name in delivered))
         self.assertTrue(any("L0-L4" in name for name in delivered))
         self.assertTrue(any("Authority Map" == name for name in delivered))
@@ -90,6 +92,22 @@ class GovernanceConceptLedgerContractTests(unittest.TestCase):
         )
         self.assertEqual("delivered", tower_row["status"])
         self.assertIn("granularity-tower.yaml", str(tower_row["carrier"]))
+        # PR-7b: L5 trio flips to delivered with concrete carriers.
+        code_unit = next(
+            concept for name, concept in by_name.items() if name.startswith("Governed Code Unit")
+        )
+        self.assertEqual("delivered", code_unit["status"])
+        self.assertIn("code-unit-registry.schema.json", str(code_unit["carrier"]))
+        chain = next(
+            concept for name, concept in by_name.items() if name.startswith("Change Localization Chain")
+        )
+        self.assertEqual("delivered", chain["status"])
+        self.assertIn("analyze_change_localization.py", str(chain["carrier"]))
+        code_permit = next(
+            concept for name, concept in by_name.items() if name.startswith("Code Mutation Permit")
+        )
+        self.assertEqual("delivered", code_permit["status"])
+        self.assertIn("F6 报告", str(code_permit["carrier"]))
         for name, concept in by_name.items():
             if concept["status"] != "delivered":
                 self.assertEqual("planned", concept["status"], name)
@@ -127,8 +145,10 @@ class GovernanceConceptLedgerContractTests(unittest.TestCase):
 
     def test_permit_family_accounting_survives_the_pr3_and_pr6_splits(self) -> None:
         """PR-3 splits Mutation (delivered) from Deviation/Code (planned);
-        PR-6 further splits Deviation into its own DELIVERED row without
-        changing the 32-entry budget accounting (3 rows still sum to 3)."""
+        PR-6 further splits Deviation into its own DELIVERED row; PR-7b flips
+        Code Mutation Permit to delivered - the family ships as THREE
+        delivered rows over one shared public field family, budget accounting
+        unchanged (3 rows still sum to 3)."""
         by_name = {concept["name"]: concept for concept in self.ledger["concepts"]}
         mutation = next(name for name in by_name if name.startswith("Mutation Permit"))
         deviation = next(name for name in by_name if name.startswith("Deviation Permit"))
@@ -138,7 +158,7 @@ class GovernanceConceptLedgerContractTests(unittest.TestCase):
         self.assertEqual(1, by_name[code]["count"])
         self.assertEqual("delivered", by_name[mutation]["status"])
         self.assertEqual("delivered", by_name[deviation]["status"])
-        self.assertEqual("planned", by_name[code]["status"])
+        self.assertEqual("delivered", by_name[code]["status"])
 
     def test_two_pr_review_rule_present(self) -> None:
         rule = str(self.ledger["rule"])

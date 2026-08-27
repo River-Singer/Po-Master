@@ -172,9 +172,11 @@ pomaster/
    ├─ what-frontend-coding-should-do/
    │  ├─ references/
    │  │  └─ schemas/
+   │  │     ├─ code-unit-registry.schema.json
    │  │     ├─ entity-registry.schema.json
    │  │     └─ existing-truth-report.schema.json
    │  └─ scripts/
+   │     ├─ analyze_change_localization.py
    │     ├─ evaluate_existing_truth.py
    │     ├─ evaluate_new_entity.py
    │     ├─ reconcile_prototype_denominators.py

@@ -12,11 +12,14 @@ schema_version: 1
 budget_limit: 32
 rule: 连续两个 PR 只增不减（具名条目数不减少）触发设计复审
 accounting_note: >-
-  五态按 5 计、L0-L4 按 5 计、Permit 家族按 3 计（PR-3 起 Mutation Permit 1 条
-  delivered + Deviation/Code Permit 1 条 planned 分行记账，总数不变），其余每概念 1；
+  五态按 5 计、L0-L4 按 5 计、Permit 家族按 3 计（Mutation/Deviation/Code 三张
+  Permit 全部 delivered，同一公共字段族 id/type/holder/reason/bound_to/scope/
+  granted_by/expires_when/status——零新增公共字段），其余每概念 1；
   当前 total_count = 32 = budget_limit（满编，新增概念必须先合并或删除旧概念）。
   PR-7a 起状态机骨架行转 delivered（第三特化 Layer 生命周期落地）+ 七级塔行转
-  delivered（delivered 行数 17→19；计数不变，只改状态）。
+  delivered；PR-7b 起 Code Mutation Permit / Governed Code Unit /
+  Change Localization Chain 三行转 delivered（delivered 行数 19→22，
+  仅剩 PR-8b 的 Evidence Level 与语义角色两行 planned）；计数不变，只改状态。
 
 concepts:
   - name: 五态判定词汇（SATISFIED/GAP/CONFLICT/UNCERTAIN/EVOLUTION_REQUIRED）
@@ -52,8 +55,8 @@ concepts:
   - name: Code Mutation Permit（代码修改边界许可，Governed Code Unit 粒度）
     count: 1
     introduced_by_pr: PR-7b
-    status: planned
-    carrier: code-unit-registry.yaml（PR-7b）；复用 PR-3/PR-6 已落地的 Permit 公共字段族（id/type/holder/reason/bound_to/scope/granted_by/expires_when/status）
+    status: delivered
+    carrier: 非独立文件——analyze_change_localization.py 的投影段 + --bind 合并写入本任务 F6 报告的 code_mutation_permit 单键（merge-preserving，evaluate_existing_truth 重评估原样保留）+ 写阻断 hook 消费（scope.allowed_units 内 allow、外 deny；frozen 单元缺 ACTIVE Permit 默认拒绝）；公共字段族逐字实例化（id/type=code_mutation、holder、reason、bound_to、scope{allowed_units,denied_paths}、granted_by、expires_when(默认 task-closeout)、status），零新增公共字段
   - name: Authority Map
     count: 1
     introduced_by_pr: PR-2
@@ -87,8 +90,8 @@ concepts:
   - name: Governed Code Unit（人类审查/授权/验证的最小单元）
     count: 1
     introduced_by_pr: PR-7b
-    status: planned
-    carrier: code-unit-registry.yaml（只登记 Unit 边界）
+    status: delivered
+    carrier: code-unit-registry.schema.json（WF references/schemas；D9 铁律只登记 Unit 边界：source_paths 是目录或终止 /** 子树边界声明，禁止逐文件——jsonschema pattern 直接拒绝文件路径）+ 值文件 outputs/frontend/10_planned/code-unit-registry.yaml（单文件 opt-in by 文件存在，analyze --scaffold 建档拒绝覆盖）+ 七级塔 L5 转 existing（granularity-tower carrier 实锚）
   - name: 七级粒度塔（System→Domain→Capability→Layer→Module→Unit→File）
     count: 1
     introduced_by_pr: PR-7a
@@ -97,8 +100,8 @@ concepts:
   - name: Change Localization Chain（Requirement→…→Unit→文件投影）
     count: 1
     introduced_by_pr: PR-7b
-    status: planned
-    carrier: analyze_change_localization.py（registry 组合视图 DAG，不引入图存储）
+    status: delivered
+    carrier: components/what-frontend-coding-should-do/scripts/analyze_change_localization.py——registry 组合视图 DAG（requirement→Domain(bp modules/objects+entity domains)→Capability(screen-blueprints/component-registry)→Layer(architecture-constraints 含 lifecycle status)→Governed Code Unit(code-unit-registry 按 public_contract/dependencies/文本命中+依赖传播 depth-1)→Files(边界展开)；每跳 evidence 引用真实 registry 字段，未注册维度显式 n/a 不编造；无 registry 时 advisory 走到 file 投影即止；--check fail-closed 校验 D9/frozen policy_ref/依赖闭合/边界覆盖冲突）
   - name: Architecture Challenge（开发中合理挑战通道）
     count: 1
     introduced_by_pr: PR-9

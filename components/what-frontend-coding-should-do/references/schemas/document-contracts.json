@@ -2925,6 +2925,45 @@
           "CLEARED"
         ]
       }
+    },
+    "code-unit-registry": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "units",
+        "units[].unit_id",
+        "units[].name",
+        "units[].responsibility",
+        "units[].owner",
+        "units[].source_paths"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "code-unit-registry"
+        ],
+        "units[].owner": [
+          "frontend",
+          "backend",
+          "bp",
+          "architect",
+          "designer",
+          "documenter"
+        ],
+        "units[].status": [
+          "PROPOSED",
+          "CURRENT",
+          "CHALLENGED",
+          "MIGRATING",
+          "DEPRECATED",
+          "RETIRED"
+        ],
+        "units[].change_policy": [
+          "standard",
+          "controlled",
+          "frozen"
+        ]
+      }
     }
   }
 }

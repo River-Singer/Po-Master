@@ -454,6 +454,10 @@ def validate_document(
         "entity-registry",
         "acr-ledger",
         "deviation-permits",
+        # The code-unit registry (F10, PR-7b) is a standing L5 ledger of unit
+        # boundaries accumulated across governed changes - not bound to any
+        # single blueprint hash (same reasoning as entity/acr/deviation).
+        "code-unit-registry",
     }:
         if not isinstance(blueprint_sha, str) or not SHA256_RE.fullmatch(blueprint_sha):
             errors.append("blueprint_sha256 必须是 64 位小写 SHA-256")

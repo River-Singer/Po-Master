@@ -17,7 +17,7 @@
     "what-documenter-should-do"
   ],
   "structure": {
-    "canonical_tree_sha256": "348e3610cf67e318e5b6a1ea9142e3d4c655e23c34b5c387dce65304f4de80b8",
+    "canonical_tree_sha256": "08de241dc2b66655acf8faa3e8e06873a6154235569d02ab510f1010c997501c",
     "controlled_children": [
       {
         "path": ".",
@@ -459,6 +459,7 @@
           "browser-device-matrix.schema.json",
           "business-rule-registry.schema.json",
           "component-registry.schema.json",
+          "code-unit-registry.schema.json",
           "component-selection-register.schema.json",
           "contract-index.json",
           "critical-scenario-registry.schema.json",
@@ -525,6 +526,7 @@
           "browser-device-matrix.schema.json",
           "business-rule-registry.schema.json",
           "component-registry.schema.json",
+          "code-unit-registry.schema.json",
           "component-selection-register.schema.json",
           "contract-index.json",
           "critical-scenario-registry.schema.json",
@@ -618,6 +620,7 @@
         "path": "components/what-frontend-coding-should-do/scripts",
         "allowed": [
           "_guide_frontmatter.py",
+          "analyze_change_localization.py",
           "compile_backend_candidate_contract.py",
           "compile_frontend_anatomy.py",
           "compile_frontend_api_requirements.py",
@@ -681,6 +684,7 @@
         ],
         "required": [
           "_guide_frontmatter.py",
+          "analyze_change_localization.py",
           "compile_backend_candidate_contract.py",
           "compile_frontend_anatomy.py",
           "compile_frontend_api_requirements.py",

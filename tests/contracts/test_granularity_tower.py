@@ -1,4 +1,4 @@
-"""Contract tests for the seven-level granularity tower (PR-7a).
+"""Contract tests for the seven-level granularity tower (PR-7a/7b).
 
 Pins the shipped tower document independently of the validator:
 - identity fields and exactly-seven-levels L0..L6 in order;
@@ -7,8 +7,8 @@ Pins the shipped tower document independently of the validator:
   (L0 bp-blueprint; L1 bp modules/objects + entity-registry domains - NOT the
   PRD's nonexistent "business_views" wording, whose correction must be
   recorded; L2 component-registry + entity-registry + authority-map +
-  stack-baseline; L3/L4 architecture-constraints; L5 reserved empty;
-  L6 scan projections);
+  stack-baseline; L3/L4 architecture-constraints; L5 the PR-7b delivered
+  code-unit registry pair; L6 scan projections);
 - every cited carrier path exists inside the package (the tower may not
   decorate itself with files that are not there);
 - the tower vs rule-tier namespace disambiguation note is present.
@@ -30,7 +30,7 @@ PINNED_STATUSES = {
     "L2": "existing",
     "L3": "partial",
     "L4": "partial",
-    "L5": "reserved",
+    "L5": "existing",
     "L6": "existing",
 }
 # Every non-reserved level must carry at least one of these anchor mentions.
@@ -45,6 +45,7 @@ REQUIRED_CARRIER_SUBSTRINGS = {
     ),
     "L3": ("architecture-constraints.schema.json", "validate_architecture_baseline.py"),
     "L4": ("architecture-constraints.schema.json",),
+    "L5": ("code-unit-registry.schema.json", "analyze_change_localization.py"),
     "L6": ("scan_repository_impact.py",),
 }
 
@@ -105,13 +106,24 @@ class GranularityTowerContractTests(unittest.TestCase):
                 checked += 1
         self.assertGreaterEqual(checked, 14)
 
-    def test_l5_is_reserved_for_pr7b(self) -> None:
+    def test_l5_delivered_by_pr7b(self) -> None:
+        """PR-7b flipped L5 from reserved to existing with real carriers."""
         l5 = self.by_level["L5"]
-        self.assertEqual("reserved", l5["status"])
-        self.assertEqual([], l5["carrier"])
-        note = str(l5.get("reserved_note", ""))
+        self.assertEqual("existing", l5["status"])
+        paths = [str(carrier["path"]).replace("\\", "/") for carrier in l5["carrier"]]
+        self.assertIn(
+            "components/what-frontend-coding-should-do/references/schemas/code-unit-registry.schema.json",
+            paths,
+        )
+        self.assertIn(
+            "components/what-frontend-coding-should-do/scripts/analyze_change_localization.py",
+            paths,
+        )
+        note = str(l5.get("prd_note", ""))
         self.assertIn("PR-7b", note)
-        self.assertIn("code-unit-registry", note)
+        self.assertIn("opt-in", note)
+        # The old reserved discipline (empty carrier) must not leak back.
+        self.assertNotEqual([], l5["carrier"])
 
     def test_nonreserved_carriers_cover_the_research_anchors(self) -> None:
         for level_id, substrings in REQUIRED_CARRIER_SUBSTRINGS.items():
