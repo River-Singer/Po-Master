@@ -4,8 +4,8 @@
 
 <p>
   <img src="https://img.shields.io/badge/Python-3.11%2B-blue?logo=python&logoColor=white" alt="Python 3.11+">
-  <img src="https://img.shields.io/badge/Tests-792%20passed-brightgreen" alt="Tests">
-  <img src="https://img.shields.io/badge/Phase-10%20Done-blueviolet" alt="Phase 10 Done">
+  <img src="https://img.shields.io/badge/Tests-1738%20passed-brightgreen" alt="Tests">
+  <img src="https://img.shields.io/badge/Phase-11%20Done-blueviolet" alt="Phase 11 Done">
   <img src="https://img.shields.io/badge/SOP-Codex%20%2B%20Trellis-purple" alt="SOP Codex + Trellis">
 </p>
 
@@ -219,12 +219,13 @@ PoMaster 协调九个固定组件：五个核心组件承载真实交付权责�
 | HARDENED | 经真实项目、测试和异常场景验证 |
 | MATURE | 稳定、完整并可持续演进 |
 
-当前快照（2026-08-05）：
+当前快照（2026-08-27）：
 
 - **已做深**：BP 蓝图编译（HARDENED）、前端 Hard Spec（MATURE）、前端交付生命周期（OPERATIONAL）。
 - **已搭骨架并达到 FOUNDATIONAL**：后端 lifecycle（B0–B7 门禁 + verified artifacts 编译器）、测试角色。
 - **已挂首个 sub-skill（SCAFFOLDED）**：视觉设计角色（`visual-design-execution-pack`，校验由 frontend component 承担）。
 - **未动工**：文档交付角色（NOT_STARTED）。
+- **治理内核演进已交付（2026-08-23 至 2026-08-27，11 个 PR）**：五态判定与 NO-OP receipt、L0-L4 规则分级、Permit 家族、六道 Gate pipeline、通用实体 Gate、维护决策投影、ACR 与 Deviation Permit、Architecture Challenge 与三方对账与 checkpoint、七级粒度塔与 Change Localization Chain、Evidence Level 与语义角色、Style-Blind 泄漏扫描（详见路线图 Phase 11 与 `references/governance-concept-ledger.yaml`）。
 
 后端 Lane 虽已建立生命周期、模板、receiver 与语义门禁，但在真实后端项目施工前仍不应视为与前端同级成熟。
 
@@ -304,6 +305,8 @@ PoMaster 在证据模糊或过期时 fail closed。门禁分为前端 P0–P7、
   </tbody>
 </table>
 
+<p>除按 lane 划分的阶段门禁外，还有一层<strong>治理内核</strong>横切所有组件：开发前由 Existing Truth Gate 用五态词汇（SATISFIED / GAP / CONFLICT / UNCERTAIN / EVOLUTION_REQUIRED）判定存量是否已满足需求，NO-OP（不改文档直接开发）是一等公民成功结果并持久化 receipt；变更统一经六道 Gate pipeline（MutationScope → Authority → ExistingTruth → Conflict → NewEntity → ArchCompliance，便宜先查、任一 DENY 即终止）；规则按 L0-L4 分级执行（GOVERNANCE_INVARIANT / CURRENT_BASELINE / DOMAIN_CONTRACT / ENGINEERING_POLICY / TASK_LOCAL，其中 L3/L4 永不阻断写入）；受控变更通过 Permit 家族（Mutation / Deviation / Code Mutation，共享同一公共字段族）与 ACR 演进通道（assumptions + revisit_triggers + Architecture Challenge 上报 + Planned/Implemented/Verified 三方对账 + verify checkpoint）。治理概念总账见 <code>references/governance-concept-ledger.yaml</code>。</p>
+
 ---
 
 ## 输出文档体系
@@ -327,7 +330,7 @@ PoMaster 把所有可验证事实写成机器 source（JSON-formed YAML），Mar
 outputs/what-skill-will-output/README.md
 ```
 
-前端 artifact registry 由 `contract-index.json` 与 `document-contracts.json` 闭包，并通过 `components.lock.yaml` 解析唯一 owner；当前精确登记 102 个前端拥有的 document type / machine path（其中包含 frontend-to-backend handoff）。其余 BP、后端、guide、其他 handoff 与 role invocation 由 manifest active roots 纳入统一索引扫描，不伪装成 frontend contract-index 条目。注意：102 是 schema 注册口径的结构计数，不是强制口径——schema 注册、实际产出、机器门禁强制是三个有意的嵌套子集（注册最宽、强制最窄），强制集合见各 lane 协议与 planner-gate，不要把注册数读作全量强制。
+前端 artifact registry 由 `contract-index.json` 与 `document-contracts.json` 闭包，并通过 `components.lock.yaml` 解析唯一 owner；当前精确登记 `104` 个前端 document type 与 `108` 个 machine path（其中包含 frontend-to-backend handoff）。其余 BP、后端、guide、其他 handoff 与 role invocation 由 manifest active roots 纳入统一索引扫描，不伪装成 frontend contract-index 条目。注意：这些是 schema 注册口径的结构计数，不是强制口径——schema 注册、实际产出、机器门禁强制是三个有意的嵌套子集（注册最宽、强制最窄），强制集合见各 lane 协议与 planner-gate，不要把注册数读作全量强制。
 
 ---
 
@@ -480,6 +483,18 @@ pomaster/
 - `scripts/pomaster_transaction.py` - 为 PoMaster 拥有的输出提供耐久的项目本地事务支持。
 - `scripts/compile_indexes.py` - 编译 Index of Indexes + Task Context Manifest。
 - `scripts/evaluate_semantic_completeness.py` - 跨 lane 语义完整度评估器。
+- `components/what-frontend-coding-should-do/scripts/run_gate_pipeline.py` - 六道 Gate pipeline 统一入口（便宜先查、任一 DENY 即终止）。
+- `components/what-frontend-coding-should-do/scripts/evaluate_new_entity.py` - 通用实体注册 Gate（entity-registry 按维度 fail-closed）。
+- `components/what-frontend-coding-should-do/scripts/evaluate_existing_truth.py` - Existing Truth Gate 五态判定编译器（含 Mutation Permit 投影与写阻断联动）。
+- `components/what-frontend-coding-should-do/scripts/analyze_change_localization.py` - Change Localization Chain（Requirement 到 Governed Code Unit 再到文件投影的定位链，派生 Code Mutation Permit）。
+- `components/what-frontend-coding-should-do/scripts/reconcile_prototype_denominators.py` - 原型分母对账（DOM 特征计数 vs surfaces/form/grid 登记，不等即 blocker）。
+- `components/what-frontend-coding-should-do/scripts/scan_prototype_style_leakage.py` - Style-Blind 泄漏扫描（advisory 默认，可 opt-in 升级 fail_closed）。
+- `scripts/maintain_decision.py` - 维护决策分类与 F14 决策投影（`outputs/audit/maintain-decision.yaml`）。
+- `scripts/arch_challenge.py` - Architecture Challenge 上报（复用维护事件链，零写入意图）。
+- `scripts/reconcile_three_way.py` - Planned / Implemented / Verified 三方对账。
+- `scripts/verify_maintenance_chain.py` - 维护事件链 checkpoint 锚定与增量验证。
+- `scripts/validate_granularity_tower.py` - 七级粒度塔校验（`references/granularity-tower.yaml`）。
+- `components/what-architect-should-do/scripts/manage_acr.py` - ACR 台账与 Deviation Permit 管理。
 - `components/what-backend-coding-should-do/scripts/compile_backend_verified_artifacts.py` - 从 planned 文件派生 verified 脚手架。
 - `components/what-backend-coding-should-do/scripts/evaluate_backend_gates.py` - B0–B7 门禁评估器。
 
@@ -579,6 +594,7 @@ $pomaster maintain
 | Phase 8 | 后端最小可行治理骨架 | ✅ DONE |
 | Phase 9 | 后端编译器与语义门禁 | ✅ DONE |
 | Phase 10 | 架构/设计/文档 Lane 与语义完整度门禁 | ✅ DONE |
+| Phase 11 | 治理内核演进（五态判定 · 规则分级 · Permit 家族 · 六道 Gate · ACR · 七级粒度塔 · Change Localization · Style-Blind） | ✅ DONE |
 
 ---
 
@@ -782,12 +798,13 @@ The 7-level maturity model is orthogonal to `package_status` and recorded in the
 | HARDENED | Validated on real projects with exceptions/drift handled |
 | MATURE | Stable, complete, and evolvable |
 
-Current snapshot (2026-08-05):
+Current snapshot (2026-08-27):
 
 - **Deep**: BP blueprint compilation (HARDENED), frontend Hard Spec (MATURE), frontend delivery lifecycle (OPERATIONAL).
 - **Skeleton and FOUNDATIONAL**: backend lifecycle (B0–B7 gates + verified artifacts compiler), tester role.
 - **First sub-skill mounted (SCAFFOLDED)**: visual design role (`visual-design-execution-pack`, validation owned by the frontend component).
 - **Not started**: documenter role (NOT_STARTED).
+- **Governance kernel evolution delivered (2026-08-23 through 2026-08-27, 11 PRs)**: five-state verdicts with NO-OP receipts, L0-L4 rule tiers, the Permit family, the six-gate pipeline, generic entity gates, the maintain decision projection, ACR and Deviation Permits, Architecture Challenge with three-way reconciliation and checkpoints, the seven-level granularity tower with the Change Localization Chain, Evidence Level with semantic roles, and Style-Blind leakage scanning (see Roadmap Phase 11 and `references/governance-concept-ledger.yaml`).
 
 The backend lane has lifecycle, templates, a receiver, and semantic gates, but its core content must not be treated as peer-mature with the frontend until a real backend project is built on it.
 
@@ -867,6 +884,8 @@ PoMaster fails closed when evidence is ambiguous or stale. Gates are split into 
   </tbody>
 </table>
 
+<p>On top of the per-lane phase gates sits a cross-component <strong>governance kernel</strong>: before development, the Existing Truth Gate judges whether existing facts already satisfy the requirement using the five-state vocabulary (SATISFIED / GAP / CONFLICT / UNCERTAIN / EVOLUTION_REQUIRED), and NO-OP (proceed without touching documents) is a first-class success with a persisted receipt. Changes pass one unified six-gate pipeline (MutationScope -&gt; Authority -&gt; ExistingTruth -&gt; Conflict -&gt; NewEntity -&gt; ArchCompliance; cheapest first, any DENY short-circuits). Rules execute through the L0-L4 tier registry (GOVERNANCE_INVARIANT / CURRENT_BASELINE / DOMAIN_CONTRACT / ENGINEERING_POLICY / TASK_LOCAL; L3/L4 never block writes). Controlled changes flow through the Permit family (Mutation / Deviation / Code Mutation, sharing one public field family) and the ACR evolution channel (assumptions + revisit_triggers + Architecture Challenge reporting + Planned/Implemented/Verified three-way reconciliation + verify checkpoints). The concept ledger lives at <code>references/governance-concept-ledger.yaml</code>.</p>
+
 ---
 
 ## Output Document System
@@ -890,7 +909,7 @@ The complete output document catalog (path / document_type / purpose / structure
 outputs/what-skill-will-output/README.md
 ```
 
-The frontend artifact registry closes `contract-index.json` and `document-contracts.json`, then resolves the unique owner through `components.lock.yaml`; it currently registers exactly 102 frontend-owned document types and machine paths, including the frontend-to-backend handoff rows. Remaining BP, backend, guide, other-handoff, and role-invocation artifacts are discovered from manifest active roots instead of masquerading as frontend registry rows. Note: 102 is a structural schema-registration count, not an enforcement count — schema registration, actual production, and gate enforcement are three deliberately nested subsets (registration widest, enforcement narrowest); for the enforced set, see the per-lane protocols and the planner gate, and do not read the registration count as blanket enforcement.
+The frontend artifact registry closes `contract-index.json` and `document-contracts.json`, then resolves the unique owner through `components.lock.yaml`; it currently registers exactly `104` frontend document types and `108` machine paths, including the frontend-to-backend handoff rows. Remaining BP, backend, guide, other-handoff, and role-invocation artifacts are discovered from manifest active roots instead of masquerading as frontend registry rows. Note: these are structural schema-registration counts, not enforcement counts — schema registration, actual production, and gate enforcement are three deliberately nested subsets (registration widest, enforcement narrowest); for the enforced set, see the per-lane protocols and the planner gate, and do not read the registration count as blanket enforcement.
 
 ---
 
@@ -1042,6 +1061,18 @@ Key scripts:
 - `scripts/pomaster_transaction.py` - durable project-local transaction support for PoMaster-owned outputs.
 - `scripts/compile_indexes.py` - compiles the Index of Indexes + Task Context Manifest.
 - `scripts/evaluate_semantic_completeness.py` - cross-lane semantic completeness evaluator.
+- `components/what-frontend-coding-should-do/scripts/run_gate_pipeline.py` - unified six-gate pipeline entrypoint (cheapest first, any DENY short-circuits).
+- `components/what-frontend-coding-should-do/scripts/evaluate_new_entity.py` - generic entity-registry gate (fail-closed per dimension).
+- `components/what-frontend-coding-should-do/scripts/evaluate_existing_truth.py` - Existing Truth Gate five-state compiler (Mutation Permit projection + write-gate integration).
+- `components/what-frontend-coding-should-do/scripts/analyze_change_localization.py` - Change Localization Chain (Requirement to Governed Code Unit to file projection, minting the Code Mutation Permit).
+- `components/what-frontend-coding-should-do/scripts/reconcile_prototype_denominators.py` - prototype denominator reconciliation (DOM feature counts vs surfaces/form/grid registrations).
+- `components/what-frontend-coding-should-do/scripts/scan_prototype_style_leakage.py` - Style-Blind leakage scanner (advisory by default, opt-in promotion to fail_closed).
+- `scripts/maintain_decision.py` - maintenance decision classification and the F14 decision projection (`outputs/audit/maintain-decision.yaml`).
+- `scripts/arch_challenge.py` - Architecture Challenge reporting on the maintenance event chain (zero write intent).
+- `scripts/reconcile_three_way.py` - Planned / Implemented / Verified three-way reconciliation.
+- `scripts/verify_maintenance_chain.py` - event-chain checkpoint anchoring and incremental verification.
+- `scripts/validate_granularity_tower.py` - seven-level granularity tower validation (`references/granularity-tower.yaml`).
+- `components/what-architect-should-do/scripts/manage_acr.py` - ACR ledger and Deviation Permit management.
 - `components/what-backend-coding-should-do/scripts/compile_backend_verified_artifacts.py` - derives verified-artifact scaffolds from planned files.
 - `components/what-backend-coding-should-do/scripts/evaluate_backend_gates.py` - B0–B7 gate evaluator.
 
@@ -1131,6 +1162,7 @@ For structure rollback, recover any active transaction first, preserve receiver-
 | Phase 8 | Backend minimum viable governance skeleton | ✅ DONE |
 | Phase 9 | Backend compiler & semantic gates | ✅ DONE |
 | Phase 10 | Architect/Designer/Documenter lanes & semantic completeness | ✅ DONE |
+| Phase 11 | Governance kernel evolution (five-state verdicts, rule tiers, permit family, six-gate pipeline, ACR, granularity tower, Change Localization, Style-Blind) | ✅ DONE |
 
 ---
 
