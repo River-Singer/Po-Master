@@ -52,12 +52,14 @@ class GovernanceConceptLedgerContractTests(unittest.TestCase):
         delivers the maintain-decision projection (12 -> 13). PR-6 additionally
         delivers the ACR ledger and Deviation Permit (13 -> 15). PR-9
         additionally delivers Architecture Challenge and verify checkpoint
-        (15 -> 17); Code Mutation Permit stays planned in PR-7b and the unified
-        state machine row stays planned until PR-7a completes its third
-        specialization."""
+        (15 -> 17). PR-7a additionally delivers the granularity tower AND
+        flips the unified-state-machine row to delivered by completing its
+        third specialization, the Layer lifecycle (17 -> 19); Code Mutation
+        Permit + Governed Code Unit + Change Localization Chain stay planned
+        in PR-7b and Evidence Level / 语义角色 stay planned in PR-8b."""
         by_name = {concept["name"]: concept for concept in self.ledger["concepts"]}
         delivered = [name for name, concept in by_name.items() if concept["status"] == "delivered"]
-        self.assertEqual(17, len(delivered), delivered)
+        self.assertEqual(19, len(delivered), delivered)
         self.assertTrue(any("五态判定词汇" in name for name in delivered))
         self.assertTrue(any("L0-L4" in name for name in delivered))
         self.assertTrue(any("Authority Map" == name for name in delivered))
@@ -71,13 +73,44 @@ class GovernanceConceptLedgerContractTests(unittest.TestCase):
         self.assertTrue(any("Surface 类型" in name for name in delivered))
         self.assertTrue(any("分母对账" in name for name in delivered))
         self.assertTrue(any("entity-registry" == name for name in delivered))
-        self.assertTrue(any("Gate pipeline" in name for name in delivered))
+        self.assertTrue(any(name.startswith("Gate pipeline") for name in delivered))
         self.assertTrue(any("maintain-decision" in name for name in delivered))
         self.assertTrue(any(name.startswith("Architecture Challenge") for name in delivered))
         self.assertTrue(any(name.startswith("verify checkpoint") for name in delivered))
+        # PR-7a: the third state-machine specialization completes and the
+        # granularity tower ships - both rows flip to delivered.
+        machine_row = next(
+            concept for name, concept in by_name.items()
+            if "统一治理状态机骨架" in name
+        )
+        self.assertEqual("delivered", machine_row["status"])
+        self.assertIn("Layer 生命周期特化", str(machine_row["carrier"]))
+        tower_row = next(
+            concept for name, concept in by_name.items() if "七级粒度塔" in name
+        )
+        self.assertEqual("delivered", tower_row["status"])
+        self.assertIn("granularity-tower.yaml", str(tower_row["carrier"]))
         for name, concept in by_name.items():
             if concept["status"] != "delivered":
                 self.assertEqual("planned", concept["status"], name)
+
+    def test_pr7a_business_views_wording_correction_is_recorded(self) -> None:
+        """PRD 写的 L1 载体 "bp-blueprint business_views" 在代码中不存在——
+        调研结论要求按现实锚定（bp modules/objects），且措辞纠正须留痕。
+        同段留痕 Promotion 阈值执行口径：按 PRD 第 8 章「6 条件中 ≥4」六选 ≥4
+        （任务简报曾笔误 ≥3，复核改回 PRD 原文——账本记录追溯线）。"""
+        by_name = {concept["name"]: concept for concept in self.ledger["concepts"]}
+        tower_row = next(
+            concept for name, concept in by_name.items() if "七级粒度塔" in name
+        )
+        carrier = str(tower_row["carrier"])
+        self.assertIn("business_views", carrier)
+        self.assertIn("modules", carrier)
+        self.assertIn("objects", carrier)
+        # Promotion threshold trace: the PRD clause wins over the briefing typo.
+        self.assertIn("Promotion 阈值按 PRD 第 8 章", carrier)
+        self.assertIn("≥4", carrier)
+        self.assertIn("笔误为 ≥3", carrier)
 
     def test_acr_deferred_closeout_consumption_is_explicit(self) -> None:
         """closeout 消费不得静默丢弃：PR-6 的 DEFERRED 记账必须指向 PR-9，

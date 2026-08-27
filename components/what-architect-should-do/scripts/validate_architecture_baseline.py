@@ -35,6 +35,20 @@ Validation (read-only, fail-closed; never writes):
   to an ACR whose status is APPROVED or beyond - anything else is 未批准基线变更
   (an unapproved baseline change, scenario S8 counter-example). Without the
   ledger file this whole branch is silent (opt-in by file presence, PRD 12.3).
+- layer lifecycle (PR-7a, activates ONLY when
+  ``outputs/frontend/10_planned/architecture-constraints.yaml`` exists AND at
+  least one layer row carries one of the new fields status /
+  promotion_evidence / lifecycle_ops / may_depend_on / owner): ``status``
+  stays inside the Layer specialization vocabulary (PLANNED and DEPRECATED
+  additionally emit an ADVISORY warning pointing at the ACR channel - L1
+  CURRENT_BASELINE vocabulary, guidance never a blocker); PLANNED candidates
+  must justify themselves (promotion_evidence or revisit_triggers);
+  promotion evidence must use the six-condition Layer Promotion Rule
+  vocabulary with unique criteria and non-empty evidence_ref on met=true;
+  PROMOTE -> ACTIVE demands >= 4 evidenced conditions; RETIRED is reachable
+  only through DEPRECATE (no ACTIVE -> RETIRED shortcut); every op carries
+  at + reason, MERGE/DEMOTE/REMOVE also a target. Without lifecycle fields
+  in every layer the output stays byte-identical to pre-PR-7a (PRD 12.3).
 
 Scaffold (``--scaffold``, dry-run by default, ``--confirm`` to write): creates
 skeleton value files under ``outputs/frontend/10_planned/`` with TODO decision
@@ -77,6 +91,9 @@ STACK_BASELINE_REL = "outputs/frontend/10_planned/stack-baseline.yaml"
 # F8 (PR-6): adopted ACR ledger. Its presence flips the value-side closure on:
 # CHALLENGED / MIGRATING stack-baseline entries must trace an approved ACR.
 ACR_LEDGER_REL = "outputs/frontend/10_planned/acr-ledger.yaml"
+# PR-7a (F-prd-7a): layer lifecycle carrier - architecture-constraints.yaml is
+# the L3/L2 slot of the granularity tower (pomaster/references/granularity-tower.yaml).
+ARCHITECTURE_CONSTRAINTS_REL = "outputs/frontend/10_planned/architecture-constraints.yaml"
 # Scaffolding only ever writes inside the frontend planned root (the F3/F4 value
 # files live there even though the architect lane maintains them - PRD chapter 2).
 SCAFFOLD_ALLOWED_ROOT = "outputs/frontend/10_planned"
@@ -119,6 +136,37 @@ BASELINE_HOLDING_STATUSES = ("CURRENT", "CHALLENGED", "MIGRATING")
 ACR_LINKED_STATUSES = ("CHALLENGED", "MIGRATING")
 APPROVED_PLUS_ACR_STATUSES = (
     "APPROVED", "BASELINE_UPDATED", "SPEC_UPDATED", "IMPLEMENTATION_ALLOWED",
+)
+
+# ---------------------------------------------------------------------------
+# Layer lifecycle (PR-7a, PRD chapter 8 / §1.3 third specialization).
+#
+# Opt-in TWICE over, mirroring the acr-ledger pattern: the whole check needs
+# architecture-constraints.yaml to exist AND at least one layer to carry one
+# of the new lifecycle fields. A file without any lifecycle field produces
+# byte-identical output to pre-PR-7a (PRD 12.3).
+# ---------------------------------------------------------------------------
+LAYER_STATUSES = ("NOT_REQUIRED", "PLANNED", "ACTIVE", "DEPRECATED", "RETIRED")
+# The six Layer Promotion Rule conditions in fixed order (PRD chapter 8,
+# line "新层必须满足 6 条件中 >=4，否则 blocker"): satisfy at least 4 of the
+# six conditions to earn a layer; PROMOTE-to-ACTIVE enforces >= 4 met.
+PROMOTION_CRITERIA = (
+    "independent_responsibility",       # ①独立职责
+    "multi_module_consumption",         # ②多模块使用
+    "stable_contract",                  # ③稳定 Contract
+    "independent_evolution_cadence",    # ④独立演进速度
+    "independent_quality_attributes",   # ⑤独立质量属性
+    "explicit_dependency_direction",    # ⑥明确依赖方向
+)
+MIN_PROMOTION_MET = 4
+LIFECYCLE_OPS = ("CREATE", "PROMOTE", "SPLIT", "MERGE", "DEMOTE", "DEPRECATE", "REMOVE")
+TARGET_REQUIRED_OPS = ("MERGE", "DEMOTE", "REMOVE")
+# Field presence flips a layer row into lifecycle-aware mode.
+LAYER_LIFECYCLE_FIELDS = ("status", "promotion_evidence", "lifecycle_ops", "may_depend_on", "owner")
+ACR_CHANNEL_NOTE = (
+    "属规则分级 L1 CURRENT_BASELINE（rule-tier-registry，豁免通道 = ACR APPROVED 或 "
+    "Deviation Permit）——建议走 manage_acr.py create/baseline-update 受控变更"
+    "（advisory 指引，不阻断写入）"
 )
 
 _FACT_TYPE_DESCRIPTIONS = {
@@ -434,6 +482,197 @@ def check_acr_linkage(
 
 
 # ---------------------------------------------------------------------------
+# layer lifecycle (PR-7a, PRD chapter 8)
+# ---------------------------------------------------------------------------
+
+def _has_layer_lifecycle_data(document: dict[str, Any]) -> bool:
+    """True when any layer row carries at least one lifecycle field."""
+    if not isinstance(document, dict):
+        return False
+    layers = document.get("layers")
+    if not isinstance(layers, list):
+        return False
+    return any(
+        isinstance(layer, dict) and any(field in layer for field in LAYER_LIFECYCLE_FIELDS)
+        for layer in layers
+    )
+
+
+def validate_layer_lifecycle(architecture_constraints: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """Fail-closed legality checks + advisory ACR guidance for layer rows.
+
+    Returns ``(errors, warnings)``. Only rows carrying at least one lifecycle
+    field are inspected (legacy rows keep their exact previous meaning):
+
+    - ``status`` must stay inside the Layer specialization vocabulary;
+      PLANNED / DEPRECATED additionally emit an ADVISORY warning pointing at
+      the ACR channel (L1 CURRENT_BASELINE vocabulary - guidance only, never a
+      blocker: 前序经验 "过严卡死" 不得重演);
+    - a PLANNED candidate must justify its existence: promotion_evidence or
+      revisit_triggers present (schema pins the same clause via if/then);
+    - promotion evidence rows: criterion inside the six-condition vocabulary,
+      no duplicate criteria, met=true demands non-empty evidence_ref;
+    - transition legality over the snapshot + ops history:
+      * PROMOTE to ACTIVE requires >= MIN_PROMOTION_MET (=4) rows with met=true
+        and non-empty evidence_ref (提升条件满足度，PRD 第 8 章 六选≥4，fail-closed);
+      * RETIRED is reachable only through DEPRECATED - a history lacking any
+        DEPRECATE op means someone tried ACTIVE -> RETIRED directly;
+    - every op row carries op/at/reason; MERGE/DEMOTE/REMOVE also name their
+      target (合并/降级/移除必须说清楚去向).
+    """
+    errors: list[str] = []
+    warnings: list[str] = []
+    layers = architecture_constraints.get("layers") if isinstance(architecture_constraints, dict) else None
+    if not isinstance(layers, list):
+        errors.append("architecture-constraints.layers must be a list")
+        return errors, warnings
+
+    def _row_met_with_evidence(row: Any) -> bool:
+        return (
+            isinstance(row, dict)
+            and row.get("met") is True
+            and _non_empty_str(row.get("evidence_ref"))
+        )
+
+    for position, layer in enumerate(layers):
+        if not isinstance(layer, dict):
+            continue
+        if not any(field in layer for field in LAYER_LIFECYCLE_FIELDS):
+            continue  # legacy row: zero checks (byte-for-byte previous meaning)
+        name = layer.get("layer", f"<unnamed #{position}>")
+        where = f"architecture-constraints.layers[{position}] ({name})"
+
+        status = layer.get("status")
+        status_declared = "status" in layer
+        if status_declared and status not in LAYER_STATUSES:
+            hint = ""
+            if status == "CURRENT":
+                hint = (
+                    "; CURRENT is the architecture-object specialization word "
+                    "(stack-baseline/entity-registry) - a LAYER uses ACTIVE here"
+                )
+            errors.append(
+                f"{where}: status must be one of {list(LAYER_STATUSES)}, got {status!r}{hint}"
+            )
+            status = None
+
+        # Advisory ACR-channel guidance for candidate / phasing-out layers.
+        if status == "PLANNED":
+            warnings.append(f"{where}: 候选层（PLANNED）——{ACR_CHANNEL_NOTE}")
+        elif status == "DEPRECATED":
+            warnings.append(
+                f"{where}: 弃用层（DEPRECATED）新引用应停止；退役须经 DEPRECATE→RETIRED——"
+                f"{ACR_CHANNEL_NOTE}"
+            )
+
+        # Promotion evidence ledger.
+        evidence = layer.get("promotion_evidence")
+        seen_criteria: set[str] = set()
+        met_count = 0
+        if "promotion_evidence" in layer:
+            if not isinstance(evidence, list) or not evidence:
+                errors.append(
+                    f"{where}: promotion_evidence must be a non-empty list of "
+                    "{criterion, met, evidence_ref} rows"
+                )
+            else:
+                for row_position, row in enumerate(evidence):
+                    row_where = f"{where}.promotion_evidence[{row_position}]"
+                    if not isinstance(row, dict):
+                        errors.append(f"{row_where} must be a mapping")
+                        continue
+                    criterion = row.get("criterion")
+                    if criterion not in PROMOTION_CRITERIA:
+                        errors.append(
+                            f"{row_where}: criterion must be one of {list(PROMOTION_CRITERIA)}, "
+                            f"got {criterion!r}"
+                        )
+                    elif criterion in seen_criteria:
+                        errors.append(
+                            f"{row_where}: duplicate promotion criterion {criterion!r} "
+                            "(one row per condition)"
+                        )
+                    else:
+                        seen_criteria.add(criterion)
+                    met = row.get("met")
+                    if not isinstance(met, bool):
+                        errors.append(f"{row_where}.met must be a boolean")
+                    elif met and not _non_empty_str(row.get("evidence_ref")):
+                        errors.append(
+                            f"{row_where}: met=true requires a non-empty evidence_ref "
+                            "(无证据的达成声明按未达成处理)"
+                        )
+                    elif met:
+                        met_count += 1
+
+        # Lifecycle ops history.
+        ops = layer.get("lifecycle_ops")
+        has_deprecate_op = False
+        has_promote_op = False
+        if "lifecycle_ops" in layer:
+            if not isinstance(ops, list):
+                errors.append(f"{where}: lifecycle_ops must be a list of {{op, at, reason}} rows")
+            else:
+                for row_position, row in enumerate(ops):
+                    row_where = f"{where}.lifecycle_ops[{row_position}]"
+                    if not isinstance(row, dict):
+                        errors.append(f"{row_where} must be a mapping")
+                        continue
+                    op = row.get("op")
+                    if op not in LIFECYCLE_OPS:
+                        errors.append(
+                            f"{row_where}: op must be one of {list(LIFECYCLE_OPS)}, got {op!r}"
+                        )
+                        continue
+                    if op == "DEPRECATE":
+                        has_deprecate_op = True
+                    if op == "PROMOTE":
+                        has_promote_op = True
+                    for field in ("at", "reason"):
+                        if not _non_empty_str(row.get(field)):
+                            errors.append(
+                                f"{row_where} ({op}): {field} must be a non-empty string "
+                                "(每条操作带时间戳 + 理由)"
+                            )
+                    if op in TARGET_REQUIRED_OPS and not _non_empty_str(row.get("target")):
+                        errors.append(
+                            f"{row_where} ({op}): target is required for MERGE/DEMOTE/REMOVE "
+                            "(合并/降级/移除必须记录去向)"
+                        )
+
+        # Transition legality.
+        # PLANNED candidates must say why they exist (mirror of schema if/then,
+        # kept fail-closed independently of whether the consumer runs jsonschema).
+        if status == "PLANNED":
+            justified = (
+                ("promotion_evidence" in layer and isinstance(evidence, list) and bool(evidence))
+                or _string_list(layer.get("revisit_triggers")) is not None
+            )
+            if not justified:
+                errors.append(
+                    f"{where}: status=PLANNED requires promotion_evidence or revisit_triggers "
+                    "(计划中的层须说明为什么——六条提升条件台账或未来重审触发器)"
+                )
+        # PROMOTE -> ACTIVE needs at least MIN_PROMOTION_MET evidenced conditions.
+        if has_promote_op:
+            if met_count < MIN_PROMOTION_MET:
+                errors.append(
+                    f"{where}: PROMOTE 到 ACTIVE 需至少 {MIN_PROMOTION_MET} 条 "
+                    f"met=true 且带非空 evidence_ref 的提升证据（当前 {met_count}）"
+                    f"——Layer Promotion Rule 六选 ≥{MIN_PROMOTION_MET}（PRD 第 8 章）；"
+                    "先补 promotion_evidence 再升层"
+                )
+        # RETIRED is terminal-after-DEPRECATED: no ACTIVE -> RETIRED shortcut.
+        if status == "RETIRED" and isinstance(ops, list) and not has_deprecate_op:
+            errors.append(
+                f"{where}: RETIRED 必须经过 DEPRECATE（ACTIVE 不可直接 RETIRED）"
+                "——在 lifecycle_ops 中补 DEPRECATE 行或回退 status"
+            )
+
+    return errors, warnings
+
+
+# ---------------------------------------------------------------------------
 # authority proposal check (S4)
 # ---------------------------------------------------------------------------
 
@@ -523,14 +762,21 @@ def validate_architecture_baseline(
     proposal_path: Path | str | None = None,
     actor_lane: str | None = None,
     acr_ledger_path: Path | str | None = None,
+    architecture_constraints_path: Path | str | None = None,
 ) -> dict[str, Any]:
     """Validate the opt-in architecture baseline factsources. Read-only."""
     root = Path(project_root).resolve()
     am_path = Path(authority_map_path) if authority_map_path else root.joinpath(*PurePosixPath(AUTHORITY_MAP_REL).parts)
     sb_path = Path(stack_baseline_path) if stack_baseline_path else root.joinpath(*PurePosixPath(STACK_BASELINE_REL).parts)
     ledger_path = Path(acr_ledger_path) if acr_ledger_path else root.joinpath(*PurePosixPath(ACR_LEDGER_REL).parts)
+    ac_path = (
+        Path(architecture_constraints_path)
+        if architecture_constraints_path
+        else root.joinpath(*PurePosixPath(ARCHITECTURE_CONSTRAINTS_REL).parts)
+    )
 
     errors: list[str] = []
+    warnings: list[str] = []
     authority_map, am_error = _load_yaml(am_path)
     if am_error:
         errors.append(am_error)
@@ -540,6 +786,19 @@ def validate_architecture_baseline(
     acr_ledger, ledger_error = _load_yaml(ledger_path)
     if ledger_error:
         errors.append(f"acr-ledger: {ledger_error}")
+    # PR-7a layer lifecycle (opt-in twice over): the file must exist AND at
+    # least one layer row must carry a lifecycle field - otherwise this whole
+    # branch is invisible and the report stays byte-identical to pre-PR-7a.
+    architecture_constraints, ac_error = _load_yaml(ac_path)
+    if ac_error:
+        errors.append(f"architecture-constraints: {ac_error}")
+    layer_lifecycle_active = (
+        isinstance(architecture_constraints, dict) and _has_layer_lifecycle_data(architecture_constraints)
+    )
+    if layer_lifecycle_active:
+        lifecycle_errors, lifecycle_warnings = validate_layer_lifecycle(architecture_constraints)
+        errors.extend(lifecycle_errors)
+        warnings.extend(lifecycle_warnings)
 
     if authority_map is not None:
         errors.extend(validate_authority_map(authority_map))
@@ -581,6 +840,23 @@ def validate_architecture_baseline(
         "ok": not errors,
         "errors": errors,
     }
+    if layer_lifecycle_active:
+        # Emitted ONLY when at least one layer row carries lifecycle data:
+        # legacy documents keep the exact pre-PR-7a report bytes (PRD 12.3).
+        layer_status_counts = {
+            status: 0 for status in LAYER_STATUSES
+        }
+        layers = architecture_constraints.get("layers", []) or []
+        for layer in layers:
+            if isinstance(layer, dict) and layer.get("status") in layer_status_counts:
+                layer_status_counts[layer["status"]] += 1
+        report["checks"]["architecture_constraints"] = {
+            "path": str(ac_path),
+            "layer_count": len(layers) if isinstance(layers, list) else 0,
+            "status_counts": layer_status_counts,
+            "advisory_warning_count": len(warnings),
+        }
+        report["warnings"] = warnings
     return report
 
 
@@ -700,6 +976,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--authority-map", type=Path, help=f"path override (default {AUTHORITY_MAP_REL} under the project root)")
     parser.add_argument("--stack-baseline", type=Path, help=f"path override (default {STACK_BASELINE_REL} under the project root)")
     parser.add_argument("--acr-ledger", type=Path, help=f"path override (default {ACR_LEDGER_REL} under the project root)")
+    parser.add_argument("--architecture-constraints", type=Path, help=f"path override (default {ARCHITECTURE_CONSTRAINTS_REL} under the project root)")
     parser.add_argument("--proposal", type=Path, help="proposal JSON: [{fact_type, target, change}] or {actor_lane, changes}; enables the S4 authority check")
     parser.add_argument("--actor-lane", choices=list(VALID_LANES), help="lane submitting the proposal (required unless the proposal document declares actor_lane)")
     parser.add_argument("--scaffold", action="store_true", help="scaffold the opt-in skeleton files (dry-run; pair with --confirm to write)")
@@ -719,6 +996,7 @@ def main(argv: list[str] | None = None) -> int:
             proposal_path=args.proposal,
             actor_lane=args.actor_lane,
             acr_ledger_path=args.acr_ledger,
+            architecture_constraints_path=args.architecture_constraints,
         )
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return 0 if report["ok"] else 1

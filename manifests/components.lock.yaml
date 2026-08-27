@@ -17,7 +17,7 @@
     "what-documenter-should-do"
   ],
   "structure": {
-    "canonical_tree_sha256": "7d460a7575d0fd1093d33304c291829e5da90ce2f87090e25245a7a24bf2e45c",
+    "canonical_tree_sha256": "348e3610cf67e318e5b6a1ea9142e3d4c655e23c34b5c387dce65304f4de80b8",
     "controlled_children": [
       {
         "path": ".",
@@ -108,6 +108,7 @@
           "skill-index.md",
           "decision-vocabulary.yaml",
           "governance-concept-ledger.yaml",
+          "granularity-tower.yaml",
           "rule-tier-registry.yaml",
           "skills"
         ],
@@ -123,6 +124,7 @@
           "skill-index.md",
           "decision-vocabulary.yaml",
           "governance-concept-ledger.yaml",
+          "granularity-tower.yaml",
           "rule-tier-registry.yaml",
           "skills"
         ]
@@ -155,6 +157,7 @@
           "pomaster_transaction.py",
           "router.py",
           "validate_decision_vocabulary.py",
+          "validate_granularity_tower.py",
           "validate_rule_tiers.py",
           "maintain_decision.py",
           "arch_challenge.py",
@@ -178,6 +181,7 @@
           "pomaster_transaction.py",
           "router.py",
           "validate_decision_vocabulary.py",
+          "validate_granularity_tower.py",
           "validate_rule_tiers.py",
           "maintain_decision.py",
           "arch_challenge.py",

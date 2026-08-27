@@ -1,0 +1,135 @@
+# =============================================================================
+# 七级粒度塔（Architecture Granularity Model）— PRD §1.5/第 8 章（决策 D10，PR-7a）
+#
+# Layer = Responsibility + Boundary + Dependency Direction + Contract +
+# Ownership——不是文件夹。本文件是七级粒度的唯一定义处：每级钉住「对象 /
+# 治理点 / 现实载体 / 落地状态」，供人类按块/层审查代码时定位治理单位层级。
+#
+# ⚠️ 同形异义声明：本塔的 L0-L6 与规则分级 L0-L4（rule-tier-registry.yaml）
+# 是两套互不相关的词汇——塔级描述"治理对象的粒度"，规则分级描述"规则的
+# 执行力度"。引用时必须带上下文（"粒度塔 L3 Layer" vs "规则分级 L1
+# CURRENT_BASELINE"）；架构约束层的全部生命周期扩展属规则分级 L1 层级。
+#
+# ⚠️ PRD 措辞对应关系：PRD §1.5 把 L1 载体写作 "bp-blueprint business_views"，
+# 代码中不存在 business_views 这一集合——L1 的现实载体是 bp modules[]/objects[]
+# （bp_contract.py SEMANTIC_COLLECTIONS）+ entity-registry domains 维度。
+# 本塔按现实锚定载体路径；每级 carrier 引用的包内路径由
+# pomaster/scripts/validate_granularity_tower.py 做真实存在性检查
+# （防塔文档与现实脱节变成摆设）。
+#
+# 来源：.trellis/tasks/08-23-governance-kernel-evolution/prd.md §1.5/第 8 章、
+#       research/pr7ab-prep-layer-granularity-code-unit.md（HEAD fa5618f 快照）。
+# lane：meta（PoMaster 自身治理）。
+# 校验器：pomaster/scripts/validate_granularity_tower.py（fail-closed）。
+# =============================================================================
+document_type: granularity-tower
+schema_version: 1
+description: >-
+  System→Domain→Capability→Layer→Module→Governed Code Unit→File/Symbol 七级
+  粒度模型。status 词汇：existing（载体真实存在且治理闭环）/ partial（载体存在
+  但治理未闭环，如 producer 派生仍以 TODO 占位常见）/ reserved（本 PR 只留位，
+  载体待后续 PR 落地）。L5 为 PR-7b 预留（code-unit-registry + Code Mutation
+  Permit + Change Localization Chain），其 carrier 必须为空列表。
+
+levels:
+  # ---------------------------------------------------------------------------
+  - level: L0
+    name: SYSTEM
+    object: System
+    governance_points: 系统边界与目标（做什么/不做什么的整体裁决）
+    status: existing
+    carrier:
+      - path: components/what-bp-should-do/original/scripts/bp_contract.py
+        role: BP 蓝图语义集合基线（SEMANTIC_COLLECTIONS 22 集合 = 系统边界词汇的机器事实源）
+      - path: components/what-bp-should-do/original/scripts/compile_bp_blueprint.py
+        role: bp-blueprint 编译器（L0 蓝图产物的生产入口）
+
+  # ---------------------------------------------------------------------------
+  - level: L1
+    name: DOMAIN
+    object: Domain / Bounded Context
+    governance_points: 业务域归属（实体/行为属于哪个限界上下文）
+    status: existing
+    prd_note: >-
+      PRD §1.5 写作 "bp-blueprint business_views"，代码中无此集合（GPT 用语）；
+      现实载体为 bp modules[]/objects[] 与 entity-registry domains 维度。
+    carrier:
+      - path: components/what-bp-should-do/original/scripts/bp_contract.py
+        role: bp modules/objects 语义集合（业务域结构的机器登记）
+      - path: components/what-frontend-coding-should-do/references/schemas/entity-registry.schema.json
+        role: entity-registry domains 维度（F5/PR-4：业务域实体的统一注册表 schema）
+
+  # ---------------------------------------------------------------------------
+  - level: L2
+    name: CAPABILITY
+    object: Capability
+    governance_points: 能力定义与 Owner（能力身份/归属/技术锁定）
+    status: existing
+    carrier:
+      - path: components/what-frontend-coding-should-do/references/schemas/component-registry.schema.json
+        role: 组件能力注册表（capability_id ↔ canonical implementation）
+      - path: components/what-frontend-coding-should-do/references/schemas/entity-registry.schema.json
+        role: entity-registry 五维 apis/domains/features/stores/permissions（S1 十问记录）
+      - path: components/what-architect-should-do/references/schemas/authority-map.schema.json
+        role: authority-map（capability→owner lane 的权威归属，F3）
+      - path: components/what-architect-should-do/references/schemas/stack-baseline.schema.json
+        role: stack-baseline capability_id → technology 锁定（F4，S3）
+
+  # ---------------------------------------------------------------------------
+  - level: L3
+    name: LAYER
+    object: Layer
+    governance_points: 职责 / 边界 / 依赖方向 / Owner（受治理的架构对象，非固定目录模板）
+    status: partial
+    partial_note: >-
+      架构对象状态机 + 假设/触发器（PR-2/PR-6）+ 生命周期字段（PR-7a：
+      status/promotion_evidence/lifecycle_ops/may_depend_on/owner）已就位；
+      但 producer 派生的 responsibility/public_api 仍以 TODO 占位常见，
+      人类裁决闭环前保持 partial。
+    carrier:
+      - path: components/what-frontend-coding-should-do/references/schemas/architecture-constraints.schema.json
+        role: architecture-constraints layers[]（per-layer responsibility/public_api/forbidden_imports + PR-7a 生命周期字段）
+      - path: components/what-architect-should-do/scripts/validate_architecture_baseline.py
+        role: 层生命周期机器校验（validate_layer_lifecycle：转移合法性/提升证据/advisory ACR 指引）
+
+  # ---------------------------------------------------------------------------
+  - level: L4
+    name: MODULE
+    object: Module
+    governance_points: 模块职责与公开 API（层内切分单元）
+    status: partial
+    partial_note: >-
+      schema 现状只有 per-layer 一行结构、无结构化 module 子列表
+      （additionalProperties 兜底可塞）；PRD 定位 per-layer 扩展，落地前保持 partial。
+    carrier:
+      - path: components/what-frontend-coding-should-do/references/schemas/architecture-constraints.schema.json
+        role: per-layer 结构的宿主 schema（module 维度按 additionalProperties 扩展预留）
+
+  # ---------------------------------------------------------------------------
+  - level: L5
+    name: GOVERNED_CODE_UNIT
+    object: Governed Code Unit
+    governance_points: 人类审查/授权/验证的最小单元（只登记 Unit 边界，不逐文件登记 D9）
+    status: reserved
+    reserved_note: >-
+      PR-7b 预留位（决策 D10）：code-unit-registry.schema.json 计划落点
+      what-frontend-coding-should-do/references/schemas/，值文件
+      outputs/frontend/10_planned/code-unit-registry.yaml（opt-in by 文件存在）；
+      配套 Code Mutation Permit + analyze_change_localization.py 变更定位链。
+      落地前不得在本级引用不存在的载体路径（carrier 必须保持空列表，
+      校验器强制：reserved 级别 ⇔ 空 carrier）。
+    carrier: []
+
+  # ---------------------------------------------------------------------------
+  - level: L6
+    name: FILE_SYMBOL
+    object: File / Symbol
+    governance_points: Agent 实现级投影——不作为人类治理单位（scan 投影而非登记）
+    status: existing
+    carrier:
+      - path: components/what-frontend-coding-should-do/scripts/scan_repository_impact.py
+        role: CODE-* 符号节点影响图（kind/symbol 双向影响查询，states planned/discovered/verified/stale/missing）
+      - path: components/what-frontend-coding-should-do/scripts/scan_frontend_implementation.py
+        role: 实现扫描 sidecar（文件→事实投影）
+      - path: components/what-frontend-coding-should-do/scripts/compile_frontend_anatomy.py
+        role: anatomy 编译器（页面/组件结构投影）

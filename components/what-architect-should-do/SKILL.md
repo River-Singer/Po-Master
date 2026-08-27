@@ -32,6 +32,17 @@ description: "Route architecture-audit and framework-selection sub-skills for en
 
 统一入口：`python scripts/validate_architecture_baseline.py --project-root <项目根> [--scaffold --confirm]`（校验只读永不写盘；scaffold 生成 TODO 骨架、已存在文件永不覆盖）。schema 见 `references/schemas/`。
 
+## Layer 生命周期（PR-7a，架构对象非文件夹）
+
+Layer = Responsibility + Boundary + Dependency Direction + Contract + Ownership——不是文件夹。architecture-constraints 的 layer 条目新增可选生命周期字段（opt-in：无字段 = 存量 ACTIVE 行为零变化）：
+
+- **status**（五态 Layer 特化）：`NOT_REQUIRED / PLANNED / ACTIVE / DEPRECATED / RETIRED`——候选态层不强制全有；PLANNED 必须带 `promotion_evidence` 或 `revisit_triggers` 说明为什么；PLANNED/DEPRECATED 触发 advisory 指引走 ACR（L1 CURRENT_BASELINE 层级，只提示不硬拦）。
+- **promotion_evidence**：六条提升条件台账 `{criterion, met, evidence_ref}`（①独立职责 ②多模块使用 ③稳定 Contract ④独立演进速度 ⑤独立质量属性 ⑥明确依赖方向）；PROMOTE 升 ACTIVE 需 ≥4 条 met=true 且带证据（fail-closed）。**Promotion 阈值按 PRD 第 8 章「新层必须满足 6 条件中 ≥4，否则 blocker」——六选 ≥4**。
+- **lifecycle_ops**：操作历史 `CREATE/PROMOTE/SPLIT/MERGE/DEMOTE/DEPRECATE/REMOVE` 逐条带时间戳+理由；MERGE/DEMOTE/REMOVE 必须记录 target（防架构只胖不瘦）；RETIRED 必须经 DEPRECATE（ACTIVE 不可直跳 RETIRED）。
+- **may_depend_on / owner**：正向依赖白名单（补齐 forbidden_imports 黑名单的另一半）+ 归属 Owner。
+
+七级粒度塔（System→Domain→Capability→Layer→Module→Governed Code Unit→File/Symbol）见 [`../../references/granularity-tower.yaml`](../../references/granularity-tower.yaml)——每级锚定现实载体并由 `scripts/validate_granularity_tower.py` 校验 carrier 真实存在性；L5 Governed Code Unit 为 PR-7b 预留位。
+
 ## 演进通道（ACR + Deviation Permit）
 
 技术路线不是禁止变化，是禁止「没有治理过程的变化」。当需求击穿存量架构假设（revisit_trigger 命中 → 判定 EVOLUTION_REQUIRED 而非 CONFLICT），或合理需求被 L1 CURRENT_BASELINE 卡死时，走 ACR 受控变化通道——这是 L1 的唯一正式豁免出口：

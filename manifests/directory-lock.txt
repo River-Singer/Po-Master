@@ -31,6 +31,7 @@ pomaster/
 │  ├─ skill-index.md
 │  ├─ decision-vocabulary.yaml
 │  ├─ governance-concept-ledger.yaml
+│  ├─ granularity-tower.yaml
 │  ├─ rule-tier-registry.yaml
 │  └─ skills/
 │     └─ .gitkeep
@@ -51,6 +52,7 @@ pomaster/
 │  ├─ pomaster_transaction.py
 │  ├─ router.py
 │  ├─ validate_decision_vocabulary.py
+│  ├─ validate_granularity_tower.py
 │  ├─ validate_rule_tiers.py
 │  ├─ maintain_decision.py
 │  ├─ arch_challenge.py

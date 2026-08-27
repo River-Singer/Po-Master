@@ -15,6 +15,8 @@ accounting_note: >-
   五态按 5 计、L0-L4 按 5 计、Permit 家族按 3 计（PR-3 起 Mutation Permit 1 条
   delivered + Deviation/Code Permit 1 条 planned 分行记账，总数不变），其余每概念 1；
   当前 total_count = 32 = budget_limit（满编，新增概念必须先合并或删除旧概念）。
+  PR-7a 起状态机骨架行转 delivered（第三特化 Layer 生命周期落地）+ 七级塔行转
+  delivered（delivered 行数 17→19；计数不变，只改状态）。
 
 concepts:
   - name: 五态判定词汇（SATISFIED/GAP/CONFLICT/UNCERTAIN/EVOLUTION_REQUIRED）
@@ -35,8 +37,8 @@ concepts:
   - name: 统一治理状态机骨架（一个骨架三处特化：架构对象/ACR 流程/Layer 生命周期）
     count: 1
     introduced_by_pr: PR-2
-    status: planned
-    carrier: 架构对象状态机字段（PR-2）+ ACR 流程态七态特化（PR-6，manage_acr.py 转移表 fail-closed）；Layer 生命周期特化见 PR-7a——三处特化齐备前整行保持 planned 记账
+    status: delivered
+    carrier: 架构对象状态机字段（PR-2：stack-baseline/entity-registry 六态）+ ACR 流程态七态特化（PR-6，manage_acr.py 转移表 fail-closed）+ Layer 生命周期特化（PR-7a：architecture-constraints layer_status 五态 NOT_REQUIRED/PLANNED/ACTIVE/DEPRECATED/RETIRED + validate_layer_lifecycle 转移合法性）——三处特化齐备
   - name: Mutation Permit（按次文档写入许可，四级 NONE/LIMITED/CORRECTION/EVOLUTION）
     count: 1
     introduced_by_pr: PR-3
@@ -90,8 +92,8 @@ concepts:
   - name: 七级粒度塔（System→Domain→Capability→Layer→Module→Unit→File）
     count: 1
     introduced_by_pr: PR-7a
-    status: planned
-    carrier: 七级塔 schema + architecture-constraints 扩展
+    status: delivered
+    carrier: pomaster/references/granularity-tower.yaml（七级 {level, name, object, governance_points, carrier, status}，carrier 锚定现实：L0 bp-blueprint/L1 bp modules+objects+entity-registry domains/L2 component-registry+entity-registry+authority-map+stack-baseline/L3·L4 architecture-constraints/L5 reserved 留位 PR-7b/L6 scan 投影；⚠️ PRD 写的 "bp-blueprint business_views" 无代码对应物，L1 实际载体按 modules/objects 锚定）+ pomaster/scripts/validate_granularity_tower.py（结构完整性 + 每级 carrier 包内真实存在性 + L5 必须显式 reserved，防塔文档与现实脱节）+ architecture-constraints 层生命周期字段扩展（PR-7a 前半）；Promotion 阈值按 PRD 第 8 章「新层必须满足 6 条件中 ≥4」——六选 ≥4（实施口径留痕：任务简报曾笔误为 ≥3，复核改回 PRD 原文 ≥4）
   - name: Change Localization Chain（Requirement→…→Unit→文件投影）
     count: 1
     introduced_by_pr: PR-7b
