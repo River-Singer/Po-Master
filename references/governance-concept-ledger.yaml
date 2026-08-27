@@ -18,8 +18,9 @@ accounting_note: >-
   当前 total_count = 32 = budget_limit（满编，新增概念必须先合并或删除旧概念）。
   PR-7a 起状态机骨架行转 delivered（第三特化 Layer 生命周期落地）+ 七级塔行转
   delivered；PR-7b 起 Code Mutation Permit / Governed Code Unit /
-  Change Localization Chain 三行转 delivered（delivered 行数 19→22，
-  仅剩 PR-8b 的 Evidence Level 与语义角色两行 planned）；计数不变，只改状态。
+  Change Localization Chain 三行转 delivered（delivered 行数 19→22）；
+  PR-8b 起 Evidence Level 与语义角色两行转 delivered（delivered 行数 22→24，
+  全部 planned 清零）；计数不变，只改状态。
 
 concepts:
   - name: 五态判定词汇（SATISFIED/GAP/CONFLICT/UNCERTAIN/EVOLUTION_REQUIRED）
@@ -115,13 +116,13 @@ concepts:
   - name: Evidence Level（[P][S][A][C][I][Q] 六级证据）
     count: 1
     introduced_by_pr: PR-8b
-    status: planned
-    carrier: schema 字段扩展；UNRESOLVED 承接 UNCERTAIN
+    status: delivered
+    carrier: field-semantic-registry schema $defs.evidence_level（[P]原型/[S]spec/[A]API/[C]Code/[I]推断/[Q]待确认，挂 field 条目级可选）+ api-requirement-registry schema $defs.evidence-level（挂 requirement 行级可选，区分 [S]spec 派生 vs [A]API 契约确认）；仅值约束（enum）不进 required——批次3 纪律跳过存在性约束；与 BP 侧六维 evidence_status 词汇刻意不合并（description 内写映射提示 [P]~reported/documented、[I]~inferred、[Q]~conflicting）；data-model 不加字段（经 field_id 间接继承 field-semantic）
   - name: 语义角色（Identity/Context/Status/Input/Derived/Calculated/Reference/Metadata/Action）
     count: 1
     introduced_by_pr: PR-8b
-    status: planned
-    carrier: field-semantic/data-model/api-requirement 等 schema 字段
+    status: delivered
+    carrier: field-semantic-registry schema $defs.semantic_role（9 值枚举挂 field 条目级可选；PRD F13 卡片"8 值"系笔误，§14.1 术语表与 GPT 盘点均 9 值；Identity 显式声明防 partNo 式唯一键误判、Calculated 承接原 computed 布尔）；BO 扩展落 bp-business-contract.business_objects[]（key_fields 引用 semantic_role=Identity 的 FIELD.*）+ TaskFlow 扩展落 prototype-ux-content-spec interaction-flow（business_object_refs/terminal_business_state/action_ids）+ OQ 通道复用 ux-content unresolved[]→issue-register type=QUESTION 映射（零新结构）；Style-Blind 黑名单扫描器 scan_prototype_style_leakage.py（CSS 声明/class 名/Tailwind utility/色值/尺寸字面值/style 键六类，编译器 --check 尾部接入，advisory→fail_closed 渐进，style_leakage_whitelist 精确子串逃逸舱防业务词/token/整数宽度误报）
   - name: Surface 类型（modal/drawer/in-page-view/swipe-panel 一等化）
     count: 1
     introduced_by_pr: PR-8a

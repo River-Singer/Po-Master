@@ -98,6 +98,33 @@
           "type": "array",
           "items": {"type": "string"},
           "description": "Stable ids this contract binds (BP/Hard Spec/Registry)."
+        },
+        "business_objects": {
+          "type": "array",
+          "description": "PR-8b Business Object structured extension (PRD ch.4: no separate store - extends this contract). Each entry names a domain object the page operates on; key_fields MUST reference field-semantic-registry FIELD.* ids whose semantic_role=Identity so unique-key detection never falls back to partNo-style ad-hoc guessing. BP-lane authoritative: designer/frontend lanes must NOT author this block (authority-map registration governs).",
+          "items": {
+            "type": "object",
+            "required": ["id", "name"],
+            "properties": {
+              "id": {"type": "string", "minLength": 1, "description": "Stable BO id, e.g. BO.ORDER."},
+              "name": {"type": "string", "minLength": 1, "description": "Human-readable object name."},
+              "summary": {"type": "string", "description": "One-line business summary."},
+              "key_fields": {"type": "array", "items": {"type": "string"}, "description": "FIELD.* ids with semantic_role=Identity forming the unique key."},
+              "relations": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["object_id", "relation"],
+                  "properties": {
+                    "object_id": {"type": "string", "description": "Related BO id."},
+                    "relation": {"type": "string", "description": "Relation kind, e.g. has-many / belongs-to / references."}
+                  },
+                  "additionalProperties": true
+                }
+              }
+            },
+            "additionalProperties": true
+          }
         }
       },
       "additionalProperties": true

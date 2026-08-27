@@ -17,7 +17,7 @@
     "what-documenter-should-do"
   ],
   "structure": {
-    "canonical_tree_sha256": "08de241dc2b66655acf8faa3e8e06873a6154235569d02ab510f1010c997501c",
+    "canonical_tree_sha256": "814cfaadf239ba3f6bd31845afd4c5334cb3d7ec7607e87706376eabbe399575",
     "controlled_children": [
       {
         "path": ".",
@@ -673,6 +673,7 @@
           "scan_frontend_performance.py",
           "scan_frontend_security.py",
           "scan_migration_completion.py",
+          "scan_prototype_style_leakage.py",
           "scan_repository_impact.py",
           "scan_ui_content_truth.py",
           "scan_unauthorized_vendor_usage.py",
@@ -737,6 +738,7 @@
           "scan_frontend_performance.py",
           "scan_frontend_security.py",
           "scan_migration_completion.py",
+          "scan_prototype_style_leakage.py",
           "scan_repository_impact.py",
           "scan_ui_content_truth.py",
           "scan_unauthorized_vendor_usage.py",

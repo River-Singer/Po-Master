@@ -110,6 +110,7 @@ pomaster/
    │  │  ├─ scan_frontend_facts.py
    │  │  ├─ scan_frontend_implementation.py
    │  │  ├─ scan_migration_completion.py
+   │  │  ├─ scan_prototype_style_leakage.py
    │  │  ├─ scan_repository_impact.py
    │  │  ├─ scan_ui_content_truth.py
    │  │  ├─ scan_unauthorized_vendor_usage.py

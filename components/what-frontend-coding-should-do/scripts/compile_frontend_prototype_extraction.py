@@ -750,6 +750,45 @@ def check_prototype_extraction(root: Path) -> dict[str, Any]:
                         f"分母对账: 页面 {unscoped_page} 无法定位到 HTML 分母"
                         "（目录多文件且缺 prototype_frame_ref）- 该页未参与计数对账"
                     )
+
+    # PR-8b Style-Blind leakage scan (theme A): scans the extraction artifact's
+    # prose for leaked implementation noise (CSS declarations / class names /
+    # Tailwind utilities / colour values / px sizes / style keys). Advisory by
+    # default (findings -> warnings, gate stays green); the spec's
+    # style_leakage_enforcement=fail_closed promotes findings to errors (PRD
+    # 12.2 progressive discipline). The sub-report key is OMITTED whenever
+    # there are no findings, so a clean (or absent) extraction artifact keeps
+    # the report key-set byte-identical to the pre-8b gate (PRD 12.3) - only a
+    # spec WITH leakage gains the new key + advisory warnings.
+    try:
+        import scan_prototype_style_leakage as style_leakage_module  # noqa: E402
+    except ImportError as exc:
+        errors.append(f"Style-Blind 泄漏扫描脚本不可用: {exc}")
+    else:
+        try:
+            leakage = style_leakage_module.scan_prototype_style_leakage(root)
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"Style-Blind 泄漏扫描失败: {exc}")
+        else:
+            findings = leakage.get("findings", []) if leakage.get("applicable") else []
+            if findings:
+                report["style_leakage"] = leakage
+                if leakage.get("enforcement") == "fail_closed":
+                    for finding in findings:
+                        errors.append(
+                            "Style-Blind 泄漏: "
+                            + f"{finding.get('page')}/{finding.get('field_path')} "
+                            + f"命中 {finding.get('rule')}: {finding.get('sample')!r}"
+                        )
+                else:
+                    for finding in findings:
+                        report["warnings"].append(
+                            "Style-Blind 泄漏(advisory): "
+                            + f"{finding.get('page')}/{finding.get('field_path')} "
+                            + f"命中 {finding.get('rule')}: {finding.get('sample')!r} "
+                            + "——提取产物应语义化、剥离样式；确认误报请加入 style_leakage_whitelist，"
+                            "整改完毕可置 style_leakage_enforcement=fail_closed"
+                        )
     return report
 
 

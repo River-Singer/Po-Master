@@ -24,6 +24,14 @@
       "enum": ["public", "internal", "confidential", "pii"],
       "description": "Data sensitivity classification for the field."
     },
+    "evidence_level": {
+      "enum": ["P", "S", "A", "C", "I", "Q"],
+      "description": "F13 evidence level of the extraction/fact provenance (PRD ch.1.5/14.1, six levels): [P]原型 prototype-extracted, [S]spec documented in BP/spec, [A]API confirmed by a backend contract, [C]Code verified against implementation, [I]推断 AI-inferred (needs human confirm), [Q]待确认 open question. Mapping hint vs the BP-side six-dim evidence_status vocabulary: [P]~reported/documented, [I]~inferred, [Q]~conflicting. Distinct vocabularies - do NOT merge. Optional value-constraint only (never required) per the batch-3 discipline: producers may fail-closed leave fields empty."
+    },
+    "semantic_role": {
+      "enum": ["Identity", "Context", "Status", "Input", "Derived", "Calculated", "Reference", "Metadata", "Action"],
+      "description": "F13 semantic role of the field (PRD ch.14.1, nine values - the F13 card's '8' was a typo, the glossary and GPT inventory both list nine). Identity=uniquely identifies the record (replaces partNo-style ad-hoc key guessing); Context=slice/filter dimension; Status=lifecycle state; Input=human-entered; Derived=computed from other fields at read time; Calculated=stored aggregate/computation (supersedes the boolean `computed` - computed:true maps to Calculated); Reference=foreign pointer to another object; Metadata=audit/technical (created_at etc.); Action=triggers a command/side-effect. Optional value-constraint only (never required)."
+    },
     "field": {
       "type": "object",
       "required": ["id", "business_meaning", "type"],
@@ -48,6 +56,8 @@
         "sensitive": {"type": "boolean"},
         "sensitivity": {"$ref": "#/$defs/sensitivity", "description": "Data sensitivity classification for the field (replaces/supplements the boolean sensitive flag)."},
         "computed": {"type": "boolean"},
+        "evidence_level": {"$ref": "#/$defs/evidence_level", "description": "F13 provenance of this field's extraction (optional; six-level enum)."},
+        "semantic_role": {"$ref": "#/$defs/semantic_role", "description": "F13 semantic role of this field (optional; nine-value enum). Identity 显式声明可防止 partNo 式唯一键误判。"},
         "permission": {"type": "string", "description": "Capability/permission required to view or edit."},
         "computation_rule": {"type": "string", "description": "Rule for computed fields."},
         "domain_invariants": {"type": "array", "items": {"type": "string"}}

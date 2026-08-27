@@ -39,6 +39,10 @@
       "enum": ["proposed", "accepted", "deprecated", "sunset"],
       "description": "Lifecycle stage of the API requirement."
     },
+    "evidence-level": {
+      "enum": ["P", "S", "A", "C", "I", "Q"],
+      "description": "F13 evidence level of this requirement row's provenance (PRD ch.1.5/14.1, six levels): [P]原型 prototype-extracted, [S]spec documented in BP/spec, [A]API confirmed by a backend contract, [C]Code verified against implementation, [I]推断 AI-inferred, [Q]待确认 open question. Row-level provenance distinguishing [S]spec-derived from [A]API-contract-confirmed demands. Optional value-constraint only (never required)."
+    },
     "api-requirement": {
       "type": "object",
       "required": ["id", "type", "status", "source"],
@@ -83,6 +87,7 @@
           },
           "additionalProperties": true
         },
+        "evidence_level": {"$ref": "#/$defs/evidence-level", "description": "F13 provenance of this requirement row (optional; six-level enum). [S]spec-derived vs [A]API-contract-confirmed distinction lives here."},
         "source": {
           "type": "object",
           "required": ["page"],

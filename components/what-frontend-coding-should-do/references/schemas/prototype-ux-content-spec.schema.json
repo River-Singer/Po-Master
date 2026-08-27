@@ -37,7 +37,16 @@
     "unresolved": {
       "type": "array",
       "items": {"type": "string"},
-      "description": "Open questions raised by the extraction that are not yet closed. A non-empty unresolved list is allowed at DRAFT, but blocks when the page is claimed READY."
+      "description": "Open questions raised by the extraction that are not yet closed. A non-empty unresolved list is allowed at DRAFT, but blocks when the page is claimed READY. PR-8b OQ channel: each entry here should also be registered as an issue-register row with type=QUESTION so the open question reaches the consumer-side §17 slice (zero new structure - mapping convention only)."
+    },
+    "style_leakage_whitelist": {
+      "type": "array",
+      "items": {"type": "string"},
+      "description": "PR-8b Style-Blind escape hatch: exact substrings the style-leakage scanner must NOT flag (e.g. business words colliding with Tailwind utilities, token ids declared in style-ownership-registry, legitimate integer column widths). Built-in blacklist still applies to everything else; whitelist entries are exact-match substrings, never regex."
+    },
+    "style_leakage_enforcement": {
+      "enum": ["advisory", "fail_closed"],
+      "description": "PR-8b Style-Blind progressive discipline (PRD 12.2): default/absent = advisory (findings surface as warnings, gate stays green); fail_closed = style leakage in the extraction artifact becomes a --check blocker. Opt-in promotion after a project has cleaned its first-round findings."
     }
   },
   "additionalProperties": true,
@@ -150,7 +159,10 @@
         "id": {"type": "string", "minLength": 1, "description": "Flow id, e.g. FLOW.EDIT_AND_SAVE."},
         "entry": {"type": "string", "description": "How the flow starts."},
         "steps": {"type": "array", "minItems": 1, "items": {"type": "string"}},
-        "outcome": {"type": "string", "description": "Terminal outcome of the flow."}
+        "outcome": {"type": "string", "description": "Terminal outcome of the flow."},
+        "business_object_refs": {"type": "array", "items": {"type": "string"}, "description": "PR-8b TaskFlow enhancement: ids of Business Objects (bp-business-contract §1 business_objects[]) this flow reads/mutates. Zero new structure - references only."},
+        "terminal_business_state": {"type": "string", "description": "PR-8b TaskFlow enhancement: the business-state the flow leaves the object in (e.g. ORDER.EXPORTED), complementing the free-text outcome."},
+        "action_ids": {"type": "array", "items": {"type": "string"}, "description": "PR-8b TaskFlow enhancement: ACTION.* ids (aligned to action-placement-registry) the flow's steps invoke."}
       },
       "additionalProperties": true
     },

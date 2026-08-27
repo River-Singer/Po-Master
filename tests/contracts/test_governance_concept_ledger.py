@@ -57,11 +57,12 @@ class GovernanceConceptLedgerContractTests(unittest.TestCase):
         flips the unified-state-machine row to delivered by completing its
         third specialization, the Layer lifecycle (17 -> 19). PR-7b flips the
         three remaining kernel rows - Code Mutation Permit + Governed Code Unit
-        + Change Localization Chain - to delivered (19 -> 22); Evidence Level /
-        语义角色 stay planned for PR-8b."""
+        + Change Localization Chain - to delivered (19 -> 22). PR-8b flips the
+        final two planned rows - Evidence Level + 语义角色 - to delivered
+        (22 -> 24), clearing the planned set entirely."""
         by_name = {concept["name"]: concept for concept in self.ledger["concepts"]}
         delivered = [name for name, concept in by_name.items() if concept["status"] == "delivered"]
-        self.assertEqual(22, len(delivered), delivered)
+        self.assertEqual(24, len(delivered), delivered)
         self.assertTrue(any("五态判定词汇" in name for name in delivered))
         self.assertTrue(any("L0-L4" in name for name in delivered))
         self.assertTrue(any("Authority Map" == name for name in delivered))
@@ -108,6 +109,18 @@ class GovernanceConceptLedgerContractTests(unittest.TestCase):
         )
         self.assertEqual("delivered", code_permit["status"])
         self.assertIn("F6 报告", str(code_permit["carrier"]))
+        # PR-8b: the final two planned rows flip to delivered with concrete carriers.
+        evidence = next(
+            concept for name, concept in by_name.items() if name.startswith("Evidence Level")
+        )
+        self.assertEqual("delivered", evidence["status"])
+        self.assertIn("field-semantic-registry", str(evidence["carrier"]))
+        semantic = next(
+            concept for name, concept in by_name.items() if name.startswith("语义角色")
+        )
+        self.assertEqual("delivered", semantic["status"])
+        self.assertIn("semantic_role", str(semantic["carrier"]))
+        self.assertIn("scan_prototype_style_leakage.py", str(semantic["carrier"]))
         for name, concept in by_name.items():
             if concept["status"] != "delivered":
                 self.assertEqual("planned", concept["status"], name)
