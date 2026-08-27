@@ -46,7 +46,7 @@ concepts:
     count: 1
     introduced_by_pr: PR-6
     status: delivered
-    carrier: deviation-permits.schema.json + 值文件 outputs/frontend/10_planned/deviation-permits.yaml + manage_acr.py --check 过期检测（event:acr-implemented/migration-complete 机器解析、ISO 日期、显式人工条件按未满足上报；过期未清 ACTIVE=blocker）+ clear 子命令清偿留痕；closeout 消费 DEFERRED 至 PR-9 对账报告挂载点（PRD 第 9 章 closeout 消费对账报告归属 PR-9），不硬造槽位
+    carrier: deviation-permits.schema.json + 值文件 outputs/frontend/10_planned/deviation-permits.yaml + manage_acr.py --check 过期检测（event:acr-implemented/migration-complete 机器解析、ISO 日期、显式人工条件按未满足上报；过期未清 ACTIVE=blocker）+ clear 子命令清偿留痕；PR-6 曾将该消费记账为 DEFERRED 至 PR-9，PR-9 已兑现挂载点：evaluate_semantic_completeness 的 closeout evidence 新增 deviation-permit-expiry 检查（过期未清 Permit=closeout blocker，opt-in 缺文件静默）+ reconcile_three_way.py 对账报告 blockers 区（同一 evaluate_permit_expiry 单一实现）
   - name: Code Mutation Permit（代码修改边界许可，Governed Code Unit 粒度）
     count: 1
     introduced_by_pr: PR-7b
@@ -100,13 +100,13 @@ concepts:
   - name: Architecture Challenge（开发中合理挑战通道）
     count: 1
     introduced_by_pr: PR-9
-    status: planned
-    carrier: maintain 事件链新 event_type；只能进 ACR PROPOSED
+    status: delivered
+    carrier: root 维护事件链新 event 形态（pomaster.py arch-challenge 子命令；信封可选 challenge 段=PR-5 同款可选注入，无挑战时信封字节不变；零写入意图 before==after——唯一产出是不可变事件文件 + 审计状态投影）；六分类路由常量存于挑战段 routing 字段（IMPLEMENTATION_ISSUE/DOCUMENT_GAP→coding 自修、ARCHITECTURE_CORRECTION/EXTENSION/EVOLUTION_REQUIRED→architect、BUSINESS_UNCERTAINTY→bp；EVOLUTION 类 recommended_action 指向 manage_acr create 并以 --source-ref 标注挑战事件，只进 ACR PROPOSED 不直改基线，D8）；幂等=同意图重放复用 tip（六元组+challenge 段整体相等），不同内容即使六元组撞车也各成事件（防撞车）；--list 从不可变链重放查询
   - name: verify checkpoint（事件链验证检查点）
     count: 1
     introduced_by_pr: PR-9
-    status: planned
-    carrier: checkpoints/ 每 N 事件存链头 hash；事件一条不删
+    status: delivered
+    carrier: scripts/verify_maintenance_chain.py——--write-checkpoint 先全量回验通过才落 outputs/audit/maintenance-checkpoints/<chain>/<N>.yaml（genesis_event_id/last_event_id/cumulative_event_count/chain_head_sha256/created_at/created_by；同一索引=不可变，冲突拒绝）；--checkpoint-dir 增量验证只逐字复核锚点之后后缀，checkpoint 数据不符（锚哈希/id 不在链上/计数与维护状态矛盾/takeover 重开 genesis）一律 fail-closed 全量重验并报 checkpoint 无效；全量模式附 state_cross_check（与维护状态计数交叉校验，可见不翻 ok）；genesis+cumulative 计数同时写入维护状态作交叉校验；事件一条不删（压缩仅留接口，D3）；audit/frontend/backend 三链通用，frontend 链含逐事件 typed receipt 校验。字面偏差留痕：PRD §3.6「每 N（默认 50）事件自动写 checkpoint」未实现自动间隔——现为手动单点运维锚（--write-checkpoint 命令驱动；功能上覆盖任意间隔的信任锚需求，属超集但与 PRD 字面有差）
   - name: Evidence Level（[P][S][A][C][I][Q] 六级证据）
     count: 1
     introduced_by_pr: PR-8b

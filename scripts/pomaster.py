@@ -128,6 +128,14 @@ from maintain_decision import (  # noqa: E402
     verify_decision_projection,
     write_decision_projection,
 )
+from arch_challenge import (  # noqa: E402
+    CHALLENGE_CATEGORIES,
+    ChallengeError,
+    LANES as CHALLENGE_LANES,
+    build_challenge_section,
+    collect_chain_events,
+    validate_evidence,
+)
 from compile_indexes import (  # noqa: E402
     IndexCompiler,
     IndexError as CompileIndexError,
@@ -1370,6 +1378,7 @@ def _root_event_envelope(
     previous_event_id: str | None,
     components: list[dict[str, str]],
     decision: dict[str, Any] | None = None,
+    challenge: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     components = sorted(components, key=lambda item: item["component_id"])
     body: dict[str, Any] = {
@@ -1398,6 +1407,15 @@ def _root_event_envelope(
         # outputs/audit/ is regenerated from it, never maintained in parallel.
         # Legacy runs (no derivable decision) keep the exact pre-PR-5 shape.
         body["decision"] = decision
+    if challenge is not None:
+        # PR-9 zero-write-intent Architecture Challenge (PRD ch.9 / F11): the
+        # challenge section is the event type marker on the shared root-chain
+        # envelope (no envelope-level event_type field - legacy shapes stay
+        # byte-identical). Idempotency rides event_id(payload), and two
+        # DIFFERENT challenges can never be confused even when their
+        # task/actor/reason/time six-tuple collides, because the challenge
+        # section participates in the payload hash.
+        body["challenge"] = challenge
     body["event_id"] = event_id(body)
     return body
 
@@ -1784,6 +1802,11 @@ def _plan_root_maintenance_event(
     previous_root_event_id = (
         root_state.get("latest_event_id") if isinstance(root_state, dict) else None
     )
+    # F15 chain counters (PR-9): appended onto the maintenance state so the
+    # checkpoint verifier can cross-check a checkpoint's cumulative count and
+    # its claimed genesis against a transaction-protected projection.
+    existing_chain_count = 0
+    existing_chain_genesis: str | None = None
     existing_root_event: dict[str, Any] | None = None
     if isinstance(previous_root_event_id, str):
         existing_root_event = verify_event_chain(
@@ -1791,9 +1814,11 @@ def _plan_root_maintenance_event(
         )
         current_event: dict[str, Any] | None = existing_root_event
         while isinstance(current_event, dict):
+            existing_chain_count += 1
             current_id = current_event.get("event_id")
             if not isinstance(current_id, str):
                 break
+            existing_chain_genesis = current_id
             relative = f"{ROOT_EVENT_ROOT}/{current_id}.yaml"
             source = root.joinpath(*Path(relative).parts)
             root_read_set[relative] = (
@@ -1852,8 +1877,14 @@ def _plan_root_maintenance_event(
             "notes": [f"decision lane degraded (read-only, non-blocking): {exc}"],
         }
 
+    # PR-9 guard: a challenge event is a zero-write-intent observation that
+    # only ever shares the six-tuple by coincidence; a normal maintain
+    # transaction (empty component list included) must NEVER claim it as its
+    # own - it appends AFTER the challenge tip instead, keeping the challenge's
+    # provenance and the audit state projection authoritative.
     if (
         existing_root_event
+        and not isinstance(existing_root_event.get("challenge"), dict)
         and existing_root_event.get("task_id") == args.task_id
         and existing_root_event.get("review_range") == args.review_range
         and existing_root_event.get("actor") == args.actor
@@ -1928,6 +1959,15 @@ def _plan_root_maintenance_event(
         "aggregate_delivery_state": aggregation["delivery_state"],
         "delivery_state": aggregation["delivery_state"],
         "execution_ok": bool(aggregation["execution_ok"]),
+        # F15 chain counters (PR-9): the checkpoint verifier cross-checks these
+        # against any checkpoint's claims (count mismatch -> fail-closed full
+        # re-verification).
+        "cumulative_event_count": (
+            existing_chain_count if not root_event_created else existing_chain_count + 1
+        ),
+        "genesis_event_id": (
+            existing_chain_genesis if existing_chain_genesis is not None else root_event["event_id"]
+        ),
     }
     root_current_state["observed_generation_sha256"] = digest_value(root_current_state)
     payloads[ROOT_MAINTENANCE_STATE] = canonical(root_current_state)
@@ -1939,6 +1979,178 @@ def _plan_root_maintenance_event(
         "maintenance_decision": decision_report,
         "read_set_sha256": dict(sorted(root_read_set.items())),
     }
+
+
+def _validate_challenge_time(value: str | None) -> str:
+    """Challenge events carry no verified-evidence clock: --maintained-at is mandatory."""
+    if value is None or not value.strip():
+        raise PomasterError("arch-challenge requires an explicit timezone-aware --maintained-at")
+    text = value.strip()
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise PomasterError(f"--maintained-at is not valid ISO-8601: {text!r}") from exc
+    if parsed.tzinfo is None:
+        raise PomasterError("--maintained-at must include a timezone offset")
+    return text
+
+
+def _plan_arch_challenge(
+    root: Path,
+    args: argparse.Namespace,
+) -> tuple[dict[str, bytes], dict[str, Any], dict[str, Any]]:
+    """Plan a zero-write-intent arch-challenge event on the root maintenance chain.
+
+    The ONLY payloads are the immutable event file and the audit maintenance
+    state projection; no governance document, sidecar, or guide is touched.
+    Reuse rule mirrors the maintain same_intent short-circuit with the
+    challenge section folded into the comparison: a verbatim replay (same
+    task/review/actor/reason/time AND identical challenge content) reuses the
+    persisted tip, while two DIFFERENT challenges can never be collapsed even
+    when their six-tuple collides. A later normal maintain transaction can
+    never claim a challenge event as its own (its components list differs;
+    a challenge carries an empty one).
+    """
+
+    evidence = validate_evidence(root, list(args.challenge_evidence))
+    challenge_section = build_challenge_section(
+        root=root,
+        category=args.challenge_category,
+        subject=args.challenge_subject,
+        proposed_direction=args.challenge_direction,
+        raised_by=args.raised_by_lane,
+        evidence=evidence,
+    )
+    maintained_at = _validate_challenge_time(getattr(args, "maintained_at", None))
+
+    state, _state_payload = _load_optional(root, ROOT_MAINTENANCE_STATE)
+    previous_root_event_id = (
+        state.get("latest_event_id") if isinstance(state, dict) else None
+    )
+    read_set: dict[str, str | None] = {
+        ROOT_MAINTENANCE_STATE: digest_bytes(_state_payload) if _state_payload else None,
+    }
+    chain_genesis: str | None = None
+    chain_count = 0
+    tip_document: dict[str, Any] | None = None
+    if isinstance(previous_root_event_id, str):
+        verify_event_chain(
+            root, event_root=ROOT_EVENT_ROOT, latest_event_id=previous_root_event_id
+        )
+        current: dict[str, Any] | None = json.loads(
+            safe_root_event_path(root, previous_root_event_id).read_text(encoding="utf-8")
+        ) if safe_root_event_path(root, previous_root_event_id).is_file() else None
+        while isinstance(current, dict):
+            chain_count += 1
+            current_id = current.get("event_id")
+            if not isinstance(current_id, str):
+                break
+            if chain_genesis is None:
+                tip_document = current
+            chain_genesis = current_id
+            relative = f"{ROOT_EVENT_ROOT}/{current_id}.yaml"
+            source = root.joinpath(*Path(relative).parts)
+            read_set[relative] = digest_bytes(source.read_bytes()) if source.is_file() else None
+            next_id = current.get("previous_event_id")
+            current = (
+                json.loads(safe_root_event_path(root, next_id).read_text(encoding="utf-8"))
+                if isinstance(next_id, str) and safe_root_event_path(root, next_id).is_file()
+                else None
+            )
+    for binding in evidence:
+        source = root.joinpath(*Path(binding["path"]).parts)
+        read_set[binding["path"]] = digest_bytes(source.read_bytes())
+
+    # Same-intent replay check (six-tuple + full challenge section equality):
+    # the replayed tip is reused VERBATIM so its event_id - and therefore its
+    # idempotency - stays payload-stable across retries.
+    six_tuple_match = isinstance(tip_document, dict) and all(
+        tip_document.get(key) == value
+        for key, value in {
+            "task_id": args.task_id,
+            "review_range": args.review_range,
+            "actor": args.actor,
+            "reason": args.reason,
+            "maintained_at": maintained_at,
+            "components": [],
+        }.items()
+    )
+    reused_tip = bool(
+        six_tuple_match
+        and isinstance(tip_document, dict)
+        and isinstance(tip_document.get("challenge"), dict)
+        and tip_document["challenge"] == challenge_section
+    )
+
+    if reused_tip:
+        assert tip_document is not None
+        candidate = tip_document
+        event_path = f"{ROOT_EVENT_ROOT}/{candidate['event_id']}.yaml"
+        event_payload = canonical(candidate)
+    else:
+        candidate = _root_event_envelope(
+            task_id=args.task_id,
+            review_range=args.review_range,
+            actor=args.actor,
+            reason=args.reason,
+            maintained_at=maintained_at,
+            previous_event_id=(
+                previous_root_event_id if isinstance(previous_root_event_id, str) else None
+            ),
+            components=[],
+            challenge=challenge_section,
+        )
+        event_path, event_payload, _event_created = ensure_immutable_event(
+            root, event_root=ROOT_EVENT_ROOT, event=candidate
+        )
+
+    count = chain_count if reused_tip else chain_count + 1
+    genesis = chain_genesis or candidate["event_id"]
+    root_current_state: dict[str, Any] = {
+        "schema_version": 1,
+        "document_type": "pomaster-maintenance-current-state",
+        "subject_id": "pomaster-delivery-current-state",
+        "latest_event_id": candidate["event_id"],
+        "latest_event_ref": event_path,
+        "task_id": args.task_id,
+        "review_range": args.review_range,
+        "maintained_at": maintained_at,
+        "component_states": [],
+        "aggregate_delivery_state": "unchanged",
+        "delivery_state": "challenge-recorded",
+        "execution_ok": True,
+        "write_intent": "none",
+        "cumulative_event_count": count,
+        "genesis_event_id": genesis,
+    }
+    root_current_state["observed_generation_sha256"] = digest_value(root_current_state)
+
+    payloads: dict[str, bytes] = {
+        event_path: event_payload,
+        ROOT_MAINTENANCE_STATE: canonical(root_current_state),
+    }
+    metadata = {
+        "arch_challenge": {
+            "challenge_id": challenge_section["challenge_id"],
+            "category": challenge_section["category"],
+            "subject": challenge_section["subject"],
+            "raised_by": challenge_section["raised_by"],
+            "routing": challenge_section["routing"],
+            "evidence": [dict(item) for item in evidence],
+            "event_id": candidate["event_id"],
+            "event_ref": event_path,
+            "event_created": not reused_tip,
+            "reuse_of_tip": bool(reused_tip),
+            "write_intent": "none",
+        },
+        "root_event": candidate,
+        "read_set_sha256": dict(sorted(read_set.items())),
+    }
+    return payloads, metadata, challenge_section
+
+
+def safe_root_event_path(root: Path, event_id: str) -> Path:
+    return root.joinpath(*Path(f"{ROOT_EVENT_ROOT}/{event_id}.yaml").parts)
 
 
 def build_current_state(
@@ -2577,6 +2789,107 @@ def _finalize_decision_projection(
         )
 
 
+def run_arch_challenge_command(root: Path, args: argparse.Namespace) -> tuple[dict[str, Any], int]:
+    """Submit (transactional) or query (read-only) Architecture Challenges."""
+
+    if getattr(args, "list_only", False):
+        state, _payload = _load_optional(root, ROOT_MAINTENANCE_STATE)
+        latest = state.get("latest_event_id") if isinstance(state, dict) else None
+        events = collect_chain_events(
+            root, event_root=ROOT_EVENT_ROOT, latest_event_id=latest
+        )
+        challenges = [
+            {
+                "challenge_id": event["challenge"]["challenge_id"],
+                "category": event["challenge"]["category"],
+                "subject": event["challenge"]["subject"],
+                "raised_by": event["challenge"]["raised_by"],
+                "routing": event["challenge"]["routing"],
+                "evidence": event["challenge"]["evidence"],
+                "task_id": event.get("task_id"),
+                "maintained_at": event.get("maintained_at"),
+                "event_id": event["event_id"],
+            }
+            for event in reversed(events)
+            if isinstance(event.get("challenge"), dict)
+            and (
+                args.challenge_category is None
+                or event["challenge"].get("category") == args.challenge_category
+            )
+            and (
+                args.raised_by_lane is None
+                or event["challenge"].get("raised_by") == args.raised_by_lane
+            )
+        ]
+        return {
+            "ok": True,
+            "list_only": True,
+            "chain_tip_event_id": latest,
+            "count": len(challenges),
+            "challenges": challenges,
+        }, 0
+
+    missing = [
+        label
+        for label, value in (
+            ("--category", args.challenge_category),
+            ("--subject", args.challenge_subject),
+            ("--proposed-direction", args.challenge_direction),
+            ("--evidence", args.challenge_evidence or None),
+            ("--raised-by-lane", args.raised_by_lane),
+        )
+        if value in (None, "", [])
+    ]
+    if missing:
+        raise PomasterError(f"arch-challenge submission requires: {', '.join(missing)}")
+    if not args.reason_explicit:
+        raise PomasterError(
+            "arch-challenge requires an explicit --reason (the challenge justification "
+            "rides the immutable event provenance)"
+        )
+    _validate_scope(args)
+    payloads, metadata, _section = _plan_arch_challenge(root, args)
+    changed = [
+        path for path, payload in sorted(payloads.items())
+        if not root.joinpath(*Path(path).parts).is_file()
+        or root.joinpath(*Path(path).parts).read_bytes() != payload
+    ]
+    transaction = (
+        commit(
+            root, task_id=args.task_id, review_range=args.review_range,
+            payloads=payloads,
+            source_generation_sha256=digest_value({
+                "task_id": args.task_id,
+                "review_range": args.review_range,
+                "outputs": [
+                    {"path": path, "sha256": digest_bytes(payload)}
+                    for path, payload in sorted(payloads.items())
+                ],
+            }),
+            read_set_sha256=metadata["read_set_sha256"],
+        )
+        if args.confirm else {
+            "committed": False,
+            "decision": "already_current" if not changed else "changed",
+            "changed_outputs": changed,
+        }
+    )
+    report = {
+        "ok": True,
+        "dry_run": not args.confirm,
+        "execution_ok": True,
+        "delivery_state": "unchanged",
+        "write_intent": "none",
+        "valid_command_example": (
+            f"python pomaster/scripts/pomaster.py --project-root . --task-id {args.task_id} "
+            f"--review-range {args.review_range} --maintained-at <tz-aware-ISO> --confirm arch-challenge"
+        ),
+        **transaction,
+        **{key: value for key, value in metadata.items() if key != "read_set_sha256"},
+    }
+    return report, 0
+
+
 def main(argv: list[str] | None = None) -> int:
     _configure_utf8_console()
     parser = argparse.ArgumentParser(description=__doc__)
@@ -2678,6 +2991,26 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         help="Optional project-local path for one unified JSON receipt",
     )
+    challenge_parser = sub.add_parser("arch-challenge")
+    challenge_parser.add_argument("--list", dest="list_only", action="store_true")
+    challenge_parser.add_argument(
+        "--category", dest="challenge_category", default=None,
+        choices=list(CHALLENGE_CATEGORIES),
+    )
+    challenge_parser.add_argument("--subject", dest="challenge_subject", default=None)
+    challenge_parser.add_argument(
+        "--proposed-direction", dest="challenge_direction", default=None
+    )
+    challenge_parser.add_argument(
+        "--evidence",
+        action="append",
+        dest="challenge_evidence",
+        default=[],
+        help="Project-local evidence file reference; repeatable, at least one required",
+    )
+    challenge_parser.add_argument(
+        "--raised-by-lane", choices=list(CHALLENGE_LANES), default=None
+    )
     args = parser.parse_args(argv)
     if args.command in {"rebind", "takeover"} and (
         not args.actor or not args.actor.strip() or not args.reason or not args.reason.strip()
@@ -2710,6 +3043,12 @@ def main(argv: list[str] | None = None) -> int:
                 return 2
             print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
             return int(result["exit_code"])
+        if args.command == "arch-challenge":
+            # Any lane may raise a challenge (S9); the global --lane gate for
+            # architect/designer/documenter never applies to this entrypoint.
+            report_payload, exit_code = run_arch_challenge_command(root, args)
+            print(json.dumps(report_payload, ensure_ascii=False, indent=2, sort_keys=True))
+            return exit_code
         if args.lane in {"architect", "designer", "documenter"}:
             if args.command != "status":
                 raise PomasterError(

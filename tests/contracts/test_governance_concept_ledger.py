@@ -1,12 +1,12 @@
 """Contract tests for the governance concept ledger (PRD §1.7).
 
 Pins the budget ceiling, the 32-entry accounting, the required fields, and the
-PR-1..PR-6 delivery statuses (five states + L0-L4 + Authority Map +
+PR-1..PR-9 delivery statuses (five states + L0-L4 + Authority Map +
 stack-baseline + assumptions/revisit_triggers schema fields + NO-OP receipt
 persistence + existing-truth report + Mutation Permit + Deviation Permit + ACR
 + Surface 类型 + 分母对账 + entity-registry + Gate pipeline + maintain-decision
-projection delivered; Code Mutation Permit and the unified state machine row
-stay planned).
+projection + Architecture Challenge + verify checkpoint delivered; Code
+Mutation Permit and the unified state machine row stay planned).
 """
 from __future__ import annotations
 
@@ -42,22 +42,22 @@ class GovernanceConceptLedgerContractTests(unittest.TestCase):
             self.assertIn(concept["status"], {"planned", "delivered"}, concept["name"])
             self.assertGreaterEqual(int(concept["count"]), 1, concept["name"])
 
-    def test_delivered_set_matches_pr1_through_pr6(self) -> None:
+    def test_delivered_set_matches_pr1_through_pr9(self) -> None:
         """PR-1 delivers 五态 + L0-L4; PR-2 additionally delivers Authority Map,
-        stack-baseline and the assumptions/revisit_triggers schema fields
-        (their ACR consumption stays planned in PR-6); PR-3 additionally
-        delivers NO-OP (persisted receipt), the existing-truth report and
-        Mutation Permit; PR-8a additionally delivers Surface 类型 and 分母对账
-        (both already budgeted; delivered count 8 -> 10). PR-4 additionally
-        delivers entity-registry and Gate pipeline (delivered 10 -> 12). PR-5
-        additionally delivers the maintain-decision projection (12 -> 13).
-        PR-6 additionally delivers the ACR ledger and Deviation Permit
-        (Code Mutation Permit stays planned in PR-7b; the unified state
-        machine row stays planned until PR-7a completes its third
-        specialization) - delivered 13 -> 15."""
+        stack-baseline and the assumptions/revisit_triggers schema fields;
+        PR-3 additionally delivers NO-OP (persisted receipt), the existing-truth
+        report and Mutation Permit; PR-8a additionally delivers Surface 类型 and
+        分母对账 (delivered count 8 -> 10). PR-4 additionally delivers
+        entity-registry and Gate pipeline (10 -> 12). PR-5 additionally
+        delivers the maintain-decision projection (12 -> 13). PR-6 additionally
+        delivers the ACR ledger and Deviation Permit (13 -> 15). PR-9
+        additionally delivers Architecture Challenge and verify checkpoint
+        (15 -> 17); Code Mutation Permit stays planned in PR-7b and the unified
+        state machine row stays planned until PR-7a completes its third
+        specialization."""
         by_name = {concept["name"]: concept for concept in self.ledger["concepts"]}
         delivered = [name for name, concept in by_name.items() if concept["status"] == "delivered"]
-        self.assertEqual(15, len(delivered), delivered)
+        self.assertEqual(17, len(delivered), delivered)
         self.assertTrue(any("五态判定词汇" in name for name in delivered))
         self.assertTrue(any("L0-L4" in name for name in delivered))
         self.assertTrue(any("Authority Map" == name for name in delivered))
@@ -73,18 +73,24 @@ class GovernanceConceptLedgerContractTests(unittest.TestCase):
         self.assertTrue(any("entity-registry" == name for name in delivered))
         self.assertTrue(any("Gate pipeline" in name for name in delivered))
         self.assertTrue(any("maintain-decision" in name for name in delivered))
+        self.assertTrue(any(name.startswith("Architecture Challenge") for name in delivered))
+        self.assertTrue(any(name.startswith("verify checkpoint") for name in delivered))
         for name, concept in by_name.items():
             if concept["status"] != "delivered":
                 self.assertEqual("planned", concept["status"], name)
 
     def test_acr_deferred_closeout_consumption_is_explicit(self) -> None:
-        """closeout 消费不得静默丢弃：PR-6 记账为 DEFERRED 至 PR-9 挂载点。"""
+        """closeout 消费不得静默丢弃：PR-6 的 DEFERRED 记账必须指向 PR-9，
+        且 PR-9 已兑现（挂载点写进 carrier，保留 DEFERRED/PR-9 追溯线）。"""
         by_name = {concept["name"]: concept for concept in self.ledger["concepts"]}
         deviation = next(
             concept for name, concept in by_name.items() if name.startswith("Deviation Permit")
         )
         self.assertIn("DEFERRED", str(deviation["carrier"]))
         self.assertIn("PR-9", str(deviation["carrier"]))
+        # The deferred bookkeeping is now RESOLVED: both mount points named.
+        self.assertIn("deviation-permit-expiry", str(deviation["carrier"]))
+        self.assertIn("reconcile_three_way", str(deviation["carrier"]))
 
     def test_permit_family_accounting_survives_the_pr3_and_pr6_splits(self) -> None:
         """PR-3 splits Mutation (delivered) from Deviation/Code (planned);

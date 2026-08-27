@@ -21,9 +21,11 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 PACKAGE_ROOT = SCRIPT_DIR.parent
 FRONTEND_SCRIPTS = PACKAGE_ROOT / "components/what-frontend-coding-should-do/scripts"
 BACKEND_SCRIPTS = PACKAGE_ROOT / "components/what-backend-coding-should-do/scripts"
+ARCHITECT_SCRIPTS = PACKAGE_ROOT / "components/what-architect-should-do/scripts"
 
 sys.path.insert(0, str(BACKEND_SCRIPTS))
 sys.path.insert(0, str(FRONTEND_SCRIPTS))
+sys.path.insert(0, str(ARCHITECT_SCRIPTS))
 
 from backend_guide_contract import GUIDES, GuideContractError, compile_guide  # noqa: E402
 from delivery_truth_contract import digest_bytes, digest_value  # noqa: E402
@@ -330,6 +332,88 @@ def _typed_waiver(
     }
 
 
+def _deviation_permit_expiry_check(root: Path) -> dict[str, Any]:
+    """PR-6 deferred closeout consumption, landed by PR-9 (concept-ledger line).
+
+    Opt-in by file presence (PRD 12.3): without deviation-permits.yaml this
+    check silently passes so existing projects keep byte-compatible closeouts.
+    With one present, an ACTIVE permit whose expires_when condition has already
+    occurred blocks closeout. The expiry semantics are imported from
+    manage_acr.py (single implementation shared with --check and the PR-9
+    three-way reconciliation report).
+    """
+
+    try:
+        from manage_acr import (  # noqa: PLC0415 - keep module import light
+            ACR_LEDGER_REL,
+            DEVIATION_PERMITS_REL,
+            _load_document,
+            evaluate_permit_expiry,
+        )
+    except Exception as exc:  # noqa: BLE001 - component layout guard
+        return {
+            "status": "blocked",
+            "reason": f"deviation permit expiry check unavailable: {exc}",
+            "evidence": [],
+            "expired_active_permits": [],
+        }
+    permits_path = root.joinpath(*Path(DEVIATION_PERMITS_REL).parts)
+    ledger_path = root.joinpath(*Path(ACR_LEDGER_REL).parts)
+    permits, permits_error = _load_document(permits_path)
+    ledger, _ledger_error = _load_document(ledger_path)
+    if permits is None:
+        if permits_error is not None:
+            return {
+                "status": "blocked",
+                "reason": f"deviation-permits.yaml is unreadable: {permits_error}",
+                "evidence": [],
+                "expired_active_permits": [],
+            }
+        return {
+            "status": "passed",
+            "reason": "deviation-permits.yaml 不存在（opt-in 未开启，行为静默）",
+            "evidence": [],
+            "expired_active_permits": [],
+        }
+    acr_index: dict[str, dict[str, Any]] = {}
+    if isinstance(ledger, dict):
+        acr_index = {
+            entry["acr_id"]: entry
+            for entry in (ledger.get("entries", []) or [])
+            if isinstance(entry, dict) and isinstance(entry.get("acr_id"), str)
+        }
+    blockers: list[str] = []
+    expired: list[str] = []
+    for position, permit in enumerate(permits.get("permits", []) or []):
+        where = f"deviation-permits.permits[{position}]"
+        label = (
+            str(permit["id"])
+            if isinstance(permit, dict) and isinstance(permit.get("id"), str)
+            else where
+        )
+        if not isinstance(permit, dict):
+            blockers.append(f"{where} 必须是对象")
+            continue
+        state, detail = evaluate_permit_expiry(permit, acr_index)
+        if state == "expired" and permit.get("status") == "ACTIVE":
+            expired.append(label)
+            blockers.append(
+                f"Deviation Permit {label} 过期未清（blocker）: {detail}"
+                "——用 manage_acr.py clear --permit 显式清偿或在 deviation-permits.yaml 置 CLEARED"
+            )
+        elif state == "expired":
+            # Already CLEARED: kept visible, not blocking.
+            blockers.append(f"Deviation Permit {label}: {detail}")
+    return {
+        "status": "blocked" if expired or any("必须是对象" in item for item in blockers) else "passed",
+        "reason": "; ".join(blockers) if blockers else "deviation permits carry no expired ACTIVE debt",
+        "evidence": [
+            {"path": DEVIATION_PERMITS_REL, "sha256": digest_bytes(permits_path.read_bytes())}
+        ] if permits_path.is_file() else [],
+        "expired_active_permits": expired,
+    }
+
+
 def _closeout_evidence(
     root: Path,
     task_id: str,
@@ -423,6 +507,10 @@ def _closeout_evidence(
         "spec-replay": replay,
         "spec-intrusion": intrusion_result,
         "spec-content-guard": guard_result,
+        # PR-9: expired-uncleared Deviation Permits block closeout (PRD ch.7
+        # "Deviation Permit 过期未清 -> closeout blocker"; PR-6 deferred the
+        # mount here, explicitly booked in the governance concept ledger).
+        "deviation-permit-expiry": _deviation_permit_expiry_check(root),
     }
     blockers = [check_id for check_id, value in checks.items() if value["status"] == "blocked"]
     evidence_bindings = sorted(

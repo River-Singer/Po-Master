@@ -52,7 +52,10 @@ pomaster/
 │  ├─ router.py
 │  ├─ validate_decision_vocabulary.py
 │  ├─ validate_rule_tiers.py
-│  └─ maintain_decision.py
+│  ├─ maintain_decision.py
+│  ├─ arch_challenge.py
+│  ├─ reconcile_three_way.py
+│  └─ verify_maintenance_chain.py
 ├─ tests/
 │  ├─ contracts/
 │  ├─ integration/
