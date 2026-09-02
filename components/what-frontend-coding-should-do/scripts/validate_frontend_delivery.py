@@ -114,9 +114,48 @@ def _collect_opt_in_visibility(root: Path, documents: dict[str, dict[str, Any]],
     return warnings
 
 
+# F13 六层证据等级中的低置信档：I=AI-inferred（推断，需人工确认）、
+# Q=待确认（open question）。field-semantic-registry.schema.json 的枚举子集。
+_PROVENANCE_INFERRED_LEVELS = {"I", "Q"}
+
+
+def _collect_provenance_warnings(documents: dict[str, dict[str, Any]]) -> list[str]:
+    """反臆想完整性 warnings（复盘 §二.5）：无出处/低置信条目如实上报。
+
+    「被合理填充但无出处」是模型填坑倾向的直接产物——business_meaning 已填
+    而 evidence_level 缺失 = 出处缺失；evidence_level ∈ {I, Q} = 低置信。
+    warnings 通道语义（非阻断、硬编码不可关），与 _collect_opt_in_visibility 同层。
+    """
+    warnings: list[str] = []
+    for document in documents.values():
+        if not isinstance(document, dict) or document.get("document_type") != "field-semantic-registry":
+            continue
+        for field in document.get("fields", []) or []:
+            if not isinstance(field, dict):
+                continue
+            field_id = field.get("id")
+            if not isinstance(field_id, str) or not field_id.strip():
+                continue
+            meaning = field.get("business_meaning")
+            meaning_filled = isinstance(meaning, str) and meaning.strip() and not meaning.startswith("TODO:")
+            evidence = field.get("evidence_level")
+            if isinstance(evidence, str) and evidence.strip().upper() in _PROVENANCE_INFERRED_LEVELS:
+                warnings.append(
+                    f"低置信条目: field {field_id!r} 的 evidence_level={evidence.strip()!r}"
+                    "（推断/待确认），需人工确认后升级"
+                )
+            elif meaning_filled and not (isinstance(evidence, str) and evidence.strip()):
+                warnings.append(f"无出处条目: field {field_id!r} 已填语义但缺 evidence_level")
+    return warnings
+
+
 COMPONENT_ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_ROOT = COMPONENT_ROOT / "references" / "schemas"
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+
+# 外部真相索引（C.4）：消费项目从 openapi.yaml 导出的端点清单，opt-in by
+# file existence；形态契约见 references/external-truth-contract.md。
+EXTERNAL_TRUTH_INDEX_PATH = "outputs/frontend/00_input/external-truth/openapi-index.yaml"
 
 # JSON Schema validation (batch 3): map each document_type to its
 # ``references/schemas/<document_type>.schema.json`` and validate against it so
@@ -844,6 +883,65 @@ def _cross_check_design_decisions(documents: dict[str, dict[str, Any]]) -> list[
                         f"architecture-constraints: 层 {layer_name!r} 未裁定（TODO 层与协议 09 "
                         "八层固定职责冲突）；补齐职责或删除该层"
                     )
+    return errors
+
+
+def _cross_check_external_truth(root: Path, documents: dict[str, dict[str, Any]]) -> list[str]:
+    """外部真相对齐 gate（复盘 §二.4，opt-in by file existence，机制内 fail-closed）。
+
+    消费项目把 openapi.yaml 的端点清单导出为 openapi-index.yaml（形态契约见
+    references/external-truth-contract.md）；文件存在即强制对齐：
+    mock-contract.scenarios[].endpoint 必须命中索引中的 path 或 operation_id，
+    未命中 = 臆造端点。文件不存在时整段静默（项目未接入外部真相工具链）。
+    索引不可解析/结构不符/条目缺 path 同样阻断（存在即强制，不做降级）。
+    """
+    index_path = root.joinpath(*PurePosixPath(EXTERNAL_TRUTH_INDEX_PATH).parts)
+    if not index_path.is_file():
+        return []
+    try:
+        index = load_contract_object(index_path)
+    except ContractModelError as exc:
+        return [f"external-truth openapi-index 不可解析（存在即强制 fail-closed）: {exc}"]
+    errors: list[str] = []
+    if not isinstance(index, dict) or not isinstance(index.get("endpoints"), list):
+        return [
+            "external-truth openapi-index 结构不符：需要 {endpoints: [...]} "
+            "（见 components/what-frontend-coding-should-do/references/external-truth-contract.md）"
+        ]
+    known: set[str] = set()
+    seen_paths: set[str] = set()
+    for endpoint in index["endpoints"]:
+        if not isinstance(endpoint, dict):
+            errors.append("external-truth openapi-index: endpoints[] 存在非对象条目")
+            continue
+        path = endpoint.get("path")
+        if not isinstance(path, str) or not path.strip():
+            errors.append("external-truth openapi-index: endpoints[] 条目缺少 path")
+            continue
+        if path in seen_paths:
+            errors.append(f"external-truth openapi-index: path {path!r} 重复登记")
+        seen_paths.add(path)
+        known.add(path)
+        operation_id = endpoint.get("operation_id")
+        if isinstance(operation_id, str) and operation_id.strip():
+            known.add(operation_id.strip())
+    mock_contract = next(
+        (d for d in documents.values() if isinstance(d, dict) and d.get("document_type") == "mock-contract"),
+        None,
+    )
+    if not isinstance(mock_contract, dict):
+        return errors
+    for scenario in mock_contract.get("scenarios", []) or []:
+        if not isinstance(scenario, dict):
+            continue
+        endpoint = scenario.get("endpoint")
+        if not isinstance(endpoint, str) or not endpoint.strip() or _is_todo(endpoint):
+            continue
+        if endpoint.strip() not in known:
+            errors.append(
+                f"mock-contract: scenario {scenario.get('scenario_id', '?')!r} 的 endpoint {endpoint.strip()!r} "
+                "不在 external-truth openapi-index 中（臆造端点/operationId）；先补 openapi.yaml 再登记 mock"
+            )
     return errors
 
 
@@ -1939,6 +2037,7 @@ def validate_project(root: Path, index: dict[str, Any], contracts: dict[str, Any
     errors.extend(_cross_check_gap_checklist(root, documents))
     errors.extend(_cross_check_ai_coding_violations(root))
     errors.extend(_cross_check_migration_completion(root))
+    errors.extend(_cross_check_external_truth(root, documents))
     brief = root / ".trellis/spec/guides/frontend/FRONTEND-IMPLEMENTATION-BRIEF.md"
     if not brief.is_file():
         errors.append("缺少 FRONTEND-IMPLEMENTATION-BRIEF.md")
@@ -1976,6 +2075,7 @@ def validate_project(root: Path, index: dict[str, Any], contracts: dict[str, Any
         errors.append("implementation plan 与 lifecycle implementation_mode 不一致")
     phase = (lifecycle.get("phase") if isinstance(lifecycle, dict) else None) or "planning"
     visibility_warnings = _collect_opt_in_visibility(root, documents, phase)
+    visibility_warnings.extend(_collect_provenance_warnings(documents))
     return ValidationResult(errors=sorted(set(errors)), warnings=sorted(set(visibility_warnings)))
 
 
