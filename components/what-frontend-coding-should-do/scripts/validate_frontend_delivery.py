@@ -760,6 +760,93 @@ def _cross_check_component_demand(documents: dict[str, dict[str, Any]]) -> list[
     return errors
 
 
+DESIGN_DECISION_SOURCES = (
+    "skill-derived",
+    "framework-default",
+    "prototype-derived",
+    "copied-css",
+    "design-system",
+    "manual",
+)
+# 与 manage_frontend_lifecycle.DESIGN_BASELINE_SOURCES 同源；validator 不反向
+# import lifecycle（重依赖链），一致性由 tests 锁定。
+
+
+def _cross_check_design_decisions(documents: dict[str, dict[str, Any]]) -> list[str]:
+    """design-decisions 基线裁定台账 + 架构层 TODO 检查（复盘 §二.8）。
+
+    视觉/架构基线多头来源（字体/侧边栏色/架构层冲突）时 owner 必须裁定唯一
+    事实源：design-decisions.yaml 的每个决策条目必须有 topic/value/source/
+    decided_by/decided_at，且同一 topic 只能有一个 ACTIVE 决策。
+    architecture-constraints 的 TODO 层与协议 09 八层固定职责冲突，必须补齐
+    或删除。两段 trigger 各自缺失即各自静默。
+    """
+    decisions_registry = next(
+        (d for d in documents.values() if isinstance(d, dict) and d.get("document_type") == "design-decisions"),
+        None,
+    )
+    arch_constraints = next(
+        (d for d in documents.values() if isinstance(d, dict) and d.get("document_type") == "architecture-constraints"),
+        None,
+    )
+    if not isinstance(decisions_registry, dict) and not isinstance(arch_constraints, dict):
+        return []
+    errors: list[str] = []
+    if isinstance(decisions_registry, dict):
+        seen_ids: set[str] = set()
+        active_by_topic: dict[str, list[str]] = {}
+        for decision in decisions_registry.get("decisions", []) or []:
+            if not isinstance(decision, dict):
+                continue
+            decision_id = decision.get("id")
+            decision_label = decision_id if isinstance(decision_id, str) and decision_id.strip() else "(缺 id)"
+            if isinstance(decision_id, str) and decision_id.strip():
+                if decision_id in seen_ids:
+                    errors.append(f"design-decisions: 决策 id {decision_id!r} 重复")
+                seen_ids.add(decision_id)
+            topic = decision.get("topic")
+            if not isinstance(topic, str) or not topic.strip() or _is_todo(topic):
+                errors.append(f"design-decisions: 决策 {decision_label!r} 缺少 topic 或为 TODO")
+                continue
+            value = decision.get("value")
+            if not isinstance(value, str) or not value.strip() or _is_todo(value):
+                errors.append(f"design-decisions: 决策 {decision_label!r} 的 value 未填或为 TODO")
+            source = decision.get("source")
+            if source not in DESIGN_DECISION_SOURCES:
+                errors.append(
+                    f"design-decisions: 决策 {decision_label!r} 的 source {source!r} 非法"
+                    f"（允许: {', '.join(DESIGN_DECISION_SOURCES)}）"
+                )
+            decided_at = decision.get("decided_at")
+            if not isinstance(decided_at, str) or not decided_at.strip():
+                errors.append(f"design-decisions: 决策 {decision_label!r} 缺少 decided_at（裁定必须记录日期）")
+            decided_by = decision.get("decided_by")
+            if not isinstance(decided_by, str) or not decided_by.strip():
+                errors.append(f"design-decisions: 决策 {decision_label!r} 缺少 decided_by（裁定必须记录裁定人）")
+            status = str(decision.get("status", "ACTIVE")).upper()
+            if status == "ACTIVE":
+                active_by_topic.setdefault(topic, []).append(decision_label)
+        for topic, ids in active_by_topic.items():
+            if len(ids) > 1:
+                errors.append(
+                    f"design-decisions: topic {topic!r} 存在 {len(ids)} 个 ACTIVE 决策"
+                    f" ({', '.join(ids)})——同一基线只能有一个唯一事实源"
+                )
+    if isinstance(arch_constraints, dict):
+        for layer in arch_constraints.get("layers", []) or []:
+            if not isinstance(layer, dict):
+                continue
+            layer_name = layer.get("layer")
+            if isinstance(layer_name, str):
+                cleaned = layer_name.strip()
+                if cleaned.upper() == "TODO" or cleaned.upper().startswith("TODO:"):
+                    errors.append(
+                        f"architecture-constraints: 层 {layer_name!r} 未裁定（TODO 层与协议 09 "
+                        "八层固定职责冲突）；补齐职责或删除该层"
+                    )
+    return errors
+
+
 def _cross_check_component_vendor_path(documents: dict[str, dict[str, Any]]) -> list[str]:
     """PR5: component spec-source dual-path check.
 
@@ -1840,6 +1927,7 @@ def validate_project(root: Path, index: dict[str, Any], contracts: dict[str, Any
     errors.extend(_cross_check_page_composition(root, documents))
     errors.extend(_cross_check_registry_reference_integrity(documents))
     errors.extend(_cross_check_component_demand(documents))
+    errors.extend(_cross_check_design_decisions(documents))
     errors.extend(_cross_check_state_data_model_governance(root, documents))
     errors.extend(_cross_check_api_http_client_governance(root, documents))
     errors.extend(_cross_check_readiness_dimensions(documents))

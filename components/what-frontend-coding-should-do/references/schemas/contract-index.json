@@ -440,6 +440,10 @@
     {
       "path": "outputs/frontend/10_planned/code-unit-registry.yaml",
       "document_type": "code-unit-registry"
+    },
+    {
+      "path": "outputs/frontend/10_planned/design-decisions.yaml",
+      "document_type": "design-decisions"
     }
   ],
   "compiled_paths": [

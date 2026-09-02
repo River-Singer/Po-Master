@@ -2964,6 +2964,19 @@
           "frozen"
         ]
       }
+    },
+    "design-decisions": {
+      "schema_version": 1,
+      "required_paths": [
+        "schema_version",
+        "document_type",
+        "decisions"
+      ],
+      "enum_paths": {
+        "document_type": [
+          "design-decisions"
+        ]
+      }
     }
   }
 }

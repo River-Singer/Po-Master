@@ -594,7 +594,43 @@ def _design_baseline_errors(project_root: Path) -> list[str]:
             "确认时必须声明样式来源（skill-derived/framework-default/prototype-derived/"
             "copied-css/design-system/manual 之一）。"
         ]
-    return []
+    return _design_decision_conflict_errors(root)
+
+
+def _design_decision_conflict_errors(root: Path) -> list[str]:
+    """design-decisions.yaml 存在时，同一 topic 不得有多个 ACTIVE 决策。
+
+    台账是唯一事实源裁定记录（doc/pomaster-retrospective.md §二.8）；
+    同 topic 双 ACTIVE = 基线多头未解决，P2 授权前必须收敛。
+    """
+    decisions_path = root / "outputs" / "frontend" / "10_planned" / "design-decisions.yaml"
+    if not decisions_path.is_file():
+        return []
+    try:
+        import yaml  # type: ignore
+        document = yaml.safe_load(decisions_path.read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001
+        return [f"design-decisions.yaml 不可解析: {exc}"]
+    if not isinstance(document, dict):
+        return ["design-decisions.yaml 根节点非对象"]
+    active_by_topic: dict[str, list[str]] = {}
+    for decision in document.get("decisions", []) or []:
+        if not isinstance(decision, dict):
+            continue
+        topic = decision.get("topic")
+        decision_id = decision.get("id", "?")
+        if not isinstance(topic, str) or not topic.strip():
+            continue
+        if str(decision.get("status", "ACTIVE")).upper() == "ACTIVE":
+            active_by_topic.setdefault(topic, []).append(str(decision_id))
+    errors: list[str] = []
+    for topic, ids in active_by_topic.items():
+        if len(ids) > 1:
+            errors.append(
+                f"design-decisions: topic {topic!r} 存在 {len(ids)} 个 ACTIVE 决策 "
+                f"({', '.join(ids)})——同一基线只能有一个唯一事实源，先收敛再授权实现"
+            )
+    return errors
 
 
 DESIGN_BASELINE_SOURCES = (
@@ -655,6 +691,86 @@ def confirm_design_baseline(
         "registry_path": str(registry_path),
         "payload": payload,
         "design_baseline": registry["design_baseline"],
+    }
+
+
+def confirm_design_decision(
+    project_root: Path,
+    topic: str,
+    value: str,
+    source: str,
+    actor: str,
+    source_ref: str = "",
+    decided_at: str = "",
+    notes: str = "",
+) -> dict[str, Any]:
+    """Append one baseline ruling to the project's design-decisions.yaml.
+
+    Append-only 台账（复盘 §二.8）：同 topic 的既有 ACTIVE 决策置为 SUPERSEDED
+    （记录 superseded_by），新决策以 ACTIVE 追加——历史不被覆盖，唯一事实源
+    始终可追溯。文件不存在时创建最小 scaffold。
+    """
+    root = project_root.resolve()
+    if not topic.strip() or topic.strip().upper().startswith("TODO"):
+        raise LifecycleError(f"topic 非法: {topic!r}；必须是明确的裁定主题（如 typography / sidebar_color）")
+    if not value.strip() or value.strip().upper().startswith("TODO"):
+        raise LifecycleError(f"value 非法: {value!r}；必须写明裁定的唯一事实源内容")
+    if source not in DESIGN_BASELINE_SOURCES:
+        raise LifecycleError(
+            f"source 非法: {source}; 可选: {', '.join(DESIGN_BASELINE_SOURCES)}"
+        )
+    if not actor.strip():
+        raise LifecycleError("actor 必须非空")
+    if not decided_at:
+        from datetime import timezone
+        decided_at = datetime.now(timezone.utc).isoformat()
+    import yaml  # type: ignore
+    decisions_path = root / "outputs" / "frontend" / "10_planned" / "design-decisions.yaml"
+    document: dict[str, Any] = {"schema_version": 1, "document_type": "design-decisions", "decisions": []}
+    if decisions_path.is_file():
+        existing = yaml.safe_load(decisions_path.read_text(encoding="utf-8"))
+        if isinstance(existing, dict):
+            document = existing
+            if not isinstance(document.get("decisions"), list):
+                document["decisions"] = []
+    decisions: list[dict[str, Any]] = document["decisions"]
+    serial = len([d for d in decisions if isinstance(d, dict)]) + 1
+    topic_slug = re.sub(r"[^A-Za-z0-9]+", "_", topic.strip()).strip("_").upper() or "TOPIC"
+    decision_id = f"DECISION.{topic_slug}.{serial}"
+    superseded: list[str] = []
+    for decision in decisions:
+        if (
+            isinstance(decision, dict)
+            and isinstance(decision.get("topic"), str)
+            and decision["topic"].strip() == topic.strip()
+            and str(decision.get("status", "ACTIVE")).upper() == "ACTIVE"
+        ):
+            decision["status"] = "SUPERSEDED"
+            decision["superseded_by"] = decision_id
+            superseded.append(str(decision.get("id", "?")))
+    entry: dict[str, Any] = {
+        "id": decision_id,
+        "topic": topic.strip(),
+        "value": value.strip(),
+        "source": source,
+        "decided_by": actor,
+        "decided_at": decided_at,
+        "status": "ACTIVE",
+    }
+    if source_ref:
+        entry["source_ref"] = source_ref
+    if notes:
+        entry["notes"] = notes
+    decisions.append(entry)
+    document["updated_at"] = decided_at
+    payload = (
+        json.dumps(document, ensure_ascii=False, indent=2, sort_keys=True, allow_nan=False) + "\n"
+    ).encode("utf-8")
+    return {
+        "decisions_path": str(decisions_path),
+        "payload": payload,
+        "decision": entry,
+        "superseded": superseded,
     }
 
 
@@ -2397,8 +2513,55 @@ def main(argv: list[str] | None = None) -> int:
     cdb.add_argument("--notes", default="", help="备注")
     cdb.add_argument("--project-root", type=Path, default=Path.cwd())
     cdb.add_argument("--confirm", action="store_true", help="实际写回 registry；缺省只预演")
+    cdec = sub.add_parser(
+        "confirm-decision",
+        help="追加一条基线裁定到 design-decisions.yaml（append-only，同 topic 旧 ACTIVE 转 SUPERSEDED）",
+    )
+    cdec.add_argument("--topic", required=True, help="裁定主题（typography / sidebar_color / architecture_layers / ...）")
+    cdec.add_argument("--value", required=True, help="裁定的唯一事实源内容")
+    cdec.add_argument("--source", required=True, choices=DESIGN_BASELINE_SOURCES, help="裁定来源")
+    cdec.add_argument("--source-ref", default="", help="来源引用（registry 路径/设计系统 URL 等，可选）")
+    cdec.add_argument("--actor", required=True, help="裁定人")
+    cdec.add_argument("--decided-at", default="", help="裁定时间（ISO-8601，缺省取当前 UTC）")
+    cdec.add_argument("--notes", default="", help="备注")
+    cdec.add_argument("--project-root", type=Path, default=Path.cwd())
+    cdec.add_argument("--confirm", action="store_true", help="实际写回台账；缺省只预演")
     args = parser.parse_args(argv)
     try:
+        if args.command == "confirm-decision":
+            cdec_result = confirm_design_decision(
+                args.project_root.resolve(),
+                topic=args.topic,
+                value=args.value,
+                source=args.source,
+                actor=args.actor,
+                source_ref=args.source_ref,
+                decided_at=args.decided_at,
+                notes=args.notes,
+            )
+            decisions_path = Path(cdec_result["decisions_path"])
+            payload = cdec_result["payload"]
+            would_change = (
+                not decisions_path.is_file() or decisions_path.read_bytes() != payload
+            )
+            changed_paths: list[Path] = []
+            if args.confirm and would_change:
+                decisions_path.parent.mkdir(parents=True, exist_ok=True)
+                decisions_path.write_bytes(payload)
+                changed_paths.append(decisions_path)
+            print(json.dumps({
+                "ok": True,
+                "confirmed": args.confirm,
+                "would_change": would_change,
+                "changed": bool(changed_paths),
+                "changed_outputs": sorted(
+                    path.relative_to(args.project_root.resolve()).as_posix()
+                    for path in changed_paths
+                ),
+                "decision": cdec_result["decision"],
+                "superseded": cdec_result["superseded"],
+            }, ensure_ascii=False, indent=2, sort_keys=True))
+            return 0
         if args.command == "confirm-design":
             cdb_result = confirm_design_baseline(
                 args.project_root.resolve(),

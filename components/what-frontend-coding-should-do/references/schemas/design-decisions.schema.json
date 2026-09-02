@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "design-decisions.schema.json",
+  "title": "Design Decisions Registry",
+  "description": "视觉/架构基线的唯一事实源裁定台账（doc/pomaster-retrospective.md §二.8）：每项有冲突的基线（字体、侧边栏色、架构层、组件库版本等）由 owner 裁定唯一事实源并记录裁定来源与日期。append-only：新裁定使同 topic 的既有 ACTIVE 条目转 SUPERSEDED，历史不被覆盖。",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "document_type": {
+      "const": "design-decisions"
+    },
+    "blueprint_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "decisions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/design-decision"
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "document_type",
+    "decisions"
+  ],
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "design-decision": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/stable-id",
+          "description": "决策 id，如 DECISION.TYPOGRAPHY.1"
+        },
+        "topic": {
+          "$ref": "#/$defs/nonempty-string",
+          "description": "裁定主题，开放枚举：typography / sidebar_color / architecture_layers / component_library / icon_set / ...（同一 topic 同时只有一个 ACTIVE）"
+        },
+        "value": {
+          "$ref": "#/$defs/nonempty-string",
+          "description": "裁定值（唯一事实源的内容，如「雅黑+Inter」「#FFFFFF 浅色主导」）"
+        },
+        "source": {
+          "enum": [
+            "skill-derived",
+            "framework-default",
+            "prototype-derived",
+            "copied-css",
+            "design-system",
+            "manual"
+          ],
+          "description": "裁定来源，与 manage_frontend_lifecycle.DESIGN_BASELINE_SOURCES 同源（一致性由测试锁定）"
+        },
+        "source_ref": {
+          "type": "string",
+          "description": "来源引用（registry 路径 / 设计系统 URL / 原型路径等），可选"
+        },
+        "decided_by": {
+          "$ref": "#/$defs/nonempty-string",
+          "description": "裁定人"
+        },
+        "decided_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "裁定时间（ISO-8601）"
+        },
+        "status": {
+          "enum": [
+            "ACTIVE",
+            "SUPERSEDED",
+            "DEPRECATED"
+          ],
+          "description": "ACTIVE 唯一事实源生效中；SUPERSEDED 被同 topic 新裁定取代"
+        },
+        "superseded_by": {
+          "type": "string",
+          "description": "被哪条决策 id 取代（SUPERSEDED 时填写）"
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "topic",
+        "value",
+        "source",
+        "decided_by",
+        "decided_at"
+      ]
+    },
+    "stable-id": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]*(?:\\.[A-Z0-9_]+)+$"
+    },
+    "nonempty-string": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}
