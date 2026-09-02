@@ -35,6 +35,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from output_path_policy import OutputPathError, resolve_output_path  # noqa: E402
+from scan_shared import is_test_path  # noqa: E402
 from validate_frontend_delivery import validate_document  # noqa: E402
 
 COMPONENT_ROOT = Path(__file__).resolve().parents[1]
@@ -54,7 +55,8 @@ _SOURCE_SUFFIXES = {".ts", ".tsx", ".js", ".jsx", ".vue", ".mjs", ".mts"}
 # whitelisted below (src/components + src/ui kept as conventional fallbacks).
 _COMPONENT_DIRS = ("src/shared/ui/", "src/shared/h5-ui/", "src/components/", "src/ui/")
 _COMPONENT_SUFFIXES = {".vue", ".tsx", ".jsx"}
-_TEST_RE = re.compile(r"(?:^|[._-])(?:test|spec)(?:[._-]|$)", re.IGNORECASE)
+# 测试文件排除口径统一走 scan_shared.is_test_path（文件名 + __tests__ 目录段），
+# 见 doc/pomaster-retrospective.md §7.4。
 
 _IMPORT_RE = re.compile(
     r"""(?:\bfrom\s*|import\s*\(?\s*|export\s+[^;]*from\s*)['\"]([^'\"]+)['\"]""",
@@ -207,7 +209,7 @@ def _scan_unregistered_components(root: Path, violations: list[dict[str, Any]]) 
             continue
         if path.suffix.lower() not in _COMPONENT_SUFFIXES:
             continue
-        if _TEST_RE.search(path.name):
+        if is_test_path(relative):
             continue
         stem = path.stem
         if stem in registered:
@@ -284,8 +286,19 @@ def _scan_direct_vendor_in_pages(root: Path, violations: list[dict[str, Any]]) -
 # Rule 4: business rules in page files.
 def _scan_business_rules_in_pages(root: Path, violations: list[dict[str, Any]]) -> None:
     page_roots = ("src/pages/", "src/views/", "src/features/")
-    # Heuristic: complex conditional chains / switch with business terms in a page.
-    business_terms = {"order", "payment", "invoice", "refund", "approval", "reject", "approve"}
+    # 低歧义业务词保留子串匹配；order/reject/approve 单词歧义过大（列序
+    # column order、审批动作按钮 approve 均为常见非业务用法），单独出现不
+    # 作为业务规则证据，只认复合业务标识（orderStatus/rejectAction/...），
+    # 词边界匹配（doc/pomaster-retrospective.md §7.3 + 裁定 D3）。
+    business_terms = {"payment", "invoice", "refund", "approval"}
+    business_compound_re = re.compile(
+        r"(?<![a-z_])(?:"
+        r"order[._]?(?:status|amount|type|no|item)"
+        r"|reject[._]?(?:action|reason|button|dialog)"
+        r"|approve[._]?(?:action|status|button|workflow)"
+        r"|approval[._]?(?:status|flow)"
+        r")(?![a-z_])"
+    )
     for path in _source_files(root):
         relative = _relative(root, path)
         if not any(relative.startswith(prefix) for prefix in page_roots):
@@ -303,7 +316,7 @@ def _scan_business_rules_in_pages(root: Path, violations: list[dict[str, Any]]) 
                     paren -= 1
                 index += 1
             condition = text[block_start:index - 1].lower()
-            if any(term in condition for term in business_terms):
+            if any(term in condition for term in business_terms) or business_compound_re.search(condition):
                 violations.append({
                     "file": relative,
                     "line": _line_at(text, match.start()),

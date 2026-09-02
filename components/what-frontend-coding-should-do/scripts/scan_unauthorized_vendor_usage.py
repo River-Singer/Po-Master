@@ -48,6 +48,7 @@ if sys.platform.startswith("win"):
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from output_path_policy import OutputPathError, resolve_output_path  # noqa: E402
+from scan_shared import is_test_path  # noqa: E402
 
 VENDOR_ADAPTER_REGISTRY_PATH = "outputs/frontend/10_planned/vendor-adapter-registry.yaml"
 # Stack baseline (governance factsource F4): opt-in by file existence. When the
@@ -189,8 +190,13 @@ def _business_source_files(root: Path) -> list[Path]:
             continue
         for path in sorted(base.rglob("*")):
             if path.is_file() and path.suffix in _SOURCE_SUFFIXES:
-                # Skip generated/fixture noise.
+                # Skip generated/fixture noise. Test files import vendor
+                # libraries as their job (测适配器就得引原库)，统一按共享口径
+                # 排除——消费项目镜像上的临时修复回流上游
+                # （doc/pomaster-retrospective.md §7.4）。
                 if "__pycache__" in path.parts or "node_modules" in path.parts:
+                    continue
+                if is_test_path(path.relative_to(root).as_posix()):
                     continue
                 files.append(path)
     return files

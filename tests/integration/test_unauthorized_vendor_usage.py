@@ -93,6 +93,24 @@ class UnauthorizedVendorUsageScannerTests(unittest.TestCase):
         violations = self.scanner.scan_unauthorized_vendor_usage(self.fixture.root)
         self.assertTrue(any(v["vendor"] == "echarts" for v in violations), violations)
 
+    def test_test_files_are_excluded(self) -> None:
+        # 复盘 §7.4：测试文件 import vendor 正是其职责（测适配器就得引原库），
+        # 统一按 scan_shared.is_test_path 口径排除（文件名 + __tests__ 目录段）。
+        self.fixture.write("src/features/__tests__/grid.spec.ts", (
+            "import { Grid } from 'ag-grid-community'\n"
+        ))
+        self.fixture.write("src/features/orders/grid.test.ts", (
+            "import { Grid } from 'ag-grid-community'\n"
+        ))
+        violations = self.scanner.scan_unauthorized_vendor_usage(self.fixture.root)
+        self.assertEqual(violations, [])
+        # 排除口径不得过宽：非测试业务文件仍必须报。
+        self.fixture.write("src/features/orders/OrderGrid.vue", (
+            "import { Grid } from 'ag-grid-community'\n"
+        ))
+        violations = self.scanner.scan_unauthorized_vendor_usage(self.fixture.root)
+        self.assertEqual(len(violations), 1, violations)
+
     def test_no_business_source_yields_no_violations(self) -> None:
         self.assertEqual(self.scanner.scan_unauthorized_vendor_usage(self.fixture.root), [])
 

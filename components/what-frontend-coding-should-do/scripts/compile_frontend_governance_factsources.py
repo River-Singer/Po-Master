@@ -80,6 +80,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from output_path_policy import OutputPathError, resolve_output_path  # noqa: E402
 from validate_frontend_delivery import blueprint_action_id, validate_document  # noqa: E402
 from merge_preserving import merge_preserving  # noqa: E402
+from scan_shared import is_test_path  # noqa: E402
 
 # Phase 5 API/HTTP client registries are produced by dedicated compilers.
 # Import them here so governance factsources can scaffold the static ones
@@ -970,9 +971,6 @@ _REGISTRY_CATEGORIES = {
     "control", "data", "chart", "typography", "content", "feedback",
     "overlay", "layout", "nav", "form", "pattern", "grid", "a11y", "system", "vendor",
 }
-_TEST_RE = re.compile(r"(?:^|[._-])(?:test|spec)(?:[._-]|$)", re.IGNORECASE)
-
-
 def _dir_to_category(part: str) -> str | None:
     """Map common source directory names to registry category enum values."""
     mapping = {
@@ -1038,11 +1036,11 @@ def _scan_source_components(root: Path) -> list[dict[str, Any]]:
             break
         if not path.is_file() or path.suffix.lower() not in _SOURCE_SCAN_SUFFIXES:
             continue
-        if _TEST_RE.search(path.name):
+        relative = path.relative_to(root).as_posix()
+        if is_test_path(relative):
             continue
         if path.stat().st_size > 1_000_000:
             continue
-        relative = path.relative_to(root).as_posix()
         stem = path.stem
         snake = _stem_to_snake(stem)
         if not snake:

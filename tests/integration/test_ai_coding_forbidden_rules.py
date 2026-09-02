@@ -222,6 +222,51 @@ export function OrderPage() {
         rules = {v["rule"] for v in report["violations"]}
         self.assertNotIn("component-not-in-registry", rules)
 
+    def test_column_order_and_approve_button_not_flagged_as_business_rule(self) -> None:
+        # 复盘 §7.3 + 裁定 D3：order/reject/approve 单词歧义过大（列序
+        # column order、审批动作按钮 approve），单独出现不作为业务规则证据。
+        self._write_source("src/pages/QueryLedgerPage.vue", """
+<script setup>
+const order = consumeLegacyLedgerColumnOrder(DEFAULT_COLUMN_ORDER);
+if (order.length > 3) { resetColumns(); }
+const stored = payload.order;
+if (approve) { submitForm(); }
+</script>
+""")
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "--project-root", str(self.root)],
+            capture_output=True, text=True, encoding="utf-8", check=False,
+            env=UTF8_ENV,
+        )
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        report = json.loads(result.stdout)
+        rules = {v["rule"] for v in report["violations"]}
+        self.assertNotIn("business-rule-in-page", rules)
+
+    def test_compound_order_identifiers_still_flagged(self) -> None:
+        # 复合业务标识仍必须报：驼峰 / 成员访问两种形态。
+        self._write_source("src/pages/OrderList.vue", """
+export function OrderList() {
+  if (orderStatus === 'paid') { showPaid(); }
+  if (order.status === 'refund') { showRefund(); }
+  if (rejectAction) { confirmReject(); }
+  return null;
+}
+""")
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "--project-root", str(self.root)],
+            capture_output=True, text=True, encoding="utf-8", check=False,
+            env=UTF8_ENV,
+        )
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        report = json.loads(result.stdout)
+        rules = {v["rule"] for v in report["violations"]}
+        self.assertIn("business-rule-in-page", rules)
+        self.assertGreaterEqual(
+            sum(1 for v in report["violations"] if v["rule"] == "business-rule-in-page"),
+            3,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

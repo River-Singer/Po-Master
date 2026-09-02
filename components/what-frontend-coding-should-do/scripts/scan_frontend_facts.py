@@ -11,7 +11,9 @@ import sys
 from pathlib import Path
 from typing import Any, Iterable
 
-from output_path_policy import OutputPathError, resolve_output_path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from output_path_policy import OutputPathError, resolve_output_path  # noqa: E402
+from scan_shared import is_test_path  # noqa: E402
 
 
 SOURCE_SUFFIXES = {".ts", ".tsx", ".js", ".jsx", ".vue", ".mjs", ".cjs"}
@@ -41,7 +43,6 @@ API_PATTERNS = (
     re.compile(r"\bfetch\s*\(\s*[\"']([^\"']+)[\"']"),
     re.compile(r"\b(?:axios|client|api)\.(get|post|put|patch|delete)\s*\(\s*[\"']([^\"']+)[\"']", re.IGNORECASE),
 )
-TEST_RE = re.compile(r"(?:^|[._-])(?:test|spec)(?:[._-]|$)", re.IGNORECASE)
 
 
 def _stable_id(prefix: str, value: str) -> str:
@@ -199,7 +200,7 @@ def scan(project_root: Path, max_files: int, verified_at: str | None) -> dict[st
                     code_path=relative,
                 )
 
-        if TEST_RE.search(path.name):
+        if is_test_path(relative):
             tests.append(
                 _fact(
                     _stable_id("TEST", relative),

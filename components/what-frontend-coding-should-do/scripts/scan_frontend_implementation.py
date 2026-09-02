@@ -14,7 +14,9 @@ import tempfile
 from pathlib import Path
 from typing import Any, Iterable
 
-from output_path_policy import OutputPathError, resolve_output_path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from output_path_policy import OutputPathError, resolve_output_path  # noqa: E402
+from scan_shared import is_test_path  # noqa: E402
 
 
 VERIFIED_ROOT = "outputs/frontend/20_verified"
@@ -50,7 +52,6 @@ API_PATTERNS = (
     re.compile(r"\bfetch\s*\(\s*[\"']([^\"']+)[\"']"),
     re.compile(r"\b(?:axios|client|api)\.(get|post|put|patch|delete)\s*\(\s*[\"']([^\"']+)[\"']", re.I),
 )
-TEST_FILE_RE = re.compile(r"(?:^|[._-])(?:test|spec)(?:[._-]|$)", re.I)
 TEST_CASE_RE = re.compile(r"\b(?:it|test)\s*\(\s*[\"']([^\"']+)[\"']")
 IMPORT_RE = re.compile(r"\bimport\s+(?:[^;]*?\s+from\s+)?[\"']([^\"']+)[\"']")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -393,7 +394,7 @@ def scan_repository(
                     "evidence_refs": [{"type": "static-callsite", "source": relative}],
                 })
 
-        if TEST_FILE_RE.search(path.name):
+        if is_test_path(relative):
             cases = TEST_CASE_RE.findall(text) or [path.stem]
             for case in sorted(set(cases)):
                 tests.append({
