@@ -530,15 +530,13 @@ def _resolve_pattern(root: Path, pattern: str) -> list[Path]:
     return [root.joinpath(*PurePosixPath(pattern).parts)]
 
 
-def _cross_check_component_usage(documents: dict[str, dict[str, Any]]) -> list[str]:
-    """禁止自造组件 cross-document check (no_unregistered_component_usage).
+def _registered_component_and_pattern_ids(documents: dict[str, dict[str, Any]]) -> tuple[set[str], set[str], set[str]]:
+    """Return (capability_ids, pattern_ids, canonical_implementation_names).
 
-    Every ``component`` reference in a Screen Blueprint region (or slot binding)
-    MUST resolve to an entry in the component-registry (capability_id) or the
-    pattern-registry (``PATTERN.*``). A reference to anything else means the
-    blueprint demands a component that was never designed - AI must not invent
-    one (doc/.archive/log-20260730.md Q3 section 8). TODO placeholders and empty
-    references are ignored (the scaffold leaves them for the human to fill).
+    共享登记集提取：component-registry 的 capability_id 集合、pattern-registry
+    的 id 集合，以及 canonical_implementation.component / implementations[].component
+    声明的实现名（casefolded）。_cross_check_component_usage 与
+    _cross_check_component_demand 共用，避免两处口径漂移。
     """
     component_registry = next(
         (d for d in documents.values() if isinstance(d, dict) and d.get("document_type") == "component-registry"),
@@ -549,15 +547,42 @@ def _cross_check_component_usage(documents: dict[str, dict[str, Any]]) -> list[s
         None,
     )
     registered_caps: set[str] = set()
+    implementation_names: set[str] = set()
     if isinstance(component_registry, dict):
         for component in component_registry.get("components", []) or []:
-            if isinstance(component, dict) and isinstance(component.get("capability_id"), str):
+            if not isinstance(component, dict):
+                continue
+            if isinstance(component.get("capability_id"), str):
                 registered_caps.add(component["capability_id"])
+            canonical = component.get("canonical_implementation")
+            if isinstance(canonical, dict):
+                impl_name = canonical.get("component")
+                if isinstance(impl_name, str) and impl_name.strip():
+                    implementation_names.add(impl_name.strip().casefold())
+            for impl in component.get("implementations", []) or []:
+                if isinstance(impl, dict):
+                    impl_name = impl.get("component")
+                    if isinstance(impl_name, str) and impl_name.strip():
+                        implementation_names.add(impl_name.strip().casefold())
     registered_patterns: set[str] = set()
     if isinstance(pattern_registry, dict):
         for pattern in pattern_registry.get("patterns", []) or []:
             if isinstance(pattern, dict) and isinstance(pattern.get("id"), str):
                 registered_patterns.add(pattern["id"])
+    return registered_caps, registered_patterns, implementation_names
+
+
+def _cross_check_component_usage(documents: dict[str, dict[str, Any]]) -> list[str]:
+    """禁止自造组件 cross-document check (no_unregistered_component_usage).
+
+    Every ``component`` reference in a Screen Blueprint region (or slot binding)
+    MUST resolve to an entry in the component-registry (capability_id) or the
+    pattern-registry (``PATTERN.*``). A reference to anything else means the
+    blueprint demands a component that was never designed - AI must not invent
+    one (doc/.archive/log-20260730.md Q3 section 8). TODO placeholders and empty
+    references are ignored (the scaffold leaves them for the human to fill).
+    """
+    registered_caps, registered_patterns, _ = _registered_component_and_pattern_ids(documents)
     errors: list[str] = []
     for relative, document in documents.items():
         if not isinstance(document, dict) or document.get("document_type") != "screen-blueprint":
@@ -589,6 +614,149 @@ def _cross_check_component_usage(documents: dict[str, dict[str, Any]]) -> list[s
                         f"{relative}: {region_id} {origin} references unregistered component {ref} "
                         "(禁止自造组件: 引用未登记组件；需先登记或移除引用)"
                     )
+    return errors
+
+
+def _cross_check_registry_reference_integrity(documents: dict[str, dict[str, Any]]) -> list[str]:
+    """registry 引用完整性 cross-document check（复盘 §二.1，引用完整性口径）。
+
+    臆造数据的特征是「悬挂引用」：field-semantic-registry 的 ``API_REQ.*`` 字段
+    id 前缀必须解析到 api-requirement-registry 已登记 requirement
+    （compile_frontend_data_model._stable_id 语义：field id = requirement id +
+    ``'.'`` + 字段段，requirement id 自身至少 3 段）；data-model-registry 的
+    ``source_requirement_id`` 必须解析到 requirement id / 本 registry model id /
+    ``SPEC.*|MODEL.*`` 外部章节引用，``source_model_id`` 必须解析到本 registry
+    model id。任一 trigger document 缺失即对应段静默（同 :799 先例）。
+    """
+    field_registry = next(
+        (d for d in documents.values() if isinstance(d, dict) and d.get("document_type") == "field-semantic-registry"),
+        None,
+    )
+    data_model_registry = next(
+        (d for d in documents.values() if isinstance(d, dict) and d.get("document_type") == "data-model-registry"),
+        None,
+    )
+    api_registry = next(
+        (d for d in documents.values() if isinstance(d, dict) and d.get("document_type") == "api-requirement-registry"),
+        None,
+    )
+    if field_registry is None and data_model_registry is None and api_registry is None:
+        return []
+
+    requirement_ids: set[str] = set()
+    if isinstance(api_registry, dict):
+        for requirement in api_registry.get("requirements", []) or []:
+            if isinstance(requirement, dict) and isinstance(requirement.get("id"), str):
+                requirement_ids.add(requirement["id"])
+    model_ids: set[str] = set()
+    if isinstance(data_model_registry, dict):
+        for model in data_model_registry.get("models", []) or []:
+            if isinstance(model, dict) and isinstance(model.get("id"), str):
+                model_ids.add(model["id"])
+
+    def _requirement_prefix_candidates(field_id: str) -> list[str]:
+        parts = field_id.split(".")
+        # field id = requirement id + 字段段；requirement id 至少 3 段
+        # （API_REQ.DOMAIN.VERB），从去尾一段开始向下试到 3 段前缀。
+        return [".".join(parts[:cut]) for cut in range(len(parts) - 1, 2, -1)]
+
+    errors: list[str] = []
+    if isinstance(field_registry, dict) and requirement_ids:
+        for field in field_registry.get("fields", []) or []:
+            if not isinstance(field, dict):
+                continue
+            field_id = field.get("id")
+            if not isinstance(field_id, str) or not field_id.strip() or _is_todo(field_id):
+                continue
+            if not field_id.startswith("API_REQ."):
+                continue  # FIELD.* 等其他形态直接通过（裁定 D2：引用完整性口径）
+            if not any(prefix in requirement_ids for prefix in _requirement_prefix_candidates(field_id)):
+                errors.append(
+                    f"field-semantic-registry: 字段 {field_id!r} 的 API_REQ 前缀悬挂——"
+                    "未解析到 api-requirement-registry 已登记 requirement（疑似臆造字段）"
+                )
+
+    if isinstance(data_model_registry, dict):
+        for model in data_model_registry.get("models", []) or []:
+            if not isinstance(model, dict):
+                continue
+            model_id = model.get("id")
+            source_req = model.get("source_requirement_id")
+            if (
+                requirement_ids
+                and isinstance(source_req, str)
+                and source_req.strip()
+                and not _is_todo(source_req)
+                and source_req not in requirement_ids
+                and source_req not in model_ids
+                and not source_req.startswith(("SPEC.", "MODEL."))
+            ):
+                errors.append(
+                    f"data-model-registry: 模型 {model_id!r} 的 source_requirement_id {source_req!r} 悬挂——"
+                    "未解析到已登记 requirement / 本 registry model / SPEC.* 章节引用"
+                )
+            source_model = model.get("source_model_id")
+            if isinstance(source_model, str) and source_model.strip() and not _is_todo(source_model):
+                if source_model not in model_ids:
+                    errors.append(
+                        f"data-model-registry: 模型 {model_id!r} 的 source_model_id {source_model!r} 悬挂——"
+                        "未解析到本 registry 已登记 model"
+                    )
+    return errors
+
+
+def _cross_check_component_demand(documents: dict[str, dict[str, Any]]) -> list[str]:
+    """component-selection-register.component_demand 引用完整性（复盘 §二.1）。
+
+    demand 行三种硬伤：键 (page_id, region_id, component_ref, instance_id)
+    重复；component_ref 未登记（既非 capability_id 也非 PATTERN.*，含
+    GRID.MASTER_EDITABLE_GRID 之类从未登记的前缀）；实现名冒用（引用了
+    canonical_implementation.component 实现名而非 capability_id）。
+    registered=false 的 gap 中间态是合法的（由 gap 流程负责），不因之报错。
+    """
+    selection_registry = next(
+        (d for d in documents.values() if isinstance(d, dict) and d.get("document_type") == "component-selection-register"),
+        None,
+    )
+    if not isinstance(selection_registry, dict):
+        return []
+    registered_caps, registered_patterns, implementation_names = _registered_component_and_pattern_ids(documents)
+
+    errors: list[str] = []
+    seen_demand_keys: dict[tuple[str, str, str, str], str] = {}
+    for demand in selection_registry.get("component_demand", []) or []:
+        if not isinstance(demand, dict):
+            continue
+        page_id = demand.get("page_id")
+        region_id = demand.get("region_id")
+        component_ref = demand.get("component_ref")
+        instance_id = demand.get("instance_id") or ""
+        if not (isinstance(page_id, str) and isinstance(region_id, str) and isinstance(component_ref, str)):
+            continue
+        if _is_todo(component_ref) or not component_ref.strip():
+            continue
+        component_ref = component_ref.strip()
+        key = (page_id, region_id, component_ref, str(instance_id))
+        prior_page = seen_demand_keys.get(key)
+        if prior_page is not None:
+            errors.append(
+                f"component-selection-register: component_demand 重复条目 ({key[0]}, {key[1]}, {key[2]}, {key[3]})"
+            )
+        else:
+            seen_demand_keys[key] = page_id
+
+        registered = component_ref in registered_patterns if component_ref.startswith("PATTERN.") else component_ref in registered_caps
+        if registered_caps and component_ref.casefold() in implementation_names:
+            # 实现名冒用是比「未登记」更精确的臆造形态，优先判定。
+            errors.append(
+                f"component-selection-register: component_demand {component_ref!r} 是实现名而非 capability_id"
+                f"（page {page_id!r} / region {region_id!r}）；必须引用语义能力 id"
+            )
+        elif registered_caps and not registered:
+            errors.append(
+                f"component-selection-register: component_demand 引用未登记 component_ref {component_ref!r}"
+                f"（page {page_id!r} / region {region_id!r}）"
+            )
     return errors
 
 
@@ -1052,8 +1220,8 @@ def _cross_check_page_composition(root: Path, documents: dict[str, dict[str, Any
     if not isinstance(template_registry, dict):
         return errors
 
-    valid_templates: set[str] = {
-        str(t["id"])
+    valid_templates: dict[str, dict[str, Any]] = {
+        str(t["id"]): t
         for t in template_registry.get("templates", []) or []
         if isinstance(t, dict) and isinstance(t.get("id"), str)
     }
@@ -1109,10 +1277,20 @@ def _cross_check_page_composition(root: Path, documents: dict[str, dict[str, Any
             continue
 
         template = page.get("template")
-        if isinstance(template, dict):
-            template_id = template.get("id", "")
-            if not _is_todo(template_id) and template_id not in valid_templates:
-                errors.append(f"{relative}: page.template.id {template_id!r} 未在 page-template-registry 中登记")
+        template_id = str(template.get("id", "")) if isinstance(template, dict) else ""
+        if template_id and not _is_todo(template_id) and template_id not in valid_templates:
+            errors.append(f"{relative}: page.template.id {template_id!r} 未在 page-template-registry 中登记")
+
+        # 模板已声明 slot_order 时，蓝图 slot 必须登记在其中（复盘 §二.1 场景：
+        # 蓝图声明 page-template 未登记的插槽不被拦截）。slot_order 缺失/为空
+        # = 模板作者未声明布局，静默跳过，不做回溯阻断（裁定 D4）；anatomy
+        # 层的 slot 存在性校验独立生效。
+        declared_slot_order: list[str] | None = None
+        template_entry = valid_templates.get(template_id)
+        if isinstance(template_entry, dict):
+            declared = template_entry.get("slot_order")
+            if isinstance(declared, list):
+                declared_slot_order = [str(item) for item in declared]
 
         regions = page.get("regions")
         if isinstance(regions, list):
@@ -1125,6 +1303,10 @@ def _cross_check_page_composition(root: Path, documents: dict[str, dict[str, Any
                     for slot_key in slots.keys():
                         if not _is_todo(slot_key) and slot_key not in valid_slots:
                             errors.append(f"{relative}: region {region_id} 引用未登记 slot {slot_key!r}")
+                        if declared_slot_order is not None and slot_key not in declared_slot_order:
+                            errors.append(
+                                f"{relative}: region {region_id} slot {slot_key!r} 未在模板 {template_id!r} 的 slot_order 中登记"
+                            )
 
         actions = page.get("actions")
         button_groups = page.get("button_groups") or []
@@ -1656,6 +1838,8 @@ def validate_project(root: Path, index: dict[str, Any], contracts: dict[str, Any
     errors.extend(_cross_check_interaction_contracts(root))
     errors.extend(_cross_check_page_spec(root))
     errors.extend(_cross_check_page_composition(root, documents))
+    errors.extend(_cross_check_registry_reference_integrity(documents))
+    errors.extend(_cross_check_component_demand(documents))
     errors.extend(_cross_check_state_data_model_governance(root, documents))
     errors.extend(_cross_check_api_http_client_governance(root, documents))
     errors.extend(_cross_check_readiness_dimensions(documents))

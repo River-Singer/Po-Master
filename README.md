@@ -307,6 +307,8 @@ PoMaster 在证据模糊或过期时 fail closed。门禁分为前端 P0–P7、
 
 <p>除按 lane 划分的阶段门禁外，还有一层<strong>治理内核</strong>横切所有组件：开发前由 Existing Truth Gate 用五态词汇（SATISFIED / GAP / CONFLICT / UNCERTAIN / EVOLUTION_REQUIRED）判定存量是否已满足需求，NO-OP（不改文档直接开发）是一等公民成功结果并持久化 receipt；变更统一经六道 Gate pipeline（MutationScope → Authority → ExistingTruth → Conflict → NewEntity → ArchCompliance，便宜先查、任一 DENY 即终止）；规则按 L0-L4 分级执行（GOVERNANCE_INVARIANT / CURRENT_BASELINE / DOMAIN_CONTRACT / ENGINEERING_POLICY / TASK_LOCAL，其中 L3/L4 永不阻断写入）；受控变更通过 Permit 家族（Mutation / Deviation / Code Mutation，共享同一公共字段族）与 ACR 演进通道（assumptions + revisit_triggers + Architecture Challenge 上报 + Planned/Implemented/Verified 三方对账 + verify checkpoint）。治理概念总账见 <code>references/governance-concept-ledger.yaml</code>。</p>
 
+<p>在文档交叉校验层，registry 引用完整性门禁（validate_frontend_delivery）拦截臆造数据写入事实源：field-semantic-registry 的 <code>API_REQ.*</code> 字段 id 前缀必须解析到 api-requirement-registry 已登记 requirement；data-model-registry 的 <code>source_requirement_id</code> / <code>source_model_id</code> 必须解析到已登记 requirement / model（或 <code>SPEC.*</code> 章节引用）；component-selection-register 的 <code>component_demand</code> 禁止重复条目、未登记 component_ref 与实现名冒用；蓝图 slot 必须登记在模板 <code>slot_order</code> 中。</p>
+
 ---
 
 ## 输出文档体系
@@ -885,6 +887,8 @@ PoMaster fails closed when evidence is ambiguous or stale. Gates are split into 
 </table>
 
 <p>On top of the per-lane phase gates sits a cross-component <strong>governance kernel</strong>: before development, the Existing Truth Gate judges whether existing facts already satisfy the requirement using the five-state vocabulary (SATISFIED / GAP / CONFLICT / UNCERTAIN / EVOLUTION_REQUIRED), and NO-OP (proceed without touching documents) is a first-class success with a persisted receipt. Changes pass one unified six-gate pipeline (MutationScope -&gt; Authority -&gt; ExistingTruth -&gt; Conflict -&gt; NewEntity -&gt; ArchCompliance; cheapest first, any DENY short-circuits). Rules execute through the L0-L4 tier registry (GOVERNANCE_INVARIANT / CURRENT_BASELINE / DOMAIN_CONTRACT / ENGINEERING_POLICY / TASK_LOCAL; L3/L4 never block writes). Controlled changes flow through the Permit family (Mutation / Deviation / Code Mutation, sharing one public field family) and the ACR evolution channel (assumptions + revisit_triggers + Architecture Challenge reporting + Planned/Implemented/Verified three-way reconciliation + verify checkpoints). The concept ledger lives at <code>references/governance-concept-ledger.yaml</code>.</p>
+
+<p>At the cross-document validation layer, registry reference-integrity gates (validate_frontend_delivery) block fabricated data from entering the fact sources: <code>API_REQ.*</code> field ids in field-semantic-registry must resolve to a registered requirement in api-requirement-registry; <code>source_requirement_id</code> / <code>source_model_id</code> in data-model-registry must resolve to a registered requirement / model (or a <code>SPEC.*</code> section reference); <code>component_demand</code> rows in component-selection-register must not duplicate keys, reference unregistered component refs, or misuse implementation names; blueprint slots must be declared in the template's <code>slot_order</code>.</p>
 
 ---
 
