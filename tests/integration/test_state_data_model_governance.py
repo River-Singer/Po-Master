@@ -320,12 +320,25 @@ class StateDataModelValidationTests(unittest.TestCase):
         errors = [e for e in self._validate() if "缺少 owner" in e]
         self.assertTrue(errors)
 
-    def test_duplicated_owner_is_rejected(self) -> None:
+    # 棘轮例外（doc/pomaster-retrospective.md §7.1）：原
+    # test_duplicated_owner_is_rejected 断言的「owner 被 N 个 state 共享必须
+    # 唯一」是语义倒置——治理原则是每个 state 有唯一 owner，一个 owner 持有
+    # 多个 state（如 vue-query hook 拥有 data/isLoading/error/...）是正确
+    # 形态。改写为下方两个方向正确的测试。
+    def test_owner_holding_multiple_states_is_accepted(self) -> None:
         self.fixture.write_state_ownership([
             {"state_id": "S1", "category": "server", "owner": "Store"},
             {"state_id": "S2", "category": "ui", "owner": "Store"},
         ])
-        errors = [e for e in self._validate() if "共享" in e]
+        errors = [e for e in self._validate() if "共享" in e or "重复声明所有权" in e]
+        self.assertEqual(errors, [])
+
+    def test_same_state_id_conflicting_owners_is_rejected(self) -> None:
+        self.fixture.write_state_ownership([
+            {"state_id": "S1", "category": "server", "owner": "StoreA"},
+            {"state_id": "S1", "category": "server", "owner": "StoreB"},
+        ])
+        errors = [e for e in self._validate() if "重复声明所有权" in e]
         self.assertTrue(errors)
 
     def test_complex_page_without_machine_is_rejected(self) -> None:

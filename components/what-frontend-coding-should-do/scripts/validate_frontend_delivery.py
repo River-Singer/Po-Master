@@ -799,8 +799,12 @@ def _cross_check_state_data_model_governance(root: Path, documents: dict[str, di
     if not isinstance(state_matrix, dict):
         return errors
 
-    # State ownership checks
-    owner_counts: dict[str, int] = {}
+    # State ownership checks.  治理原则是「每个 state 有唯一 owner」：owner 是
+    # 标量字段，天然保证一个 state 只有一个 owner；而「一个 owner 持有多个
+    # state」是正确形态（如一个 vue-query hook 同时拥有 data/isLoading/error/
+    # isFetching/refetch）。真正要拦的是同一 state_id 被不同 owner 重复声明。
+    # 见 doc/pomaster-retrospective.md §7.1。
+    seen_state_owners: dict[str, str] = {}
     for state in state_matrix.get("states", []) or []:
         if not isinstance(state, dict):
             continue
@@ -808,11 +812,14 @@ def _cross_check_state_data_model_governance(root: Path, documents: dict[str, di
         owner = state.get("owner")
         if not isinstance(owner, str) or not owner.strip():
             errors.append(f"state-ownership-matrix: state {state_id!r} 缺少 owner")
-        else:
-            owner_counts[owner] = owner_counts.get(owner, 0) + 1
-    for owner, count in owner_counts.items():
-        if count > 1:
-            errors.append(f"state-ownership-matrix: owner {owner!r} 被 {count} 个 state 共享，必须唯一")
+            continue
+        if isinstance(state_id, str) and state_id.strip():
+            prior_owner = seen_state_owners.get(state_id)
+            if prior_owner is not None and prior_owner != owner:
+                errors.append(
+                    f"state-ownership-matrix: state {state_id!r} 被 {prior_owner!r} 与 {owner!r} 重复声明所有权"
+                )
+            seen_state_owners[state_id] = owner
 
     # Complex-flow state-machine check
     complex_page_ids: set[str] = set()

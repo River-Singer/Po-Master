@@ -37,6 +37,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import scan_shared  # noqa: E402
 from compile_frontend_style_entry import (  # noqa: E402
     StyleEntryError,
     _load_style_ownership,
@@ -142,23 +143,36 @@ def _style_source_files(root: Path, adapter_dirs: list[str]) -> list[Path]:
             continue
         if "node_modules" in path.parts or "__pycache__" in path.parts:
             continue
+        # 测试文件在字符串/夹具里合法引用 px/hex，统一按共享口径排除
+        # （doc/pomaster-retrospective.md §7.2）。
+        if scan_shared.is_test_path(path.relative_to(root).as_posix()):
+            continue
         files.append(path)
     return files
 
 
-def _style_blocks(text: str, is_vue: bool) -> list[tuple[str, bool, int]]:
-    """Return CSS style blocks from a source file.
+# File suffixes whose content follows JS lexical rules (comments + strings).
+_JS_SUFFIXES = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".mts"}
 
-    Each item is (block_text, is_scoped, block_start_offset). For non-Vue files
-    the entire file is treated as one non-scoped block. For Vue files each
-    <style> tag becomes a block; ``scoped`` blocks are marked True.
+
+def _style_blocks(text: str, is_vue: bool, language: str = "css") -> list[tuple[str, bool, int]]:
+    """Return comment/string-stripped CSS style blocks from a source file.
+
+    Each item is (block_text, is_scoped, block_start_offset). Stripping is
+    length-preserving, so offsets/line numbers stay valid against the
+    original text. For non-Vue files the entire file is treated as one
+    non-scoped block, stripped with the suffix-appropriate lexer. For Vue
+    files each ``<style>`` tag content is stripped with CSS rules;
+    ``scoped`` blocks are marked True.
     """
     if not is_vue:
-        return [(text, False, 0)]
+        return [(scan_shared.strip_comments_and_strings(text, language), False, 0)]
     blocks: list[tuple[str, bool, int]] = []
     for match in _STYLE_BLOCK_RE.finditer(text):
         attrs = match.group(1).lower()
-        blocks.append((match.group(2), "scoped" in attrs, match.start(2)))
+        blocks.append(
+            (scan_shared.strip_comments_and_strings(match.group(2), "css"), "scoped" in attrs, match.start(2))
+        )
     return blocks
 
 
@@ -194,7 +208,10 @@ def scan_css_violations(root: Path) -> list[dict[str, Any]]:
         # exempt from the token-value rules (they define the tokens/vendors).
         token_rules_exempt = is_styles or is_adapter
 
-        blocks = _style_blocks(text, is_vue)
+        # 非 Vue 文件按后缀选词法（ts/js 走 js 注释剥离），Vue 的 <style> 块
+        # 已在 _style_blocks 内按 CSS 词法剥离。
+        language = "js" if (not is_vue and path.suffix in _JS_SUFFIXES) else "css"
+        blocks = _style_blocks(text, is_vue, language)
         for block_text, is_scoped, block_offset in blocks:
             lines = block_text.splitlines()
 
