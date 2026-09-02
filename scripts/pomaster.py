@@ -201,6 +201,7 @@ BACKEND_RESPONSE_MARKDOWN_PATH = "outputs/handoffs/backend-to-frontend/BACKEND-T
 BACKEND_RESPONSE_RECEIPTS_ROOT = "outputs/handoffs/backend-to-frontend/sync-receipts"
 LIFECYCLE_PATH = "outputs/frontend/10_planned/00_lifecycle.yaml"
 MAINTENANCE_RECEIPT_ROOT = "outputs/frontend/20_verified/receipts"
+THREE_WAY_REPORT_PATH = "outputs/frontend/30_generated/THREE-WAY-RECONCILIATION.yaml"
 FRONTEND_EVENT_ROOT = "outputs/frontend/20_verified/maintenance-events"
 FRONTEND_ANATOMY_PATH = ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md"
 ROOT_EVENT_ROOT = "outputs/audit/maintenance-events"
@@ -388,6 +389,44 @@ def _current_backend_response(
         return normalized, sources, None
     except (DeliveryTruthError, PomasterError, OSError, UnicodeError, ValueError, KeyError) as exc:
         return None, sources, str(exc)
+
+
+def _session_gap_reminders(root: Path) -> list[str]:
+    """session 差距清单 reminder（复盘 §二.6，warning MVP，裁定 D5：非阻断）。
+
+    session 收尾「禁止无证据总结」：maintain/closeout 完成时若
+    THREE-WAY-RECONCILIATION.yaml 缺失，或早于最近一次维护收据（维护事件之后
+    未重新生成），提醒产出/刷新差距清单再离开。只进输出 JSON 的
+    ``session_gap_reminders`` 字段，不影响 ok/exit code。
+    """
+    resolved = root.resolve()
+    report = resolved.joinpath(*Path(THREE_WAY_REPORT_PATH).parts)
+    reminders: list[str] = []
+    try:
+        report_mtime = report.stat().st_mtime
+    except OSError:
+        reminders.append(
+            "session 差距清单缺失：尚未生成 THREE-WAY-RECONCILIATION.yaml。"
+            "收尾前运行 reconcile_three_way.py --confirm 产出 Planned/Implemented/Verified 对账，"
+            "禁止在无证据的情况下总结「已全部完成」"
+        )
+        return reminders
+    receipts_dir = resolved.joinpath(*Path(MAINTENANCE_RECEIPT_ROOT).parts)
+    newest_receipt_mtime: float | None = None
+    if receipts_dir.is_dir():
+        for path in receipts_dir.rglob("*.yaml"):
+            try:
+                mtime = path.stat().st_mtime
+            except OSError:
+                continue
+            if newest_receipt_mtime is None or mtime > newest_receipt_mtime:
+                newest_receipt_mtime = mtime
+    if newest_receipt_mtime is not None and report_mtime < newest_receipt_mtime:
+        reminders.append(
+            "session 差距清单过期：THREE-WAY-RECONCILIATION.yaml 落后于最近的维护收据。"
+            "收尾前重新运行 reconcile_three_way.py --confirm 刷新对账"
+        )
+    return reminders
 
 
 def _closeout_projection(
@@ -3254,6 +3293,7 @@ def main(argv: list[str] | None = None) -> int:
                 f"--review-range {args.review_range} --confirm {args.command}"
             ),
             "semantic_completeness": semantic_result,
+            "session_gap_reminders": _session_gap_reminders(root),
             **transaction,
             **metadata,
         }, ensure_ascii=False, indent=2, sort_keys=True))

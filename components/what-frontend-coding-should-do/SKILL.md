@@ -73,6 +73,7 @@ Input is the current task, explicit diff/review range, current repository revisi
 4. Scan all production route content sinks into `07_ui-content-truth-map.yaml`. The scanner selects the pinned React JSX/TSX or Vue 3 SFC AST adapter from the completed route closure; a mixed React/Vue render closure is rejected explicitly because one truth map records one extractor profile. Fixture/demo/research reachability, unknown semantic/source classification, false completion feedback, missing/mismatched parser dependencies, or an unresolved dynamic/component/slot boundary blocks P5/P7.
 5. Reconcile actual API usage into the backend handoff. Emit a same-task/same-review-range receipt even for `no_relevant_impact`.
 6. Compile `FRONTEND-ANATOMY.md` only from machine sources after the verified gate passes. The manual must be a Chinese, single-file, self-contained product operation and precise code dissection guide usable by a developer who did not join the project.
+7. Close every session with a recorded gap ledger (差距清单三件套, doc/pomaster-retrospective.md §二.6): (a) the task's `session-notes.md` stating which pages/components/registries this session actually finished, (b) refreshed `page-readiness-registry` readiness dimensions for touched pages, and (c) a current `outputs/frontend/30_generated/THREE-WAY-RECONCILIATION.yaml` from `reconcile_three_way.py --confirm`. Summary claims like "all pages are done" without machine evidence are forbidden; `pomaster.py maintain/closeout` emits non-blocking `session_gap_reminders` whenever the reconciliation is missing or older than the latest maintenance receipt.
 7. Emit the Anatomy lane receipt and run lifecycle `closeout`. P4 and P5 are required for P7. P6 integration/release remains independent and may stay blocked in contract-first-parallel work.
 
 Before returning the closeout receipt (step 7 above), maintain MUST run
@@ -300,7 +301,7 @@ Archive legacy sources under `outputs/frontend/90_archive/v2`. A planned-only le
 
 ## Close out through PoMaster
 
-Return a receipt with `changed`, `already_current`, `no_relevant_impact`, or `blocked`. `changed_outputs` lists only rewritten business delivery artifacts; generated lane/component receipt paths are reported separately as `metadata_outputs`. For PoMaster-orchestrated work, the sequence is:
+Return a receipt with `changed`, `already_current`, `no_relevant_impact`, or `blocked`. `changed_outputs` lists only rewritten business delivery artifacts; generated lane/component receipt paths are reported separately as `metadata_outputs`. Before closing, check `session_gap_reminders` in the `pomaster.py` output: it fires (non-blocking) when `THREE-WAY-RECONCILIATION.yaml` is missing or older than the latest maintenance receipt, and the remedy is the gap-ledger three-piece set listed in `maintain` step 7. For PoMaster-orchestrated work, the sequence is:
 
 ```text
 $pomaster maintain → trellis-update-spec → commit → trellis-finish-work
