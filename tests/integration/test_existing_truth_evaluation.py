@@ -1032,6 +1032,35 @@ class HookNoOpInteropTests(unittest.TestCase):
         source_out = self.project.run_hook(self.project.root / "src" / "app.ts")
         self.assertEqual("allow", self._decision(source_out))
 
+    def test_s5_noop_does_not_deny_bp_or_backend_outputs(self) -> None:
+        """P2-5: the frontend NO-OP verdict only covers frontend-owned output roots."""
+        self.project.write_report(effective=True, permit_type="NONE", verdict="SATISFIED")
+        for relative in (
+            "outputs/bp/10_working/03_business-semantic-model.yaml",
+            "outputs/backend/20_verified/08-current-state.yaml",
+            "outputs/handoffs/backend-to-frontend/response.yaml",
+            "outputs/audit/maintenance-current-state.yaml",
+        ):
+            with self.subTest(path=relative):
+                out = self.project.run_hook(self.project.root / relative)
+                self.assertEqual("allow", self._decision(out))
+        for relative in (
+            "outputs/frontend/10_planned/00_lifecycle.yaml",
+            "outputs/handoffs/frontend-to-backend/source/FEATURE.yaml",
+            "outputs/handoffs/frontend-to-bp/feedback.yaml",
+        ):
+            with self.subTest(path=relative):
+                out = self.project.run_hook(self.project.root / relative)
+                self.assertEqual("deny", self._decision(out))
+
+    def test_limited_permit_does_not_deny_backend_outputs(self) -> None:
+        self.project.write_report(
+            effective=True, permit_type="LIMITED", verdict="GAP",
+            allowed=["outputs/frontend/10_planned/frontend-gap-checklist.yaml"],
+        )
+        out = self.project.run_hook(self.project.root / "outputs/backend/10_planned/01-architecture-decision.md")
+        self.assertEqual("allow", self._decision(out))
+
     def test_s6_not_effective_report_does_not_activate_noop(self) -> None:
         self.project.write_report(effective=False, permit_type="NONE", verdict="SATISFIED")
         out = self.project.run_hook(self.project.planned / "00_lifecycle.yaml")
@@ -1098,6 +1127,25 @@ class HookNoOpInteropTests(unittest.TestCase):
         self.assertEqual("deny", self._decision(out))
         source_out = self.project.run_hook(self.project.root / "src" / "app.ts")
         self.assertEqual("allow", self._decision(source_out))
+
+
+
+class FrontendOwnedPrefixContractTests(unittest.TestCase):
+    def test_prefixes_match_output_ownership(self) -> None:
+        import yaml
+
+        installer = _load_installer()
+        namespace: dict = {}
+        exec(installer.WRITE_GATE_HOOK_INJECTION.split("def _pomaster_existing_truth_gate", 1)[0]
+             .split("# pomaster:write-gate-start", 1)[1], namespace)  # noqa: S102 - constant only
+        prefixes = set(namespace["_POMASTER_FRONTEND_OWNED_PREFIXES"])
+        manifest = yaml.safe_load((PACKAGE_ROOT / "manifests/components.lock.yaml").read_text(encoding="utf-8"))
+        frontend = next(item for item in manifest["components"] if item["component_id"] == "what-frontend-coding-should-do")
+        owned = {f"{root.rstrip('/')}/" for root in frontend["output_ownership"]["active_roots"] if root.startswith("outputs/")}
+        self.assertEqual(owned, prefixes)
+        ownership_doc = (PACKAGE_ROOT / "references/output-ownership.md").read_text(encoding="utf-8")
+        for prefix in prefixes:
+            self.assertIn(f"`{prefix}**`", ownership_doc)
 
 
 if __name__ == "__main__":

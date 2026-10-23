@@ -1907,15 +1907,27 @@ WRITE_GATE_HOOK_INJECTION = (
 
 
 # pomaster:write-gate-start
+# P2-5 (PM-GATE-04): the existing-truth verdict is a frontend verdict, so its
+# NO-OP / LIMITED denial covers only the frontend-owned output roots
+# (manifests/components.lock.yaml output_ownership of
+# what-frontend-coding-should-do).  BP and backend outputs are never denied here.
+_POMASTER_FRONTEND_OWNED_PREFIXES = (
+    "outputs/frontend/",
+    "outputs/handoffs/frontend-to-bp/",
+    "outputs/handoffs/frontend-to-backend/",
+)
+
+
 def _pomaster_existing_truth_gate(cwd, target, input_data):
     """PR-3 existing-truth NO-OP gate: return a deny reason or None (allow).
 
     Reads outputs/frontend/10_planned/existing-truth/<active-task>.yaml for
     the ACTIVE task. When the report is effective AND mutation_permit.type
-    is NONE with overall_verdict=SATISFIED, every write under the project
-    root's outputs/** is denied (NO-OP is a first-class success - scenario
-    S5 anti drive-by governance). When the permit is LIMITED, outputs/**
-    writes outside permit.scope.allowed are denied. A not-yet-effective
+    is NONE with overall_verdict=SATISFIED, every write under the
+    frontend-owned output roots (_POMASTER_FRONTEND_OWNED_PREFIXES) is denied
+    (NO-OP is a first-class success - scenario S5 anti drive-by governance).
+    When the permit is LIMITED, frontend-owned writes outside
+    permit.scope.allowed are denied. BP/backend outputs are never denied here. A not-yet-effective
     report (ai judgment still pending ack) never activates the denial
     (scenario S6 mirror protection). Missing report / parse failure / ANY
     unexpected condition -> None (allow) - the hook must never wedge
@@ -1940,6 +1952,9 @@ def _pomaster_existing_truth_gate(cwd, target, input_data):
         inside = resolved == outputs_root or outputs_root in resolved.parents
         if not inside:
             return None  # non-outputs path: the existing allowlist logic owns it
+        relative_target = resolved.relative_to(root).as_posix()
+        if not relative_target.startswith(_POMASTER_FRONTEND_OWNED_PREFIXES):
+            return None  # BP / backend / orchestrator outputs: not a frontend verdict
         scripts_dir = root / ".trellis" / "scripts"
         if str(scripts_dir) not in _sys2.path:
             _sys2.path.insert(0, str(scripts_dir))
@@ -1970,11 +1985,11 @@ def _pomaster_existing_truth_gate(cwd, target, input_data):
             return (
                 "Existing-Truth NO-OP 生效：本任务存量判定 SATISFIED 且 Mutation "
                 "Permit=NONE——NO-OP 是一等公民成功结果，本次无需任何治理文档改动，"
-                "outputs/ 写入被拒绝（防“顺手治理”，S5）。如判定已过时：先重新评估"
+                "前端自有 outputs（outputs/frontend/ 与前端 handoff）写入被拒绝（防“顺手治理”，S5）。如判定已过时：先重新评估"
                 "（evaluate_existing_truth.py）或走 ACR / Existing-truth NO-OP active: "
                 "the existing facts satisfy this task (overall_verdict=SATISFIED, "
                 "Mutation Permit=NONE) - NO-OP is a first-class success result; "
-                "outputs/** writes are denied (anti drive-by governance, S5). To "
+                "frontend-owned outputs/** writes are denied (anti drive-by governance, S5). To "
                 "change the verdict, re-evaluate via evaluate_existing_truth.py or "
                 "route an ACR."
             )
