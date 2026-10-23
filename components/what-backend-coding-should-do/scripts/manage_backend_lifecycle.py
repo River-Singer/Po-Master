@@ -32,7 +32,9 @@ from pomaster_transaction import (  # noqa: E402
     build_maintenance_event,
     canonical,
     classify_maintenance_admission,
+    detect_orphan_events,
     ensure_immutable_event,
+    orphan_events_error,
     plan_id,
     safe_read_source,
     sha256,
@@ -782,12 +784,24 @@ def _persisted_backend_event(root: Path) -> dict[str, Any] | None:
     """Load and verify the complete immutable chain ending at current-state."""
 
     state_path = root / BACKEND_STATE_PATH
-    if not state_path.is_file():
-        return None
-    state = _read_json(state_path)
+    state = _read_json(state_path) if state_path.is_file() else {}
     subject = state.get("subject_id")
     latest = state.get("latest_event_id")
     if latest is None:
+        orphaned = detect_orphan_events(root, BACKEND_EVENT_ROOT)
+        if orphaned:
+            # P2-1: a missing/null current-state with immutable history is not a
+            # legacy baseline; only an explicit takeover starts a new genesis.
+            raise orphan_events_error(
+                subject_id=BACKEND_SUBJECT_ID,
+                state_path=BACKEND_STATE_PATH,
+                event_root=BACKEND_EVENT_ROOT,
+                orphaned=orphaned,
+                takeover_command=(
+                    "python <pomaster>/scripts/pomaster.py --project-root . --task-id <task> "
+                    "--review-range <range> --actor <actor> --reason <reason> takeover"
+                ),
+            )
         return None
     if subject != BACKEND_SUBJECT_ID or not isinstance(latest, str):
         raise MaintenanceError(
@@ -1047,6 +1061,9 @@ def _maintenance_event(
             previous = None
         else:
             raise
+    orphaned_event_ids = (
+        detect_orphan_events(root, BACKEND_EVENT_ROOT) if previous is None and allow_takeover else []
+    )
     authority = _authority_sha256(root, scope=scope, provider_report=provider_report)
     facts, fact_records = _facts_bundle(root)
     artifact = _artifact_sha256(
@@ -1176,6 +1193,11 @@ def _maintenance_event(
         evidence=evidence,
         changed_outputs=domain_outputs,
         compatibility_view=compatibility_view,
+        extra_fields=(
+            {"orphaned_event_ids": orphaned_event_ids}
+            if event_kind == "takeover" and orphaned_event_ids
+            else None
+        ),
     )
     relative, payload, _created = ensure_immutable_event(
         root,

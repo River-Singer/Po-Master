@@ -1029,5 +1029,84 @@ class PoMasterCloseoutSequenceTests(unittest.TestCase):
         self.assertTrue(str(value["recovery_action"]).strip())
 
 
+    # --- P2-1 (PM-MNT-04): orphaned immutable history ------------------------
+
+    def _pomaster(self, command: str, task_id: str, review_range: str, *extra: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [
+                sys.executable, str(POMASTER_CLI), "--project-root", str(self.root),
+                "--task-id", task_id, "--review-range", review_range, *extra, command,
+            ],
+            cwd=self.root, text=True, encoding="utf-8", errors="replace",
+            capture_output=True, check=False,
+            env={**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"},
+        )
+
+    def _first_maintain(self) -> dict:
+        write(self.root / "outputs/frontend/10_planned/00_lifecycle.yaml", self.ready_lifecycle())
+        self.seed_verified_frontend()
+        first = self._pomaster("maintain", TASK, self.review_range, "--confirm")
+        self.assertEqual(0, first.returncode, first.stdout + first.stderr)
+        return json.loads(first.stdout)
+
+    def test_deleting_current_state_requires_takeover(self) -> None:
+        report = self._first_maintain()
+        event_id = report["admission"]["event_id"]
+        (self.root / "outputs/frontend/20_verified/08_current-state.yaml").unlink()
+
+        again = self._pomaster("maintain", "TASK-CLOSEOUT-ORDER-FOLLOWUP", "followup-review")
+        self.assertNotEqual(0, again.returncode, again.stdout)
+        error = json.loads(again.stdout)["error"]
+        self.assertEqual("MAINTAIN_TAKEOVER_REQUIRED", error["code"])
+        self.assertEqual("ORPHAN_EVENTS", error["reason_code"])
+        self.assertIn(event_id, error["details"]["orphaned_event_ids"])
+        self.assertTrue(any("takeover" in command for command in error["recovery_commands"]))
+
+    def test_takeover_records_orphaned_event_ids(self) -> None:
+        report = self._first_maintain()
+        event_id = report["admission"]["event_id"]
+        (self.root / "outputs/frontend/20_verified/08_current-state.yaml").unlink()
+
+        takeover = self._pomaster(
+            "takeover", "TASK-CLOSEOUT-ORDER-FOLLOWUP", "followup-review",
+            "--actor", "USER-OWNER", "--reason", "restore lost current-state", "--confirm",
+        )
+        self.assertEqual(0, takeover.returncode, takeover.stdout + takeover.stderr)
+        admission = json.loads(takeover.stdout)["admission"]
+        self.assertEqual("takeover", admission["event_type"])
+        event = json.loads((
+            self.root / f"outputs/frontend/20_verified/maintenance-events/{admission['event_id']}.yaml"
+        ).read_text(encoding="utf-8"))
+        self.assertIsNone(event["previous_event_id"])
+        self.assertIn(event_id, event["orphaned_event_ids"])
+        self.assertNotIn(admission["event_id"], event["orphaned_event_ids"])
+
+    def test_deleting_root_state_requires_takeover(self) -> None:
+        report = self._first_maintain()
+        root_state = self.root / "outputs/audit/maintenance-current-state.yaml"
+        root_event_id = json.loads(root_state.read_text(encoding="utf-8"))["latest_event_id"]
+        root_state.unlink()
+
+        again = self._pomaster("maintain", "TASK-CLOSEOUT-ORDER-FOLLOWUP", "followup-review")
+        self.assertNotEqual(0, again.returncode, again.stdout)
+        error = json.loads(again.stdout)["error"]
+        self.assertEqual("MAINTAIN_TAKEOVER_REQUIRED", error["code"])
+        self.assertEqual("ORPHAN_EVENTS", error["reason_code"])
+        self.assertIn(root_event_id, error["details"]["orphaned_event_ids"])
+        self.assertTrue(report["admission"]["event_id"])
+
+        takeover = self._pomaster(
+            "takeover", "TASK-CLOSEOUT-ORDER-FOLLOWUP", "followup-review",
+            "--actor", "USER-OWNER", "--reason", "restore lost root state", "--confirm",
+        )
+        self.assertEqual(0, takeover.returncode, takeover.stdout + takeover.stderr)
+        new_root = json.loads(root_state.read_text(encoding="utf-8"))
+        root_event = json.loads((
+            self.root / "outputs/audit/maintenance-events" / f"{new_root['latest_event_id']}.yaml"
+        ).read_text(encoding="utf-8"))
+        self.assertIsNone(root_event["previous_event_id"])
+        self.assertIn(root_event_id, root_event["orphaned_event_ids"])
+
+
 if __name__ == "__main__":
     unittest.main()

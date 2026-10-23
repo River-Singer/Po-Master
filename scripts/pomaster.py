@@ -112,8 +112,10 @@ from pomaster_transaction import (  # noqa: E402
     canonical,
     classify_maintenance_admission,
     commit,
+    detect_orphan_events,
     ensure_immutable_event,
     event_id,
+    orphan_events_error,
     recover,
     sha256,
     verify_event_chain,
@@ -967,11 +969,28 @@ def _load_frontend_event_tip(root: Path) -> tuple[str | None, dict[str, Any] | N
             retryable=False,
             recovery_action="restore the current-state projection or perform explicit takeover",
         )
+    if latest is None:
+        orphaned = detect_orphan_events(root, FRONTEND_EVENT_ROOT)
+        if orphaned:
+            raise orphan_events_error(
+                subject_id=FRONTEND_SUBJECT_ID,
+                state_path=STATE_PATH,
+                event_root=FRONTEND_EVENT_ROOT,
+                orphaned=orphaned,
+                takeover_command=_takeover_command(),
+            )
     return latest, verify_event_chain(
         root,
         event_root=FRONTEND_EVENT_ROOT,
         latest_event_id=latest,
         event_receipt_root=FRONTEND_EVENT_ROOT,
+    )
+
+
+def _takeover_command() -> str:
+    return (
+        "python <pomaster>/scripts/pomaster.py --project-root . --task-id <task> "
+        "--review-range <range> --actor <actor> --reason <reason> takeover"
     )
 
 
@@ -1420,6 +1439,7 @@ def _root_event_envelope(
     components: list[dict[str, str]],
     decision: dict[str, Any] | None = None,
     challenge: dict[str, Any] | None = None,
+    orphaned_event_ids: list[str] | None = None,
 ) -> dict[str, Any]:
     components = sorted(components, key=lambda item: item["component_id"])
     body: dict[str, Any] = {
@@ -1442,6 +1462,10 @@ def _root_event_envelope(
             "components": components,
         })),
     }
+    if orphaned_event_ids:
+        # P2-1: a takeover genesis records the history it orphaned (absent on
+        # every other event, so legacy shapes stay byte-identical).
+        body["orphaned_event_ids"] = list(orphaned_event_ids)
     if decision is not None:
         # PR-5 plan-phase decision lane (PRD ch.10 / F14): a derived decision
         # section rides the immutable root event; the projection under
@@ -1539,6 +1563,9 @@ def _plan_frontend_maintenance_event(
         # isolate.
         latest_event_id = None
         previous_event = None
+    orphaned_event_ids = (
+        detect_orphan_events(root, FRONTEND_EVENT_ROOT) if previous_event is None and allow_takeover else []
+    )
     same_intent = bool(
         previous_event
         and previous_event.get("task_id") == args.task_id
@@ -1584,6 +1611,11 @@ def _plan_frontend_maintenance_event(
             evidence=evidence,
             changed_outputs=domain_changed_outputs,
             compatibility_view=receipt_relative,
+            extra_fields=(
+                {"orphaned_event_ids": orphaned_event_ids}
+                if event_type == "takeover" and orphaned_event_ids
+                else None
+            ),
         )
         event_path, event_payload, event_created = ensure_immutable_event(
             root, event_root=FRONTEND_EVENT_ROOT, event=event
@@ -1843,6 +1875,17 @@ def _plan_root_maintenance_event(
     previous_root_event_id = (
         root_state.get("latest_event_id") if isinstance(root_state, dict) else None
     )
+    root_orphans: list[str] = []
+    if previous_root_event_id is None:
+        root_orphans = detect_orphan_events(root, ROOT_EVENT_ROOT)
+        if root_orphans and args.command != "takeover":
+            raise orphan_events_error(
+                subject_id="pomaster-delivery-current-state",
+                state_path=ROOT_MAINTENANCE_STATE,
+                event_root=ROOT_EVENT_ROOT,
+                orphaned=root_orphans,
+                takeover_command=_takeover_command(),
+            )
     # F15 chain counters (PR-9): appended onto the maintenance state so the
     # checkpoint verifier can cross-check a checkpoint's cumulative count and
     # its claimed genesis against a transaction-protected projection.
@@ -1969,6 +2012,7 @@ def _plan_root_maintenance_event(
             ),
             components=component_refs,
             decision=event_decision,
+            orphaned_event_ids=root_orphans or None,
         )
         root_event_path, root_event_payload, root_event_created = ensure_immutable_event(
             root, event_root=ROOT_EVENT_ROOT, event=root_event
@@ -2068,6 +2112,16 @@ def _plan_arch_challenge(
     previous_root_event_id = (
         state.get("latest_event_id") if isinstance(state, dict) else None
     )
+    if previous_root_event_id is None:
+        challenge_orphans = detect_orphan_events(root, ROOT_EVENT_ROOT)
+        if challenge_orphans:
+            raise orphan_events_error(
+                subject_id="pomaster-delivery-current-state",
+                state_path=ROOT_MAINTENANCE_STATE,
+                event_root=ROOT_EVENT_ROOT,
+                orphaned=challenge_orphans,
+                takeover_command=_takeover_command(),
+            )
     read_set: dict[str, str | None] = {
         ROOT_MAINTENANCE_STATE: digest_bytes(_state_payload) if _state_payload else None,
     }

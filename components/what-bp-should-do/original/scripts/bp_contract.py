@@ -22,8 +22,10 @@ if str(POMASTER_SCRIPTS) not in sys.path:
 from pomaster_transaction import (  # noqa: E402
     MaintenanceError,
     build_maintenance_event,
+    detect_orphan_events,
     ensure_immutable_event,
     event_id as maintenance_event_id,
+    orphan_events_error,
     verify_event_chain,
 )
 from legal_advance import semantic_fingerprint, verify_approval_binding  # noqa: E402
@@ -1131,6 +1133,21 @@ def _source_read_set(root: Path) -> dict[str, str]:
     return result
 
 
+def _orphan_bp_error(orphaned: list[str]) -> MaintenanceError:
+    """P2-1: history without a compatibility tip is orphaned, never a legacy baseline."""
+    return orphan_events_error(
+            subject_id=SUBJECT_ID,
+            state_path=RECEIPT_OUTPUT,
+            event_root=EVENT_ROOT,
+            orphaned=orphaned,
+            takeover_command=(
+                "python components/what-bp-should-do/original/scripts/emit_bp_maintenance_receipt.py "
+                "--project-root . --task-id <task> --review-range <range> --reviewed-at <iso> "
+                "--decision already_current --actor <actor> --reason <reason> --takeover --confirm"
+            ),
+        )
+
+
 def _load_previous_event(root: Path) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
     receipt_path, _ = project_path(root, RECEIPT_OUTPUT, ("outputs/bp",))
     if not receipt_path.is_file():
@@ -1306,6 +1323,10 @@ def plan_bp_maintenance(
         document, publish_files[blueprint_path], publish_files[guide_path]
     )
     previous_event, _ = _load_previous_event(root)
+    # P2-1: events without a compatibility tip.  A takeover records them; any
+    # other plan refuses them after its own event path was checked, so an
+    # occupied event path still answers with the more specific collision.
+    orphaned_event_ids = detect_orphan_events(root, EVENT_ROOT) if previous_event is None else []
     before_bindings, trusted_current, raw_current = _current_artifact_state(
         root, allow_takeover=allow_takeover
     )
@@ -1359,7 +1380,9 @@ def plan_bp_maintenance(
         event_path = f"{EVENT_ROOT}/{event['event_id']}.yaml"
         event_payload = canonical_bytes(event)
     else:
-        if raw_current["blueprint"] is None and raw_current["guide"] is None:
+        if orphaned_event_ids and allow_takeover:
+            event_type = "takeover"
+        elif raw_current["blueprint"] is None and raw_current["guide"] is None:
             event_type = "initial-publish"
         elif trusted_current and before_bindings.get("authority_sha256") != candidate_bindings["authority_sha256"]:
             if not allow_rebind:
@@ -1437,12 +1460,17 @@ def plan_bp_maintenance(
             "validations": sorted(set(validations)),
             "blockers": sorted(set(blockers)),
         })
+        if event_type == "takeover" and orphaned_event_ids:
+            event["orphaned_event_ids"] = orphaned_event_ids
         unsigned = dict(event)
         unsigned.pop("event_id", None)
         event["event_id"] = maintenance_event_id(unsigned)
         event_path, event_payload, _ = ensure_immutable_event(
             root, event_root=EVENT_ROOT, event=event
         )
+        unexplained = [value for value in orphaned_event_ids if value != event["event_id"]]
+        if unexplained and not allow_takeover:
+            raise _orphan_bp_error(unexplained)
 
     current = dict(event["after"])
     receipt = build_maintenance_receipt(

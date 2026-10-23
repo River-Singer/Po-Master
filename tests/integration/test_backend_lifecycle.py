@@ -607,6 +607,37 @@ class BackendLifecycleRegressionTests(unittest.TestCase):
         self.assertEqual("MAINTAIN_EVENT_COLLISION", caught.exception.code)
         self.assertFalse(caught.exception.retryable)
 
+    def test_deleted_state_with_events_requires_takeover(self) -> None:
+        """P2-1: a lost current-state with immutable history is orphaned, not legacy."""
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        self.write_backend_project(project)
+        payloads, metadata = lifecycle.plan_backend_command(
+            project, "maintain", "task-a", "base..a", governance_runner=current_provider_report,
+        )
+        self.commit_plan(project, "task-a", "base..a", payloads, metadata)
+        first_event_id = metadata["event"]["event_id"]
+        (project / lifecycle.BACKEND_STATE_PATH).unlink()
+
+        with self.assertRaises(lifecycle.MaintenanceError) as caught:
+            lifecycle.plan_backend_command(
+                project, "maintain", "task-a", "base..a", governance_runner=current_provider_report,
+            )
+        self.assertEqual("MAINTAIN_TAKEOVER_REQUIRED", caught.exception.code)
+        self.assertEqual("ORPHAN_EVENTS", caught.exception.reason_code)
+        self.assertIn(first_event_id, caught.exception.details["orphaned_event_ids"])
+
+        takeover_payloads, takeover_metadata = lifecycle.plan_backend_command(
+            project, "takeover", "task-a", "base..a",
+            actor="backend-owner", reason="restore lost backend current-state",
+            governance_runner=current_provider_report,
+        )
+        event = takeover_metadata["event"]
+        self.assertTrue(event["event_type"].endswith(":takeover"))
+        self.assertIsNone(event["previous_event_id"])
+        self.assertIn(first_event_id, event["orphaned_event_ids"])
+        self.commit_plan(project, "task-a", "base..a", takeover_payloads, takeover_metadata)
+
     def test_authority_change_requires_explicit_rebind(self) -> None:
         temporary, project = self.make_project()
         self.addCleanup(temporary.cleanup)

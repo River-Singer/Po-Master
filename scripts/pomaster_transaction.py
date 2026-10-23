@@ -6,11 +6,12 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 from datetime import datetime
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, Iterable
 
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
@@ -105,6 +106,60 @@ class MaintenanceError(TransactionError):
         return payload
 
 
+EVENT_FILE_RE = re.compile(r"^(ME-[A-Z0-9]{32})\.yaml$")
+
+
+def detect_orphan_events(
+    root: Path,
+    event_root: str,
+    *,
+    chain_event_ids: Iterable[str] = (),
+) -> list[str]:
+    """Return immutable event IDs in ``event_root`` that no trusted chain reaches.
+
+    Only ``ME-<32 hex>.yaml`` event bodies count; typed ``.receipt.yaml`` files
+    and anything else are ignored.  A current-state projection that is missing
+    or points at ``null`` while such events exist is not a legacy baseline: the
+    history is orphaned and only an explicit takeover may start a new genesis.
+    """
+
+    directory = root.joinpath(*Path(event_root).parts)
+    if not directory.is_dir():
+        return []
+    reachable = set(chain_event_ids)
+    found = []
+    for entry in directory.iterdir():
+        match = EVENT_FILE_RE.match(entry.name)
+        if match and entry.is_file() and match.group(1) not in reachable:
+            found.append(match.group(1))
+    return sorted(found)
+
+
+def orphan_events_error(
+    *,
+    subject_id: str,
+    state_path: str,
+    event_root: str,
+    orphaned: list[str],
+    takeover_command: str,
+) -> MaintenanceError:
+    """The stable answer when a current-state projection lost its history."""
+
+    return MaintenanceError(
+        "MAINTAIN_TAKEOVER_REQUIRED",
+        "current-state has no tip but immutable maintenance events exist",
+        hash_type=None,
+        conflict_object=state_path,
+        expected="current-state latest_event_id pointing into the existing chain",
+        actual=f"{len(orphaned)} orphaned event(s) under {event_root}",
+        retryable=False,
+        recovery_action="restore the current-state projection, or run an explicit takeover",
+        reason_code="ORPHAN_EVENTS",
+        details={"subject_id": subject_id, "orphaned_event_ids": orphaned[:50]},
+        recovery_commands=[f"git checkout -- {state_path}", takeover_command],
+    )
+
+
 def event_id(payload: dict[str, Any]) -> str:
     """Return an intent-stable maintenance event identifier.
 
@@ -132,6 +187,7 @@ def build_maintenance_event(
     evidence: list[dict[str, str]],
     changed_outputs: list[str],
     compatibility_view: str,
+    extra_fields: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     if not actor.strip() or not reason.strip():
         raise MaintenanceError(
@@ -190,6 +246,10 @@ def build_maintenance_event(
         "changed_outputs": sorted(set(changed_outputs)),
         "compatibility_view": compatibility_view,
     }
+    for key, value in (extra_fields or {}).items():
+        if key in body or key == "event_id":
+            raise ValueError(f"extra event field {key!r} would shadow a core field")
+        body[key] = value
     body["event_id"] = event_id(body)
     return body
 

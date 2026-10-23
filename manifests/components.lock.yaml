@@ -2095,10 +2095,10 @@
             "runtime_dependency": true,
             "authority": "package-internal-fork"
           },
-          "source_revision": "sha256-tree:364385bb69054bb2e372253b680830aa88c18bb4f922b3bdce93aea4f17fe18c",
+          "source_revision": "sha256-tree:6a094ca29dd45d9f51b9201c175df168f9f889c2e9bf1fd076673b6363cda8b1",
           "file_count": 31,
-          "byte_count": 214578,
-          "tree_sha256": "364385bb69054bb2e372253b680830aa88c18bb4f922b3bdce93aea4f17fe18c",
+          "byte_count": 216031,
+          "tree_sha256": "6a094ca29dd45d9f51b9201c175df168f9f889c2e9bf1fd076673b6363cda8b1",
           "files": [
             {
               "path": "BACKLOG.md",
@@ -2222,8 +2222,8 @@
             },
             {
               "path": "scripts/bp_contract.py",
-              "sha256": "32c5db9ae7d6867ceaff16175901683982c740f03f94fb6a1ab1c3f1289b2541",
-              "size": 82776
+              "sha256": "f6433f3e45367491af69c92e95cb557f843c429596f1e182785e86fced05d599",
+              "size": 84229
             },
             {
               "path": "scripts/compile_bp_blueprint.py",

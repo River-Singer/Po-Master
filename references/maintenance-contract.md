@@ -63,6 +63,12 @@ write the formal class. Authority or scope changes require an explicit,
 dry-run-first `rebind`; missing or untrusted legacy lineage requires explicit
 `takeover`. A takeover starts a new trusted genesis (`previous_event_id: null`)
 and never links the replacement chain back to an unverified claimed tip.
+`legacy-baseline-observed` applies only when the component's event directory is
+empty: a current-state projection (or the singleton BP receipt) that is missing
+or points at `null` while immutable `ME-*.yaml` events exist is
+`MAINTAIN_TAKEOVER_REQUIRED` with `reason_code: ORPHAN_EVENTS`, and the takeover
+event records the history it orphaned in `orphaned_event_ids`. This holds for
+the Frontend, Backend, BP, and root aggregate chains alike.
 Evidence drift, edited generated artifacts, immutable event
 collisions, and plan/confirm CAS drift remain fail closed.
 

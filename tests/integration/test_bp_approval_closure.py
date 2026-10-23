@@ -172,6 +172,46 @@ class BpApprovalClosureTests(unittest.TestCase):
                                                "changed_outputs": [BLUEPRINT_OUTPUT]})
         self.assertEqual("BP_APPROVAL_RECEIPT_REQUIRED", stale.exception.reason_code)
 
+    def test_deleted_singleton_receipt_with_events_requires_takeover(self) -> None:
+        """P2-1: deleting the singleton compatibility receipt orphans the BP event chain."""
+        from bp_contract import EVENT_ROOT, RECEIPT_OUTPUT, publish_plan  # noqa: F401
+        from pomaster_transaction import detect_orphan_events
+
+        self.publish()
+        self.approve("--from-working-sources", "--retroactive", "--reason", "baseline approved after the fact")
+        emit = BP_SCRIPTS / "emit_bp_maintenance_receipt.py"
+        args = (
+            "--project-root", str(self.root), "--task-id", "TASK-BP-APPROVAL", "--review-range", "review-approval",
+            "--reviewed-at", "2026-07-15T15:00:00+08:00", "--actor", "BP-OWNER-ORDER",
+            "--decision", "already_current", "--reviewed-path", "outputs/bp/10_working/03_business-semantic-model.yaml",
+            "--affected-id", "ACTOR-OPS", "--validation", "bp-machine-contract-valid",
+            "--evidence", "EVIDENCE-ORDER-1", "--reason", "approval closure test",
+        )
+        self.cli(emit, *args, "--confirm")
+        events = detect_orphan_events(self.root, EVENT_ROOT)
+        self.assertEqual(1, len(events))
+        (self.root / RECEIPT_OUTPUT).unlink()
+
+        # The exact same intent re-derives the very same immutable event, so it
+        # only restores the compatibility view; any other intent is orphaned.
+        replay = plan_bp_maintenance(self.root, **MAINTENANCE_KWARGS)
+        self.assertEqual(events, [replay["event"]["event_id"]])
+        followup = {**MAINTENANCE_KWARGS, "task_id": "TASK-BP-FOLLOWUP", "review_range": "review-followup"}
+        with self.assertRaises(MaintenanceError) as caught:
+            plan_bp_maintenance(self.root, **followup)
+        self.assertEqual("MAINTAIN_TAKEOVER_REQUIRED", caught.exception.code)
+        self.assertEqual("ORPHAN_EVENTS", caught.exception.reason_code)
+        self.assertEqual(events, caught.exception.details["orphaned_event_ids"])
+        self.assertIn("--takeover", caught.exception.recovery_commands[-1])
+
+        plan = plan_bp_maintenance(
+            self.root, **{**followup, "reason": "restore lost compatibility receipt"},
+            allow_takeover=True,
+        )
+        self.assertEqual("takeover", plan["event"]["event_type"])
+        self.assertIsNone(plan["event"]["previous_event_id"])
+        self.assertEqual(events, plan["event"]["orphaned_event_ids"])
+
     def test_receipt_scope_must_cover_blueprint_scope(self) -> None:
         self.publish()
         _files, document = build_publish_outputs(self.root)
