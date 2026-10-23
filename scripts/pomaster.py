@@ -260,7 +260,7 @@ FRONTEND_FACT_FIELDS: dict[str, tuple[str, ...]] = {
     ),
     "06_drift-register.yaml": (
         "schema_version", "document_type", "blueprint_sha256",
-        "repository_tree_digest", "items",
+        "repository_tree_digest", "items", "retirements",
     ),
     "07_ui-content-truth-map.yaml": (
         "schema_version", "document_type", "blueprint_sha256",
@@ -702,6 +702,10 @@ def _validate_frontend_fact_documents(
             stack.extend(value)
             continue
         if not isinstance(value, dict):
+            continue
+        if value.get("evidence_state") == "missing":
+            # P2-3: a missing record is history, never a live file binding
+            # (older sidecars may still carry its stale file_sha256).
             continue
         stack.extend(value.values())
         relative = value.get("file_path")
@@ -1222,6 +1226,7 @@ def _reusable_frontend_evidence(
         old_projection = {
             identity: (item.get("file_path"), item.get("file_sha256"))
             for identity, item in old_index.items()
+            if item.get("evidence_state") != "missing"
         }
         new_projection = {
             identity: (item.get("file_path"), item.get("file_sha256"))
@@ -1538,6 +1543,23 @@ def _root_event_envelope(
     return body
 
 
+def _frontend_new_retirements(root: Path, overlay: dict[str, bytes]) -> list[dict[str, Any]]:
+    """Retirement ledger entries this event adds to 06_drift-register (contract §3.5)."""
+    relative = "outputs/frontend/20_verified/06_drift-register.yaml"
+    planned, _planned_payload = _read_overlay_json(root, relative, overlay)
+    persisted, _persisted_payload = _load_optional(root, relative)
+    known = {
+        str(item.get("id"))
+        for item in (persisted or {}).get("retirements", [])
+        if isinstance(item, dict)
+    }
+    return [
+        deepcopy(item)
+        for item in (planned or {}).get("retirements", [])
+        if isinstance(item, dict) and str(item.get("id")) not in known
+    ]
+
+
 def _frontend_versioned_anchor(
     root: Path,
     previous_event: dict[str, Any] | None,
@@ -1602,6 +1624,23 @@ def _plan_frontend_maintenance_event(
         allow_takeover=allow_takeover,
         require_complete=args.command != "closeout",
     )
+    new_retirements = _frontend_new_retirements(root, payloads)
+    foreign = sorted(
+        str(item.get("id")) for item in new_retirements if item.get("actor") != args.actor
+    )
+    if foreign:
+        raise MaintenanceError(
+            "MAINTAIN_EVIDENCE_DRIFT",
+            "retirement entries must be attributed to the maintenance actor",
+            hash_type=None,
+            conflict_object="outputs/frontend/20_verified/06_drift-register.yaml",
+            expected=str(args.actor),
+            actual=", ".join(foreign),
+            retryable=False,
+            recovery_action="rerun maintenance with --actor matching the retirement entries",
+            reason_code="RETIREMENT_INVALID",
+            details={"retirement_ids": foreign[:50]},
+        )
     snapshot, _snapshot_payload = _read_overlay_json(
         root, "outputs/frontend/20_verified/00_verification-snapshot.yaml", payloads
     )
@@ -1712,6 +1751,8 @@ def _plan_frontend_maintenance_event(
             extra_fields["transition"] = transition
         if event_type == "takeover" and orphaned_event_ids:
             extra_fields["orphaned_event_ids"] = orphaned_event_ids
+        if new_retirements:
+            extra_fields["retirements"] = new_retirements
         event = build_maintenance_event(
             component_id="what-frontend-coding-should-do",
             subject_id=FRONTEND_SUBJECT_ID,

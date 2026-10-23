@@ -60,9 +60,22 @@ BP baseline 或已接受的正式 delta 继续拥有产品事实。当前 Trelli
     "api_ids": ["API-*"],
     "test_ids": ["TEST-*"],
     "runtime_ids": ["RUNTIME-*"]
+  }],
+  "drift_items": [{"id": "DRIFT-*", "state": "open|accepted|resolved|stale", "blocking": true, "summary": "..."}],
+  "retirements": [{
+    "id": "CODE-*",
+    "kind": "missing_retired",
+    "reason": "明确的删除/替代原因（不得为 TODO 占位）",
+    "actor": "FRONTEND-OWNER",
+    "replacement_id": null,
+    "last_anchor": {"category": "code", "file_path": "src/a.ts", "symbol": "useOrders", "last_verified_file_sha256": "<sha256|null>"}
   }]
 }
 ```
+
+`drift_items` 是本轮显式裁定的漂移；既有的 open + blocking drift 不能靠省略来清除。`retirements` 可选，只能退役当前 `evidence_state: missing` 的记录（种类 `missing_retired`，`last_anchor.category` 必须与记录所在类别一致，同一记录不能同时被验证）。退役后该记录离开 01–04 的活动集合、05 图中的节点与相关边被删除、对应 `DRIFT-<id>-missing` 置为 `resolved` 并写 `resolution_ref: retirement:<id>`，条目连同 `retired_at` 追加进 `06_drift-register.yaml.retirements[]`；之后的扫描原样带入这本台账，不再携带被退役的记录。
+
+扫描侧：missing 记录不再是活文件绑定——去掉 `file_sha256` 与 `line_snapshot`；曾被验证的记录改写为 `last_verified_file_sha256` 并标 `was_verified: true`，其 missing drift 在每一轮扫描中都保持 `blocking`，直到被显式退役或重新出现。
 
 四类 category 均须非空。测试和运行时 evidence 必须为 `passed`；所有带文件坐标的 evidence 必须与当前项目相对路径及 SHA-256 匹配。模块映射必须引用已发现并已提升的记录，形成 BP/business → task/page/state → route/code/API → test/runtime 的闭环。
 

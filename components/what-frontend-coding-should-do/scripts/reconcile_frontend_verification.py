@@ -13,8 +13,14 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from output_path_policy import OutputPathError
-from scan_frontend_implementation import (
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+_POMASTER_SCRIPTS = Path(__file__).resolve().parents[3] / "scripts"
+if str(_POMASTER_SCRIPTS) not in sys.path:
+    sys.path.append(str(_POMASTER_SCRIPTS))
+
+from legal_advance import validate_retirements  # noqa: E402  root scripts (O6)
+from output_path_policy import OutputPathError  # noqa: E402
+from scan_frontend_implementation import (  # noqa: E402
     SIDECAR_NAMES,
     VERIFIED_ROOT,
     ScanError,
@@ -281,6 +287,41 @@ def _module_results(
     return results
 
 
+def _missing_records(sidecars: dict[str, dict[str, Any]]) -> dict[str, tuple[str, dict[str, Any]]]:
+    """Current records whose evidence_state is ``missing``, with their category."""
+    result: dict[str, tuple[str, dict[str, Any]]] = {}
+    for category, index in _source_indices(sidecars).items():
+        for identity, item in index.items():
+            if item.get("evidence_state") == "missing":
+                result[identity] = (category, item)
+    return result
+
+
+def _validated_retirements(
+    sidecars: dict[str, dict[str, Any]], evidence: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """Validate ``evidence.retirements`` against the legal-advance retirement ledger."""
+    entries = evidence.get("retirements")
+    if entries is None:
+        return []
+    missing = _missing_records(sidecars)
+    errors = validate_retirements(
+        entries, lane="frontend", actor=None,
+        candidates={identity: record for identity, (_category, record) in missing.items()},
+    )
+    if not errors:
+        for index, entry in enumerate(entries):
+            if entry.get("kind") != "missing_retired":
+                errors.append(f"retirements[{index}].kind must be missing_retired in reconcile")
+                continue
+            category = missing[entry["id"]][0]
+            if entry["last_anchor"].get("category") != category:
+                errors.append(f"retirements[{index}].last_anchor.category must be {category}")
+    if errors:
+        raise ReconcileError("retirements 无效 / invalid retirements: " + "; ".join(errors))
+    return [deepcopy(entry) for entry in entries]
+
+
 def reconcile(
     root: Path,
     evidence: dict[str, Any],
@@ -292,7 +333,12 @@ def reconcile(
     sidecars = sidecars or load_sidecars(root)
     snapshot = sidecars["00_verification-snapshot.yaml"]
     _validate_metadata(snapshot, evidence, sidecars)
+    retirements = _validated_retirements(sidecars, evidence)
+    retired_ids = {entry["id"] for entry in retirements}
     promoted, verified_ids = _promote_collections(root, sidecars, evidence)
+    overlap = sorted(retired_ids & {identity for values in verified_ids.values() for identity in values})
+    if overlap:
+        raise ReconcileError("同一记录不能既被验证又被退役：" + ", ".join(overlap))
     modules = _normalize_modules(evidence, verified_ids)
     baseline = load_object(root / "outputs/frontend/00_input/blueprint-baseline.yaml")
     baseline_ids = _collect_declared_ids(baseline.get("semantic_model")) | {
@@ -305,19 +351,27 @@ def reconcile(
         if unknown:
             raise ReconcileError(f"{module['id']} 引用了 BP 未声明的 business ID：{', '.join(unknown)}")
 
+    def _active(values: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        # Retired records leave the active collections (contract §3.5).
+        return [item for item in values if item.get("id") not in retired_ids]
+
     code = deepcopy(sidecars["01_code-anatomy.yaml"])
-    code["coordinates"] = _replace_records(code.get("coordinates", []), promoted["code"])
-    code["routes"] = _replace_records(code.get("routes", []), promoted["code"])
+    code["coordinates"] = _active(_replace_records(code.get("coordinates", []), promoted["code"]))
+    code["routes"] = _active(_replace_records(code.get("routes", []), promoted["code"]))
     code["modules"] = modules
     runtime = deepcopy(sidecars["02_runtime-build-map.yaml"])
-    runtime["entries"] = _replace_records(runtime.get("entries", []), promoted["runtime"])
+    runtime["entries"] = _active(_replace_records(runtime.get("entries", []), promoted["runtime"]))
     api = deepcopy(sidecars["03_api-integration-map.yaml"])
-    api["operations"] = _replace_records(api.get("operations", []), promoted["api"])
+    api["operations"] = _active(_replace_records(api.get("operations", []), promoted["api"]))
     tests = deepcopy(sidecars["04_test-acceptance-map.yaml"])
-    tests["acceptances"] = _replace_records(tests.get("acceptances", []), promoted["test"])
+    tests["acceptances"] = _active(_replace_records(tests.get("acceptances", []), promoted["test"]))
 
     graph = deepcopy(sidecars["05_traceability-impact-graph.yaml"])
-    nodes = {item["id"]: deepcopy(item) for item in graph.get("nodes", []) if isinstance(item, dict) and item.get("id")}
+    nodes = {
+        item["id"]: deepcopy(item)
+        for item in graph.get("nodes", [])
+        if isinstance(item, dict) and item.get("id") and item["id"] not in retired_ids
+    }
     record_by_id = {
         item["id"]: item
         for values in promoted.values()
@@ -335,6 +389,7 @@ def reconcile(
         item["id"]: deepcopy(item)
         for item in graph.get("edges", [])
         if isinstance(item, dict) and item.get("id")
+        and item.get("source_id") not in retired_ids and item.get("target_id") not in retired_ids
     }
     for module in modules:
         for identity in module["business_ids"]:
@@ -379,6 +434,13 @@ def reconcile(
         for item in drift.get("items", [])
         if isinstance(item, dict) and isinstance(item.get("id"), str) and item["id"]
     }
+    for entry in retirements:
+        drift_id = stable_id("DRIFT", entry["id"], "missing")
+        if drift_id in existing_drift:
+            existing_drift[drift_id].update({
+                "state": "resolved",
+                "resolution_ref": f"retirement:{entry['id']}",
+            })
     omitted_blocking = sorted(
         identity
         for identity, item in existing_drift.items()
@@ -393,6 +455,15 @@ def reconcile(
         )
     existing_drift.update(normalized_drift)
     drift["items"] = sorted(existing_drift.values(), key=lambda item: str(item["id"]))
+    if retirements:
+        ledger = {
+            str(item.get("id")): item
+            for item in drift.get("retirements", [])
+            if isinstance(item, dict)
+        }
+        for entry in retirements:
+            ledger[entry["id"]] = {**entry, "retired_at": evidence["verified_at"]}
+        drift["retirements"] = sorted(ledger.values(), key=lambda item: str(item.get("id")))
 
     for document in (code, runtime, api, tests, graph, drift):
         document["repository_revision"] = evidence["repository_revision"]

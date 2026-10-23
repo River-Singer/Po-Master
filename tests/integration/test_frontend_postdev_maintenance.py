@@ -712,6 +712,125 @@ class FrontendPostdevMaintenanceTest(unittest.TestCase):
         self.run_cli(ANATOMY, "--apply", ok=False)
         self.assertEqual(previous_manual, target.read_bytes())
 
+    # --- P2-3 (PM-MNT-01): explicit retirement of missing records -----------
+
+    def _verify_with_use_orders(self) -> dict:
+        """Scan + reconcile with the useOrders coordinate verified, then delete it."""
+        self.scan()
+        evidence = self.evidence()
+        code = load_json(self.root / VERIFIED / "01_code-anatomy.yaml")
+        hook = next(item for item in code["coordinates"] if item["symbol"] == "useOrders")
+        evidence["categories"]["code"].append({
+            "id": hook["id"], "file_path": hook["file_path"], "file_sha256": hook["file_sha256"],
+            "evidence_refs": ["review:useOrders"],
+        })
+        self.reconcile(evidence)
+        (self.root / "src/App.tsx").write_text(
+            "export interface Order { id: string; status: string }\n"
+            "export function App() { fetch('/api/orders'); return <main><h1>订单列表</h1></main> }\n"
+            "export const routes = [{ path: '/orders' }]\n",
+            encoding="utf-8", newline="\n",
+        )
+        return hook
+
+    def _maintenance_scan(self, revision: str) -> None:
+        self.run_cli(
+            SCAN, "--task-id", "TASK-POSTDEV-2", "--review-range", "head..next",
+            "--repository-revision", revision, "--trigger", "maintenance", "--confirm",
+        )
+
+    def _missing_drift(self, identity: str) -> dict:
+        drift = load_json(self.root / VERIFIED / "06_drift-register.yaml")["items"]
+        return next(item for item in drift if item["id"] == implementation_scanner.stable_id("DRIFT", identity, "missing"))
+
+    def _retirement(self, hook: dict, **overrides) -> dict:
+        entry = {
+            "id": hook["id"], "kind": "missing_retired",
+            "reason": "useOrders 已内联进 App，删除是有意为之", "actor": "FRONTEND-OWNER",
+            "last_anchor": {
+                "category": "code", "file_path": hook["file_path"], "symbol": hook["symbol"],
+                "last_verified_file_sha256": hook["file_sha256"],
+            },
+        }
+        entry.update(overrides)
+        return entry
+
+    def _evidence_for_current_scan(self, *retirements: dict) -> dict:
+        evidence = self.evidence()
+        evidence.update({"task_id": "TASK-POSTDEV-2", "review_range": "head..next", "repository_revision": "revision-3"})
+        evidence["drift_items"] = []
+        if retirements:
+            evidence["retirements"] = list(retirements)
+        return evidence
+
+    def test_scan_keeps_missing_blocking_until_retired(self) -> None:
+        hook = self._verify_with_use_orders()
+        self._maintenance_scan("revision-2")
+        self.assertTrue(self._missing_drift(hook["id"])["blocking"])
+        self._maintenance_scan("revision-3")
+        self.assertTrue(self._missing_drift(hook["id"])["blocking"])
+
+    def test_missing_record_not_live_file_binding(self) -> None:
+        hook = self._verify_with_use_orders()
+        self._maintenance_scan("revision-2")
+        self._maintenance_scan("revision-3")
+        code = load_json(self.root / VERIFIED / "01_code-anatomy.yaml")
+        missing = next(item for item in code["coordinates"] if item["id"] == hook["id"])
+        self.assertEqual("missing", missing["evidence_state"])
+        self.assertNotIn("file_sha256", missing)
+        self.assertNotIn("line_snapshot", missing)
+        self.assertTrue(missing["was_verified"])
+        self.assertEqual(hook["file_sha256"], missing["last_verified_file_sha256"])
+
+    def test_reconcile_retires_missing_with_reason_and_drops_record(self) -> None:
+        hook = self._verify_with_use_orders()
+        self._maintenance_scan("revision-3")
+        path = self.root / "retire-evidence.json"
+        write_json(path, self._evidence_for_current_scan(self._retirement(hook)))
+        self.run_cli(RECONCILE, "--evidence", str(path), "--confirm")
+
+        code = load_json(self.root / VERIFIED / "01_code-anatomy.yaml")
+        self.assertNotIn(hook["id"], {item["id"] for item in code["coordinates"]})
+        graph = load_json(self.root / VERIFIED / "05_traceability-impact-graph.yaml")
+        self.assertNotIn(hook["id"], {item["id"] for item in graph["nodes"]})
+        self.assertFalse(any(hook["id"] in (edge["source_id"], edge["target_id"]) for edge in graph["edges"]))
+        drift = self._missing_drift(hook["id"])
+        self.assertEqual("resolved", drift["state"])
+        self.assertEqual(f"retirement:{hook['id']}", drift["resolution_ref"])
+        ledger = load_json(self.root / VERIFIED / "06_drift-register.yaml")["retirements"]
+        self.assertEqual([hook["id"]], [item["id"] for item in ledger])
+        self.assertEqual("2026-07-15T12:00:00+08:00", ledger[0]["retired_at"])
+
+        # The next round no longer carries the retired record, but keeps the ledger.
+        self._maintenance_scan("revision-4")
+        code = load_json(self.root / VERIFIED / "01_code-anatomy.yaml")
+        self.assertNotIn(hook["id"], {item["id"] for item in code["coordinates"]})
+        self.assertEqual([hook["id"]], [
+            item["id"] for item in load_json(self.root / VERIFIED / "06_drift-register.yaml")["retirements"]
+        ])
+
+    def test_retirement_without_reason_rejected(self) -> None:
+        hook = self._verify_with_use_orders()
+        self._maintenance_scan("revision-3")
+        path = self.root / "retire-evidence.json"
+        write_json(path, self._evidence_for_current_scan(self._retirement(hook, reason="TODO")))
+        failed = self.run_cli(RECONCILE, "--evidence", str(path), "--confirm", ok=False)
+        self.assertIn("reason", failed.stderr + failed.stdout)
+        self.assertTrue(self._missing_drift(hook["id"])["blocking"])
+
+    def test_retirement_of_non_missing_id_rejected(self) -> None:
+        hook = self._verify_with_use_orders()
+        self._maintenance_scan("revision-3")
+        code = load_json(self.root / VERIFIED / "01_code-anatomy.yaml")
+        app = next(item for item in code["coordinates"] if item["symbol"] == "App")
+        live = self._retirement(hook, id=app["id"], last_anchor={
+            "category": "code", "file_path": app["file_path"], "symbol": "App", "last_verified_file_sha256": None,
+        })
+        path = self.root / "retire-evidence.json"
+        write_json(path, self._evidence_for_current_scan(live))
+        failed = self.run_cli(RECONCILE, "--evidence", str(path), "--confirm", ok=False)
+        self.assertIn("not a current missing record", failed.stderr + failed.stdout)
+
     def test_adoption_archives_legacy_manual_and_uses_same_verified_gate(self) -> None:
         legacy = self.root / ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md"
         legacy.parent.mkdir(parents=True, exist_ok=True)

@@ -11,6 +11,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from copy import deepcopy
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -277,14 +278,25 @@ def _reconcile_discovered(
         identity = str(prior.get("id", ""))
         if not identity or identity in consumed:
             continue
+        # P2-3 (PM-MNT-01): a missing record is history, not a live file
+        # binding.  A once-verified record keeps its last verified sha under a
+        # different name and stays blocking until explicitly retired, also on
+        # every later scan (``was_verified`` survives the round trip).
+        was_verified = prior.get("evidence_state") == "verified" or prior.get("was_verified") is True
         missing = dict(prior)
         missing["evidence_state"] = "missing"
         missing.pop("verification_snapshot", None)
+        missing.pop("line_snapshot", None)
+        last_sha = missing.pop("file_sha256", None)
+        if was_verified:
+            missing["was_verified"] = True
+            if last_sha is not None:
+                missing["last_verified_file_sha256"] = last_sha
         result.append(missing)
         drift.append({
             "id": stable_id("DRIFT", identity, "missing"),
             "state": "open",
-            "blocking": prior.get("evidence_state") == "verified",
+            "blocking": was_verified,
             "kind": "coordinate-missing",
             "affected_ids": [identity],
             "planned": {"file_path": prior.get("file_path"), "symbol": prior.get("symbol")},
@@ -496,6 +508,10 @@ def scan_repository(
         **common,
         "items": sorted({item["id"]: item for item in drift_items}.values(), key=lambda item: item["id"]),
     }
+    previous_retirements = (previous or {}).get("06_drift-register.yaml", {}).get("retirements")
+    if isinstance(previous_retirements, list) and previous_retirements:
+        # The retirement ledger is append-only history; a rescan carries it as-is.
+        drift["retirements"] = deepcopy(previous_retirements)
     documents = {
         "01_code-anatomy.yaml": code,
         "02_runtime-build-map.yaml": runtime_doc,
