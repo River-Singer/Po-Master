@@ -168,3 +168,11 @@ so "adopted means enforced" is kept in one table. Selection maps changed paths
 and affected IDs to gates, cheapest first; an unmatched planning document
 selects the whole `authorize` set; an opt-in layer that existed at the anchor
 and disappeared without an `opt_in_retired` entry is a DENY.
+
+Receipts are re-checked by value (`fe.cc.receipt_digests`, code-check/maintain):
+every frontend maintenance receipt's bound lane receipts must exist, and the
+receipt the lifecycle currently stands on (anatomy track `current`, same lane
+digest and review range) is recomputed in full - `source_digest` over the
+lifecycle verification reconciliation and both lane receipts, plus each lane
+digest - with the same `delivery_truth_contract.maintenance_receipt_digests`
+that closeout uses. Existing-truth `--check` re-reads machine evidence by value.

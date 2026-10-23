@@ -259,6 +259,8 @@ python <component>/scripts/evaluate_existing_truth.py --project-root . --task <t
 python <component>/scripts/evaluate_existing_truth.py --project-root . --task <task-id> --ack <judgment-id> --by <ack 人/lane>
 ```
 
+`--check` re-reads every `source: machine` evidence item by value: a scalar `field` (`key` or `list[ID]` path) whose current file value differs from the recorded `value` - or no longer exists - fails the check until the report is re-evaluated; aggregate summaries (`list[]`, `list[k=v]`, `…=value`) and matched-subset lists are not field values and are not re-read.
+
 Re-running `--evaluate` is merge-preserving: ai judgments, acks and the `ack_policy` header are human content and survive; machine judgments refresh with the facts. This gate feeds (does not replace) the P0-P2 planning gates — its inputs are the existing factsources, its output feeds the P2 authorization decision (PR-4 wires it into the six-gate pipeline).
 
 ## Prove REUSE before registering a NEW entity (New Entity Gate + six-gate pipeline)

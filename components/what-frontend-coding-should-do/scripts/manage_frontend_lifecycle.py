@@ -62,6 +62,7 @@ from delivery_truth_contract import (  # noqa: E402
     AUTHORIZATION_ROOT,
     DeliveryTruthError,
     build_p2_authorization_receipt,
+    maintenance_receipt_digests,
     pretty_bytes as truth_pretty_bytes,
     verify_current_p2_authorization,
 )
@@ -1935,7 +1936,7 @@ def _domain_maintenance_receipt(
     status: dict[str, Any], component_receipt: dict[str, Any],
     anatomy_lane: dict[str, Any] | None, handoff_lane: dict[str, Any] | None,
 ) -> dict[str, Any]:
-    lane_pair = {"anatomy": anatomy_lane, "backend_handoff": handoff_lane}
+    digests = maintenance_receipt_digests(status.get("verification_reconciliation"), anatomy_lane, handoff_lane)
     return {
         "schema_version": 3,
         "document_type": "frontend-maintenance-receipt",
@@ -1944,10 +1945,7 @@ def _domain_maintenance_receipt(
         "review_range": component_receipt["review_range"],
         "decision": component_receipt["decision"],
         "closeout_basis_sha256": component_receipt["closeout_basis_sha256"],
-        "source_digest": _digest({
-            "verification_reconciliation": status.get("verification_reconciliation"),
-            "lanes": lane_pair,
-        }),
+        "source_digest": digests["source_digest"],
         "reviewed_paths": list(component_receipt["reviewed_paths"]),
         "affected_ids": list(component_receipt["affected_stable_ids"]),
         "changed_outputs": list(component_receipt["changed_outputs"]),
@@ -1960,11 +1958,11 @@ def _domain_maintenance_receipt(
         ),
         "anatomy_lane": {
             "decision": (anatomy_lane or {}).get("decision", "blocked"),
-            "receipt_sha256": _digest(anatomy_lane) if anatomy_lane else None,
+            "receipt_sha256": digests["anatomy_receipt_sha256"],
         },
         "handoff_lane": {
             "decision": (handoff_lane or {}).get("decision", "blocked"),
-            "receipt_sha256": _digest(handoff_lane) if handoff_lane else None,
+            "receipt_sha256": digests["handoff_receipt_sha256"],
         },
         "blockers": list(component_receipt["blockers"]),
         "post_development_output": _derive_post_development_output(

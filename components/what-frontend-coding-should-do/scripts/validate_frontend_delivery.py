@@ -1933,6 +1933,82 @@ def _cross_check_a11y(root: Path, documents: dict[str, dict[str, Any]]) -> list[
     return errors
 
 
+MAINTENANCE_RECEIPT_PREFIX = "outputs/frontend/20_verified/receipts/"
+LANE_RECEIPT_PATHS = {
+    "anatomy_lane": "outputs/frontend/20_verified/lane-receipts/anatomy/{task}.yaml",
+    "handoff_lane": "outputs/handoffs/frontend-to-backend/sync-receipts/{task}.yaml",
+}
+
+
+def _cross_check_receipt_digests(root: Path, documents: dict[str, dict[str, Any]]) -> list[str]:
+    """Maintenance receipts re-checked by value (P3-7, PM-OUT-06).
+
+    Every frontend maintenance receipt's bound lane receipts must still exist.
+    The receipt the lifecycle currently stands on (anatomy track ``current`` and
+    bound to the same anatomy lane digest and review range) is recomputed in
+    full: ``source_digest`` over the lifecycle verification reconciliation and
+    both lane receipts, and each lane's exact digest.  Older receipts are
+    history: later maintenance may legitimately refresh their lane files.
+    """
+    from delivery_truth_contract import maintenance_receipt_digests  # noqa: PLC0415
+
+    lifecycle = documents.get("outputs/frontend/10_planned/00_lifecycle.yaml") or {}
+    tracks = lifecycle.get("tracks") if isinstance(lifecycle.get("tracks"), dict) else {}
+    anatomy_track = tracks.get("anatomy") if isinstance(tracks.get("anatomy"), dict) else {}
+    errors: list[str] = []
+    for relative, receipt in sorted(documents.items()):
+        if (
+            not relative.startswith(MAINTENANCE_RECEIPT_PREFIX)
+            or not isinstance(receipt, dict)
+            or receipt.get("document_type") != "frontend-maintenance-receipt"
+        ):
+            continue
+        task = receipt.get("task_id")
+        lanes: dict[str, dict[str, Any] | None] = {}
+        for key, template in LANE_RECEIPT_PATHS.items():
+            binding = receipt.get(key) if isinstance(receipt.get(key), dict) else {}
+            if binding.get("receipt_sha256") is None:
+                lanes[key] = None
+                continue
+            lane_path = template.format(task=task)
+            lane = documents.get(lane_path)
+            if lane is None and (root / lane_path).is_file():
+                try:
+                    lane = load_contract_object(root / lane_path)
+                except ContractModelError:
+                    lane = None
+            if not isinstance(lane, dict):
+                errors.append(f"{relative}: {key} 绑定的 {lane_path} 不存在或不可解析")
+                lanes[key] = None
+                continue
+            lanes[key] = lane
+        bound_anatomy = (receipt.get("anatomy_lane") or {}).get("receipt_sha256") if isinstance(
+            receipt.get("anatomy_lane"), dict
+        ) else None
+        current = (
+            anatomy_track.get("state") == "current"
+            and bound_anatomy is not None
+            and anatomy_track.get("receipt_sha256") == bound_anatomy
+            and anatomy_track.get("review_range") == receipt.get("review_range")
+        )
+        if not current or any(
+            lanes.get(key) is None and (receipt.get(key) or {}).get("receipt_sha256") is not None
+            for key in LANE_RECEIPT_PATHS
+        ):
+            continue
+        digests = maintenance_receipt_digests(
+            lifecycle.get("verification_reconciliation"), lanes["anatomy_lane"], lanes["handoff_lane"],
+        )
+        if receipt.get("source_digest") != digests["source_digest"]:
+            errors.append(
+                f"{relative}: source_digest 与按值复算不一致（lifecycle verification_reconciliation + lane 收据）"
+            )
+        for key, digest_key in (("anatomy_lane", "anatomy_receipt_sha256"), ("handoff_lane", "handoff_receipt_sha256")):
+            if (receipt.get(key) or {}).get("receipt_sha256") != digests[digest_key]:
+                errors.append(f"{relative}: {key}.receipt_sha256 与当前 lane 收据按值复算不一致")
+    return errors
+
+
 def _cross_check_gap_checklist(root: Path, documents: dict[str, dict[str, Any]]) -> list[str]:
     """GAP checklist 门禁 cross-check (PR7).
 

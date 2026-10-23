@@ -787,6 +787,83 @@ def _is_safe_relative(value: str) -> bool:
     )
 
 
+_FIELD_SEGMENT_RE = re.compile(r"^([^\[\]]+)(?:\[([^\]]*)\])?$")
+_SELECTOR_ID_KEYS = ("id", "page_id", "capability_id", "capability", "layer", "name", "scope_id")
+_UNRESOLVABLE = object()
+_ABSENT = object()
+
+
+def _split_field_path(path: str) -> list[str]:
+    parts: list[str] = []
+    depth = 0
+    current = ""
+    for char in path:
+        if char == "[":
+            depth += 1
+        elif char == "]":
+            depth -= 1
+        if char == "." and depth == 0:
+            parts.append(current)
+            current = ""
+        else:
+            current += char
+    parts.append(current)
+    return parts
+
+
+def _read_field(document: Any, path: str) -> Any:
+    """Value at a machine-evidence ``field`` path (P3-7, PM-OUT-06).
+
+    Supports ``key`` and ``list[ID]`` (unique element whose id-like field equals
+    ``ID``).  Aggregate forms -- ``list[]``, ``list[k=v]``, ``...=value`` -- are
+    summaries rather than field values and return ``_UNRESOLVABLE``; a path that
+    no longer exists returns ``_ABSENT``.
+    """
+    if re.search(r"\[\]|\[[^\]]*=", path) or "=" in re.sub(r"\[[^\]]*\]", "", path):
+        return _UNRESOLVABLE
+    node = document
+    for segment in _split_field_path(path):
+        match = _FIELD_SEGMENT_RE.fullmatch(segment)
+        if match is None:
+            return _UNRESOLVABLE
+        key, selector = match.group(1), match.group(2)
+        if not isinstance(node, dict):
+            return _ABSENT
+        if key not in node:
+            return _ABSENT
+        node = node[key]
+        if selector is None:
+            continue
+        if not isinstance(node, list):
+            return _ABSENT
+        hits = [
+            item for item in node
+            if isinstance(item, dict) and any(item.get(field) == selector for field in _SELECTOR_ID_KEYS)
+        ]
+        if len(hits) != 1:
+            return _ABSENT if not hits else _UNRESOLVABLE
+        node = hits[0]
+    return node
+
+
+def _machine_evidence_mismatch(root: Path, item: dict[str, Any]) -> str | None:
+    """Read a machine judgment's evidence back by value; scalar values must still hold."""
+    expected = item.get("value")
+    if not (expected is None or isinstance(expected, (str, int, float, bool))):
+        return None  # lists/objects are matched subsets, not the field's value
+    document = _load_json(root / str(item.get("file")))
+    if document is None:
+        return None
+    actual = _read_field(document, str(item.get("field")))
+    if actual is _UNRESOLVABLE:
+        return None
+    if actual is _ABSENT:
+        return f"{item.get('file')}#{item.get('field')} 已不存在（判定时为 {expected!r}）"
+    if actual != expected:
+        return f"{item.get('file')}#{item.get('field')} 当前值 {actual!r} ≠ 判定时证据值 {expected!r}"
+    return None
+
+
 def check_existing_truth(root: Path, task_id: str) -> dict[str, Any]:
     """Fail-closed validation of an existing F6 report."""
     root = root.resolve()
@@ -886,6 +963,15 @@ def check_existing_truth(root: Path, task_id: str) -> dict[str, Any]:
                         errors.append(
                             f"{label}.evidence[{position}].file 不存在于项目内: {file_value!r}（凭空判定，fail-closed）"
                         )
+                    elif source == "machine" and isinstance(item.get("field"), str):
+                        # P3-7: machine evidence is re-read by value; a stale report
+                        # must be re-evaluated, never trusted.
+                        mismatch = _machine_evidence_mismatch(root, item)
+                        if mismatch is not None:
+                            errors.append(
+                                f"{label}.evidence[{position}] 按值回读不一致: {mismatch}"
+                                "——重新 --evaluate 生成报告"
+                            )
         # ack rules (D6).
         ack = judgment.get("ack") if isinstance(judgment.get("ack"), dict) else {}
         ack_status = ack.get("status")

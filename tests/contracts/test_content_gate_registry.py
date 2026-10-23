@@ -37,7 +37,7 @@ def _cross_check_names() -> set[str]:
 class RegistryCoverageTests(unittest.TestCase):
     def test_registry_covers_all_cross_checks(self) -> None:
         names = _cross_check_names()
-        self.assertEqual(23, len(names))
+        self.assertEqual(24, len(names))  # P3-7 added receipt_digests
         registered = {gate_id.removeprefix("fe.cc.") for gate_id in FRONTEND_GATES.ids("fe.cc.")}
         self.assertEqual(names, registered)
 
@@ -70,7 +70,7 @@ class RegistryCoverageTests(unittest.TestCase):
 
     def test_measurement_gates_are_not_authorize_gates(self) -> None:
         authorize = {gate.id for gate in FRONTEND_GATES.for_phase("authorize")}
-        for name in ("performance", "observability", "security", "i18n", "a11y"):
+        for name in ("performance", "observability", "security", "i18n", "a11y", "receipt_digests"):
             self.assertNotIn(f"fe.cc.{name}", authorize)
         for gate_id in FRONTEND_GATES.ids("fe.cc."):
             self.assertIn("code-check", FRONTEND_GATES.by_id(gate_id).phases)

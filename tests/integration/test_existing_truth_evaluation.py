@@ -713,6 +713,19 @@ class S6ReliabilityScenarioTests(unittest.TestCase):
         )
         self.project.write_report(document)
 
+    def test_machine_evidence_value_mismatch_fails(self) -> None:
+        """P3-7 (PM-OUT-06): machine evidence is read back by value, not only by file existence."""
+        check = self.project.run_compiler("--task", "demo-task", "--check")
+        self.assertEqual(0, check.returncode, check.stdout)
+        self.project.write_readiness(status="DRAFT")
+        result = self.project.run_compiler("--task", "demo-task", "--check")
+        self.assertEqual(1, result.returncode, result.stdout)
+        errors = json.loads(result.stdout)["errors"]
+        self.assertTrue(
+            any("pages[PAGE.DETAIL].status" in error and "DRAFT" in error and "READY" in error for error in errors),
+            errors,
+        )
+
     def test_ai_satisfied_without_evidence_fails_check(self) -> None:
         self._resync(self.base["judgments"] + [self._ai_judgment([])])
         result = self.project.run_compiler("--task", "demo-task", "--check")

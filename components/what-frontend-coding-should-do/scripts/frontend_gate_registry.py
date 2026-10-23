@@ -351,6 +351,11 @@ FRONTEND_GATES = GateRegistry((
              (f"{VERIFIED}/a11y-scan-results.yaml",) + _p("a11y-requirements.yaml"), 2, "doc",
              _root_docs("_cross_check_a11y"),
              opt_in_layer="a11y", opt_in_probe=_doc_type("a11y-scan-results")),
+    GateSpec("fe.cc.receipt_digests", LANE, MEASURED,
+             (f"{VERIFIED}/receipts/**", f"{VERIFIED}/lane-receipts/**",
+              "outputs/handoffs/frontend-to-backend/sync-receipts/**") + _p("00_lifecycle.yaml"), 1, "doc",
+             _root_docs("_cross_check_receipt_digests"),
+             description="维护收据按值回读：source_digest 与 lane receipt_sha256 复算"),
     # -- lifecycle-only P2 gates (fe.lc.*) ----------------------------------------
     GateSpec("fe.lc.high_risk_poc", LANE, P2_ONLY, COMPONENTS, 1, "doc",
              lambda ctx: high_risk_poc_errors(ctx.root),

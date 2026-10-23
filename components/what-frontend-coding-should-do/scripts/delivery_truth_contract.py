@@ -151,6 +151,30 @@ class DeliveryTruthError(ContractModelError):
         super().__init__(*args)
         self.code = code
         self.blockers = blockers or []
+def maintenance_receipt_digests(
+    verification_reconciliation: Any, anatomy_lane: dict[str, Any] | None, handoff_lane: dict[str, Any] | None,
+) -> dict[str, str | None]:
+    """The digests a frontend maintenance receipt binds (P3-7, PM-OUT-06).
+
+    One algorithm for the lifecycle closeout that writes the receipt and for the
+    validator that re-checks it by value: ``source_digest`` over the lifecycle's
+    verification reconciliation plus both lane receipts, and the exact digest of
+    each lane receipt.
+    """
+
+    def _sha(value: Any) -> str:
+        return hashlib.sha256(pretty_bytes(value)).hexdigest()
+
+    return {
+        "source_digest": _sha({
+            "verification_reconciliation": verification_reconciliation,
+            "lanes": {"anatomy": anatomy_lane, "backend_handoff": handoff_lane},
+        }),
+        "anatomy_receipt_sha256": _sha(anatomy_lane) if anatomy_lane else None,
+        "handoff_receipt_sha256": _sha(handoff_lane) if handoff_lane else None,
+    }
+
+
 def pretty_bytes(value: Any) -> bytes:
     return (json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True, allow_nan=False) + "\n").encode(
         "utf-8"
