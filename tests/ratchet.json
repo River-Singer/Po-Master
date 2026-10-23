@@ -2,13 +2,13 @@
   "schema_version": 1,
   "document_type": "pomaster-test-ratchet",
   "counted": "passed",
-  "note": "Floors set 2026-10-21 from Linux / Python 3.13 without tree-sitter wheels (tree-sitter-dependent tests and two Windows-path tests not counted). On a full environment run the suite and raise once with: python scripts/check_test_ratchet.py --junitxml .pytest_cache/pomaster-junit.xml --update --confirm",
+  "note": "Floors raised 2026-10-23 from the full Linux / Python 3.13 run with tree-sitter (P0-P3, P5-1, P6-1/2): passed counts minus 6 symlink tests in tests/integration that skip on Windows without symlink privilege. Raise with: python scripts/check_test_ratchet.py --junitxml .pytest_cache/pomaster-junit.xml --update --confirm",
   "floors": {
-    "total": 1814,
+    "total": 2034,
     "by_suite": {
-      "tests/contracts": 286,
-      "tests/integration": 1492,
-      "bp-machine-contract": 35,
+      "tests/contracts": 340,
+      "tests/integration": 1656,
+      "bp-machine-contract": 37,
       "node:render-final-report": 1
     }
   }
