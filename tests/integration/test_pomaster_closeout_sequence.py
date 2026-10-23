@@ -1361,6 +1361,91 @@ class PoMasterCloseoutSequenceTests(unittest.TestCase):
         self.assertTrue(advance["evidence_refs"][0].startswith("edit-evidence.json#sha256="))
         self.assertEqual({"kind": "exact", "checked_against": "previous-event-after"}, event["boundary"])
 
+    # --- P3-3 (PM-CONTENT-04): ADVANCE content re-judgement ------------------
+
+    def _advance(self, name: str, *extra: str) -> subprocess.CompletedProcess[str]:
+        return self._pomaster(
+            "maintain", self.FOLLOWUP, "followup-review", "--frontend-verification-evidence", name,
+            "--actor", "USER-OWNER", "--reason", "verified App edit", *extra,
+        )
+
+    def test_evidence_advance_runs_selected_gates(self) -> None:
+        self._first_maintain()
+        name = self._edit_app_and_evidence()
+        dry = self._advance(name)
+        self.assertEqual(0, dry.returncode, dry.stdout + dry.stderr)
+        preview = json.loads(dry.stdout)["admission"]["rejudge_preview"]
+        self.assertEqual("rejudge-rules-v1", preview["selection"]["rules_version"])
+        gates = {row["gate"]: row for row in preview["gates_run"]}
+        self.assertIn("src/App.tsx", gates["fe.cc.ai_coding_violations"]["triggers"])
+        self.assertEqual("PASS", gates["fe.facts.snapshot-digest"]["result"])
+        self.assertNotIn("fe.cc.registry_reference_integrity", gates)
+
+        advanced = self._advance(name, "--confirm")
+        self.assertEqual(0, advanced.returncode, advanced.stdout + advanced.stderr)
+        event = self._event(json.loads(advanced.stdout)["admission"]["event_id"])
+        self.assertEqual(preview, event["advance"]["rejudge"])
+
+    def test_advance_denied_on_violation_in_changed_file(self) -> None:
+        first = self._first_maintain()["admission"]["event_id"]
+        app = self.root / "src/App.tsx"
+        app.write_text(app.read_text(encoding="utf-8") + "// request policy: retry: true\n", encoding="utf-8")
+        name = self._evidence_variant("violation-evidence.json")
+        self._refresh_proofs(name)
+        state = self.root / "outputs/frontend/20_verified/08_current-state.yaml"
+        before = state.read_bytes()
+
+        denied = self._advance(name, "--confirm")
+        self.assertNotEqual(0, denied.returncode, denied.stdout)
+        error = json.loads(denied.stdout)["error"]
+        self.assertEqual("MAINTAIN_EVIDENCE_DRIFT", error["code"])
+        self.assertEqual("ADVANCE_REJUDGE_FAILED", error["reason_code"])
+        self.assertEqual("fe.cc.ai_coding_violations", error["conflict_object"])
+        self.assertEqual("src/App.tsx", error["details"]["violations"][0]["file"])
+        self.assertEqual("DENY", error["details"]["verdict"])
+        self.assertTrue(error["recovery_commands"])
+        self.assertEqual(before, state.read_bytes())
+        self.assertEqual(first, json.loads(state.read_text(encoding="utf-8"))["latest_event_id"])
+
+    def test_inherited_violation_does_not_block(self) -> None:
+        self._first_maintain()
+        # Debt outside the advance: not a verified record, not a changed path.
+        (self.root / "src/legacy-request.ts").write_text("// legacy request policy: retry: true\n", encoding="utf-8")
+        name = self._edit_app_and_evidence()
+        advanced = self._advance(name, "--confirm")
+        self.assertEqual(0, advanced.returncode, advanced.stdout + advanced.stderr)
+        event = self._event(json.loads(advanced.stdout)["admission"]["event_id"])
+        gates = {row["gate"]: row for row in event["advance"]["rejudge"]["gates_run"]}
+        self.assertEqual("PASS", gates["fe.cc.ai_coding_violations"]["result"])
+        self.assertGreaterEqual(gates["fe.cc.ai_coding_violations"]["inherited"], 1)
+
+    def test_opt_in_layer_removed_without_retire_denies(self) -> None:
+        checklist = self.root / "outputs/frontend/10_planned/frontend-gap-checklist.yaml"
+        write(checklist, {"schema_version": 1, "document_type": "frontend-gap-checklist", "items": []})
+        first = self._first_maintain()["admission"]["event_id"]
+        self.assertIn("gap_checklist", self._event(first)["opt_in_layers"])
+        checklist.unlink()
+        name = self._edit_app_and_evidence()
+
+        denied = self._advance(name)
+        self.assertNotEqual(0, denied.returncode, denied.stdout)
+        error = json.loads(denied.stdout)["error"]
+        self.assertEqual("ADVANCE_REJUDGE_FAILED", error["reason_code"])
+        self.assertEqual("opt_in_removed:gap_checklist", error["conflict_object"])
+
+        evidence = json.loads((self.root / name).read_text(encoding="utf-8"))
+        evidence["retirements"] = [{
+            "id": "OPTIN-GAP-CHECKLIST", "kind": "opt_in_retired",
+            "reason": "gap checklist superseded by the readiness report", "actor": "USER-OWNER",
+            "last_anchor": {"layer": "gap_checklist", "path": "outputs/frontend/10_planned/frontend-gap-checklist.yaml"},
+        }]
+        write(self.root / name, evidence)
+        retired = self._advance(name, "--confirm")
+        self.assertEqual(0, retired.returncode, retired.stdout + retired.stderr)
+        event = self._event(json.loads(retired.stdout)["admission"]["event_id"])
+        self.assertEqual(["OPTIN-GAP-CHECKLIST"], [item["id"] for item in event["retirements"]])
+        self.assertNotIn("gap_checklist", event["opt_in_layers"])
+
     def test_evidence_with_default_actor_rejected(self) -> None:
         self._first_maintain()
         name = self._edit_app_and_evidence()

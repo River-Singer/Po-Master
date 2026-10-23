@@ -514,6 +514,29 @@ class BpLegalAdvanceTests(_BpProjectFixture):
         receipt = json.loads((self.root / "outputs/bp/30_publish/bp-maintenance-receipt.yaml").read_text("utf-8"))
         self.assertEqual("evidence-advance", receipt["event_type"])
 
+    def test_bp_advance_rejudge_rejects_ready_with_blocker(self) -> None:
+        """P3-3: a BP facts advance re-runs the BP content gates (compile chain, readiness, receipt)."""
+        self.baseline_chain()
+        bundle = changed_bundle()
+        bundle["gap-conflict-register"]["gaps"][0]["blocking"] = True
+        bundle["business-readiness"]["scopes"] = [{"id": "MODULE-ORDER", "state": "ready", "blocker_ids": []}]
+        BP_FIXTURE.write_working_sources(self.root, bundle)
+        with self.assertRaisesRegex(ContractError, "derive_business_readiness.py --confirm"):
+            plan_bp_maintenance(self.root, **{**FOLLOWUP, "decision": "changed",
+                                              "changed_outputs": [BLUEPRINT_OUTPUT, MANUAL_OUTPUT]})
+        self.cli(BP_SCRIPTS / "derive_business_readiness.py", "--project-root", str(self.root), "--confirm")
+        self.approve("--from-working-sources", "--retroactive", "--reason", "rule and readiness approved",
+                     approval_id="APR-ORDER-2")
+        plan = plan_bp_maintenance(self.root, **{**FOLLOWUP, "decision": "changed",
+                                                 "changed_outputs": [BLUEPRINT_OUTPUT, MANUAL_OUTPUT]})
+        rejudge = plan["event"]["advance"]["rejudge"]
+        gates = {row["gate"]: row["result"] for row in rejudge["gates_run"]}
+        self.assertEqual(
+            {"bp.compile.validate": "PASS", "bp.readiness.derived": "PASS", "bp.approval-receipt.current": "PASS"},
+            gates,
+        )
+        self.assertEqual("rejudge-rules-v1", rejudge["selection"]["rules_version"])
+
     def test_working_source_change_maintained_directly_diffs_affected_ids(self) -> None:
         tip = self.baseline_chain()
         BP_FIXTURE.write_working_sources(self.root, changed_bundle())

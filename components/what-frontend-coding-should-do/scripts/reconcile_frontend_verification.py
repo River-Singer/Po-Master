@@ -351,9 +351,13 @@ def _missing_records(sidecars: dict[str, dict[str, Any]]) -> dict[str, tuple[str
 
 
 def _validated_retirements(
-    sidecars: dict[str, dict[str, Any]], evidence: dict[str, Any]
+    sidecars: dict[str, dict[str, Any]], evidence: dict[str, Any], root: Path | None = None,
 ) -> list[dict[str, Any]]:
-    """Validate ``evidence.retirements`` against the legal-advance retirement ledger."""
+    """Validate ``evidence.retirements`` against the legal-advance retirement ledger.
+
+    ``missing_retired`` retires a current missing record; ``opt_in_retired``
+    (P3-3) retires an adopted opt-in governance layer whose artifact is gone.
+    """
     entries = evidence.get("retirements")
     if entries is None:
         return []
@@ -363,9 +367,19 @@ def _validated_retirements(
         candidates={identity: record for identity, (_category, record) in missing.items()},
     )
     if not errors:
+        from frontend_gate_registry import opt_in_visibility  # noqa: PLC0415
+
+        layers = {layer for layer, _probe in opt_in_visibility()}
         for index, entry in enumerate(entries):
+            if entry.get("kind") == "opt_in_retired":
+                anchor = entry["last_anchor"]
+                if anchor.get("layer") not in layers:
+                    errors.append(f"retirements[{index}].last_anchor.layer is not an opt-in layer")
+                elif root is not None and (root / str(anchor.get("path"))).exists():
+                    errors.append(f"retirements[{index}] retires {anchor.get('layer')} but its artifact still exists")
+                continue
             if entry.get("kind") != "missing_retired":
-                errors.append(f"retirements[{index}].kind must be missing_retired in reconcile")
+                errors.append(f"retirements[{index}].kind must be missing_retired or opt_in_retired in reconcile")
                 continue
             category = missing[entry["id"]][0]
             if entry["last_anchor"].get("category") != category:
@@ -386,8 +400,8 @@ def reconcile(
     sidecars = sidecars or load_sidecars(root)
     snapshot = sidecars["00_verification-snapshot.yaml"]
     _validate_metadata(snapshot, evidence, sidecars)
-    retirements = _validated_retirements(sidecars, evidence)
-    retired_ids = {entry["id"] for entry in retirements}
+    retirements = _validated_retirements(sidecars, evidence, root)
+    retired_ids = {entry["id"] for entry in retirements if entry.get("kind") == "missing_retired"}
     promoted, verified_ids = _promote_collections(root, sidecars, evidence)
     overlap = sorted(retired_ids & {identity for values in verified_ids.values() for identity in values})
     if overlap:

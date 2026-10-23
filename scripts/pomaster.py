@@ -114,6 +114,12 @@ from legal_advance import (  # noqa: E402
     semantic_fingerprint,
     strip_paths,
 )
+from content_rejudge import RULES_VERSION as CONTENT_RULES_VERSION  # noqa: E402
+from frontend_gate_registry import (  # noqa: E402
+    adopted_opt_in_layers,
+    advance_rejudge as frontend_advance_rejudge,
+    planned_documents_with_overlay,
+)
 from pomaster_transaction import (  # noqa: E402
     JOURNAL_ROOT,
     STATE_PATH,
@@ -1740,8 +1746,32 @@ def _frontend_raw_facts_equal(root: Path, previous_event: dict[str, Any]) -> boo
     return True
 
 
-def _frontend_rejudge(root: Path, overlay: dict[str, bytes], *, evidence_supplied: bool) -> dict[str, Any]:
-    """Fixed minimal re-judgement (fixed-minimal-v0) over the planned overlay."""
+def _retired_opt_in_layers(root: Path, overlay: dict[str, bytes]) -> list[str]:
+    relative = "outputs/frontend/20_verified/06_drift-register.yaml"
+    planned, _payload = _read_overlay_json(root, relative, overlay)
+    return sorted({
+        str((item.get("last_anchor") or {}).get("layer"))
+        for item in (planned or {}).get("retirements", [])
+        if isinstance(item, dict) and item.get("kind") == "opt_in_retired"
+        and isinstance(item.get("last_anchor"), dict)
+    })
+
+
+def _frontend_rejudge(
+    root: Path,
+    overlay: dict[str, bytes],
+    *,
+    evidence_supplied: bool,
+    affected_ids: list[str],
+    previous_event: dict[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """ADVANCE re-judgement (P3-3, PM-CONTENT-04): lane invariants + the selected content gates.
+
+    The lane invariants (explicit evidence, retirements, content truth, snapshot
+    digest) always run; the content gates are selected from the registry by the
+    changed paths / affected IDs and run without short-circuiting.  Returns the
+    persisted ``rejudge`` and the raw run result (violations for the error).
+    """
 
     snapshot, _snapshot_payload = _read_overlay_json(
         root, "outputs/frontend/20_verified/00_verification-snapshot.yaml", overlay
@@ -1763,21 +1793,27 @@ def _frontend_rejudge(root: Path, overlay: dict[str, bytes], *, evidence_supplie
         and content.get("evidence_state") == "verified"
         and not content.get("blockers")
     )
-    results = {
+    invariants = {
         "fe.reconcile.explicit-evidence": "PASS" if evidence_supplied else "UNDECIDABLE",
         # Retirement entries were validated by reconcile and attributed above.
         "fe.retirements.valid": "PASS",
         "fe.content-truth.verified": "PASS" if content_ok else "DENY",
         "fe.facts.snapshot-digest": "PASS" if digest_ok else "DENY",
     }
-    return build_rejudge(
-        [
-            {"gate": gate, "result": results[gate], "triggers": ["outputs/frontend/20_verified"], "findings": []}
-            for gate in REJUDGE_GATES["frontend"]
-        ],
-        rules_version=FIXED_MINIMAL_RULES,
-        changed_paths=sorted(path for path in overlay if path.startswith("outputs/frontend/20_verified/")),
+    result = frontend_advance_rejudge(
+        root, overlay, affected_ids=affected_ids,
+        previous_opt_in_layers=previous_event.get("opt_in_layers") if isinstance(
+            previous_event.get("opt_in_layers"), list
+        ) else None,
+        retired_opt_in_layers=_retired_opt_in_layers(root, overlay),
     )
+    rows = [
+        {"gate": gate, "result": invariants[gate], "triggers": ["outputs/frontend/20_verified"],
+         "blocking": 0 if invariants[gate] == "PASS" else 1, "inherited": 0, "findings": []}
+        for gate in REJUDGE_GATES["frontend"]
+    ] + list(result["gates_run"])
+    rejudge = build_rejudge(rows, rules_version=CONTENT_RULES_VERSION, changed_paths=result["changed_paths"])
+    return rejudge, result
 
 
 def _frontend_legal_admission(
@@ -1942,19 +1978,39 @@ def _frontend_legal_admission(
                 ),
             ],
         )
-    rejudge = _frontend_rejudge(root, payloads, evidence_supplied=evidence_supplied)
+    rejudge, rejudge_run = _frontend_rejudge(
+        root, payloads, evidence_supplied=evidence_supplied,
+        affected_ids=sorted(set(changed_ids) | set(retired_ids)), previous_event=previous_event,
+    )
     if rejudge["verdict"] != "PASS":
+        failing = [row for row in rejudge["gates_run"] if row["result"] != "PASS"]
+        violations = list(rejudge_run.get("violations") or []) + [
+            {"gate": row["gate"], "message": f"{row['gate']} {row['result']}", "file": None,
+             "line": None, "rule": None, "id": None}
+            for row in failing if row["gate"] in REJUDGE_GATES["frontend"]
+        ]
         raise MaintenanceError(
             "MAINTAIN_EVIDENCE_DRIFT",
             "content re-judgement of the advanced frontend facts did not pass",
             hash_type="facts_sha256",
-            conflict_object=FRONTEND_SUBJECT_ID,
-            expected="PASS",
-            actual=rejudge["verdict"],
+            conflict_object=failing[0]["gate"],
+            expected="all selected gates PASS",
+            actual=f"{rejudge['verdict']}: {len(violations)} violations in {len(failing)} gates",
             retryable=False,
-            recovery_action="repair the reported content gates and rerun maintain",
+            recovery_action="fix the reported violations, then rerun the same evidence-advance command",
             reason_code="ADVANCE_REJUDGE_FAILED",
-            details={"gates_run": rejudge["gates_run"]},
+            details={
+                "verdict": rejudge["verdict"],
+                "violations": violations[:50],
+                "gates_run": rejudge["gates_run"],
+                "changed_paths": rejudge_run.get("changed_paths", [])[:50],
+            },
+            recovery_commands=[
+                _maintain_command(
+                    args, f"--frontend-verification-evidence {evidence_path}",
+                    f'--actor "{args.actor}" --reason "{args.reason}" --confirm',
+                ),
+            ],
         )
     resolved = Path(evidence_path) if Path(evidence_path).is_absolute() else root / Path(evidence_path)
     evidence_bytes = resolved.resolve().read_bytes()
@@ -2149,6 +2205,11 @@ def _plan_frontend_maintenance_event(
             extra_fields["orphaned_event_ids"] = orphaned_event_ids
         if new_retirements:
             extra_fields["retirements"] = new_retirements
+        # P3-3: the adopted opt-in layers, so a later advance can tell an
+        # unretired removal ("adopted means enforced") from never-adopted.
+        extra_fields["opt_in_layers"] = adopted_opt_in_layers(
+            root, planned_documents_with_overlay(root, payloads)
+        )
         extra_fields.update(legal_extra)
         event = build_maintenance_event(
             component_id="what-frontend-coding-should-do",
@@ -2272,6 +2333,11 @@ def _plan_frontend_maintenance_event(
             "authority_sha256": observed["authority_sha256"],
             "facts_sha256": observed["facts_sha256"],
             "artifact_sha256": observed["artifact_sha256"],
+            **(
+                {"rejudge_preview": event["advance"]["rejudge"]}
+                if isinstance(event.get("advance"), dict) and isinstance(event["advance"].get("rejudge"), dict)
+                else {}
+            ),
         },
         "component_receipt": compatibility,
         "aggregate_receipt": event_receipt,

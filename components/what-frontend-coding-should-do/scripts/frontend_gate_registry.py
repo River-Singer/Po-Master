@@ -26,7 +26,15 @@ for _path in (_SCRIPTS, _POMASTER_SCRIPTS):
     if str(_path) not in sys.path:
         sys.path.append(str(_path))
 
-from content_rejudge import GateContext, GateRegistry, GateSpec, glob_match, run_gate_set  # noqa: E402
+from content_rejudge import (  # noqa: E402
+    GateContext,
+    GateRegistry,
+    GateSpec,
+    glob_match,
+    run,
+    run_gate_set,
+    select,
+)
 
 LANE = "frontend"
 PLANNED = "outputs/frontend/10_planned"
@@ -313,7 +321,7 @@ FRONTEND_GATES = GateRegistry((
              _docs("_cross_check_readiness_dimensions"),
              opt_in_layer="readiness_dimensions", opt_in_probe=_doc_type("predevelopment-consistency-report")),
     GateSpec("fe.cc.ai_coding_violations", LANE, ALL_PHASES,
-             SOURCE_CODE + _p("ai-coding-forbidden-rules.yaml"), 5, "scan",
+             SOURCE_CODE + STYLE_SOURCES + _p("ai-coding-forbidden-rules.yaml"), 5, "scan",
              _root("_cross_check_ai_coding_violations")),
     GateSpec("fe.cc.migration_completion", LANE, ALL_PHASES, _p("migration-ledger.yaml") + SOURCE_CODE, 4, "doc",
              _root("_cross_check_migration_completion"),
@@ -448,3 +456,128 @@ def is_planned_path(path: str) -> bool:
     """Unknown planning documents select the whole authorize set (conservative)."""
 
     return glob_match(path, f"{PLANNED}/**")
+
+
+# --------------------------------------------------------------------------- ADVANCE re-judgement (P3-3)
+
+VERIFIED_SIDECAR_COLLECTIONS = (
+    ("01_code-anatomy.yaml", ("coordinates", "routes")),
+    ("02_runtime-build-map.yaml", ("entries",)),
+    ("03_api-integration-map.yaml", ("operations",)),
+    ("04_test-acceptance-map.yaml", ("acceptances",)),
+)
+
+
+def _json_object(payload: bytes | None) -> dict[str, Any]:
+    if payload is None:
+        return {}
+    try:
+        value = json.loads(payload.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def _verified_records(root: Path, overlay: Mapping[str, bytes] | None) -> dict[str, dict[str, Any]]:
+    records: dict[str, dict[str, Any]] = {}
+    for name, keys in VERIFIED_SIDECAR_COLLECTIONS:
+        relative = f"{VERIFIED}/{name}"
+        if overlay is not None and relative in overlay:
+            document = _json_object(overlay[relative])
+        else:
+            path = Path(root) / relative
+            document = _json_object(path.read_bytes() if path.is_file() else None)
+        for key in keys:
+            for item in document.get(key) or []:
+                if isinstance(item, dict) and isinstance(item.get("id"), str):
+                    records[item["id"]] = item
+    return records
+
+
+def advance_scope(root: Path, overlay: Mapping[str, bytes]) -> tuple[list[str], dict[str, list[str]]]:
+    """``(changed_paths, id -> paths)`` of a planned frontend event.
+
+    Changed paths: overlay targets whose bytes differ from disk, plus the source
+    file of every verified record that appeared, disappeared, moved, changed
+    its bound file hash, or changed evidence state between the sidecars on disk
+    and the planned sidecars (missing records count through their last anchor).
+    """
+
+    root = Path(root)
+    changed: set[str] = set()
+    for relative, payload in overlay.items():
+        path = root / relative
+        if not path.is_file() or path.read_bytes() != payload:
+            changed.add(relative)
+    before = _verified_records(root, None)
+    after = _verified_records(root, overlay)
+
+    def file_of(record: Mapping[str, Any] | None) -> str | None:
+        value = (record or {}).get("file_path")
+        return value if isinstance(value, str) and value else None
+
+    def sha_of(record: Mapping[str, Any] | None) -> Any:
+        return (record or {}).get("file_sha256") or (record or {}).get("last_verified_file_sha256")
+
+    resolver: dict[str, list[str]] = {}
+    for identity in set(before) | set(after):
+        old, new = before.get(identity), after.get(identity)
+        paths = sorted({path for path in (file_of(old), file_of(new)) if path})
+        resolver[identity] = paths
+        if (
+            old is None or new is None
+            or file_of(old) != file_of(new)
+            or sha_of(old) != sha_of(new)
+            or old.get("evidence_state") != new.get("evidence_state")
+        ):
+            changed.update(paths)
+    return sorted(changed), resolver
+
+
+def planned_documents_with_overlay(root: Path, overlay: Mapping[str, bytes]) -> dict[str, dict[str, Any]]:
+    documents = load_planned_documents(root)
+    for relative, payload in overlay.items():
+        if relative.startswith(f"{PLANNED}/") and relative.endswith(".yaml"):
+            document = _json_object(payload)
+            if document:
+                documents[relative] = document
+    return documents
+
+
+def adopted_opt_in_layers(root: Path, documents: Mapping[str, Any]) -> list[str]:
+    return sorted(layer for layer, probe in opt_in_visibility() if probe(Path(root), documents))
+
+
+def advance_rejudge(
+    root: Path,
+    overlay: Mapping[str, bytes],
+    *,
+    affected_ids: list[str],
+    previous_opt_in_layers: list[str] | None,
+    retired_opt_in_layers: list[str],
+) -> dict[str, Any]:
+    """Select and run the content gates an evidence-advance touches (no short-circuit).
+
+    Returns the :func:`content_rejudge.run` result plus ``changed_paths`` and
+    ``selection``.  Scanner gates block only findings inside the changed paths;
+    an opt-in layer adopted at the anchor and now absent without an
+    ``opt_in_retired`` entry is a DENY.
+    """
+
+    root = Path(root).resolve()
+    changed, resolver = advance_scope(root, overlay)
+    selection = select(
+        FRONTEND_GATES, changed, affected_ids, phase="maintain",
+        resolver=lambda identity: resolver.get(identity, []), conservative=is_planned_path,
+    )
+    documents = planned_documents_with_overlay(root, overlay)
+    ctx = GateContext(root=root, documents=documents, changed_paths=frozenset(changed),
+                      affected_ids=frozenset(affected_ids))
+    current_layers = adopted_opt_in_layers(root, documents)
+    removed = sorted(set(previous_opt_in_layers or []) - set(current_layers))
+    result = run(FRONTEND_GATES, selection, ctx, removed_opt_in_layers=removed,
+                 retired_opt_in_layers=retired_opt_in_layers)
+    result["changed_paths"] = changed
+    result["selection"] = [{"gate": gate_id, "triggers": triggers} for gate_id, triggers in selection]
+    result["opt_in_layers"] = current_layers
+    return result

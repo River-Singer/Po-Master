@@ -152,6 +152,26 @@ implementation is `scripts/legal_advance.py` (pure, stdlib-only), and
 - The error envelope adds `reason_code`, `details`, and `recovery_commands`
   only when present; legacy consumers keep the exact previous shape.
 
+## ADVANCE re-judgement (ADVANCE 复判)
+
+An `evidence-advance` re-runs content gates over its delta before the event is
+written (`rejudge.selection.rules_version: rejudge-rules-v1`). Frontend: the
+lane invariants (explicit evidence, retirements, content truth, snapshot
+digest) always run; the content gates are selected from the registry by the
+changed paths (overlay targets whose bytes differ, plus the source file of
+every verified record that appeared, disappeared, moved, changed its bound
+hash or evidence state) and by the affected IDs, cheapest first and without
+short-circuiting. Scanner findings in untouched files are `inherited`, not
+blocking. Frontend events record the adopted `opt_in_layers`; a layer adopted
+at the anchor and absent now needs an `opt_in_retired` retirement
+(`last_anchor{layer, path}`, accepted by reconcile only when the artifact is
+gone). BP: `bp.compile.validate`, `bp.readiness.derived` and (published lane)
+`bp.approval-receipt.current`. Any non-PASS verdict writes nothing and fails
+with `MAINTAIN_EVIDENCE_DRIFT` / `reason_code: ADVANCE_REJUDGE_FAILED`,
+`conflict_object` = the first failing gate, `details{verdict, violations[],
+gates_run}` and the rerun command; a dry-run shows the persisted shape as
+`admission.rejudge_preview`.
+
 ## Content gate registry (内容闸注册表)
 
 Every content gate is registered once (`scripts/content_rejudge.py` engine;

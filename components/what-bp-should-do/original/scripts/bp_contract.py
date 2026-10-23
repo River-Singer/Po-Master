@@ -28,13 +28,17 @@ from pomaster_transaction import (  # noqa: E402
     orphan_events_error,
     verify_event_chain,
 )
+from content_rejudge import (  # noqa: E402
+    GateContext,
+    GateRegistry,
+    GateSpec,
+    run as run_content_gates,
+    to_rejudge,
+)
 from legal_advance import (  # noqa: E402
     DEFAULT_FINGERPRINT_VERSIONS,
-    FIXED_MINIMAL_RULES,
-    REJUDGE_GATES,
     anchor_of,
     build_advance,
-    build_rejudge,
     check_fingerprint_versions,
     judge_boundary,
     semantic_fingerprint,
@@ -1677,6 +1681,48 @@ def _advance_evidence_required(
     )
 
 
+def _gate_compile(ctx: GateContext) -> list[str]:
+    try:
+        compile_blueprint(load_working_bundle(ctx.root))
+    except ContractError as exc:
+        return list(exc.errors)
+    return []
+
+
+def _gate_readiness(ctx: GateContext) -> list[str]:
+    bundle = load_working_bundle(ctx.root)
+    derived = _readiness_projection(derive_readiness_scopes(bundle["gap-conflict-register"], bundle["background-card"]))
+    declared = _readiness_projection(bundle["business-readiness"].get("scopes") or [])
+    return [] if declared == derived else [
+        f"business-readiness is not derived from the gap-conflict-register (declared {declared!r}, "
+        f"derived {derived!r}); run derive_business_readiness.py --confirm"
+    ]
+
+
+def _gate_approval(ctx: GateContext) -> list[str]:
+    receipt_path, _ = project_path(ctx.root, APPROVAL_RECEIPT_OUTPUT, ("outputs/bp",))
+    try:
+        document = compile_blueprint(load_working_bundle(ctx.root))
+        receipt = load_object(receipt_path) if receipt_path.is_file() else None
+        verify_approval_receipt(document, receipt, at=ctx.extra.get("at"))
+    except ContractError as exc:
+        return list(exc.errors)
+    return []
+
+
+# P3-3: BP content gates an evidence-advance re-runs (content gate registry).
+BP_REJUDGE_GATES = GateRegistry((
+    GateSpec("bp.compile.validate", "bp", ("maintain",), ("outputs/bp/00_input/**", "outputs/bp/10_working/**"),
+             1, "doc", _gate_compile, description="working sources compile and validate"),
+    GateSpec("bp.readiness.derived", "bp", ("maintain",),
+             (WORKING_FILES["gap-conflict-register"], WORKING_FILES["business-readiness"],
+              WORKING_FILES["background-card"]), 1, "doc", _gate_readiness,
+             description="business readiness equals its derivation from the gap register"),
+    GateSpec("bp.approval-receipt.current", "bp", ("maintain",), (APPROVAL_RECEIPT_OUTPUT,), 1, "doc",
+             _gate_approval, description="the approval receipt binds the new semantics and is effective"),
+))
+
+
 def _bp_advance(
     root: Path,
     *,
@@ -1706,14 +1752,32 @@ def _bp_advance(
         if not isinstance(recorded, dict) or recorded.get(path) != value
     ) or sorted(source_read_set)
     refs = [f"{path}#sha256={source_read_set[path]}" for path in changed_sources]
-    gates = [{
-        "gate": REJUDGE_GATES["bp"][0], "result": "PASS", "triggers": changed_sources, "findings": [],
-    }]
+    selection = [
+        (gate.id, [APPROVAL_RECEIPT_OUTPUT] if gate.id == "bp.approval-receipt.current" else changed_sources)
+        for gate in BP_REJUDGE_GATES
+        if not (candidate_lane and gate.id == "bp.approval-receipt.current")
+    ]
+    result = run_content_gates(
+        BP_REJUDGE_GATES, selection,
+        GateContext(root=root, changed_paths=frozenset(changed_sources), extra={"at": event.get("maintained_at")}),
+    )
+    if result["verdict"] != "PASS":
+        failing = [row for row in result["gates_run"] if row["result"] != "PASS"]
+        raise _maintenance_error(
+            "MAINTAIN_EVIDENCE_DRIFT",
+            "content re-judgement of the advanced BP facts did not pass",
+            hash_type="facts_sha256",
+            conflict_object=failing[0]["gate"],
+            expected="all selected gates PASS",
+            actual=f"{result['verdict']}: {len(result['violations'])} violations in {len(failing)} gates",
+            retryable=False,
+            recovery_action="fix the reported BP violations, then rerun the same maintenance",
+            reason_code="ADVANCE_REJUDGE_FAILED",
+            details={"verdict": result["verdict"], "violations": result["violations"][:50],
+                     "gates_run": result["gates_run"]},
+        )
     if not candidate_lane:
         refs.append(f"{APPROVAL_RECEIPT_OUTPUT}#sha256={approval_receipt_sha256}")
-        gates.append({
-            "gate": REJUDGE_GATES["bp"][1], "result": "PASS", "triggers": [APPROVAL_RECEIPT_OUTPUT], "findings": [],
-        })
         tip = _candidate_tip(root)
         if tip is not None and (tip.get("after") or {}).get("facts_sha256") == event["after"]["facts_sha256"]:
             tip_ref = f"{CANDIDATE_EVENT_ROOT}/{tip['event_id']}.yaml"
@@ -1734,7 +1798,7 @@ def _bp_advance(
         old_anchor=anchor_of(anchor_event.get("after"), anchor_event.get("fingerprint_versions")),
         new_anchor=anchor_of(event["after"], versions),
         affected_ids=sorted(affected),
-        rejudge=build_rejudge(gates, rules_version=FIXED_MINIMAL_RULES, changed_paths=changed_sources),
+        rejudge=to_rejudge(result, changed_sources),
         transition=transition,
     )
     errors = validate_advance(
