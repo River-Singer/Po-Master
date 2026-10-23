@@ -41,14 +41,23 @@ from pomaster_transaction import (  # noqa: E402
     verify_event_chain_tip,
 )
 from legal_advance import (  # noqa: E402
+    DEFAULT_FINGERPRINT_VERSIONS,
     FIXED_MINIMAL_RULES,
     REJUDGE_GATES,
     anchor_of,
     build_advance,
     build_rejudge,
+    check_fingerprint_versions,
     is_default_actor,
+    profile_patterns,
+    strip_paths,
     validate_retirements,
 )
+
+# P2-10 (PM-BE-08): authority v2 binds the provider files the project actually
+# installed (+ its not-applicable ledger) instead of the package provider tree,
+# so a PoMaster upgrade that leaves installed files unchanged needs no rebind.
+BACKEND_FINGERPRINT_VERSIONS: dict[str, int] = {"authority": 2, "facts": 1, "artifact": 1}
 from evaluate_semantic_completeness import (  # noqa: E402
     WAIVABLE_CLOSEOUT_CHECKS,
     evaluate_semantic_completeness,
@@ -682,8 +691,15 @@ def _authority_sha256(
     *,
     scope: dict[str, str],
     provider_report: dict[str, Any],
+    version: int | None = None,
 ) -> str:
-    """Hash Backend-owned authority without maintenance task provenance."""
+    """Hash Backend-owned authority without maintenance task provenance.
+
+    v1 (legacy, permanent) binds ``provider_tree_sha256``; v2 strips it by the
+    ``backend-authority`` profile and binds ``installed_provider_sha256``.
+    """
+    if version is None:
+        version = BACKEND_FINGERPRINT_VERSIONS["authority"]
 
     bindings: list[dict[str, str]] = []
     for relative_root in ("outputs/backend/00_input", "outputs/backend/10_planned"):
@@ -697,15 +713,23 @@ def _authority_sha256(
                     "sha256": _digest(path.read_bytes()),
                 }
             )
-    return _digest(
-        canonical(
-            {
-                "bp_baseline": scope["BP baseline"],
-                "provider_tree_sha256": provider_report.get("provider_tree_sha256"),
-                "planned_authority": bindings,
-            }
+    if version == 1:
+        return _digest(
+            canonical(
+                {
+                    "bp_baseline": scope["BP baseline"],
+                    "provider_tree_sha256": provider_report.get("provider_tree_sha256"),
+                    "planned_authority": bindings,
+                }
+            )
         )
-    )
+    value = {
+        "bp_baseline": scope["BP baseline"],
+        "provider_tree_sha256": provider_report.get("provider_tree_sha256"),
+        "installed_provider_sha256": provider_report.get("installed_provider_sha256"),
+        "planned_authority": bindings,
+    }
+    return _digest(canonical(strip_paths(value, profile_patterns("backend-authority", version))))
 
 
 def _facts_bundle(root: Path) -> tuple[str, list[dict[str, str]]]:
@@ -1100,6 +1124,54 @@ def _backend_read_set_sha256(
     return dict(sorted(result.items()))
 
 
+def _backend_versioned_anchor(
+    root: Path,
+    previous: dict[str, Any] | None,
+    versions: dict[str, int],
+    *,
+    scope: dict[str, str],
+    provider_report: dict[str, Any],
+    authority: str,
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """Restate a v1 authority anchor in v2 only when v1 still matches (contract §3.4)."""
+    if previous is None:
+        return None, None
+    declared = previous.get("fingerprint_versions")
+    previous_versions = {**DEFAULT_FINGERPRINT_VERSIONS, **(declared if isinstance(declared, dict) else {})}
+    errors = check_fingerprint_versions(previous_versions, versions)
+    if errors:
+        raise MaintenanceError(
+            "MAINTAIN_EVENT_COLLISION",
+            "backend fingerprint versions would fall back",
+            hash_type=None,
+            conflict_object=BACKEND_SUBJECT_ID,
+            expected=json.dumps(previous_versions, sort_keys=True),
+            actual=json.dumps(versions, sort_keys=True),
+            retryable=False,
+            recovery_action="run maintenance with a PoMaster release that writes the chain's fingerprint versions",
+            reason_code="FINGERPRINT_DOWNGRADE",
+            details={"errors": errors},
+        )
+    after = previous.get("after")
+    old_version, new_version = previous_versions["authority"], versions["authority"]
+    if old_version == new_version or not isinstance(after, dict):
+        return previous, None
+    old_value = _authority_sha256(root, scope=scope, provider_report=provider_report, version=old_version)
+    if old_value != after.get("authority_sha256"):
+        # A v1 mismatch is never laundered by v2: admission still says rebind.
+        return previous, None
+    restated = json.loads(json.dumps(previous))
+    restated["after"] = {**after, "authority_sha256": authority}
+    restated["fingerprint_versions"] = dict(versions)
+    return restated, {
+        "layer": "authority",
+        "from": old_version,
+        "to": new_version,
+        "v1_anchor": old_value,
+        "v1_matched": True,
+    }
+
+
 def _backend_artifact_boundary(
     root: Path, previous: dict[str, Any], *, planned: dict[str, bytes]
 ) -> tuple[str | None, bool]:
@@ -1247,7 +1319,11 @@ def _maintenance_event(
         detect_orphan_events(root, BACKEND_EVENT_ROOT) if previous is None and allow_takeover else []
     )
     retirements = _receiver_retirements(root, receiver_drift, actor=actor)
+    versions = dict(BACKEND_FINGERPRINT_VERSIONS)
     authority = _authority_sha256(root, scope=scope, provider_report=provider_report)
+    previous, transition = _backend_versioned_anchor(
+        root, previous, versions, scope=scope, provider_report=provider_report, authority=authority,
+    )
     facts, fact_records = _facts_bundle(root)
     artifact = _artifact_sha256(
         receipt_markdown_path=receipt_markdown_path,
@@ -1275,7 +1351,8 @@ def _maintenance_event(
     if previous is not None:
         previous_after = previous.get("after")
         if (
-            previous.get("event_type", "").startswith(command_prefix)
+            transition is None  # a restated legacy anchor is never replayed as-is
+            and previous.get("event_type", "").startswith(command_prefix)
             and previous.get("task_id") == task_id
             and previous.get("review_range") == review_range
             and previous.get("actor") == actor
@@ -1420,6 +1497,12 @@ def _maintenance_event(
             ),
             **({"retirements": retirements} if retirements else {}),
             **({"advance": advance_section} if advance_section is not None else {}),
+            **(
+                {"fingerprint_versions": versions}
+                if versions != DEFAULT_FINGERPRINT_VERSIONS
+                else {}
+            ),
+            **({"transition": transition} if transition is not None else {}),
             **(
                 {"boundary": {"kind": "recompute-equal", "checked_against": "previous-event-after"}}
                 if recompute_equal

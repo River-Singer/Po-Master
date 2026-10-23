@@ -604,6 +604,58 @@ class BackendLifecycleRegressionTests(unittest.TestCase):
             )
         self.assertEqual("MAINTAIN_CONTENT_CONFLICT", caught.exception.code)
 
+    # --- P2-10 (PM-BE-08): authority binds installed provider files --------
+
+    @staticmethod
+    def _provider(tree: str, installed: str):
+        def runner(*_args: object, **_kwargs: object) -> dict[str, object]:
+            report = dict(current_provider_report())
+            report.update({"provider_tree_sha256": tree, "installed_provider_sha256": installed})
+            return report
+        return runner
+
+    def _maintain_with(self, project: Path, runner, task: str = "task-a", rng: str = "base..a"):
+        return lifecycle.plan_backend_command(project, "maintain", task, rng, governance_runner=runner)
+
+    def test_pomaster_upgrade_unchanged_installed_provider_no_rebind(self) -> None:
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        self.write_backend_project(project)
+        payloads, metadata = self._maintain_with(project, self._provider("b" * 64, "1" * 64))
+        self.assertEqual({"authority": 2, "facts": 1, "artifact": 1}, metadata["event"]["fingerprint_versions"])
+        self.commit_plan(project, "task-a", "base..a", payloads, metadata)
+
+        # A PoMaster upgrade changes the package provider tree, not the installed files.
+        _payloads, metadata = self._maintain_with(project, self._provider("c" * 64, "1" * 64))
+        self.assertEqual("already_current", metadata["event_decision"])
+
+        # A change of the installed provider files is still an authority change.
+        with self.assertRaises(lifecycle.MaintenanceError) as caught:
+            self._maintain_with(project, self._provider("c" * 64, "2" * 64))
+        self.assertEqual("MAINTAIN_REBIND_REQUIRED", caught.exception.code)
+
+    def test_v1_authority_chain_transitions_only_when_v1_matches(self) -> None:
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        self.write_backend_project(project)
+        with mock.patch.dict(lifecycle.BACKEND_FINGERPRINT_VERSIONS, {"authority": 1}):
+            payloads, metadata = self._maintain_with(project, self._provider("b" * 64, "1" * 64))
+        self.assertNotIn("fingerprint_versions", metadata["event"])
+        self.commit_plan(project, "task-a", "base..a", payloads, metadata)
+
+        # Same package provider tree: v1 still matches, the anchor is restated in v2.
+        self.update_snapshot_scope(project, task_id="task-b", review_range="a..b", revision="revision-b")
+        payloads, metadata = self._maintain_with(project, self._provider("b" * 64, "1" * 64), "task-b", "a..b")
+        transition = metadata["event"]["transition"]
+        self.assertEqual(("authority", 1, 2, True), (
+            transition["layer"], transition["from"], transition["to"], transition["v1_matched"],
+        ))
+
+        # Different package provider tree on a v1 chain: never laundered by v2.
+        with self.assertRaises(lifecycle.MaintenanceError) as caught:
+            self._maintain_with(project, self._provider("c" * 64, "1" * 64), "task-b", "a..b")
+        self.assertEqual("MAINTAIN_REBIND_REQUIRED", caught.exception.code)
+
     def test_root_backend_maintenance_enforces_early_backend_gates(self) -> None:
         temporary, project = self.make_project()
         self.addCleanup(temporary.cleanup)

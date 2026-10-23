@@ -21,7 +21,15 @@ Treat paths in `manifests/components.lock.yaml` as repository-relative roots. Ac
   `outputs/handoffs/backend-to-test/**`,
   `.trellis/spec/guides/backend/BACKEND-IMPLEMENTATION-BRIEF.md`, and
   `.trellis/spec/guides/backend/BACKEND-ANATOMY.md`. The receiver lane remains
-  isolated: lifecycle initialization cannot create or modify it.
+  isolated: lifecycle initialization cannot create or modify it. Inside its
+  authority, `outputs/backend/00_input/provider-not-applicable.yaml`
+  (`document_type: provider-not-applicable-ledger`) is the project's explicit
+  ledger of `backend-hard-spec` files that do not apply: each entry uses the
+  retirement-ledger shape (`kind: provider_not_applicable`, reason, actor,
+  `last_anchor{path, provider_sha256}`); `governance_sync` neither seeds nor
+  reports such a file as pending while its provider bytes are unchanged, and the
+  backend authority fingerprint (v2) binds the installed provider files plus this
+  ledger instead of the package provider tree.
 - Backend migration roots are
   `outputs/backend/30_generated/BACKEND-IMPLEMENTATION-BRIEF.md`,
   `outputs/BACKEND-ANATOMY.md`, and `outputs/backend-anatomy/**`. They permit

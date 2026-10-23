@@ -320,6 +320,61 @@ class GovernanceSyncTests(unittest.TestCase):
             for path, payload in protected.items():
                 self.assertEqual(payload, path.read_bytes())
 
+    def test_not_applicable_file_not_pending(self) -> None:
+        """P2-10: a provider file the project declared not applicable is neither seeded nor pending."""
+        import hashlib
+
+        with tempfile.TemporaryDirectory() as temporary:
+            project, _ = self.make_backend_project(Path(temporary))
+            self.backend_sync(project, True)
+            backend = project / ".trellis/spec/backend"
+            relative = "stacks/java/java-language-overlay.md"
+            provider_sha = hashlib.sha256((backend / relative).read_bytes()).hexdigest()
+            (backend / relative).unlink()
+            pending = self.backend_sync(project, False)
+            self.assertTrue(pending["changed"])
+            self.assertIn(relative, pending["seeded_missing_files"])
+
+            ledger = project / "outputs/backend/00_input/provider-not-applicable.yaml"
+            ledger.parent.mkdir(parents=True, exist_ok=True)
+            ledger.write_text(json.dumps({
+                "schema_version": 1,
+                "document_type": "provider-not-applicable-ledger",
+                "entries": [{
+                    "id": "PROVIDER-NA-JAVA-OVERLAY",
+                    "kind": "provider_not_applicable",
+                    "reason": "本项目后端为 Python，不使用 Java 语言覆盖层",
+                    "actor": "backend-owner",
+                    "last_anchor": {"path": relative, "provider_sha256": provider_sha},
+                }],
+            }, ensure_ascii=False, indent=2), encoding="utf-8")
+            current = self.backend_sync(project, False)
+            self.assertFalse(current["changed"])
+            self.assertNotIn(relative, current["seeded_missing_files"])
+            self.assertEqual([relative], current["not_applicable_files"])
+            applied = self.backend_sync(project, True)
+            self.assertFalse((backend / relative).exists())
+            self.assertEqual(current["installed_provider_sha256"], applied["installed_provider_sha256"])
+
+            # The declaration binds the exact provider bytes: a stale sha is pending again.
+            document = json.loads(ledger.read_text(encoding="utf-8"))
+            document["entries"][0]["last_anchor"]["provider_sha256"] = "0" * 64
+            ledger.write_text(json.dumps(document), encoding="utf-8")
+            self.assertIn(relative, self.backend_sync(project, False)["seeded_missing_files"])
+
+    def test_not_applicable_ledger_requires_reason(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            project, _ = self.make_backend_project(Path(temporary))
+            ledger = project / "outputs/backend/00_input/provider-not-applicable.yaml"
+            ledger.parent.mkdir(parents=True, exist_ok=True)
+            ledger.write_text(json.dumps({
+                "schema_version": 1, "document_type": "provider-not-applicable-ledger",
+                "entries": [{"id": "PROVIDER-NA-X", "kind": "provider_not_applicable", "reason": "TODO",
+                             "actor": "backend-owner", "last_anchor": {"path": "x.md", "provider_sha256": "0" * 64}}],
+            }), encoding="utf-8")
+            with self.assertRaises(governance_module.GovernanceSyncError):
+                self.backend_sync(project, False)
+
     def test_backend_existing_tree_is_adopted_without_migration_block(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             project, protected = self.make_backend_project(Path(temporary))

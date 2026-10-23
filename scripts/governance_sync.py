@@ -42,6 +42,7 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from hash_component_tree import TreeHashError, collect_tree  # noqa: E402
+from legal_advance import validate_retirements  # noqa: E402
 from verify_directory_lock import verify_package  # noqa: E402
 
 
@@ -51,6 +52,13 @@ GUIDES_RELATIVE = Path(".trellis") / "spec" / "guides"
 MANIFEST_RELATIVE = Path(".trellis") / "spec" / "spec-manifest.jsonl"
 PROTOCOL_FILE_RE = re.compile(r"^\d{2,3}-[a-z0-9-]+-protocol\.md$")
 FRONTEND_META_FILES = frozenset()
+
+# P2-10 (PM-BE-08): provider files a project explicitly declares not applicable
+# (retirement-ledger entries of kind provider_not_applicable, bound to the exact
+# provider bytes).  A declared file is neither seeded nor reported as pending.
+NOT_APPLICABLE_LEDGERS = {
+    "backend-hard-spec": Path("outputs") / "backend" / "00_input" / "provider-not-applicable.yaml",
+}
 
 # Legacy consumer-side lock/state filenames. Writable-spec migration stopped
 # producing these; they are only recognized so a re-seed can clean them up.
@@ -83,6 +91,56 @@ PROVIDERS = {
         recursive=True,
     ),
 }
+
+
+def _not_applicable_entries(
+    project_root: Path, descriptor: ProviderDescriptor
+) -> tuple[list[dict[str, Any]], str | None]:
+    """Load and validate the provider not-applicable ledger (missing = empty)."""
+    relative = NOT_APPLICABLE_LEDGERS.get(descriptor.component_id)
+    if relative is None:
+        return [], None
+    path = project_root / relative
+    if not path.is_file():
+        return [], None
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise GovernanceSyncError(f"{relative.as_posix()} is unreadable: {exc}") from exc
+    entries = document.get("entries") if isinstance(document, dict) else None
+    if (
+        not isinstance(document, dict)
+        or document.get("document_type") != "provider-not-applicable-ledger"
+        or not isinstance(entries, list)
+    ):
+        raise GovernanceSyncError(
+            f"{relative.as_posix()} must be a provider-not-applicable-ledger with an entries list"
+        )
+    errors = validate_retirements(entries, lane="backend", actor=None)
+    errors.extend(
+        f"entries[{index}].kind must be provider_not_applicable"
+        for index, entry in enumerate(entries)
+        if isinstance(entry, dict) and entry.get("kind") != "provider_not_applicable"
+    )
+    if errors:
+        raise GovernanceSyncError(f"{relative.as_posix()} is invalid: " + "; ".join(errors[:5]))
+    return entries, relative.as_posix()
+
+
+def _installed_provider_sha256(
+    incoming: dict[str, str], current: dict[str, str], not_applicable: list[dict[str, Any]]
+) -> str:
+    """Digest of the provider files the project actually has installed + its NA ledger."""
+    payload = {
+        "installed": {name: current[name] for name in sorted(incoming) if name in current},
+        "not_applicable": sorted(
+            (str(entry["last_anchor"]["path"]), str(entry["last_anchor"]["provider_sha256"]))
+            for entry in not_applicable
+        ),
+    }
+    return hashlib.sha256(
+        json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
 
 
 def _write_bytes_atomic(path: Path, payload: bytes) -> None:
@@ -165,6 +223,7 @@ def _apply_provider_files(
     current: dict[str, str],
     *,
     refresh_protocols: bool = False,
+    skip: frozenset[str] = frozenset(),
 ) -> list[str]:
     """Seed missing provider files into *target*; return the paths written.
 
@@ -181,6 +240,8 @@ def _apply_provider_files(
     target.mkdir(parents=True, exist_ok=True)
     written: list[str] = []
     for relative in sorted(incoming):
+        if relative in skip:
+            continue  # declared not applicable by the project
         existing = current.get(relative)
         if existing is not None and not refresh_protocols:
             continue
@@ -305,8 +366,22 @@ def governance_sync(
         )
 
         incoming_tree = collect_tree(staged_managed)
+        not_applicable, ledger_relative = _not_applicable_entries(project_root, descriptor)
+        # An entry applies only to the exact provider bytes it was declared for;
+        # a changed provider file is pending review again.
+        declared = {
+            str(entry["last_anchor"]["path"]): str(entry["last_anchor"]["provider_sha256"])
+            for entry in not_applicable
+        }
+        not_applicable_files = sorted(
+            name for name in incoming
+            if name not in current_hashes and declared.get(name) == incoming[name]
+        )
         # Provider files absent from the project: seeded on confirm.
-        missing_files = sorted(name for name in incoming if name not in current_hashes)
+        missing_files = sorted(
+            name for name in incoming
+            if name not in current_hashes and name not in not_applicable_files
+        )
         # Provider files the project edited in place: preserved unless
         # refresh_protocols is explicitly requested.
         project_edited = sorted(
@@ -339,6 +414,14 @@ def governance_sync(
             "legacy_state_removed": legacy_state_present,
             "protected_root_untouched": descriptor.protected_relative.as_posix(),
             "provider_tree_sha256": incoming_tree["tree_sha256"],
+            "installed_provider_sha256": _installed_provider_sha256(
+                incoming, current_hashes, [
+                    entry for entry in not_applicable
+                    if str(entry["last_anchor"]["path"]) in not_applicable_files
+                ],
+            ),
+            "not_applicable_files": not_applicable_files,
+            "not_applicable_ledger": ledger_relative,
             "provider_stdout": (provider_stdout or "").strip(),
         }
         if not confirm or not changed:
@@ -350,6 +433,7 @@ def governance_sync(
             incoming,
             current_hashes,
             refresh_protocols=refresh_protocols,
+            skip=frozenset(not_applicable_files),
         )
         removed_legacy = _remove_legacy_state(target)
         try:
@@ -357,7 +441,9 @@ def governance_sync(
                 _write_bytes_atomic(manifest_path, manifest_after)
             installed = _managed_hashes(target, recursive=descriptor.recursive)
             # Every provider file must now exist; edited ones legitimately differ.
-            absent = sorted(name for name in incoming if name not in installed)
+            absent = sorted(
+                name for name in incoming if name not in installed and name not in not_applicable_files
+            )
             if absent:
                 raise GovernanceSyncError(
                     "provider protocol files failed post-write verification: " + ", ".join(absent)
