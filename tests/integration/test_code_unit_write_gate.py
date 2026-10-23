@@ -18,12 +18,16 @@ install_spec_enforcement.WRITE_GATE_HOOK_INJECTION, never a hand copy):
   units; a covered unit outside scope.allowed_units -> deny; inside -> allow.
 - advisory-until-armed: a covered STANDARD unit with NO permit at all falls
   through to allow (binding a permit is what arms ordinary units).
-- fail-open posture: unparseable registry, stale active task, and a missing
-  active task all fail OPEN (allow) so the hook can never wedge development.
+- fail posture (P3-10, owner ruling O9): an adopted but unparseable registry
+  denies writes to outputs/** and protected source roots (fail-closed); a
+  stale or missing active task still fails OPEN (allow).
 - DEPRECATED-layer tiered enforcement is opt-in: only when
   architecture-constraints.dependency_enforcement == "by_layer_status" does an
-  edit whose new text references a DEPRECATED layer get blocked; with the
-  switch absent the same write is allowed.
+  edit that imports from a DEPRECATED layer get blocked (import / export-from /
+  require / dynamic-import specifiers only -- a layer name inside a comment is
+  allowed); with the switch absent the same write is allowed.
+- Bash (P3-10): the hook parses a Bash command's write targets and judges each
+  like an Edit/Write target; a Bash write into outputs/** needs P2.
 """
 from __future__ import annotations
 
@@ -236,12 +240,16 @@ class _CodeUnitProject:
 
     # -- hook driver ----------------------------------------------------------
 
-    def run_hook(self, file_path: Path, new_string: str | None = None) -> bytes:
-        tool_input: dict = {"file_path": str(file_path)}
+    def run_hook(self, file_path: Path | None, new_string: str | None = None,
+                 command: str | None = None) -> bytes:
+        if command is not None:
+            tool_name, tool_input = "Bash", {"command": command}
+        else:
+            tool_name, tool_input = "Edit", {"file_path": str(file_path)}
         if new_string is not None:
             tool_input["new_string"] = new_string
         payload = json.dumps({
-            "tool_name": "Edit", "tool_input": tool_input, "cwd": str(self.root),
+            "tool_name": tool_name, "tool_input": tool_input, "cwd": str(self.root),
         })
         completed = subprocess.run(
             [sys.executable, str(self.hook)],
@@ -366,12 +374,18 @@ class CodeUnitGateFailOpenTests(unittest.TestCase):
     def setUp(self) -> None:
         self.target_rel = Path("src") / "features" / "order" / "export.ts"
 
-    def test_unparseable_registry_fails_open(self) -> None:
+    def test_unparseable_registry_fails_closed_on_protected_source(self) -> None:
+        """P3-10 / owner ruling O9 (ratchet exception): a judge that cannot read an adopted
+        governance input refuses targets under outputs/** or a protected source root
+        (src/) and stays fail-open elsewhere."""
         project = _CodeUnitProject()
         self.addCleanup(project.cleanup)
         project.write_registry([], raw="{not: [valid yaml")
         out = project.run_hook(project.root / self.target_rel)
-        self.assertEqual("allow", _decision(out))
+        self.assertEqual("deny", _decision(out))
+        self.assertIn("fail-closed", _reason(out))
+        elsewhere = project.run_hook(project.root / "tools" / "script.ts")
+        self.assertEqual("allow", _decision(elsewhere))
 
     def test_stale_active_task_fails_open(self) -> None:
         project = _CodeUnitProject(stale=True)
@@ -415,10 +429,69 @@ class CodeUnitGateDeprecatedLayerTests(unittest.TestCase):
         self.assertIn("features/legacy", reason)
         self.assertIn("DEPRECATED", reason)
 
+    def test_deprecated_name_in_comment_allowed(self) -> None:
+        """P3-10 (PM-GATE-06): a layer name in a comment is not a reference (false positive fixed)."""
+        self.project.write_architecture({"dependency_enforcement": "by_layer_status"})
+        out = self.project.run_hook(
+            self.target, new_string="// features/legacy is being retired\nexport const a = 1",
+        )
+        self.assertEqual("allow", _decision(out))
+
+    def test_deprecated_relative_import_denied(self) -> None:
+        """P3-10 (PM-GATE-06): a relative import into the layer directory is a reference (miss fixed)."""
+        self.project.write_architecture({"dependency_enforcement": "by_layer_status"})
+        out = self.project.run_hook(self.target, new_string="import { x } from '../legacy/api'")
+        self.assertEqual("deny", _decision(out))
+        self.assertIn("features/legacy", _reason(out))
+
     def test_unrelated_edit_allowed_when_opted_in(self) -> None:
         self.project.write_architecture({"dependency_enforcement": "by_layer_status"})
         out = self.project.run_hook(self.target, new_string="export const a = 1")
         self.assertEqual("allow", _decision(out))
+
+
+
+class BashWriteGateTests(unittest.TestCase):
+    """P3-10 (PM-GATE-05): Bash writes are judged like Edit/Write targets."""
+
+    def setUp(self) -> None:
+        self.project = _CodeUnitProject()
+        self.addCleanup(self.project.cleanup)
+
+    def _noop_report(self) -> None:
+        report_dir = self.project.planned / "existing-truth"
+        report_dir.mkdir(parents=True, exist_ok=True)
+        (report_dir / f"{self.project.TASK_DIR_NAME}.yaml").write_text(json.dumps({
+            "document_type": "existing-truth-report", "schema_version": 1,
+            "task_id": self.project.TASK_DIR_NAME, "effective": True, "overall_verdict": "SATISFIED",
+            "mutation_permit": {"type": "NONE", "status": "ACTIVE", "scope": {"allowed": [], "denied": []}},
+        }), encoding="utf-8")
+
+    def test_bash_redirect_into_outputs_denied(self) -> None:
+        self._noop_report()
+        out = self.project.run_hook(None, command="echo '{}' > outputs/frontend/10_planned/new-registry.yaml")
+        self.assertEqual("deny", _decision(out))
+        self.assertIn("NO-OP", _reason(out))
+        for command in (
+            "cat draft.yaml | tee -a outputs/frontend/10_planned/x.yaml",
+            "sed -i 's/a/b/' outputs/frontend/10_planned/x.yaml",
+            "cp draft.yaml outputs/frontend/10_planned/x.yaml",
+            "Set-Content -Path outputs/frontend/10_planned/x.yaml -Value x",
+        ):
+            with self.subTest(command=command):
+                self.assertEqual("deny", _decision(self.project.run_hook(None, command=command)))
+
+    def test_bash_without_write_targets_allowed(self) -> None:
+        self._noop_report()
+        for command in ("ls outputs/frontend", "cat outputs/frontend/10_planned/x.yaml", "echo hi > /dev/null"):
+            with self.subTest(command=command):
+                self.assertEqual("allow", _decision(self.project.run_hook(None, command=command)))
+
+    def test_bash_write_into_frozen_unit_denied(self) -> None:
+        self.project.write_registry([dict(LEGACY_UNIT)])
+        out = self.project.run_hook(None, command="echo 'export {}' > src/features/legacy/core.ts")
+        self.assertEqual("deny", _decision(out))
+        self.assertIn("LEGACY-CORE", _reason(out))
 
 
 if __name__ == "__main__":

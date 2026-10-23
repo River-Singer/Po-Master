@@ -509,11 +509,12 @@ class InstallSpecEnforcementTests(unittest.TestCase):
         self.assertEqual(actions[self.hook_path.resolve()], "insert")
         self.assertEqual(actions[self.task_path.resolve()], "insert")
         self.assertEqual(actions[self.subagent_path.resolve()], "insert")
-        # write-gate hook is a new file -> insert; settings.json absent -> skip.
+        # write-gate hook is a new file -> insert; settings.json absent -> create
+        # (P3-10: an unregistered gate is no gate).
         write_gate = (self.root / ".claude" / "hooks" / "frontend-write-gate.py").resolve()
         settings = (self.root / ".claude" / "settings.json").resolve()
         self.assertEqual(actions[write_gate], "insert")
-        self.assertEqual(actions[settings], "skip")
+        self.assertEqual(actions[settings], "create")
         self.assertEqual(self.hook_path.read_bytes(), original_hook)
         self.assertEqual(self.task_path.read_bytes(), original_task)
 
@@ -782,7 +783,7 @@ class WriteGateInstallTests(unittest.TestCase):
         data = json.loads(plan["new_text"])
         pre = data["hooks"]["PreToolUse"]
         self.assertEqual(len(pre), 1)
-        self.assertEqual(pre[0]["matcher"], "Edit|Write|MultiEdit")
+        self.assertEqual(pre[0]["matcher"], "Edit|Write|MultiEdit|Bash")  # P3-10
         self.assertIn("frontend-write-gate.py", pre[0]["hooks"][0]["command"])
 
     def test_settings_registration_is_idempotent(self) -> None:
@@ -810,11 +811,34 @@ class WriteGateInstallTests(unittest.TestCase):
         pre = data["hooks"]["PreToolUse"]
         self.assertEqual(len(pre), 2)
         self.assertEqual(pre[0]["matcher"], "Task")
-        self.assertEqual(pre[1]["matcher"], "Edit|Write|MultiEdit")
+        self.assertEqual(pre[1]["matcher"], "Edit|Write|MultiEdit|Bash")
 
-    def test_settings_missing_is_skip_not_error(self) -> None:
+    def test_settings_missing_creates_registration(self) -> None:
+        """P3-10 (PM-GATE-05): a missing settings.json is created with the write-gate matcher."""
         plan = self.module.plan_settings_patch(self.root)
-        self.assertEqual(plan["action"], "skip")
+        self.assertEqual("create", plan["action"])
+        self.assertEqual("missing", plan["registration"])
+        created = json.loads(plan["new_text"])
+        entry = created["hooks"]["PreToolUse"][0]
+        self.assertEqual("Edit|Write|MultiEdit|Bash", entry["matcher"])
+        self.assertIn("frontend-write-gate.py", entry["hooks"][0]["command"])
+        verification = self.module.verify_installed(self.root, [plan])
+        self.assertEqual("unregistered", verification["targets"][0]["status"])
+
+    def test_matcher_includes_bash(self) -> None:
+        settings = self.root / ".claude" / "settings.json"
+        settings.parent.mkdir(parents=True, exist_ok=True)
+        settings.write_text(json.dumps({"hooks": {"PreToolUse": [{
+            "matcher": "Edit|Write|MultiEdit",
+            "hooks": [{"type": "command", "command": "python .claude/hooks/frontend-write-gate.py"}],
+        }]}}), encoding="utf-8")
+        plan = self.module.plan_settings_patch(self.root)
+        self.assertEqual(("update", "outdated"), (plan["action"], plan["registration"]))
+        upgraded = json.loads(plan["new_text"])["hooks"]["PreToolUse"]
+        self.assertEqual(1, len(upgraded))
+        self.assertEqual("Edit|Write|MultiEdit|Bash", upgraded[0]["matcher"])
+        settings.write_text(plan["new_text"], encoding="utf-8")
+        self.assertEqual("noop", self.module.plan_settings_patch(self.root)["action"])
 
     def test_settings_unparseable_is_error(self) -> None:
         (self.root / ".claude" / "settings.json").write_text("{not json", encoding="utf-8")

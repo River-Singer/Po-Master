@@ -1106,12 +1106,17 @@ class HookNoOpInteropTests(unittest.TestCase):
         out = self.project.run_hook(self.project.planned / "00_lifecycle.yaml")
         self.assertEqual("allow", self._decision(out))
 
-    def test_unparseable_report_fails_open(self) -> None:
+    def test_unparseable_report_fails_closed_on_frontend_outputs(self) -> None:
+        """P3-10 / owner ruling O9 (ratchet exception, was fail-open): the NO-OP judge cannot
+        read the adopted report, so frontend-owned outputs are refused; BP outputs are not its
+        verdict and stay allowed."""
         self.project.write_report(effective=True, permit_type="NONE")
         report_path = self.project.planned / "existing-truth" / "fe-task.yaml"
         report_path.write_text("{not: [valid", encoding="utf-8")
         out = self.project.run_hook(self.project.planned / "00_lifecycle.yaml")
-        self.assertEqual("allow", self._decision(out))
+        self.assertEqual("deny", self._decision(out))
+        bp_out = self.project.run_hook(self.project.root / "outputs" / "bp" / "30_publish" / "x.yaml")
+        self.assertEqual("allow", self._decision(bp_out))
 
     def test_s5_full_pipeline_evaluate_to_hook(self) -> None:
         """End-to-end: compiler writes the report; the hook consumes it."""

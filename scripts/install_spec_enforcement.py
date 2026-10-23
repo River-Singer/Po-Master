@@ -1907,6 +1907,20 @@ WRITE_GATE_HOOK_INJECTION = (
 
 
 # pomaster:write-gate-start
+class _PomasterGateError(Exception):
+    """A write-time judge could not judge (P3-10, PM-GATE-05).
+
+    Raised for an adopted-but-unreadable governance input (unparseable
+    existing-truth report or code-unit registry).  The hook main turns it into
+    a deny when the target is under outputs/** or a protected source root
+    (fail-closed, owner ruling O9) and into an allow elsewhere.
+    """
+
+
+# Write targets guarded fail-closed when a judge errors (owner ruling O9).
+_POMASTER_PROTECTED_PREFIXES = ("outputs/", "src/")
+
+
 # P2-5 (PM-GATE-04): the existing-truth verdict is a frontend verdict, so its
 # NO-OP / LIMITED denial covers only the frontend-owned output roots
 # (manifests/components.lock.yaml output_ownership of
@@ -1972,7 +1986,10 @@ def _pomaster_existing_truth_gate(cwd, target, input_data):
             import yaml as _yaml
         except Exception:
             return None
-        report = _yaml.safe_load(report_path.read_text(encoding="utf-8"))
+        try:
+            report = _yaml.safe_load(report_path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            raise _PomasterGateError("existing-truth 报告不可解析 / unreadable existing-truth report: " + str(exc))
         if not isinstance(report, dict) or report.get("effective") is not True:
             return None
         permit = report.get("mutation_permit")
@@ -2009,6 +2026,8 @@ def _pomaster_existing_truth_gate(cwd, target, input_data):
                 "Analysis may be written (see the existing-truth report)."
             )
         return None
+    except _PomasterGateError:
+        raise
     except Exception:
         return None
 # pomaster:write-gate-end
@@ -2065,8 +2084,8 @@ def _pomaster_code_unit_gate(cwd, target, input_data):
             return None
         try:
             registry = _yaml3.safe_load(registry_path.read_text(encoding="utf-8"))
-        except Exception:
-            return None
+        except Exception as exc:
+            raise _PomasterGateError("code-unit-registry 不可解析 / unreadable code-unit registry: " + str(exc))
         units = registry.get("units") if isinstance(registry, dict) else None
         if not isinstance(units, list) or not units:
             return None
@@ -2142,15 +2161,18 @@ def _pomaster_code_unit_gate(cwd, target, input_data):
             for edit in edits:
                 if isinstance(edit, dict) and isinstance(edit.get("new_string"), str):
                     added_chunks.append(edit["new_string"])
-            added_text = "\\n".join(added_chunks).lower()
-            deprecated_layers = sorted({
-                str(layer.get("layer")).strip()
-                for layer in (arch.get("layers") or [])
+            # P3-10 (PM-GATE-06): only real module references count -- import /
+            # export-from / require / dynamic import specifiers, comments
+            # stripped -- resolved against the layer's public_api or directory.
+            specifiers = _pomaster_import_specifiers(chr(10).join(added_chunks))
+            deprecated = [
+                layer for layer in (arch.get("layers") or [])
                 if isinstance(layer, dict) and isinstance(layer.get("layer"), str)
                 and layer.get("status") == "DEPRECATED"
-            })
-            for layer_name in deprecated_layers:
-                if layer_name.lower() in added_text:
+            ]
+            for layer in sorted(deprecated, key=lambda item: str(item.get("layer"))):
+                layer_name = str(layer.get("layer")).strip()
+                if any(_pomaster_specifier_hits_layer(spec, rel, layer) for spec in specifiers):
                     return (
                         "DEPRECATED 层新引用被拦：本次写入内容引入了对层 '" + layer_name + "' 的新引用"
                         "（dependency_enforcement=by_layer_status 分级执行：DEPRECATED 层新引用 = blocker）。"
@@ -2191,19 +2213,193 @@ def _pomaster_code_unit_gate(cwd, target, input_data):
                     "analyze_change_localization.py to mint a correctly scoped Code Mutation Permit."
                 )
         return None
+    except _PomasterGateError:
+        raise
     except Exception:
         return None
+
+
+def _pomaster_import_specifiers(text):
+    """Module specifiers of import/export-from/require/dynamic-import statements (comments removed)."""
+    import re as _re
+    code = _re.sub(r"/\\*.*?\\*/", " ", text, flags=_re.S)
+    code = _re.sub(r"(^|[^:])//.*", lambda m: m.group(1), code)
+    q = chr(39) + chr(34)
+    pattern = _re.compile(
+        r"(?:\\bfrom\\s*|\\bimport\\s*\\(\\s*|\\brequire\\s*\\(\\s*|\\bimport\\s+)(["
+        + q + r"])([^" + q + r"]+)\\1"
+    )
+    return [match.group(2).strip() for match in pattern.finditer(code)]
+
+
+def _pomaster_specifier_hits_layer(specifier, target_rel, layer):
+    """True when an import specifier resolves into a layer (public_api prefix or layer directory)."""
+    import posixpath as _posixpath
+    spec = specifier.strip()
+    public_api = str(layer.get("public_api") or "").strip().rstrip("/")
+    if public_api and (spec == public_api or spec.startswith(public_api + "/")):
+        return True
+    layer_dir = str(layer.get("layer") or "").strip().strip("/").lower()
+    if not layer_dir:
+        return False
+    if spec.startswith("."):
+        base = _posixpath.dirname(str(target_rel))
+        resolved = _posixpath.normpath(_posixpath.join(base, spec)).lower()
+    elif spec.startswith(("@/", "~/")):
+        resolved = "src/" + spec[2:].lower()
+    else:
+        return False
+    return ("/" + layer_dir + "/") in ("/" + resolved + "/")
 # pomaster:code-unit-gate-end
 
 
-def _pomaster_write_gate_hook_main():
-    """PreToolUse on Edit|Write|MultiEdit: deny source writes when the active
-    frontend task's planner gate has not passed.
+def _pomaster_bash_write_targets(command):
+    """Paths a Bash command writes (P3-10, PM-GATE-05): redirections, tee,
+    sed -i, cp/mv/install destinations, and PowerShell Set-Content /
+    Add-Content / Out-File.  Unparseable commands yield a best-effort split."""
+    import shlex as _shlex
+    try:
+        lexer = _shlex.shlex(command, posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        tokens = list(lexer)
+    except Exception:
+        tokens = str(command).split()
+    targets = []
 
-    Path allowlist: non-source paths (.trellis/, outputs/, .claude/, docs/,
-    *.md, and other bookkeeping/governance files) are always allowed — the gate
-    only guards real source code. Everything fails open (allow) on unexpected
-    input so the hook can never wedge development.
+    def _flush(segment):
+        if not segment:
+            return
+        head = segment[0].replace("\\\\", "/").rsplit("/", 1)[-1].lower()
+        args = segment[1:]
+        plain = [arg for arg in args if not arg.startswith("-")]
+        if head == "tee":
+            targets.extend(plain)
+        elif head == "sed" and any(arg == "--in-place" or arg.startswith(("-i", "--in-place=")) for arg in args):
+            targets.extend(plain[1:])
+        elif head in ("cp", "mv", "install", "copy-item", "move-item") and len(plain) >= 2:
+            targets.append(plain[-1])
+        elif head in ("set-content", "add-content", "out-file"):
+            value = None
+            for index, arg in enumerate(args):
+                if arg.lower() in ("-path", "-filepath", "-literalpath") and index + 1 < len(args):
+                    value = args[index + 1]
+                    break
+            if value is None and plain:
+                value = plain[0]
+            if value:
+                targets.append(value)
+
+    segment = []
+    redirect = False
+    for token in tokens:
+        if token in (";", "&&", "||", "|", "&", "|&", "(", ")"):
+            _flush(segment)
+            segment = []
+            redirect = False
+            continue
+        if redirect:
+            targets.append(token)
+            redirect = False
+            continue
+        if token in (">", ">>", ">|", "&>", "&>>"):
+            redirect = True
+            if segment and segment[-1].isdigit():
+                segment.pop()
+            continue
+        segment.append(token)
+    _flush(segment)
+    return [item for item in targets if item and item not in ("/dev/null", "-", "nul", "NUL") and not item.startswith("&")]
+
+
+def _pomaster_repo_root(cwd):
+    from pathlib import Path as _Path
+    repo_root = _Path(cwd).resolve()
+    while repo_root != repo_root.parent:
+        if (repo_root / ".git").exists() or (repo_root / ".trellis").is_dir():
+            break
+        repo_root = repo_root.parent
+    return repo_root
+
+
+def _pomaster_protected_target(cwd, target):
+    try:
+        relative = target.resolve().relative_to(_pomaster_repo_root(cwd)).as_posix()
+    except Exception:
+        return False
+    return relative.startswith(_POMASTER_PROTECTED_PREFIXES)
+
+
+def _pomaster_write_decision(cwd, p, input_data, bash):
+    """Deny reason for one write target, or None (allow)."""
+    import sys as _sys
+    from pathlib import Path as _Path
+
+    # --- existing-truth NO-OP gate (PR-3) ----------------------------------
+    # Runs BEFORE the outputs early-allow so an effective SATISFIED report
+    # (Mutation Permit=NONE) wins over the allowlist and denies outputs/**.
+    reason = _pomaster_existing_truth_gate(cwd, p, input_data)
+    if reason:
+        return reason
+    # --- code-unit scope gate (PR-7b) --------------------------------------
+    reason = _pomaster_code_unit_gate(cwd, p, input_data)
+    if reason:
+        return reason
+
+    # --- path allowlist: only real source code is gated -------------------
+    norm = p.as_posix().lower()
+    name = p.name.lower()
+    parts = [seg.lower() for seg in p.parts]
+    in_outputs = "outputs" in parts or "/outputs/" in norm
+    if name.endswith((".md", ".markdown", ".jsonl")) and not (bash and in_outputs):
+        return None
+    if any(seg in (".trellis", ".claude", "docs", "node_modules", ".git", "dist", "build", "__pycache__")
+           for seg in parts) or "/.trellis/" in norm:
+        return None
+    if in_outputs and not bash:
+        return None
+
+    repo_root = _pomaster_repo_root(cwd)
+    scripts_dir = repo_root / ".trellis" / "scripts"
+    if str(scripts_dir) not in _sys.path:
+        _sys.path.insert(0, str(scripts_dir))
+    try:
+        from common.active_task import resolve_active_task  # type: ignore[import-not-found]
+    except Exception:
+        return None  # not a Trellis project: the gate does not apply
+    active = resolve_active_task(_Path(repo_root), input_data, platform=None)
+    if not getattr(active, "task_path", None) or getattr(active, "stale", False):
+        return None
+    task_dir = _Path(repo_root) / active.task_path
+    if not task_dir.is_dir():
+        return None
+    ev = _pomaster_eval_frontend_planner_gate(repo_root, task_dir)
+    if not ev.get("frontend") or ev.get("passed"):
+        return None
+    if in_outputs:
+        return (
+            "前端写阻断：Bash 直接写 outputs/** 被拒绝（P2 未授权）——请用组件脚本或 Edit/Write 工具 / "
+            "Frontend write gate BLOCKED: a Bash command writing outputs/** is denied before P2 "
+            "authorization; use the component scripts or the Edit/Write tools. "
+            "失败检查 / failed check: " + str(ev.get("failed_check"))
+            + ". 原因 / reason: " + str(ev.get("reason"))
+        )
+    return (
+        "前端写阻断：源码写入被拒绝（前端规划员门禁未过）/ "
+        "Frontend write gate BLOCKED: source write denied. "
+        "失败检查 / failed check: " + str(ev.get("failed_check"))
+        + ". 原因 / reason: " + str(ev.get("reason"))
+    )
+
+
+def _pomaster_write_gate_hook_main():
+    """PreToolUse on Edit|Write|MultiEdit|Bash: deny writes the governance
+    gates refuse (existing-truth NO-OP, code-unit permit, frontend planner/P2).
+
+    Bash commands are parsed for their write targets (P3-10) and judged like
+    Edit/Write targets; a Bash write into outputs/** additionally needs P2.
+    When a judge errors, targets under outputs/** or a protected source root
+    are denied (fail-closed, owner ruling O9); everything else stays
+    fail-open so the hook never wedges development.
     """
     import json as _json
     import os as _os
@@ -2224,111 +2420,60 @@ def _pomaster_write_gate_hook_main():
             "hookEventName": "PreToolUse", "permissionDecision": "allow"}}))
         _sys.exit(0)
 
-    try:
-        input_data = _json.load(_sys.stdin)
-    except Exception:
-        _allow()
-    try:
-        tool_input = input_data.get("tool_input", {}) or {}
-        file_path = (
-            tool_input.get("file_path")
-            or tool_input.get("filePath")
-            or tool_input.get("path")
-            or ""
-        )
-        if not file_path:
-            _allow()
-        cwd = input_data.get("cwd", _os.getcwd())
-        p = _Path(file_path)
-        if not p.is_absolute():
-            p = (_Path(cwd) / p)
-        p = p.resolve()
-
-        # --- existing-truth NO-OP gate (PR-3) ----------------------------------
-        # Runs BEFORE the outputs early-allow so an effective SATISFIED report
-        # (Mutation Permit=NONE) wins over the allowlist and denies outputs/**
-        # writes. Fails open (allow) on any unexpected condition; non-outputs
-        # paths fall straight through to the existing logic below (byte-for-
-        # byte unchanged behavior when no report exists).
-        _f6_reason = _pomaster_existing_truth_gate(cwd, p, input_data)
-        if _f6_reason:
-            print(_json.dumps({"hookSpecificOutput": {
-                "hookEventName": "PreToolUse",
-                "permissionDecision": "deny",
-                "permissionDecisionReason": _f6_reason,
-            }}, ensure_ascii=False))
-            _sys.exit(0)
-
-        # --- code-unit scope gate (PR-7b) --------------------------------------
-        # Runs AFTER the existing-truth gate and BEFORE the path allowlist per
-        # PRD chapter 8 / DoD: unit-scoped Code Mutation Permit containment +
-        # frozen default-deny + opt-in DEPRECATED-layer tiered enforcement.
-        # Fails open on every missing precondition; without
-        # code-unit-registry.yaml its output is byte-identical to the
-        # pre-PR-7b hook (pinned by tests).
-        _cmp_reason = _pomaster_code_unit_gate(cwd, p, input_data)
-        if _cmp_reason:
-            print(_json.dumps({"hookSpecificOutput": {
-                "hookEventName": "PreToolUse",
-                "permissionDecision": "deny",
-                "permissionDecisionReason": _cmp_reason,
-            }}, ensure_ascii=False))
-            _sys.exit(0)
-
-        # --- path allowlist: only real source code is gated -------------------
-        norm = p.as_posix().lower()
-        name = p.name.lower()
-        if name.endswith((".md", ".markdown", ".jsonl")):
-            _allow()
-        parts = [seg.lower() for seg in p.parts]
-        if any(seg in (".trellis", "outputs", ".claude", "docs", "node_modules",
-                       ".git", "dist", "build", "__pycache__")
-               for seg in parts):
-            _allow()
-        if "/.trellis/" in norm or "/outputs/" in norm:
-            _allow()
-
-        repo_root = _Path(cwd).resolve()
-        while repo_root != repo_root.parent:
-            if (repo_root / ".git").exists() or (repo_root / ".trellis").is_dir():
-                break
-            repo_root = repo_root.parent
-
-        scripts_dir = repo_root / ".trellis" / "scripts"
-        if str(scripts_dir) not in _sys.path:
-            _sys.path.insert(0, str(scripts_dir))
-        try:
-            from common.active_task import resolve_active_task  # type: ignore[import-not-found]
-        except Exception:
-            _allow()
-        try:
-            active = resolve_active_task(_Path(repo_root), input_data, platform=None)
-        except Exception:
-            _allow()
-        if not getattr(active, "task_path", None) or getattr(active, "stale", False):
-            _allow()
-        task_dir = _Path(repo_root) / active.task_path
-        if not task_dir.is_dir():
-            _allow()
-        ev = _pomaster_eval_frontend_planner_gate(repo_root, task_dir)
-        if not ev.get("frontend") or ev.get("passed"):
-            _allow()
-        reason = (
-            "前端写阻断：源码写入被拒绝（前端规划员门禁未过）/ "
-            "Frontend write gate BLOCKED: source write denied. "
-            "失败检查 / failed check: " + str(ev.get("failed_check"))
-            + ". 原因 / reason: " + str(ev.get("reason"))
-        )
+    def _deny(reason):
         print(_json.dumps({"hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "permissionDecision": "deny",
             "permissionDecisionReason": reason,
         }}, ensure_ascii=False))
         _sys.exit(0)
+
+    try:
+        input_data = _json.load(_sys.stdin)
+    except Exception:
+        _allow()
+    try:
+        tool_input = input_data.get("tool_input", {}) or {}
+        bash = input_data.get("tool_name") == "Bash"
+        if bash:
+            targets = _pomaster_bash_write_targets(str(tool_input.get("command") or ""))
+        else:
+            file_path = (
+                tool_input.get("file_path")
+                or tool_input.get("filePath")
+                or tool_input.get("path")
+                or ""
+            )
+            targets = [file_path] if file_path else []
+        if not targets:
+            _allow()
+        cwd = input_data.get("cwd", _os.getcwd())
     except SystemExit:
         raise
     except Exception:
         _allow()
+    for raw_target in targets:
+        try:
+            p = _Path(str(raw_target))
+            if not p.is_absolute():
+                p = _Path(cwd) / p
+            p = p.resolve()
+        except Exception:
+            continue
+        try:
+            reason = _pomaster_write_decision(cwd, p, input_data, bash)
+        except SystemExit:
+            raise
+        except Exception as exc:
+            reason = None
+            if _pomaster_protected_target(cwd, p):
+                reason = (
+                    "写时判卷器异常，受保护目标 fail-closed / write-time judge error, protected "
+                    "target refused (fail-closed): " + type(exc).__name__ + ": " + str(exc)
+                )
+        if reason:
+            _deny(reason)
+    _allow()
 
 
 if __name__ == "__main__":
@@ -2748,9 +2893,29 @@ def plan_write_gate_hook_patch(project_root: Path) -> dict:
     }
 
 
+WRITE_GATE_MATCHER = "Edit|Write|MultiEdit|Bash"
+
+
+def _write_gate_settings_entry() -> dict:
+    return {
+        "matcher": WRITE_GATE_MATCHER,
+        "hooks": [
+            {
+                "type": "command",
+                "command": "python .claude/hooks/frontend-write-gate.py",
+                "timeout": 30,
+            }
+        ],
+    }
+
+
 def plan_settings_patch(project_root: Path) -> dict:
-    """Plan registering the ``Edit|Write|MultiEdit`` PreToolUse matcher in
+    """Plan registering the ``Edit|Write|MultiEdit|Bash`` PreToolUse matcher in
     ``.claude/settings.json`` pointing at the write-gate hook.
+
+    P3-10 (PM-GATE-05): a missing settings.json is created with the
+    registration (an unregistered gate is no gate), and an existing
+    registration whose matcher lacks ``Bash`` is upgraded.
 
     This is the installer's FIRST settings.json patch (prior targets were
     hook/task.py files only). Idempotent: an existing PreToolUse entry whose
@@ -2761,10 +2926,16 @@ def plan_settings_patch(project_root: Path) -> dict:
     """
     settings_path = project_root / TARGETS["settings"]
     if not settings_path.is_file():
+        new_text = json.dumps({"hooks": {"PreToolUse": [_write_gate_settings_entry()]}},
+                              ensure_ascii=False, indent=2) + "\n"
         return {
             "path": str(settings_path),
-            "action": "skip",
-            "reason": "settings.json missing",
+            "action": "create",
+            "registration": "missing",
+            "reason": "settings.json missing; creating it with the write-gate registration",
+            "new_text": new_text,
+            "current_bytes": 0,
+            "new_bytes": len(new_text),
         }
     _refuse_symlink(settings_path)
     raw = settings_path.read_text(encoding="utf-8")
@@ -2798,43 +2969,48 @@ def plan_settings_patch(project_root: Path) -> dict:
             "reason": "settings.json hooks.PreToolUse is not a list",
         }
 
-    # Idempotency: already registered if any hook command references the file.
-    already = False
+    # Idempotency: already registered if any hook command references the file;
+    # a registration whose matcher lacks Bash is upgraded in place.
+    registered = None
     for entry in pre:
         if not isinstance(entry, dict):
             continue
         for h in entry.get("hooks", []) or []:
             if isinstance(h, dict) and "frontend-write-gate.py" in str(h.get("command", "")):
-                already = True
+                registered = entry
                 break
-        if already:
+        if registered is not None:
             break
 
-    if already:
+    if registered is not None:
+        tools = [item for item in str(registered.get("matcher", "")).split("|") if item]
+        missing_tools = [tool for tool in WRITE_GATE_MATCHER.split("|") if tool not in tools]
+        if not missing_tools:
+            return {
+                "path": str(settings_path),
+                "action": "noop",
+                "new_text": raw,
+                "current_bytes": len(raw),
+                "new_bytes": len(raw),
+            }
+        registered["matcher"] = "|".join(tools + missing_tools)
+        new_text = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
         return {
             "path": str(settings_path),
-            "action": "noop",
-            "new_text": raw,
+            "action": "update",
+            "registration": "outdated",
+            "reason": "write-gate matcher lacks " + ", ".join(missing_tools),
+            "new_text": new_text,
             "current_bytes": len(raw),
-            "new_bytes": len(raw),
+            "new_bytes": len(new_text),
         }
 
-    pre.append(
-        {
-            "matcher": "Edit|Write|MultiEdit",
-            "hooks": [
-                {
-                    "type": "command",
-                    "command": "python .claude/hooks/frontend-write-gate.py",
-                    "timeout": 30,
-                }
-            ],
-        }
-    )
+    pre.append(_write_gate_settings_entry())
     new_text = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
     return {
         "path": str(settings_path),
         "action": "update",
+        "registration": "missing",
         "new_text": new_text,
         "current_bytes": len(raw),
         "new_bytes": len(new_text),
@@ -2867,6 +3043,13 @@ def verify_installed(project_root: Path, plans: list[dict] | None = None) -> dic
             "planned_action": action,
         }
         expected_text = plan.get("new_text")
+        if plan.get("registration") in ("missing", "outdated"):
+            # P3-10: the write gate is installed but not (fully) registered.
+            ok = False
+            entry["status"] = "unregistered"
+            entry["reason"] = str(plan.get("reason") or "write-gate PreToolUse registration " + str(plan["registration"]))
+            targets.append(entry)
+            continue
         if action in ("skip", "error") or not isinstance(expected_text, str):
             ok = False
             entry["status"] = "missing" if action == "skip" else "invalid"
