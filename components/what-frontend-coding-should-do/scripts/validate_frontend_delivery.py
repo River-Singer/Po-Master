@@ -1969,6 +1969,26 @@ def _cross_check_gap_checklist(root: Path, documents: dict[str, dict[str, Any]])
     return errors
 
 
+def _snapshot_derivation_errors(documents: dict[str, dict[str, Any]]) -> list[str]:
+    """P3-6 (PM-OUT-05): re-derive the verification snapshot's counts/modules from its sidecars."""
+
+    verified = "outputs/frontend/20_verified"
+    snapshot = documents.get(f"{verified}/00_verification-snapshot.yaml")
+    if not isinstance(snapshot, dict):
+        return []
+    from scan_frontend_implementation import SIDECAR_NAMES  # noqa: PLC0415 - heavy scanner imports
+    from reconcile_frontend_verification import snapshot_derivation_mismatches  # noqa: PLC0415
+
+    sidecars = {name: documents.get(f"{verified}/{name}") for name in SIDECAR_NAMES}
+    if any(not isinstance(value, dict) for value in sidecars.values()):
+        return []
+    return [
+        f"{verified}/00_verification-snapshot.yaml: 派生字段 {field} 与 sidecar 不一致"
+        f"（expected {expected!r}, actual {actual!r}）——用 scan + reconcile 重新生成，不得手改"
+        for field, expected, actual in snapshot_derivation_mismatches(snapshot, sidecars)  # type: ignore[arg-type]
+    ]
+
+
 def validate_project(root: Path, index: dict[str, Any], contracts: dict[str, Any]) -> ValidationResult:
     errors: list[str] = []
     documents: dict[str, dict[str, Any]] = {}
@@ -2035,6 +2055,7 @@ def validate_project(root: Path, index: dict[str, Any], contracts: dict[str, Any
         errors.append("存在 predevelopment confirmation machine source 时缺少 FRONTEND-PREDEVELOPMENT-CONFIRMATION.md")
     elif confirmation_markdown.is_file() and "POMASTER-GENERATED: FRONTEND-PREDEVELOPMENT-CONFIRMATION-V3" not in confirmation_markdown.read_text(encoding="utf-8"):
         errors.append("FRONTEND-PREDEVELOPMENT-CONFIRMATION.md 缺少 v3 marker")
+    errors.extend(_snapshot_derivation_errors(documents))
     lifecycle = _normalized_lifecycle(documents.get("outputs/frontend/10_planned/00_lifecycle.yaml", {}))
     anatomy_state = lifecycle.get("tracks", {}).get("anatomy", {}).get("state")
     anatomy_path = root / "outputs/FRONTEND-ANATOMY.md"

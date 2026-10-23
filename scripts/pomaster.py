@@ -79,6 +79,7 @@ from scan_frontend_implementation import (  # noqa: E402
 from reconcile_frontend_verification import (  # noqa: E402
     ReconcileError as FrontendReconcileError,
     reconcile as reconcile_frontend_verification,
+    snapshot_derivation_mismatches as frontend_snapshot_mismatches,
 )
 from scan_ui_content_truth import (  # noqa: E402
     OUTPUT_PATH as CONTENT_TRUTH_PATH,
@@ -703,6 +704,26 @@ def _validate_frontend_fact_documents(
             actual=str(snapshot.get("source_digest")),
             retryable=False,
             recovery_action="reconcile the current scan with explicit verification evidence",
+        )
+    # P3-6 (PM-OUT-05): the snapshot is not covered by source_digest; its derived
+    # values (counts, verified modules, module results, identity) are recomputed.
+    mismatches = frontend_snapshot_mismatches(snapshot, sidecars)
+    if mismatches:
+        field, expected, actual = mismatches[0]
+        raise MaintenanceError(
+            "MAINTAIN_EVIDENCE_DRIFT",
+            "frontend verification snapshot derived fields differ from its sidecars",
+            hash_type="facts_sha256",
+            conflict_object=f"outputs/frontend/20_verified/00_verification-snapshot.yaml#{field}",
+            expected=json.dumps(expected, ensure_ascii=False, sort_keys=True),
+            actual=json.dumps(actual, ensure_ascii=False, sort_keys=True),
+            retryable=False,
+            recovery_action="regenerate the snapshot with scan + reconcile instead of editing it",
+            reason_code="TAMPER_SUSPECTED",
+            details={"fields": [item[0] for item in mismatches][:50]},
+            recovery_commands=[
+                "git checkout -- outputs/frontend/20_verified/00_verification-snapshot.yaml",
+            ],
         )
 
     stack: list[Any] = list(sidecars.values())

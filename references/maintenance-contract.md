@@ -56,6 +56,15 @@ evidence, the lifecycle reconciliation runs in `evidence-advance` mode (task
 rollover and verified state allowed, no expiry check, evidence modules still
 inside the authorized scope).
 
+The verification snapshot is not covered by the sidecar `source_digest`, so its
+derived values are recomputed rather than trusted: `counts` from the 01–04
+collections, `verified_module_ids` / `module_results` from the verified
+modules and records, and the identity keys against every sidecar. Scan,
+reconcile (for the discovered input), the delivery validator and root
+maintenance share one derivation; a difference is `MAINTAIN_EVIDENCE_DRIFT`
+with `reason_code: TAMPER_SUSPECTED` and
+`conflict_object: …/00_verification-snapshot.yaml#<field>`.
+
 P3 frontend code completion, P6 integration/release readiness, and P5 Anatomy currency are independent. In `contract-first-parallel` mode, P3 and P7 may pass while P6 remains blocked by an unconfirmed backend baseline or missing integration evidence. Every frontend code completion still synchronizes the backend handoff or records `no_relevant_impact`. Legacy v1/v2 content is reviewed only for an explicit migration.
 
 For the BP component, maintenance reviews only affected business working sources and incoming directional feedback. Recompile the canonical business payload and `.trellis/spec/guides/product/BP-BLUEPRINT.md` when business facts changed; otherwise run the compiler freshness check. Preserve the BP payload hash for delta binding. The receipt emitter itself writes neither Trellis nor a consumer acceptance receipt; only the BP compiler owns the exact canonical guide write.

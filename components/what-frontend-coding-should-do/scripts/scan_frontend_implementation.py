@@ -529,15 +529,29 @@ def scan_repository(
         "evidence_state": "discovered",
         "verified_at": None,
         "trigger": trigger,
-        "counts": {
-            "code": len(coordinates), "routes": len(routes), "api": len(operations),
-            "tests": len(tests), "runtime": len(runtime),
-        },
+        "counts": derive_snapshot_counts(documents),
     }
     return {"00_verification-snapshot.yaml": snapshot, **documents}, {
         "repository_revision": revision,
         "repository_tree_digest": tree_digest,
         "counts": snapshot["counts"],
+    }
+
+
+def derive_snapshot_counts(documents: dict[str, dict[str, Any]]) -> dict[str, int]:
+    """Snapshot ``counts`` derived from the sidecars (P3-6, PM-OUT-05): one rule for scan,
+    reconcile and every consumer that re-checks a persisted snapshot."""
+
+    def size(name: str, key: str) -> int:
+        value = (documents.get(name) or {}).get(key)
+        return len(value) if isinstance(value, list) else 0
+
+    return {
+        "code": size("01_code-anatomy.yaml", "coordinates"),
+        "routes": size("01_code-anatomy.yaml", "routes"),
+        "api": size("03_api-integration-map.yaml", "operations"),
+        "tests": size("04_test-acceptance-map.yaml", "acceptances"),
+        "runtime": size("02_runtime-build-map.yaml", "entries"),
     }
 
 

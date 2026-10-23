@@ -27,6 +27,7 @@ from scan_frontend_implementation import (  # noqa: E402
     atomic_write_set,
     canonical_bytes,
     compute_sidecar_digest,
+    derive_snapshot_counts,
     file_sha256,
     load_object,
     load_sidecars,
@@ -110,6 +111,12 @@ def _validate_metadata(snapshot: dict[str, Any], evidence: dict[str, Any], sidec
     actual_digest = compute_sidecar_digest({name: sidecars[name] for name in SIDECAR_NAMES})
     if snapshot.get("source_digest") != actual_digest:
         raise ReconcileError("discovered snapshot source_digest 与当前 sidecar 不一致")
+    mismatches = snapshot_derivation_mismatches(snapshot, sidecars)
+    if mismatches:
+        raise ReconcileError(
+            "discovered snapshot 派生字段与 sidecar 不一致："
+            + ", ".join(f"{field} (expected {expected!r}, actual {actual!r})" for field, expected, actual in mismatches)
+        )
 
 
 def _verify_record(root: Path, source: dict[str, Any], proof: dict[str, Any], category: str, verified_at: str, revision: str) -> dict[str, Any]:
@@ -285,6 +292,52 @@ def _module_results(
             "notes": "由同一 verified snapshot 的显式代码、API、测试和运行时证据派生",
         })
     return results
+
+
+SNAPSHOT_IDENTITY_KEYS = ("blueprint_sha256", "task_id", "review_range", "repository_revision")
+
+
+def derive_verified_snapshot_fields(sidecars: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """``verified_module_ids`` and ``module_results`` re-derived from verified sidecars (P3-6)."""
+
+    modules = [item for item in sidecars["01_code-anatomy.yaml"].get("modules") or [] if isinstance(item, dict)]
+    return {
+        "verified_module_ids": [item["id"] for item in modules],
+        "module_results": _module_results(modules, _source_indices(sidecars)),
+    }
+
+
+def snapshot_derivation_mismatches(
+    snapshot: dict[str, Any], sidecars: dict[str, dict[str, Any]]
+) -> list[tuple[str, Any, Any]]:
+    """``(field, expected, actual)`` for every snapshot field that is not what its sidecars derive.
+
+    ``counts`` always; ``verified_module_ids`` / ``module_results`` for a
+    verified snapshot; identity keys against every sidecar that carries them.
+    The snapshot is not covered by ``source_digest``, so its derived values are
+    recomputed here instead of being trusted (PM-OUT-05).
+    """
+
+    mismatches: list[tuple[str, Any, Any]] = []
+    counts = snapshot.get("counts") if isinstance(snapshot.get("counts"), dict) else {}
+    for key, expected in derive_snapshot_counts(sidecars).items():
+        if counts.get(key) != expected:
+            mismatches.append((f"counts.{key}", expected, counts.get(key)))
+    if snapshot.get("evidence_state") == "verified":
+        try:
+            derived = derive_verified_snapshot_fields(sidecars)
+        except (ReconcileError, KeyError, TypeError) as exc:
+            mismatches.append(("module_results", "derivable from verified sidecars", str(exc)))
+        else:
+            for key in ("verified_module_ids", "module_results"):
+                if snapshot.get(key) != derived[key]:
+                    mismatches.append((key, derived[key], snapshot.get(key)))
+    for name in SIDECAR_NAMES:
+        document = sidecars.get(name) or {}
+        for key in SNAPSHOT_IDENTITY_KEYS:
+            if key in document and document.get(key) != snapshot.get(key):
+                mismatches.append((f"{key}@{name}", document.get(key), snapshot.get(key)))
+    return mismatches
 
 
 def _missing_records(sidecars: dict[str, dict[str, Any]]) -> dict[str, tuple[str, dict[str, Any]]]:
@@ -478,16 +531,8 @@ def reconcile(
     }
     digest = compute_sidecar_digest(documents)
     verified_snapshot = deepcopy(snapshot)
-    if retirements:
-        # Retired records left the collections; keep the scan counts truthful.
-        verified_snapshot["counts"] = {
-            **(snapshot.get("counts") if isinstance(snapshot.get("counts"), dict) else {}),
-            "code": len(code.get("coordinates", [])),
-            "routes": len(code.get("routes", [])),
-            "api": len(api.get("operations", [])),
-            "tests": len(tests.get("acceptances", [])),
-            "runtime": len(runtime.get("entries", [])),
-        }
+    # Counts are derived from the sidecars actually written (retired records left them).
+    verified_snapshot["counts"] = derive_snapshot_counts(documents)
     verified_snapshot.update({
         "source_digest": digest,
         "evidence_state": "verified",

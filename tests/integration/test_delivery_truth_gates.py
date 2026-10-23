@@ -2437,7 +2437,7 @@ class PartialContentEvidenceCloseoutGateTests(unittest.TestCase):
         return scanner.build_document(args, evidence_document=evidence)
 
     def _write_facts(self, content_truth: dict) -> None:
-        from scan_frontend_implementation import SIDECAR_NAMES, compute_sidecar_digest
+        from scan_frontend_implementation import SIDECAR_NAMES, compute_sidecar_digest, derive_snapshot_counts
 
         verified = self.root / "outputs/frontend/20_verified"
         verified.mkdir(parents=True, exist_ok=True)
@@ -2452,6 +2452,10 @@ class PartialContentEvidenceCloseoutGateTests(unittest.TestCase):
             "document_type": "frontend-verification-snapshot",
             "evidence_state": "verified",
             "source_digest": compute_sidecar_digest(sidecars),
+            # P3-6: a verified snapshot carries its derived fields (empty sidecars derive zeros).
+            "counts": derive_snapshot_counts(sidecars),
+            "verified_module_ids": [],
+            "module_results": [],
         })
         ActionResponsibilityGateTests.write(verified / "07_ui-content-truth-map.yaml", content_truth)
 

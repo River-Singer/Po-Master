@@ -831,6 +831,74 @@ class FrontendPostdevMaintenanceTest(unittest.TestCase):
         failed = self.run_cli(RECONCILE, "--evidence", str(path), "--confirm", ok=False)
         self.assertIn("not a current missing record", failed.stderr + failed.stdout)
 
+    # -- P3-6 (PM-OUT-05): snapshot derived values are recomputed, never trusted ------
+
+    def _pomaster(self):
+        if str(PACKAGE_ROOT / "scripts") not in sys.path:
+            sys.path.insert(0, str(PACKAGE_ROOT / "scripts"))
+        import pomaster  # noqa: PLC0415
+
+        return pomaster
+
+    def _verified(self) -> Path:
+        self.scan()
+        self.reconcile()
+        return self.root / VERIFIED / "00_verification-snapshot.yaml"
+
+    def _assert_snapshot_drift(self, field: str) -> None:
+        pomaster = self._pomaster()
+        with self.assertRaises(pomaster.MaintenanceError) as caught:
+            pomaster._validate_frontend_fact_documents(self.root, {}, pomaster.FRONTEND_FACTS_PATHS)
+        self.assertEqual("MAINTAIN_EVIDENCE_DRIFT", caught.exception.code)
+        self.assertEqual(
+            f"outputs/frontend/20_verified/00_verification-snapshot.yaml#{field}", caught.exception.conflict_object,
+        )
+
+    def test_snapshot_counts_tampered_999_detected(self) -> None:
+        snapshot_path = self._verified()
+        snapshot = load_json(snapshot_path)
+        snapshot["counts"]["tests"] = 999
+        write_json(snapshot_path, snapshot)
+        self._assert_snapshot_drift("counts.tests")
+        import reconcile_frontend_verification as reconciler  # noqa: PLC0415
+
+        sidecars = implementation_scanner.load_sidecars(self.root)
+        self.assertIn(
+            ("counts.tests", 1, 999),
+            [(field, expected, actual) for field, expected, actual
+             in reconciler.snapshot_derivation_mismatches(snapshot, sidecars)],
+        )
+        import validate_frontend_delivery as validator  # noqa: PLC0415
+
+        documents = {
+            f"{VERIFIED.as_posix()}/{name}": load_json(self.root / VERIFIED / name)
+            for name in ("00_verification-snapshot.yaml", *implementation_scanner.SIDECAR_NAMES)
+        }
+        self.assertTrue(any("counts.tests" in item for item in validator._snapshot_derivation_errors(documents)))
+
+    def test_discovered_snapshot_counts_tampered_blocks_reconcile(self) -> None:
+        self.scan()
+        snapshot_path = self.root / VERIFIED / "00_verification-snapshot.yaml"
+        snapshot = load_json(snapshot_path)
+        snapshot["counts"]["api"] = 999
+        write_json(snapshot_path, snapshot)
+        path = self.root / "verification-evidence.json"
+        write_json(path, self.evidence())
+        result = self.run_cli(RECONCILE, "--evidence", str(path), "--confirm", ok=False)
+        self.assertIn("counts.api", result.stdout + result.stderr)
+
+    def test_module_results_tampered_detected(self) -> None:
+        snapshot_path = self._verified()
+        snapshot = load_json(snapshot_path)
+        snapshot["module_results"][0]["evidence"]["test"] = ["command:forged"]
+        write_json(snapshot_path, snapshot)
+        self._assert_snapshot_drift("module_results")
+
+    def test_regenerated_snapshot_passes(self) -> None:
+        self._verified()
+        pomaster = self._pomaster()
+        pomaster._validate_frontend_fact_documents(self.root, {}, pomaster.FRONTEND_FACTS_PATHS)
+
     def test_adoption_archives_legacy_manual_and_uses_same_verified_gate(self) -> None:
         legacy = self.root / ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md"
         legacy.parent.mkdir(parents=True, exist_ok=True)
