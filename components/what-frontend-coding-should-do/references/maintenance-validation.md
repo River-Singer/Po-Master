@@ -53,6 +53,25 @@ receipt, or CAS drift is not provenance and remains fail closed. Existing
 `receipts/<task>.maintenance.yaml` files are compatibility views; immutable
 events and typed event receipts live under `20_verified/maintenance-events/`.
 
+### Facts fingerprint v2
+
+New events declare `fingerprint_versions` (`authority: 1, facts: 2,
+artifact: 1`; a missing field means all `1`). Facts v2 applies the
+`frontend-facts` profile of `scripts/legal_advance.py` to the 00–07 field
+projection: `repository_revision`, `verified_at`, `task_id`, `review_range`,
+`maintained_at`, and `reconciled_at` are stripped by path at any depth, so a
+HEAD-only commit between two maintains is a `provenance-advance`. The live bytes
+of source files named by lifecycle evidence are no longer part of the facts
+digest; they stay in the event evidence and the transaction read set.
+
+When the previous event still declares facts v1, maintain recomputes the disk
+projection with v1. Only if it equals the previous after-state is the anchor
+restated in v2, and the event records `transition: {layer: facts, from: 1,
+to: 2, v1_anchor, v1_matched: true}`. A v1 mismatch keeps the strict comparison
+and fails closed (`MAINTAIN_EVIDENCE_DRIFT`); it is never laundered by a v2
+recompute. Versions never fall back (`MAINTAIN_EVENT_COLLISION` /
+`FINGERPRINT_DOWNGRADE`).
+
 ## New-developer audit
 
 Sample a critical journey from BP meaning through operation steps, pages/states, permissions, backend capability, exact code symbols, API use, tests, runtime acceptance, reverse impact, and known drift. A developer receiving only `FRONTEND-ANATOMY.md` plus the repository must be able to operate, locate, modify, and verify the current frontend without reading frontend-hard-spec正文.

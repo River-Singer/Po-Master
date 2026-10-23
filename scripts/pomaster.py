@@ -99,7 +99,10 @@ from manage_frontend_lifecycle import (  # noqa: E402
     reconcile as lifecycle_reconcile,
 )
 from legal_advance import (  # noqa: E402
+    DEFAULT_FINGERPRINT_VERSIONS,
     PROFILES as LEGAL_ADVANCE_PROFILES,
+    check_fingerprint_versions,
+    semantic_fingerprint,
     strip_paths,
 )
 from pomaster_transaction import (  # noqa: E402
@@ -214,6 +217,21 @@ FRONTEND_ANATOMY_PATH = ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md"
 ROOT_EVENT_ROOT = "outputs/audit/maintenance-events"
 ROOT_MAINTENANCE_STATE = "outputs/audit/maintenance-current-state.yaml"
 FRONTEND_SUBJECT_ID = "frontend-delivery-current-state"
+# P2-2 (PM-MNT-03): fingerprint versions new frontend events write.  facts v2
+# strips provenance by path (frontend-facts profile) and moves live code-file
+# bindings from the facts layer to evidence-only.  v1 stays the permanent
+# legacy branch used to verify chains whose events declare no versions.
+FRONTEND_FINGERPRINT_VERSIONS: dict[str, int] = {"authority": 1, "facts": 2, "artifact": 1}
+FRONTEND_FACTS_PATHS = (
+    "outputs/frontend/20_verified/00_verification-snapshot.yaml",
+    "outputs/frontend/20_verified/01_code-anatomy.yaml",
+    "outputs/frontend/20_verified/02_runtime-build-map.yaml",
+    "outputs/frontend/20_verified/03_api-integration-map.yaml",
+    "outputs/frontend/20_verified/04_test-acceptance-map.yaml",
+    "outputs/frontend/20_verified/05_traceability-impact-graph.yaml",
+    "outputs/frontend/20_verified/06_drift-register.yaml",
+    "outputs/frontend/20_verified/07_ui-content-truth-map.yaml",
+)
 FRONTEND_FACT_FIELDS: dict[str, tuple[str, ...]] = {
     "00_verification-snapshot.yaml": (
         "schema_version", "document_type", "blueprint_sha256",
@@ -585,6 +603,8 @@ def _semantic_frontend_fact_binding(
     root: Path,
     relative: str,
     overlay: dict[str, bytes],
+    *,
+    version: int = 1,
 ) -> dict[str, str] | None:
     payload = overlay.get(relative)
     path = root.joinpath(*Path(relative).parts)
@@ -620,9 +640,11 @@ def _semantic_frontend_fact_binding(
     projection = {field: document[field] for field in fields if field in document}
     return {
         "path": relative,
-        "sha256": digest_value(projection),
+        # v1: digest of the field projection (legacy, unchanged); v2: the same
+        # projection with provenance stripped by path (legal_advance profile).
+        "sha256": semantic_fingerprint("frontend-facts", projection, version=version),
         "read_sha256": digest_bytes(payload),
-        "projection": "frontend-verified-facts-v1",
+        "projection": f"frontend-verified-facts-v{version}",
     }
 
 
@@ -823,59 +845,15 @@ def _frontend_implementation_origin(
     )
 
 
-def _frontend_hash_bundle(
-    root: Path,
-    overlay: dict[str, bytes],
-    *,
-    allow_takeover: bool = False,
-    require_complete: bool = True,
-) -> tuple[dict[str, str | None], list[dict[str, str]], str | None]:
-    origin_task, origin_bindings = _frontend_implementation_origin(
-        root, overlay, allow_takeover=allow_takeover
-    )
-    authority_paths = (
-        "outputs/frontend/00_input/blueprint-baseline.yaml",
-        MATRIX_PATH,
-        CONFIRMATION_PATH,
-    )
-    facts_paths = (
-        "outputs/frontend/20_verified/00_verification-snapshot.yaml",
-        "outputs/frontend/20_verified/01_code-anatomy.yaml",
-        "outputs/frontend/20_verified/02_runtime-build-map.yaml",
-        "outputs/frontend/20_verified/03_api-integration-map.yaml",
-        "outputs/frontend/20_verified/04_test-acceptance-map.yaml",
-        "outputs/frontend/20_verified/05_traceability-impact-graph.yaml",
-        "outputs/frontend/20_verified/06_drift-register.yaml",
-        "outputs/frontend/20_verified/07_ui-content-truth-map.yaml",
-    )
-    artifact_paths = (
-        ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md",
-        DEFAULT_CONTRACT,
-        DEFAULT_OPENAPI,
-        DEFAULT_MARKDOWN,
-    )
-    _validate_frontend_fact_documents(
-        root,
-        overlay,
-        facts_paths,
-        require_content_truth=require_complete,
-    )
-    authority = [
-        binding
-        for relative in authority_paths
-        if (binding := _payload_binding(root, relative, overlay)) is not None
-    ] + origin_bindings
-    facts = [
-        binding
-        for relative in facts_paths
-        if (binding := _semantic_frontend_fact_binding(root, relative, overlay)) is not None
-    ]
+def _frontend_live_code_bindings(root: Path, overlay: dict[str, bytes]) -> list[dict[str, str]]:
+    """Current bytes of project source files named by lifecycle verification evidence."""
     lifecycle, _lifecycle_payload = _read_overlay_json(root, LIFECYCLE_PATH, overlay)
     reconciliation = (
         lifecycle.get("verification_reconciliation")
         if isinstance(lifecycle, dict)
         else None
     )
+    bindings: list[dict[str, str]] = []
     modules = reconciliation.get("modules", []) if isinstance(reconciliation, dict) else []
     for module in modules if isinstance(modules, list) else []:
         evidence_map = module.get("evidence") if isinstance(module, dict) else None
@@ -894,7 +872,80 @@ def _frontend_hash_bundle(
                 except (OSError, ValueError):
                     continue
                 if path.is_file() and not candidate.startswith(("outputs/", ".trellis/")):
-                    facts.append({"path": candidate, "sha256": digest_bytes(path.read_bytes())})
+                    bindings.append({"path": candidate, "sha256": digest_bytes(path.read_bytes())})
+    return bindings
+
+
+def _frontend_facts_layer(
+    root: Path,
+    overlay: dict[str, bytes],
+    *,
+    version: int,
+) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
+    """Return (facts bindings, evidence-only bindings) for a fingerprint version.
+
+    v1 is the legacy definition: semantic 00-07 bindings plus the live bytes of
+    every source file named by lifecycle evidence.  v2 keeps live code files
+    out of the facts layer (they stay in evidence/read-set), so a HEAD move or
+    an unrelated file touch is not a facts change by itself.
+    """
+    facts = [
+        binding
+        for relative in FRONTEND_FACTS_PATHS
+        if (
+            binding := _semantic_frontend_fact_binding(root, relative, overlay, version=version)
+        ) is not None
+    ]
+    live = _frontend_live_code_bindings(root, overlay)
+    if version == 1:
+        return facts + live, []
+    return facts, live
+
+
+def _frontend_disk_facts(root: Path, version: int) -> str | None:
+    """Facts digest of the sidecars currently on disk (no overlay, no live-binding checks)."""
+    facts, _evidence_only = _frontend_facts_layer(root, {}, version=version)
+    return _layer_digest(facts) if facts else None
+
+
+def _frontend_hash_bundle(
+    root: Path,
+    overlay: dict[str, bytes],
+    *,
+    allow_takeover: bool = False,
+    require_complete: bool = True,
+    facts_version: int | None = None,
+) -> tuple[dict[str, str | None], list[dict[str, str]], str | None]:
+    origin_task, origin_bindings = _frontend_implementation_origin(
+        root, overlay, allow_takeover=allow_takeover
+    )
+    authority_paths = (
+        "outputs/frontend/00_input/blueprint-baseline.yaml",
+        MATRIX_PATH,
+        CONFIRMATION_PATH,
+    )
+    facts_paths = FRONTEND_FACTS_PATHS
+    if facts_version is None:
+        facts_version = FRONTEND_FINGERPRINT_VERSIONS["facts"]
+    artifact_paths = (
+        ".trellis/spec/guides/frontend/FRONTEND-ANATOMY.md",
+        DEFAULT_CONTRACT,
+        DEFAULT_OPENAPI,
+        DEFAULT_MARKDOWN,
+    )
+    _validate_frontend_fact_documents(
+        root,
+        overlay,
+        facts_paths,
+        require_content_truth=require_complete,
+    )
+    authority = [
+        binding
+        for relative in authority_paths
+        if (binding := _payload_binding(root, relative, overlay)) is not None
+    ] + origin_bindings
+    facts, evidence_only = _frontend_facts_layer(root, overlay, version=facts_version)
+    semantic_fact_count = sum(1 for item in facts if item["path"] in facts_paths)
     artifact_evidence = [
         binding
         for relative in artifact_paths
@@ -928,8 +979,10 @@ def _frontend_hash_bundle(
         if _payload_binding(root, relative, overlay) is None
     ]
     if (
-        (require_complete and (len(facts) != len(facts_paths) or missing_artifacts))
-        or (not require_complete and (not facts or not artifacts))
+        (require_complete and (semantic_fact_count != len(facts_paths) or missing_artifacts))
+        # Closeout keeps the legacy presence rule: live code-file bindings count
+        # as observed facts even though v2 keeps them out of the facts digest.
+        or (not require_complete and (not (facts or evidence_only) or not artifacts))
     ):
         raise MaintenanceError(
             "MAINTAIN_EVIDENCE_DRIFT",
@@ -937,14 +990,14 @@ def _frontend_hash_bundle(
             hash_type=None,
             conflict_object=FRONTEND_SUBJECT_ID,
             expected="complete 00-07 verified facts and Anatomy/handoff artifacts",
-            actual=", ".join(missing_artifacts) if missing_artifacts else str(len(facts)),
+            actual=", ".join(missing_artifacts) if missing_artifacts else str(semantic_fact_count),
             retryable=False,
             recovery_action="run scan/reconcile and compile the current handoff or Anatomy artifacts",
         )
     all_bindings = sorted(
         {
             item["path"]: item
-            for item in [*authority, *facts, *artifact_evidence]
+            for item in [*authority, *facts, *evidence_only, *artifact_evidence]
         }.values(),
         key=lambda item: item["path"],
     )
@@ -1485,6 +1538,57 @@ def _root_event_envelope(
     return body
 
 
+def _frontend_versioned_anchor(
+    root: Path,
+    previous_event: dict[str, Any] | None,
+    versions: dict[str, int],
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """Bridge a previous event written under older fingerprint versions (contract §3.4).
+
+    The disk projection is recomputed with the versions the previous event
+    declared (missing field = all 1).  Only when that matches its after-state is
+    the anchor restated in the current versions and ``transition.v1_matched``
+    recorded.  A mismatch is returned untouched, so the strict comparison still
+    fails: a v1 mismatch is never laundered by a v2 recompute.  Versions never
+    fall back.
+    """
+
+    if previous_event is None:
+        return None, None
+    declared = previous_event.get("fingerprint_versions")
+    previous_versions = {**DEFAULT_FINGERPRINT_VERSIONS, **(declared if isinstance(declared, dict) else {})}
+    errors = check_fingerprint_versions(previous_versions, versions)
+    if errors:
+        raise MaintenanceError(
+            "MAINTAIN_EVENT_COLLISION",
+            "frontend fingerprint versions would fall back",
+            hash_type=None,
+            conflict_object=FRONTEND_SUBJECT_ID,
+            expected=json.dumps(previous_versions, sort_keys=True),
+            actual=json.dumps(versions, sort_keys=True),
+            retryable=False,
+            recovery_action="run maintenance with a PoMaster release that writes the chain's fingerprint versions",
+            reason_code="FINGERPRINT_DOWNGRADE",
+            details={"errors": errors},
+        )
+    after = previous_event.get("after")
+    old_version, new_version = previous_versions["facts"], versions["facts"]
+    if old_version == new_version or not isinstance(after, dict):
+        return previous_event, None
+    old_disk = _frontend_disk_facts(root, old_version)
+    if old_disk is None or old_disk != after.get("facts_sha256"):
+        return previous_event, None
+    restated = deepcopy(previous_event)
+    restated["after"] = {**after, "facts_sha256": _frontend_disk_facts(root, new_version)}
+    return restated, {
+        "layer": "facts",
+        "from": old_version,
+        "to": new_version,
+        "v1_anchor": old_disk,
+        "v1_matched": True,
+    }
+
+
 def _plan_frontend_maintenance_event(
     root: Path,
     args: argparse.Namespace,
@@ -1566,6 +1670,10 @@ def _plan_frontend_maintenance_event(
     orphaned_event_ids = (
         detect_orphan_events(root, FRONTEND_EVENT_ROOT) if previous_event is None and allow_takeover else []
     )
+    fingerprint_versions = dict(FRONTEND_FINGERPRINT_VERSIONS)
+    admission_previous, transition = _frontend_versioned_anchor(
+        root, previous_event, fingerprint_versions
+    )
     same_intent = bool(
         previous_event
         and previous_event.get("task_id") == args.task_id
@@ -1586,16 +1694,24 @@ def _plan_frontend_maintenance_event(
     else:
         event_type = classify_maintenance_admission(
             subject_id=FRONTEND_SUBJECT_ID,
-            previous_event=previous_event,
+            previous_event=admission_previous,
             observed=observed,
             allow_rebind=allow_rebind,
             allow_takeover=allow_takeover,
         )
         before = (
-            dict(previous_event["after"])
-            if previous_event and isinstance(previous_event.get("after"), dict)
+            dict(admission_previous["after"])
+            if admission_previous and isinstance(admission_previous.get("after"), dict)
             else dict(observed)
         )
+        extra_fields: dict[str, Any] = {}
+        if fingerprint_versions != DEFAULT_FINGERPRINT_VERSIONS:
+            # A missing field means all 1 (legacy events keep their exact shape).
+            extra_fields["fingerprint_versions"] = fingerprint_versions
+        if transition is not None:
+            extra_fields["transition"] = transition
+        if event_type == "takeover" and orphaned_event_ids:
+            extra_fields["orphaned_event_ids"] = orphaned_event_ids
         event = build_maintenance_event(
             component_id="what-frontend-coding-should-do",
             subject_id=FRONTEND_SUBJECT_ID,
@@ -1611,11 +1727,7 @@ def _plan_frontend_maintenance_event(
             evidence=evidence,
             changed_outputs=domain_changed_outputs,
             compatibility_view=receipt_relative,
-            extra_fields=(
-                {"orphaned_event_ids": orphaned_event_ids}
-                if event_type == "takeover" and orphaned_event_ids
-                else None
-            ),
+            extra_fields=extra_fields,
         )
         event_path, event_payload, event_created = ensure_immutable_event(
             root, event_root=FRONTEND_EVENT_ROOT, event=event

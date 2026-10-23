@@ -1108,5 +1108,122 @@ class PoMasterCloseoutSequenceTests(unittest.TestCase):
         self.assertIn(root_event_id, root_event["orphaned_event_ids"])
 
 
+    # --- P2-2 (PM-MNT-03): frontend facts projection v2 ----------------------
+
+    def test_head_only_commit_between_maintains_is_provenance_advance(self) -> None:
+        report = self._first_maintain()
+        first_event_id = report["admission"]["event_id"]
+        self.git("commit", "--allow-empty", "-m", "head-only commit")
+        new_head = self.git("rev-parse", "HEAD").stdout.strip()
+
+        second = self._pomaster(
+            "maintain", "TASK-CLOSEOUT-ORDER-FOLLOWUP", f"{self.head}..{new_head}",
+            "--repository-revision", new_head, "--confirm",
+        )
+        self.assertEqual(0, second.returncode, second.stdout + second.stderr)
+        admission = json.loads(second.stdout)["admission"]
+        self.assertEqual("MAINTAIN_PROVENANCE_ADVANCE", admission["code"])
+        self.assertEqual(first_event_id, admission["previous_event_id"])
+        event = json.loads((
+            self.root / f"outputs/frontend/20_verified/maintenance-events/{admission['event_id']}.yaml"
+        ).read_text(encoding="utf-8"))
+        self.assertEqual("provenance-advance", event["event_type"])
+        self.assertEqual(2, event["fingerprint_versions"]["facts"])
+        self.assertEqual(event["before"]["facts_sha256"], event["after"]["facts_sha256"])
+        snapshot = json.loads((
+            self.root / "outputs/frontend/20_verified/00_verification-snapshot.yaml"
+        ).read_text(encoding="utf-8"))
+        self.assertEqual(new_head, snapshot["repository_revision"])
+
+
+    def _maintain_in_process(self, versions: dict[str, int], *argv: str) -> tuple[int, dict]:
+        """Run root maintain in-process with the frontend fingerprint versions patched.
+
+        All-1 versions reproduce a legacy (pre-P2-2) event: v1 facts and no
+        ``fingerprint_versions`` field.
+        """
+        import contextlib
+        import importlib.util
+        import io
+
+        spec = importlib.util.spec_from_file_location("pomaster_cli_v1_fixture", POMASTER_CLI)
+        module = importlib.util.module_from_spec(spec)
+        assert spec.loader is not None
+        spec.loader.exec_module(module)
+        module.FRONTEND_FINGERPRINT_VERSIONS = dict(versions)
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = module.main(["--project-root", str(self.root), *argv])
+        return code, json.loads(output.getvalue())
+
+    def _legacy_v1_first_maintain(self) -> str:
+        write(self.root / "outputs/frontend/10_planned/00_lifecycle.yaml", self.ready_lifecycle())
+        self.seed_verified_frontend()
+        code, report = self._maintain_in_process(
+            {"authority": 1, "facts": 1, "artifact": 1},
+            "--task-id", TASK, "--review-range", self.review_range, "--confirm", "maintain",
+        )
+        self.assertEqual(0, code, report)
+        event_id = report["admission"]["event_id"]
+        event = json.loads((
+            self.root / f"outputs/frontend/20_verified/maintenance-events/{event_id}.yaml"
+        ).read_text(encoding="utf-8"))
+        self.assertNotIn("fingerprint_versions", event)
+        return event_id
+
+    def test_v1_chain_first_event_records_transition_v1_matched(self) -> None:
+        legacy_event_id = self._legacy_v1_first_maintain()
+        self.git("commit", "--allow-empty", "-m", "head-only commit")
+        new_head = self.git("rev-parse", "HEAD").stdout.strip()
+
+        second = self._pomaster(
+            "maintain", "TASK-CLOSEOUT-ORDER-FOLLOWUP", f"{self.head}..{new_head}",
+            "--repository-revision", new_head, "--confirm",
+        )
+        self.assertEqual(0, second.returncode, second.stdout + second.stderr)
+        admission = json.loads(second.stdout)["admission"]
+        self.assertEqual("MAINTAIN_PROVENANCE_ADVANCE", admission["code"])
+        self.assertEqual(legacy_event_id, admission["previous_event_id"])
+        legacy = json.loads((
+            self.root / f"outputs/frontend/20_verified/maintenance-events/{legacy_event_id}.yaml"
+        ).read_text(encoding="utf-8"))
+        event = json.loads((
+            self.root / f"outputs/frontend/20_verified/maintenance-events/{admission['event_id']}.yaml"
+        ).read_text(encoding="utf-8"))
+        self.assertEqual({"authority": 1, "facts": 2, "artifact": 1}, event["fingerprint_versions"])
+        transition = event["transition"]
+        self.assertEqual(("facts", 1, 2, True), (
+            transition["layer"], transition["from"], transition["to"], transition["v1_matched"],
+        ))
+        self.assertEqual(legacy["after"]["facts_sha256"], transition["v1_anchor"])
+        self.assertNotEqual(legacy["after"]["facts_sha256"], event["before"]["facts_sha256"])
+        self.assertEqual(event["before"]["facts_sha256"], event["after"]["facts_sha256"])
+
+    def test_v1_mismatch_not_laundered_by_v2(self) -> None:
+        self._legacy_v1_first_maintain()
+        # Out-of-band provenance-only edit: v2 would call the files equal, but the
+        # chain declares v1, and under v1 the disk no longer matches its tip.
+        anatomy = self.root / "outputs/frontend/20_verified/01_code-anatomy.yaml"
+        document = json.loads(anatomy.read_text(encoding="utf-8"))
+        document["coordinates"][0]["line_snapshot"]["repository_revision"] = "0" * 40
+        anatomy.write_text(json.dumps(document, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+        second = self._pomaster("maintain", "TASK-CLOSEOUT-ORDER-FOLLOWUP", "followup-review")
+        self.assertNotEqual(0, second.returncode, second.stdout)
+        error = json.loads(second.stdout)["error"]
+        self.assertEqual("MAINTAIN_EVIDENCE_DRIFT", error["code"])
+        self.assertEqual("facts_sha256", error["hash_type"])
+
+    def test_fingerprint_versions_never_fall_back(self) -> None:
+        self._first_maintain()
+        code, report = self._maintain_in_process(
+            {"authority": 1, "facts": 1, "artifact": 1},
+            "--task-id", "TASK-CLOSEOUT-ORDER-FOLLOWUP", "--review-range", "followup-review", "maintain",
+        )
+        self.assertNotEqual(0, code)
+        self.assertEqual("MAINTAIN_EVENT_COLLISION", report["error"]["code"])
+        self.assertEqual("FINGERPRINT_DOWNGRADE", report["error"]["reason_code"])
+
+
 if __name__ == "__main__":
     unittest.main()
