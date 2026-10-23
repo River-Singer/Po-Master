@@ -68,6 +68,8 @@ outputs/skill-invocations/<YYYYMMDD-HHMMSS>-<skill-id>/
 }
 ```
 
+报告文件另有名字的 skill 用可选字段 `artifact_roles` 声明角色映射，例如 quality-architecture-gate：`"artifact_roles": {"report": "result-check.md", "summary": "final-report.html"}`；两个映射文件都必须出现在 `artifact_sha256` 中，否则判 `invalid`。没有 `artifact_roles` 时仍要求 `report.md` 与 `summary.html`。
+
 缺 envelope 的既有目录属于 `legacy/historical`；task 不匹配属于 `historical`，task 匹配但当前 task 未声明 review range 或 repository revision 属于 `unbound`，任一已声明绑定不匹配或 artifact hash 漂移属于 `stale`。只有 task/review/revision 与 artifact hashes 全部匹配才标 `current`。这些非 current 状态都可导航，但不得满足 mandatory gate。该 envelope 是 snapshot 索引，不转移 core artifact 的 authority；当前 Index of Indexes 仅消费它做 freshness 导航，不把 `current` 自动提升为 closeout 授权。
 
 ### Task-scoped artifact profile

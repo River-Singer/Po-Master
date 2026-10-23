@@ -43,8 +43,16 @@ outputs/skill-invocations/<timestamp>-quality-architecture-gate/
 │   └── test-scope-confirmation.md
 ├── result-check.md
 ├── final-report.html
-└── report-data.json
+├── report-data.json
+└── invocation.json        # pomaster 索引回执（--finalize-invocation 生成，见下）
 ```
+
+### `invocation.json`
+
+由 `render-final-report.mjs --finalize-invocation --task-id <id> --review-range <range> --repository-revision <rev>` 生成，
+不手写：`artifact_roles` 声明 `result-check.md`（report）与 `final-report.html`（summary），两者及 `report-data.json`
+（`source_digest`）的 sha256 由脚本计算，`result` 由 `decision.status` 映射（PASS→passed、FAIL/BLOCKED→blocked、
+NOT_APPLICABLE→not_applicable、其余→needs_review）。报告修改后必须重跑以刷新哈希，否则统一索引判 `stale`。
 
 ### `result-check.md`
 
@@ -82,7 +90,7 @@ outputs/skill-invocations/<timestamp>-quality-architecture-gate/
 
 ### `report-data.json`
 
-机器可读的报告数据源。HTML 应由该文件生成或与其保持一致。至少包含：
+机器可读的报告数据源。HTML 应由该文件生成或与其保持一致。`render-final-report.mjs` 渲染前校验形状：`schemaVersion` 必须在白名单内（当前 `1.1`），且必须有 `lifecycle.phase`、`testScope.categories[]`、`decision.status`、`counts.p0`–`counts.p3`（数字）、`controlDataFlow.static` 与 `controlDataFlow.runtimeConfirmation`；不满足 exit 3，历史报告可加 `--lenient` 只告警。至少包含：
 
 - 项目、分支、提交、环境和执行时间；
 - 生命周期阶段、范围版本和用户确认记录；

@@ -93,7 +93,14 @@ reportData.artifacts.evidenceRoot = 'evidence/'
 fs.writeFileSync(path.join(reportDir, 'report-data.json'), `${JSON.stringify(reportData, null, 2)}\n`, 'utf8')
 
 const renderer = path.join(scriptDir, 'render-final-report.mjs')
-const render = spawnSync(process.execPath, [renderer, '--input', path.join(reportDir, 'report-data.json'), '--output', path.join(reportDir, 'final-report.html')], {
+const renderArgs = [renderer, '--input', path.join(reportDir, 'report-data.json'), '--output', path.join(reportDir, 'final-report.html')]
+// P6-1: with task binding supplied, the renderer also writes invocation.json
+// (re-run render-final-report.mjs --finalize-invocation after filling the report).
+const binding = ['task-id', 'review-range', 'repository-revision']
+if (binding.every(key => typeof args[key] === 'string' && args[key])) {
+  renderArgs.push('--finalize-invocation', ...binding.flatMap(key => [`--${key}`, args[key]]))
+}
+const render = spawnSync(process.execPath, renderArgs, {
   encoding: 'utf8',
 })
 

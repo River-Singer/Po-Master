@@ -647,6 +647,7 @@ outputs/skill-invocations/<YYYYMMDD-HHmmss>-quality-architecture-gate/
 - `final-report.html` — **HTML 最终汇报**（承担 `summary.html` 角色），面向人类的可读仪表盘，展示放行结论、八类测试统计、关键发现与证据链接
 - `planning/` — 事前阶段产出：`pre-test-analysis.md`、`test-cases.md`、`test-scope-confirmation.md`
 - `report-data.json` — 机器可读的结构化数据，用于 HTML 渲染与后续机器审计
+- `invocation.json` — pomaster 统一索引读取的 freshness 回执（`role-skill-invocation`），由渲染脚本 `--finalize-invocation --task-id <id> --review-range <range> --repository-revision <rev>` 生成：`artifact_roles` 声明 `result-check.md` 为 report、`final-report.html` 为 summary，两者与 `report-data.json`（`source_digest`）的 sha256 由脚本计算，`result` 由 `decision.status` 映射
 - `evidence/{logs,coverage,screenshots,network,artifacts}/` — 事中阶段收集到的证据
 
 **目录生成方式**：由 `scripts/create-report-output.mjs` 自动创建。调用示例：
@@ -655,4 +656,4 @@ outputs/skill-invocations/<YYYYMMDD-HHmmss>-quality-architecture-gate/
 node scripts/create-report-output.mjs --root <项目根> [--timestamp YYYYMMDD-HHmmss]
 ```
 
-脚本会生成完整目录、渲染 HTML、并把绝对路径输出到 stdout。**pomaster 不主动调用**——由主 agent 在与用户确认本轮测试范围后显式 `node` 执行。
+脚本会生成完整目录、渲染 HTML、并把绝对路径输出到 stdout（同时传 `--task-id --review-range --repository-revision` 时顺带生成初始 `invocation.json`；填完报告后再跑一次 `node scripts/render-final-report.mjs --input <目录>/report-data.json --finalize-invocation ...` 刷新）。渲染前先按契约校验 `report-data.json` 形状（`schemaVersion` 白名单、必填字段），不合契约 exit 3；历史报告可加 `--lenient` 只告警。**pomaster 不主动调用**——由主 agent 在与用户确认本轮测试范围后显式 `node` 执行。

@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
+import { fileURLToPath } from 'node:url'
 
 function parseArgs(argv) {
   const args = {}
@@ -287,23 +289,130 @@ function renderHtml(data) {
 </html>`
 }
 
-const args = parseArgs(process.argv.slice(2))
-const input = path.resolve(String(args.input || 'report-data.json'))
-const output = path.resolve(String(args.output || path.join(path.dirname(input), 'final-report.html')))
+// P6-2 (PM-OUT-01): the report-data contract is checked before rendering, so
+// a version label is a contract, not decoration.
+export const SUPPORTED_SCHEMA_VERSIONS = new Set(['1.1'])
 
-if (!fs.existsSync(input)) {
-  console.error(`[render-final-report] 输入文件不存在: ${input}`)
-  process.exit(2)
+export function assertShape(data) {
+  const problems = []
+  const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value)
+  if (!isObject(data)) return ['report-data 必须是 JSON 对象']
+  if (!SUPPORTED_SCHEMA_VERSIONS.has(String(data.schemaVersion))) {
+    problems.push(`schemaVersion ${JSON.stringify(data.schemaVersion)} 不受支持（支持：${[...SUPPORTED_SCHEMA_VERSIONS].join(', ')}）`)
+  }
+  if (!isObject(data.lifecycle) || typeof data.lifecycle.phase !== 'string' || !data.lifecycle.phase) problems.push('缺少 lifecycle.phase')
+  if (!isObject(data.testScope) || !Array.isArray(data.testScope.categories)) problems.push('缺少 testScope.categories[]')
+  if (!isObject(data.decision) || typeof data.decision.status !== 'string' || !data.decision.status) problems.push('缺少 decision.status')
+  for (const key of ['p0', 'p1', 'p2', 'p3']) {
+    if (!isObject(data.counts) || typeof data.counts[key] !== 'number') problems.push(`缺少 counts.${key}（数字）`)
+  }
+  for (const key of ['static', 'runtimeConfirmation']) {
+    if (!isObject(data.controlDataFlow) || !isObject(data.controlDataFlow[key])) problems.push(`缺少 controlDataFlow.${key}`)
+  }
+  return problems
 }
 
-let data
-try {
-  data = JSON.parse(fs.readFileSync(input, 'utf8'))
-} catch (error) {
-  console.error(`[render-final-report] JSON 读取失败: ${error.message}`)
-  process.exit(2)
+// P6-1 (PM-OUT-02): the invocation receipt the index reads, written by the
+// script instead of by hand.  Role files come from report-data.artifacts.
+const RESULT_BY_STATUS = {
+  PASS: 'passed',
+  CONDITIONAL_PASS: 'needs_review',
+  FAIL: 'blocked',
+  BLOCKED: 'blocked',
+  UNVERIFIED: 'needs_review',
+  NOT_APPLICABLE: 'not_applicable',
 }
 
-fs.mkdirSync(path.dirname(output), { recursive: true })
-fs.writeFileSync(output, renderHtml(data), 'utf8')
-console.log(`[render-final-report] 已生成: ${output}`)
+function sha256File(file) {
+  return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
+}
+
+export function buildInvocation({ reportDir, inputFile, data, taskId, reviewRange, repositoryRevision, generatedAt, supersedes }) {
+  const artifacts = data.artifacts ?? {}
+  const report = String(artifacts.resultCheck || 'result-check.md')
+  const summary = String(artifacts.finalReport || 'final-report.html')
+  const hashes = {}
+  for (const name of [report, summary]) {
+    const file = path.join(reportDir, name)
+    if (!fs.existsSync(file)) throw new Error(`invocation 角色文件不存在: ${name}`)
+    hashes[name] = sha256File(file)
+  }
+  return {
+    schema_version: 1,
+    document_type: 'role-skill-invocation',
+    skill_id: 'quality-architecture-gate',
+    owner_component: 'what-tester-should-do',
+    task_id: taskId,
+    review_range: reviewRange,
+    repository_revision: repositoryRevision,
+    generated_at: generatedAt,
+    authority: 'snapshot',
+    result: RESULT_BY_STATUS[data.decision?.status] ?? 'needs_review',
+    source_digest: sha256File(inputFile),
+    artifact_sha256: hashes,
+    artifact_roles: { report, summary },
+    supersedes: supersedes ?? [],
+  }
+}
+
+function main() {
+  const args = parseArgs(process.argv.slice(2))
+  const input = path.resolve(String(args.input || 'report-data.json'))
+  const output = path.resolve(String(args.output || path.join(path.dirname(input), 'final-report.html')))
+
+  if (!fs.existsSync(input)) {
+    console.error(`[render-final-report] 输入文件不存在: ${input}`)
+    process.exit(2)
+  }
+
+  let data
+  try {
+    data = JSON.parse(fs.readFileSync(input, 'utf8'))
+  } catch (error) {
+    console.error(`[render-final-report] JSON 读取失败: ${error.message}`)
+    process.exit(2)
+  }
+
+  const problems = assertShape(data)
+  if (problems.length > 0) {
+    if (!args.lenient) {
+      console.error(`[render-final-report] report-data 形状不合契约（exit 3；旧报告可加 --lenient）:\n- ${problems.join('\n- ')}`)
+      process.exit(3)
+    }
+    console.error(`[render-final-report] 警告（--lenient）: report-data 形状不合契约:\n- ${problems.join('\n- ')}`)
+  }
+
+  fs.mkdirSync(path.dirname(output), { recursive: true })
+  fs.writeFileSync(output, renderHtml(data), 'utf8')
+  console.log(`[render-final-report] 已生成: ${output}`)
+
+  if (args['finalize-invocation']) {
+    const missing = ['task-id', 'review-range', 'repository-revision'].filter(key => typeof args[key] !== 'string' || !args[key])
+    if (missing.length > 0) {
+      console.error(`[render-final-report] --finalize-invocation 需要 ${missing.map(key => `--${key}`).join(' ')}`)
+      process.exit(2)
+    }
+    const reportDir = path.dirname(input)
+    let invocation
+    try {
+      invocation = buildInvocation({
+        reportDir,
+        inputFile: input,
+        data,
+        taskId: args['task-id'],
+        reviewRange: args['review-range'],
+        repositoryRevision: args['repository-revision'],
+        generatedAt: typeof args['generated-at'] === 'string' ? args['generated-at'] : new Date().toISOString(),
+      })
+    } catch (error) {
+      console.error(`[render-final-report] ${error.message}`)
+      process.exit(2)
+    }
+    const target = path.join(reportDir, 'invocation.json')
+    fs.writeFileSync(target, `${JSON.stringify(invocation, null, 2)}\n`, 'utf8')
+    console.log(`[render-final-report] 已生成: ${target}`)
+  }
+}
+
+const invokedDirectly = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))
+if (invokedDirectly) main()

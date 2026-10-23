@@ -269,6 +269,54 @@ class CompileIndexesTests(unittest.TestCase):
         manifest = json.loads(compiler.compile_all(generated_at="2026-08-08T12:00:00Z")[self.module.OUTPUT_PATHS["task_manifest"]])
         self.assertEqual("unbound", manifest["role_invocations"][0]["freshness"])
 
+    # --- P6-1 (PM-OUT-02): invocation receipts declare their artifact roles ---
+
+    def _qa_invocation(self, *, roles: dict | None, hashed: tuple[str, ...] = ("result-check.md", "final-report.html")) -> str:
+        task_path = self.fixture.root / ".trellis/tasks/demo-task/task.json"
+        task = json.loads(task_path.read_text(encoding="utf-8"))
+        task.update({"review_range": "base..head", "repository_revision": "abc123"})
+        task_path.write_text(json.dumps(task), encoding="utf-8")
+        invocation_dir = self.fixture.root / "outputs/skill-invocations/20260808-120000-quality-architecture-gate"
+        invocation_dir.mkdir(parents=True)
+        artifacts = {"result-check.md": b"# result\n", "final-report.html": b"<p>final</p>\n"}
+        for name, payload in artifacts.items():
+            invocation_dir.joinpath(name).write_bytes(payload)
+        invocation = {
+            "schema_version": 1,
+            "document_type": "role-skill-invocation",
+            "skill_id": "quality-architecture-gate",
+            "owner_component": "what-tester-should-do",
+            "task_id": "demo-task",
+            "review_range": "base..head",
+            "repository_revision": "abc123",
+            "generated_at": "2026-08-08T12:00:00Z",
+            "authority": "snapshot",
+            "result": "needs_review",
+            "source_digest": "c" * 64,
+            "artifact_sha256": {name: hashlib.sha256(artifacts[name]).hexdigest() for name in hashed},
+            "supersedes": [],
+        }
+        if roles is not None:
+            invocation["artifact_roles"] = roles
+        invocation_dir.joinpath("invocation.json").write_text(json.dumps(invocation), encoding="utf-8")
+        compiler = self.module.IndexCompiler(self.fixture.root, task_id="demo-task")
+        manifest = json.loads(compiler.compile_all(generated_at="2026-08-08T12:00:00Z")[self.module.OUTPUT_PATHS["task_manifest"]])
+        return manifest["role_invocations"][0]["freshness"]
+
+    def test_role_invocation_accepts_declared_artifact_roles(self) -> None:
+        roles = {"report": "result-check.md", "summary": "final-report.html"}
+        self.assertEqual("current", self._qa_invocation(roles=roles))
+
+    def test_qa_file_names_without_roles_stay_invalid(self) -> None:
+        self.assertEqual("invalid", self._qa_invocation(roles=None))
+
+    def test_artifact_roles_missing_hash_is_invalid(self) -> None:
+        roles = {"report": "result-check.md", "summary": "final-report.html"}
+        self.assertEqual("invalid", self._qa_invocation(roles=roles, hashed=("result-check.md",)))
+
+    def test_artifact_roles_must_name_report_and_summary(self) -> None:
+        self.assertEqual("invalid", self._qa_invocation(roles={"report": "result-check.md"}))
+
     def test_manifest_contains_task_context_slices(self) -> None:
         _run_cli("--task-id", "demo-task", env_root=self.fixture.root)
         manifest_path = self.fixture.root / "outputs/TASK-CONTEXT-MANIFEST.yaml"

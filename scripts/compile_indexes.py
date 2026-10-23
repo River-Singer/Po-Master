@@ -1216,9 +1216,25 @@ def _role_invocations(ctx: IndexContext) -> list[dict[str, str]]:
                 if task_revision and value.get("repository_revision") != task_revision:
                     freshness = "stale"
             hashes = value.get("artifact_sha256")
+            # P6-1 (PM-OUT-02): a skill whose report files have other names
+            # (QA gate: result-check.md / final-report.html) declares them in
+            # artifact_roles; both role files must be hashed.  Without the field
+            # the legacy names report.md / summary.html are required.
+            roles = value.get("artifact_roles")
+            if roles is None:
+                role_files = {"report.md", "summary.html"}
+            elif (
+                isinstance(roles, dict)
+                and {"report", "summary"}.issubset(roles)
+                and all(isinstance(roles[key], str) and roles[key] for key in ("report", "summary"))
+            ):
+                role_files = {roles["report"], roles["summary"]}
+            else:
+                role_files = None
             if (
                 not isinstance(hashes, dict)
-                or not {"report.md", "summary.html"}.issubset(hashes)
+                or role_files is None
+                or not role_files.issubset(hashes)
                 or not isinstance(value.get("supersedes"), list)
             ):
                 freshness = "invalid"
