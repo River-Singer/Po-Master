@@ -77,7 +77,7 @@ The blueprint carries a document-level `artifact_state` that is independent of t
 - `compiled` — a deterministic candidate has been produced from working sources. It may keep `approval_state=pending_review` and `effective_state=not_effective`, but it must NOT self-claim `approved` or `effective`.
 - `published` — the artifact has been promoted to the current baseline by an external `bp-approval-receipt` and must have `approval_state=approved` and `effective_state=effective`.
 
-Only `artifact_state=published` blueprints may be maintained by `emit_bp_maintenance_receipt.py`. Promotion from `compiled` to `published` is recorded in `outputs/bp/30_publish/bp-approval-receipt.yaml` and verified downstream (PR4).
+`emit_bp_maintenance_receipt.py` maintains a `published` blueprint on the `bp-blueprint` chain (with a current approval receipt) and a `draft`/`compiled` candidate on its own `bp-blueprint-candidate` chain under `outputs/bp/20_candidate/` (no approval receipt; the published pair is never written). Promotion from `compiled` to `published` is recorded in `outputs/bp/30_publish/bp-approval-receipt.yaml` and verified downstream (PR4).
 
 Promote with the compiler, never by hand-editing lifecycle fields:
 
@@ -135,7 +135,20 @@ The facts layer is the semantic fingerprint (`fingerprint_versions.facts: 2`, pr
 - every event declares `fingerprint_versions`; a chain never falls back to an older version (`MAINTAIN_EVENT_COLLISION` / `FINGERPRINT_DOWNGRADE`);
 - a tip written before this release (no `fingerprint_versions`, i.e. facts v1) is restated in v2 only when its v1 value still matches the trusted disk blueprint, recorded as `transition: {layer: facts, from: 1, to: 2, v1_anchor, v1_matched: true}`. A v1 mismatch is never laundered by the v2 profile and still fails with `MAINTAIN_EVIDENCE_DRIFT`. Its sibling `<event-id>.receipt.yaml` is the immutable typed aggregate component receipt for that event. The singleton receipt preserves its schema-version-1 aggregate fields as a latest compatibility view and adds references to both immutable files. Same-intent retries reuse both immutable payloads; either stable path containing different canonical bytes is a hard collision.
 
-The default command is a no-write combined plan. `--confirm` applies the candidate blueprint, canonical guide, immutable event, and compatibility receipt as one rollback-protected set. Unchanged BP facts leave blueprint and guide bytes/mtime unchanged while a new task may append a provenance event. Changed working facts compile normal before/after artifacts. An untrusted/manual current guide requires explicit `--takeover`; BP owner/subject/scope identity drift requires explicit `--rebind`. Both require an explicit actor and reason. The plan API `plan_bp_maintenance(...)` exposes all payloads and exact read-set hashes for the root PoMaster transaction.
+The default command is a no-write combined plan. `--confirm` applies the candidate blueprint, canonical guide, immutable event, and compatibility receipt as one rollback-protected set. Unchanged BP facts leave blueprint and guide bytes/mtime unchanged while a new task may append a provenance event. Changed working facts compile normal before/after artifacts and append an `evidence-advance` whose `advance` section (basis `deterministic-recompute`) cites the working sources and the approval receipt.
+
+Before planning, the published pair on disk is judged against the chain tip:
+
+| Disk vs tip | Disk vs compile of working sources | Class | Event |
+|---|---|---|---|
+| same facts, same bytes | — | legal, `exact` | `provenance-advance` or `evidence-advance` |
+| same facts, other bytes | — | legal, `provenance-rewrite` / `renderer-upgrade` | `provenance-advance` (facts unchanged) |
+| other facts | same facts | legal, `recompute-equal` (official `--confirm` / `--promote`) | `evidence-advance` |
+| other facts | other facts | `TAMPER_SUSPECTED` | none; restore or recompile |
+
+`renderer-upgrade` requires identical blueprint bytes and a tip whose guide hash equals the older renderer's output for the same document; the guide declares `<!-- Renderer: bp-guide/2 -->` (a guide without the line is `bp-guide/1`). An unknown renderer is untrusted and needs `--takeover`.
+
+Events also record `working_sources` (path → sha256); a candidate event's `--changed-output` claims may only name working sources whose bytes differ from that record. An untrusted/manual current guide requires explicit `--takeover`; BP owner/subject/scope identity drift requires explicit `--rebind`. Both require an explicit actor and reason. The plan API `plan_bp_maintenance(...)` exposes all payloads and exact read-set hashes for the root PoMaster transaction.
 
 It rejects Trellis-owned review paths other than the exact canonical BP guide and never creates a consumer acceptance receipt.
 

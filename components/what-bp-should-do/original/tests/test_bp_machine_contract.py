@@ -861,24 +861,31 @@ class ArtifactStateContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ContractError, "must be approved and effective"):
             validate_blueprint(forged)
 
-    def test_maintenance_rejects_compiled_candidate(self) -> None:
+    def test_maintenance_of_compiled_candidate_never_touches_the_published_pair(self) -> None:
+        """P2-12: a compiled candidate keeps its own chain under outputs/bp/20_candidate."""
         write_working_sources(self.root, self._candidate_bundle("compiled", "pending_review", "not_effective"))
-        with self.assertRaisesRegex(ContractError, "requires artifact_state=published"):
-            plan_bp_maintenance(
-                self.root,
-                task_id="TASK-BP-CANDIDATE",
-                review_range="review-candidate",
-                reviewed_at="2026-07-15T15:00:00+08:00",
-                actor="BP-OWNER-ORDER",
-                decision="changed",
-                reviewed_paths=["outputs/bp/10_working/03_business-semantic-model.yaml"],
-                affected_ids=["ACTOR-OPS"],
-                changed_outputs=[],
-                validations=["bp-machine-contract-valid"],
-                evidence=["EVIDENCE-ORDER-1"],
-                reason="compiled candidate must not be maintained",
-                blockers=[],
-            )
+        kwargs = dict(
+            task_id="TASK-BP-CANDIDATE",
+            review_range="review-candidate",
+            reviewed_at="2026-07-15T15:00:00+08:00",
+            actor="BP-OWNER-ORDER",
+            decision="changed",
+            reviewed_paths=["outputs/bp/10_working/03_business-semantic-model.yaml"],
+            affected_ids=["ACTOR-OPS"],
+            changed_outputs=[],
+            validations=["bp-machine-contract-valid"],
+            evidence=["EVIDENCE-ORDER-1"],
+            reason="compiled candidate reviewed",
+            blockers=[],
+        )
+        with self.assertRaisesRegex(ContractError, "changed maintenance plan requires changed_outputs"):
+            plan_bp_maintenance(self.root, **kwargs)
+        plan = plan_bp_maintenance(self.root, **{**kwargs, "decision": "already_current"})
+        self.assertEqual("bp-blueprint-candidate", plan["event"]["subject_id"])
+        self.assertEqual("candidate", plan["lane"])
+        self.assertTrue(all(path.startswith("outputs/bp/20_candidate/") for path in plan["payloads"]))
+        self.assertNotIn(BLUEPRINT_OUTPUT, plan["payloads"])
+        self.assertNotIn(MANUAL_OUTPUT, plan["payloads"])
 
 
 class ApprovalReceiptContractTests(unittest.TestCase):

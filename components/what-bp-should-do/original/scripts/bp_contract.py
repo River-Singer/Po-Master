@@ -30,8 +30,15 @@ from pomaster_transaction import (  # noqa: E402
 )
 from legal_advance import (  # noqa: E402
     DEFAULT_FINGERPRINT_VERSIONS,
+    FIXED_MINIMAL_RULES,
+    REJUDGE_GATES,
+    anchor_of,
+    build_advance,
+    build_rejudge,
     check_fingerprint_versions,
+    judge_boundary,
     semantic_fingerprint,
+    validate_advance,
     verify_approval_binding,
 )
 
@@ -118,7 +125,23 @@ RECEIPT_OUTPUT = "outputs/bp/30_publish/bp-maintenance-receipt.yaml"
 APPROVAL_RECEIPT_OUTPUT = "outputs/bp/30_publish/bp-approval-receipt.yaml"
 EVENT_ROOT = "outputs/bp/30_publish/maintenance-events"
 SUBJECT_ID = "bp-blueprint"
+# P2-12: a draft/compiled candidate keeps its own chain; it never touches the published pair.
+CANDIDATE_SUBJECT_ID = "bp-blueprint-candidate"
+CANDIDATE_EVENT_ROOT = "outputs/bp/20_candidate/maintenance-events"
+CANDIDATE_RECEIPT_OUTPUT = "outputs/bp/20_candidate/bp-candidate-maintenance-receipt.yaml"
+PUBLISHED_LANE = {"subject_id": SUBJECT_ID, "event_root": EVENT_ROOT, "receipt_output": RECEIPT_OUTPUT}
+CANDIDATE_LANE = {
+    "subject_id": CANDIDATE_SUBJECT_ID,
+    "event_root": CANDIDATE_EVENT_ROOT,
+    "receipt_output": CANDIDATE_RECEIPT_OUTPUT,
+}
 MARKER = "<!-- POMASTER-GENERATED: BP-BLUEPRINT-V1; DO NOT EDIT -->"
+# Guide renderer versions, oldest first.  bp-guide/1 predates the Renderer
+# line; a guide is trusted when it is the deterministic output of the renderer
+# it declares, so a renderer upgrade is provenance, never a takeover.
+GUIDE_RENDERERS = ("bp-guide/1", "bp-guide/2")
+GUIDE_RENDERER = "bp-guide/2"
+RENDERER_RE = re.compile(r"<!-- Renderer: ([^\s]+) -->")
 SOURCE_DIGEST_RE = re.compile(r"<!-- Source-Digest: ([0-9a-f]{64}) -->")
 BODY_DIGEST_RE = re.compile(r"<!-- Body-SHA256: ([0-9a-f]{64}) -->")
 
@@ -842,7 +865,18 @@ def _table(headers: list[str], rows: list[list[Any]], empty: str = "无") -> str
     return "\n".join(lines) + "\n"
 
 
-def render_manual(document: dict[str, Any]) -> bytes:
+def guide_renderer(payload: bytes) -> str:
+    """Renderer version a guide declares (``bp-guide/1`` when it has no Renderer line)."""
+
+    head = payload[:1024].decode("utf-8", errors="replace")
+    match = RENDERER_RE.search(head.split("<!-- BODY -->", 1)[0])
+    return match.group(1) if match else GUIDE_RENDERERS[0]
+
+
+def render_manual(document: dict[str, Any], *, renderer: str | None = None) -> bytes:
+    renderer = GUIDE_RENDERER if renderer is None else renderer
+    if renderer not in GUIDE_RENDERERS:
+        raise ContractError(f"unknown BP guide renderer: {renderer!r}")
     semantic = document["semantic_model"]
     status_index = {item["id"]: item for item in document["inherited_statuses"]}
     body: list[str] = [
@@ -927,6 +961,7 @@ def render_manual(document: dict[str, Any]) -> bytes:
         "status: verified\n"
         "---\n"
         + MARKER + "\n"
+        + ("" if renderer == GUIDE_RENDERERS[0] else f"<!-- Renderer: {renderer} -->\n")
         + f"<!-- Source-Digest: {document['blueprint']['sha256']} -->\n"
         + f"<!-- Body-SHA256: {hashlib.sha256(body_text.encode('utf-8')).hexdigest()} -->\n"
         + "<!-- BODY -->\n"
@@ -1128,10 +1163,14 @@ def _current_artifact_state(
         validate_blueprint(current_document)
         if blueprint_payload != canonical_bytes(current_document):
             raise ContractError("current BP blueprint is not canonical")
-        if guide_payload != render_manual(current_document):
+        renderer = guide_renderer(guide_payload)
+        if renderer not in GUIDE_RENDERERS:
+            raise ContractError(f"current BP guide declares an unknown renderer {renderer!r}")
+        if guide_payload != render_manual(current_document, renderer=renderer):
             raise ContractError("current BP guide is manual, stale, or not deterministically generated")
         trusted = True
         raw["document"] = current_document
+        raw["renderer"] = renderer
         return blueprint_artifact_bindings(current_document, blueprint_payload, guide_payload), trusted, raw
     except (ContractError, UnicodeError, json.JSONDecodeError, KeyError, TypeError) as exc:
         if not allow_takeover:
@@ -1158,12 +1197,18 @@ def _source_read_set(root: Path) -> dict[str, str]:
     return result
 
 
-def _orphan_bp_error(orphaned: list[str]) -> MaintenanceError:
+def _orphan_bp_error(
+    orphaned: list[str],
+    *,
+    subject_id: str = SUBJECT_ID,
+    event_root: str = EVENT_ROOT,
+    receipt_output: str = RECEIPT_OUTPUT,
+) -> MaintenanceError:
     """P2-1: history without a compatibility tip is orphaned, never a legacy baseline."""
     return orphan_events_error(
-            subject_id=SUBJECT_ID,
-            state_path=RECEIPT_OUTPUT,
-            event_root=EVENT_ROOT,
+            subject_id=subject_id,
+            state_path=receipt_output,
+            event_root=event_root,
             orphaned=orphaned,
             takeover_command=(
                 "python components/what-bp-should-do/original/scripts/emit_bp_maintenance_receipt.py "
@@ -1173,19 +1218,27 @@ def _orphan_bp_error(orphaned: list[str]) -> MaintenanceError:
         )
 
 
-def _load_previous_event(root: Path) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
-    receipt_path, _ = project_path(root, RECEIPT_OUTPUT, ("outputs/bp",))
+def _load_previous_event(
+    root: Path,
+    *,
+    subject_id: str = SUBJECT_ID,
+    event_root: str = EVENT_ROOT,
+    receipt_output: str = RECEIPT_OUTPUT,
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    receipt_path, _ = project_path(root, receipt_output, ("outputs/bp",))
     if not receipt_path.is_file():
         return None, None
     receipt = load_object(receipt_path)
-    if receipt.get("document_type") != "bp-maintenance-receipt":
+    if receipt.get("document_type") != "bp-maintenance-receipt" or receipt.get("subject_id") not in {
+        None, subject_id,
+    }:
         raise _maintenance_error(
             "MAINTAIN_TAKEOVER_REQUIRED",
             "singleton BP maintenance receipt is not a trusted compatibility view",
             hash_type=None,
-            conflict_object=RECEIPT_OUTPUT,
-            expected="bp-maintenance-receipt",
-            actual=str(receipt.get("document_type")),
+            conflict_object=receipt_output,
+            expected=f"bp-maintenance-receipt for {subject_id}",
+            actual=f"{receipt.get('document_type')} for {receipt.get('subject_id')}",
             retryable=False,
             recovery_action="review the legacy receipt and perform an explicit takeover",
         )
@@ -1197,7 +1250,7 @@ def _load_previous_event(root: Path) -> tuple[dict[str, Any] | None, dict[str, A
             "MAINTAIN_EVENT_COLLISION",
             "singleton BP receipt has an invalid latest event identity",
             hash_type=None,
-            conflict_object=RECEIPT_OUTPUT,
+            conflict_object=receipt_output,
             expected="non-empty event ID",
             actual=str(latest_event_id),
             retryable=False,
@@ -1205,17 +1258,17 @@ def _load_previous_event(root: Path) -> tuple[dict[str, Any] | None, dict[str, A
         )
     event = verify_event_chain(
         root,
-        event_root=EVENT_ROOT,
+        event_root=event_root,
         latest_event_id=latest_event_id,
-        event_receipt_root=EVENT_ROOT,
+        event_receipt_root=event_root,
     )
-    expected_ref = f"{EVENT_ROOT}/{latest_event_id}.yaml"
+    expected_ref = f"{event_root}/{latest_event_id}.yaml"
     if receipt.get("event_ref") not in {None, expected_ref}:
         raise _maintenance_error(
             "MAINTAIN_EVENT_COLLISION",
             "singleton BP receipt points at the wrong immutable event path",
             hash_type=None,
-            conflict_object=RECEIPT_OUTPUT,
+            conflict_object=receipt_output,
             expected=expected_ref,
             actual=str(receipt.get("event_ref")),
             retryable=False,
@@ -1320,9 +1373,9 @@ def _same_maintenance_intent(
 
 
 def _ensure_immutable_event_receipt(
-    root: Path, *, relative: str, payload: bytes,
+    root: Path, *, relative: str, payload: bytes, event_root: str = EVENT_ROOT,
 ) -> None:
-    target, _ = project_path(root, relative, (EVENT_ROOT,))
+    target, _ = project_path(root, relative, (event_root,))
     if not target.is_file():
         return
     current = target.read_bytes()
@@ -1337,6 +1390,274 @@ def _ensure_immutable_event_receipt(
             retryable=False,
             recovery_action="preserve the existing event receipt and investigate the intent collision",
         )
+
+
+def _candidate_tip(root: Path) -> dict[str, Any] | None:
+    """Latest trusted candidate event, or ``None`` (a broken candidate chain links nothing)."""
+
+    try:
+        event, _ = _load_previous_event(root, **CANDIDATE_LANE)
+    except (MaintenanceError, ContractError):
+        return None
+    return event
+
+
+def candidate_changed_sources(project_root: Path) -> list[str]:
+    """Working sources whose bytes differ from the candidate chain tip's record."""
+
+    root = project_root.resolve()
+    previous, _ = _load_previous_event(root, **CANDIDATE_LANE)
+    recorded = previous.get("working_sources") if previous is not None else None
+    if not isinstance(recorded, dict):
+        return []
+    return sorted(path for path, value in _source_read_set(root).items() if recorded.get(path) != value)
+
+
+def _semantic_index(document: dict[str, Any]) -> dict[str, Any]:
+    index: dict[str, list[Any]] = {}
+
+    def add(identity: Any, value: Any) -> None:
+        if isinstance(identity, str) and ID_RE.fullmatch(identity):
+            index.setdefault(identity, []).append(value)
+
+    for collection, items in sorted((document.get("semantic_model") or {}).items()):
+        for item in items if isinstance(items, list) else []:
+            if isinstance(item, dict):
+                add(item.get("id"), [collection, item])
+    for key in ("inherited_statuses", "claims", "gaps", "conflicts", "decisions"):
+        for item in document.get(key) or []:
+            if isinstance(item, dict):
+                add(item.get("id"), [key, item])
+    return index
+
+
+def _changed_semantic_ids(old: dict[str, Any] | None, new: dict[str, Any]) -> list[str]:
+    if old is None:
+        return []
+    before, after = _semantic_index(old), _semantic_index(new)
+    return sorted(key for key in set(before) | set(after) if before.get(key) != after.get(key))
+
+
+def _tamper_error(previous_facts: Any, disk_facts: Any, compiled_facts: Any) -> MaintenanceError:
+    return _maintenance_error(
+        "MAINTAIN_EVIDENCE_DRIFT",
+        "published BP facts on disk match neither the event chain tip nor the deterministic "
+        "compile of the working sources",
+        hash_type="facts_sha256",
+        conflict_object=BLUEPRINT_OUTPUT,
+        expected=str(previous_facts) if previous_facts is not None else None,
+        actual=str(disk_facts) if disk_facts is not None else None,
+        retryable=False,
+        recovery_action=(
+            "restore the event-bound published pair; if the edit is intended, carry it into the BP "
+            "working sources, recompile with compile_bp_blueprint.py --confirm, and rerun"
+        ),
+        reason_code="TAMPER_SUSPECTED",
+        details={
+            "previous_facts_sha256": previous_facts,
+            "disk_facts_sha256": disk_facts,
+            "compiled_facts_sha256": compiled_facts,
+        },
+        recovery_commands=[
+            f"git checkout -- {BLUEPRINT_OUTPUT} {MANUAL_OUTPUT}",
+            "python <pomaster>/components/what-bp-should-do/original/scripts/compile_bp_blueprint.py "
+            "--project-root . --confirm",
+        ],
+    )
+
+
+def _renderer_upgrade(
+    previous_after: dict[str, Any], before: dict[str, Any], raw_current: dict[str, Any],
+) -> dict[str, str] | None:
+    """Same blueprint bytes; the chain recorded an older renderer's output of this very document."""
+
+    document = raw_current.get("document")
+    renderer = raw_current.get("renderer")
+    if not isinstance(document, dict) or renderer not in GUIDE_RENDERERS:
+        return None
+    if before.get("blueprint_artifact_sha256") != previous_after.get("blueprint_artifact_sha256"):
+        return None
+    for older in GUIDE_RENDERERS[: GUIDE_RENDERERS.index(renderer)]:
+        if _bytes_sha256(render_manual(document, renderer=older)) == previous_after.get("guide_artifact_sha256"):
+            return {"from": older, "to": str(renderer)}
+    return None
+
+
+def _judge_published_boundary(
+    anchor_event: dict[str, Any],
+    before: dict[str, Any],
+    candidate: dict[str, Any],
+    raw_current: dict[str, Any],
+    compiled_document: dict[str, Any],
+) -> dict[str, Any] | None:
+    """Classify the trusted published pair on disk against the chain tip (P2-12).
+
+    Facts are compared in the version the anchor declares, so a v1 anchor that
+    could not be restated is judged in v1 (a v1 mismatch is never laundered by
+    the v2 profile).  Returns ``None`` for ``exact``, otherwise the event's
+    ``boundary`` section; raises on authority drift and on tamper.
+    """
+
+    previous_after = anchor_event.get("after")
+    if not isinstance(previous_after, dict):
+        raise _maintenance_error(
+            "MAINTAIN_TAKEOVER_REQUIRED",
+            "prior BP event has no trusted after-state",
+            hash_type=None,
+            conflict_object=str(anchor_event.get("event_id")),
+            expected="layered after-state",
+            actual=None,
+            retryable=False,
+            recovery_action="perform an explicit takeover after reviewing the immutable history",
+        )
+    if previous_after.get("authority_sha256") != before.get("authority_sha256"):
+        raise _maintenance_error(
+            "MAINTAIN_REBIND_REQUIRED",
+            "current BP artifacts do not match the immutable event chain tip",
+            hash_type="authority_sha256",
+            conflict_object=SUBJECT_ID,
+            expected=str(previous_after.get("authority_sha256")),
+            actual=str(before.get("authority_sha256")),
+            retryable=False,
+            recovery_action="restore the event-bound artifacts or run the explicit recovery classification",
+        )
+    declared = anchor_event.get("fingerprint_versions")
+    anchor_version = {**DEFAULT_FINGERPRINT_VERSIONS, **(declared if isinstance(declared, dict) else {})}["facts"]
+    disk_facts, compiled_facts = before.get("facts_sha256"), candidate["facts_sha256"]
+    if anchor_version != BP_FINGERPRINT_VERSIONS["facts"] and isinstance(raw_current.get("document"), dict):
+        disk_facts = blueprint_facts_sha256(raw_current["document"], version=anchor_version)
+        compiled_facts = blueprint_facts_sha256(compiled_document, version=anchor_version)
+    verdict = judge_boundary(
+        previous_facts=previous_after.get("facts_sha256"),
+        disk_facts=disk_facts,
+        recomputed_facts=compiled_facts,
+        raw_equal=previous_after.get("artifact_sha256") == before.get("artifact_sha256"),
+    )
+    if verdict["class"] != "LEGAL_CHANGE":
+        raise _tamper_error(previous_after.get("facts_sha256"), disk_facts, compiled_facts)
+    kind = verdict["kind"]
+    if kind == "exact":
+        return None
+    section: dict[str, Any] = {"kind": kind, "checked_against": "previous-event-after"}
+    if kind == "provenance-rewrite":
+        upgrade = _renderer_upgrade(previous_after, before, raw_current)
+        if upgrade is not None:
+            section = {"kind": "renderer-upgrade", "checked_against": "previous-event-after", **upgrade}
+    return section
+
+
+def _advance_evidence_required(
+    *,
+    subject_id: str,
+    anchor_facts: Any,
+    planned_facts: str,
+    actor_explicit: bool,
+    reason_explicit: bool,
+    task_id: str,
+    review_range: str,
+    reviewed_at: str,
+) -> MaintenanceError:
+    missing = [name for name, ok in (("actor", actor_explicit), ("reason", reason_explicit)) if not ok]
+    return _maintenance_error(
+        "MAINTAIN_EVIDENCE_DRIFT",
+        "BP facts changed; an evidence-advance needs an explicit actor and reason",
+        hash_type="facts_sha256",
+        conflict_object=subject_id,
+        expected=str(anchor_facts) if anchor_facts is not None else None,
+        actual=planned_facts,
+        retryable=False,
+        recovery_action="rerun with the accountable BP owner as --actor and the business reason as --reason",
+        reason_code="ADVANCE_EVIDENCE_REQUIRED",
+        details={"missing": missing},
+        recovery_commands=[
+            f"python <pomaster>/scripts/pomaster.py --project-root . --task-id {task_id} "
+            f"--review-range {review_range} --reviewed-at {reviewed_at} "
+            '--actor <bp-owner> --reason "<business reason>" maintain',
+        ],
+    )
+
+
+def _bp_advance(
+    root: Path,
+    *,
+    candidate_lane: bool,
+    event: dict[str, Any],
+    previous_event: dict[str, Any],
+    anchor_event: dict[str, Any],
+    transition: dict[str, Any] | None,
+    versions: dict[str, int],
+    source_read_set: dict[str, str],
+    approval_receipt_sha256: str | None,
+    old_document: dict[str, Any] | None,
+    new_document: dict[str, Any],
+    affected_ids: list[str],
+) -> dict[str, Any]:
+    """ADVANCE section of a BP facts change: a deterministic recompute of verified sources.
+
+    Evidence: the working sources that changed since the tip (all of them when
+    the tip did not record them) and, on the published lane, the current
+    approval receipt bound to the new semantics plus the candidate event that
+    already carried them, when there is one.
+    """
+
+    recorded = previous_event.get("working_sources")
+    changed_sources = sorted(
+        path for path, value in source_read_set.items()
+        if not isinstance(recorded, dict) or recorded.get(path) != value
+    ) or sorted(source_read_set)
+    refs = [f"{path}#sha256={source_read_set[path]}" for path in changed_sources]
+    gates = [{
+        "gate": REJUDGE_GATES["bp"][0], "result": "PASS", "triggers": changed_sources, "findings": [],
+    }]
+    if not candidate_lane:
+        refs.append(f"{APPROVAL_RECEIPT_OUTPUT}#sha256={approval_receipt_sha256}")
+        gates.append({
+            "gate": REJUDGE_GATES["bp"][1], "result": "PASS", "triggers": [APPROVAL_RECEIPT_OUTPUT], "findings": [],
+        })
+        tip = _candidate_tip(root)
+        if tip is not None and (tip.get("after") or {}).get("facts_sha256") == event["after"]["facts_sha256"]:
+            tip_ref = f"{CANDIDATE_EVENT_ROOT}/{tip['event_id']}.yaml"
+            tip_sha = _path_sha256(root / tip_ref)
+            if tip_sha is not None:
+                refs.append(f"{tip_ref}#sha256={tip_sha}")
+    affected = {item for item in affected_ids if ID_RE.fullmatch(item)}
+    affected.update(_changed_semantic_ids(old_document, new_document))
+    advance = build_advance(
+        basis="deterministic-recompute",
+        actor=str(event["actor"]),
+        reason=str(event["reason"]),
+        evidence_refs=refs,
+        evidence_sha256=digest({
+            "approval_receipt_sha256": approval_receipt_sha256,
+            "working_sources": source_read_set,
+        }),
+        old_anchor=anchor_of(anchor_event.get("after"), anchor_event.get("fingerprint_versions")),
+        new_anchor=anchor_of(event["after"], versions),
+        affected_ids=sorted(affected),
+        rejudge=build_rejudge(gates, rules_version=FIXED_MINIMAL_RULES, changed_paths=changed_sources),
+        transition=transition,
+    )
+    errors = validate_advance(
+        advance,
+        event=event,
+        previous_after=previous_event.get("after") if isinstance(previous_event.get("after"), dict) else None,
+        lane="bp",
+        previous_fingerprint_versions=previous_event.get("fingerprint_versions"),
+    )
+    if errors:
+        raise _maintenance_error(
+            "MAINTAIN_EVIDENCE_DRIFT",
+            "BP ADVANCE section is not acceptable",
+            hash_type="facts_sha256",
+            conflict_object=str(event.get("subject_id")),
+            expected="valid pomaster-advance/v1 section",
+            actual="; ".join(errors[:5]),
+            retryable=False,
+            recovery_action="rerun with an explicit BP owner --actor and a concrete --reason",
+            reason_code="ADVANCE_INVALID",
+            details={"errors": errors[:50]},
+        )
+    return advance
 
 
 def plan_bp_maintenance(
@@ -1356,8 +1677,26 @@ def plan_bp_maintenance(
     blockers: list[str],
     allow_rebind: bool = False,
     allow_takeover: bool = False,
+    actor_explicit: bool = True,
+    reason_explicit: bool = True,
 ) -> dict[str, Any]:
-    """Build one BP-owned payload set for root collection or atomic BP-only commit."""
+    """Build one BP-owned payload set for root collection or atomic BP-only commit.
+
+    Lanes: a ``published`` compile maintains the ``bp-blueprint`` chain and its
+    published pair; a ``draft``/``compiled`` candidate maintains the separate
+    ``bp-blueprint-candidate`` chain under ``outputs/bp/20_candidate`` and never
+    touches the published pair (P2-12).
+
+    Three-class judgement of the published pair on disk against the chain tip
+    (legal-advance contract): equal facts are legal (``exact``,
+    ``provenance-rewrite`` or ``renderer-upgrade``); different facts that equal
+    the deterministic compile of the working sources are legal
+    (``recompute-equal``); anything else is ``TAMPER_SUSPECTED``.  A facts change
+    against the tip is an ``evidence-advance`` that needs an explicit actor and
+    reason (``actor_explicit`` / ``reason_explicit``; the BP CLI requires both)
+    and carries an ADVANCE section whose evidence is the current approval
+    receipt plus the working sources.
+    """
 
     if not actor.strip():
         raise ContractError("actor must be non-empty")
@@ -1373,15 +1712,15 @@ def plan_bp_maintenance(
     root = project_root.resolve()
     source_read_set = _source_read_set(root)
     publish_files, document = build_publish_outputs(root)
-    # DEF-POM-004: maintenance is a publish-time behavior; a compiled candidate
-    # (artifact_state != published) cannot be maintained -- it must first be
-    # promoted to published via an approval receipt (PR4).
-    _blueprint_meta = document.get("blueprint") or {}
-    if _blueprint_meta.get("artifact_state") != "published":
-        raise ContractError(
-            "BP maintenance requires artifact_state=published; a compiled candidate cannot be maintained"
-        )
-    approval_receipt_sha256 = _require_current_approval(root, document, at=reviewed_at)
+    candidate_lane = (document.get("blueprint") or {}).get("artifact_state") != "published"
+    lane = CANDIDATE_LANE if candidate_lane else PUBLISHED_LANE
+    subject_id = lane["subject_id"]
+    event_root = lane["event_root"]
+    # BP-01: only the published lane needs a current approval receipt; a
+    # candidate is by definition not approved yet.
+    approval_receipt_sha256 = (
+        None if candidate_lane else _require_current_approval(root, document, at=reviewed_at)
+    )
     observed_source_read_set = _source_read_set(root)
     if observed_source_read_set != source_read_set:
         raise _maintenance_error(
@@ -1400,56 +1739,33 @@ def plan_bp_maintenance(
     candidate_bindings = blueprint_artifact_bindings(
         document, publish_files[blueprint_path], publish_files[guide_path], facts_version=versions["facts"],
     )
-    previous_event, _ = _load_previous_event(root)
+    previous_event, _ = _load_previous_event(root, **lane)
     # P2-1: events without a compatibility tip.  A takeover records them; any
     # other plan refuses them after its own event path was checked, so an
     # occupied event path still answers with the more specific collision.
-    orphaned_event_ids = detect_orphan_events(root, EVENT_ROOT) if previous_event is None else []
-    before_bindings, trusted_current, raw_current = _current_artifact_state(
-        root, allow_takeover=allow_takeover
-    )
+    orphaned_event_ids = detect_orphan_events(root, event_root) if previous_event is None else []
+    if candidate_lane:
+        # The candidate chain owns no disk artifacts: its "current state" is
+        # the previous candidate event's after-state.
+        previous_after = previous_event.get("after") if previous_event is not None else None
+        before_bindings: dict[str, Any] = {
+            key: (previous_after.get(key) if isinstance(previous_after, dict) else None)
+            for key in candidate_bindings
+        }
+        trusted_current = True
+        raw_current: dict[str, Any] = {"blueprint": None, "guide": None}
+    else:
+        before_bindings, trusted_current, raw_current = _current_artifact_state(
+            root, allow_takeover=allow_takeover
+        )
     anchor_event, transition = _bp_versioned_anchor(
         previous_event, raw_current.get("document") if trusted_current else None, versions,
     )
-    boundary_kind = "exact"
-    if anchor_event is not None and trusted_current:
-        previous_after = anchor_event.get("after")
-        if not isinstance(previous_after, dict):
-            raise _maintenance_error(
-                "MAINTAIN_TAKEOVER_REQUIRED",
-                "prior BP event has no trusted after-state",
-                hash_type=None,
-                conflict_object=str(previous_event.get("event_id")),
-                expected="layered after-state",
-                actual=None,
-                retryable=False,
-                recovery_action="perform an explicit takeover after reviewing the immutable history",
-            )
-        semantic_equal = all(
-            previous_after.get(key) == before_bindings.get(key) for key in ("authority_sha256", "facts_sha256")
+    boundary: dict[str, Any] | None = None
+    if not candidate_lane and anchor_event is not None and trusted_current:
+        boundary = _judge_published_boundary(
+            anchor_event, before_bindings, candidate_bindings, raw_current, document,
         )
-        if semantic_equal and previous_after.get("artifact_sha256") != before_bindings.get("artifact_sha256"):
-            # P2-11: the trusted disk pair (canonical blueprint + its deterministic
-            # guide) carries the very business facts the chain tip recorded; only
-            # provenance moved (promotion, re-issue date, working-source digests).
-            boundary_kind = "provenance-rewrite"
-        for hash_type in ("authority_sha256", "facts_sha256", "artifact_sha256"):
-            if hash_type == "artifact_sha256" and boundary_kind == "provenance-rewrite":
-                continue
-            if previous_after.get(hash_type) != before_bindings.get(hash_type):
-                code = "MAINTAIN_REBIND_REQUIRED" if hash_type == "authority_sha256" else (
-                    "MAINTAIN_CONTENT_CONFLICT" if hash_type == "artifact_sha256" else "MAINTAIN_EVIDENCE_DRIFT"
-                )
-                raise _maintenance_error(
-                    code,
-                    "current BP artifacts do not match the immutable event chain tip",
-                    hash_type=hash_type,
-                    conflict_object=SUBJECT_ID,
-                    expected=str(previous_after.get(hash_type)) if previous_after.get(hash_type) is not None else None,
-                    actual=str(before_bindings.get(hash_type)) if before_bindings.get(hash_type) is not None else None,
-                    retryable=code == "MAINTAIN_CONTENT_CONFLICT",
-                    recovery_action="restore the event-bound artifacts or run the explicit recovery classification",
-                )
 
     event_evidence = [{"ref": value} for value in sorted(set(evidence))]
     if transition is None and _same_maintenance_intent(
@@ -1469,12 +1785,18 @@ def plan_bp_maintenance(
     ):
         event = previous_event
         decision = str(event.get("decision", decision))
-        event_path = f"{EVENT_ROOT}/{event['event_id']}.yaml"
+        event_path = f"{event_root}/{event['event_id']}.yaml"
         event_payload = canonical_bytes(event)
     else:
+        anchor_after = (anchor_event or {}).get("after") if anchor_event is not None else None
+        anchor_facts = anchor_after.get("facts_sha256") if isinstance(anchor_after, dict) else None
+        candidate_event_id: str | None = None
+        advance_needed = False
         if orphaned_event_ids and allow_takeover:
             event_type = "takeover"
-        elif raw_current["blueprint"] is None and raw_current["guide"] is None:
+        elif candidate_lane and previous_event is None:
+            event_type = "initial-publish"
+        elif not candidate_lane and raw_current["blueprint"] is None and raw_current["guide"] is None:
             event_type = "initial-publish"
         elif trusted_current and before_bindings.get("authority_sha256") != candidate_bindings["authority_sha256"]:
             if not allow_rebind:
@@ -1482,7 +1804,7 @@ def plan_bp_maintenance(
                     "MAINTAIN_REBIND_REQUIRED",
                     "BP owner, subject, or scope identity changed",
                     hash_type="authority_sha256",
-                    conflict_object=SUBJECT_ID,
+                    conflict_object=subject_id,
                     expected=str(before_bindings.get("authority_sha256")),
                     actual=candidate_bindings["authority_sha256"],
                     retryable=False,
@@ -1492,18 +1814,49 @@ def plan_bp_maintenance(
         elif not trusted_current:
             event_type = "takeover"
         elif previous_event is None:
-            event_type = "legacy-baseline-observed"
-        elif before_bindings.get("facts_sha256") != candidate_bindings["facts_sha256"]:
-            event_type = "facts-changed"
+            candidate_tip = _candidate_tip(root)
+            if (
+                candidate_tip is not None
+                and (candidate_tip.get("after") or {}).get("facts_sha256") == candidate_bindings["facts_sha256"]
+                and before_bindings.get("facts_sha256") == candidate_bindings["facts_sha256"]
+            ):
+                # The published chain opens from the approved candidate it promotes.
+                event_type = "initial-publish"
+                candidate_event_id = str(candidate_tip["event_id"])
+            else:
+                event_type = "legacy-baseline-observed"
+        elif anchor_facts != candidate_bindings["facts_sha256"]:
+            if not (actor_explicit and reason_explicit):
+                raise _advance_evidence_required(
+                    subject_id=subject_id,
+                    anchor_facts=anchor_facts,
+                    planned_facts=candidate_bindings["facts_sha256"],
+                    actor_explicit=actor_explicit,
+                    reason_explicit=reason_explicit,
+                    task_id=task_id,
+                    review_range=review_range,
+                    reviewed_at=reviewed_at,
+                )
+            event_type = "evidence-advance"
+            advance_needed = True
         else:
             event_type = "provenance-advance"
 
-        publish_changes = [
-            relative
-            for path, relative in ((blueprint_path, BLUEPRINT_OUTPUT), (guide_path, MANUAL_OUTPUT))
-            if _path_sha256(path) != _bytes_sha256(publish_files[path])
-        ]
-        unsupported_claims = sorted(set(changed_outputs) - set(publish_changes))
+        if candidate_lane:
+            publish_changes: list[str] = []
+            recorded = previous_event.get("working_sources") if previous_event is not None else None
+            claimable = {
+                path for path, value in source_read_set.items()
+                if not isinstance(recorded, dict) or recorded.get(path) != value
+            }
+        else:
+            publish_changes = [
+                relative
+                for path, relative in ((blueprint_path, BLUEPRINT_OUTPUT), (guide_path, MANUAL_OUTPUT))
+                if _path_sha256(path) != _bytes_sha256(publish_files[path])
+            ]
+            claimable = set(publish_changes)
+        unsupported_claims = sorted(set(changed_outputs) - claimable)
         if unsupported_claims:
             raise ContractError(
                 "changed_outputs are not changed payloads in the combined BP plan: "
@@ -1530,7 +1883,7 @@ def plan_bp_maintenance(
         after["provenance_sha256"] = provenance_sha256
         event = build_maintenance_event(
             component_id="what-bp-should-do",
-            subject_id=SUBJECT_ID,
+            subject_id=subject_id,
             previous_event_id=previous_event.get("event_id") if previous_event is not None else None,
             task_id=task_id,
             review_range=review_range,
@@ -1542,7 +1895,7 @@ def plan_bp_maintenance(
             after=after,
             evidence=event_evidence,
             changed_outputs=all_changed_outputs,
-            compatibility_view=RECEIPT_OUTPUT,
+            compatibility_view=lane["receipt_output"],
         )
         event.update({
             "reviewed_at": reviewed_at,
@@ -1553,21 +1906,40 @@ def plan_bp_maintenance(
             "blockers": sorted(set(blockers)),
             "fingerprint_versions": versions,
         })
+        event["working_sources"] = dict(source_read_set)
         if transition is not None:
             event["transition"] = transition
-        if boundary_kind != "exact":
-            event["boundary"] = {"kind": boundary_kind, "checked_against": "previous-event-after"}
+        if boundary is not None:
+            event["boundary"] = boundary
+        if candidate_event_id is not None:
+            event["candidate_event_id"] = candidate_event_id
         if event_type == "takeover" and orphaned_event_ids:
             event["orphaned_event_ids"] = orphaned_event_ids
+        if advance_needed:
+            assert previous_event is not None and anchor_event is not None
+            event["advance"] = _bp_advance(
+                root,
+                candidate_lane=candidate_lane,
+                event=event,
+                previous_event=previous_event,
+                anchor_event=anchor_event,
+                transition=transition,
+                versions=versions,
+                source_read_set=source_read_set,
+                approval_receipt_sha256=approval_receipt_sha256,
+                old_document=raw_current.get("document") if boundary is None or boundary["kind"] != "recompute-equal" else None,
+                new_document=document,
+                affected_ids=affected_ids,
+            )
         unsigned = dict(event)
         unsigned.pop("event_id", None)
         event["event_id"] = maintenance_event_id(unsigned)
         event_path, event_payload, _ = ensure_immutable_event(
-            root, event_root=EVENT_ROOT, event=event
+            root, event_root=event_root, event=event
         )
         unexplained = [value for value in orphaned_event_ids if value != event["event_id"]]
         if unexplained and not allow_takeover:
-            raise _orphan_bp_error(unexplained)
+            raise _orphan_bp_error(unexplained, **lane)
 
     current = dict(event["after"])
     receipt = build_maintenance_receipt(
@@ -1583,7 +1955,7 @@ def plan_bp_maintenance(
         evidence=evidence,
         reason=reason,
         blockers=blockers,
-        subject_id=SUBJECT_ID,
+        subject_id=subject_id,
         event_type=str(event["event_type"]),
         event_id=str(event["event_id"]),
         event_ref=event_path,
@@ -1596,22 +1968,22 @@ def plan_bp_maintenance(
     event_receipt = deepcopy(receipt)
     event_receipt.update({
         "document_type": "bp-maintenance-event-receipt",
-        "compatibility_view": RECEIPT_OUTPUT,
+        "compatibility_view": lane["receipt_output"],
         "immutable": True,
     })
-    event_receipt_path = f"{EVENT_ROOT}/{event['event_id']}.receipt.yaml"
+    event_receipt_path = f"{event_root}/{event['event_id']}.receipt.yaml"
     event_receipt_payload = canonical_bytes(event_receipt)
     _ensure_immutable_event_receipt(
-        root, relative=event_receipt_path, payload=event_receipt_payload
+        root, relative=event_receipt_path, payload=event_receipt_payload, event_root=event_root,
     )
     receipt.update({
         "event_receipt_ref": event_receipt_path,
         "event_receipt_sha256": _bytes_sha256(event_receipt_payload),
     })
-    receipt_path, _ = project_path(root, RECEIPT_OUTPUT, ("outputs/bp",))
+    receipt_path, _ = project_path(root, lane["receipt_output"], ("outputs/bp",))
     receipt_payload = canonical_bytes(receipt)
     files = {
-        **publish_files,
+        **({} if candidate_lane else publish_files),
         project_path(root, event_path, ("outputs/bp",))[0]: event_payload,
         project_path(root, event_receipt_path, ("outputs/bp",))[0]: event_receipt_payload,
         receipt_path: receipt_payload,
@@ -1620,7 +1992,8 @@ def plan_bp_maintenance(
     expected_sha256 = dict(target_expected_sha256)
     expected_sha256.update({root / relative: value for relative, value in source_read_set.items()})
     read_set_sha256: dict[str, str | None] = dict(source_read_set)
-    read_set_sha256[APPROVAL_RECEIPT_OUTPUT] = approval_receipt_sha256
+    if not candidate_lane:
+        read_set_sha256[APPROVAL_RECEIPT_OUTPUT] = approval_receipt_sha256
     for path, expected in target_expected_sha256.items():
         read_set_sha256[path.relative_to(root).as_posix()] = expected
     payloads = {path.relative_to(root).as_posix(): payload for path, payload in files.items()}
@@ -1636,9 +2009,10 @@ def plan_bp_maintenance(
         "event_receipt_path": event_receipt_path,
         "event_receipt_payload": event_receipt_payload,
         "compatibility_receipt": receipt,
-        "receipt_path": RECEIPT_OUTPUT,
+        "receipt_path": lane["receipt_output"],
         "receipt_payload": receipt_payload,
         "bindings": current,
+        "lane": "candidate" if candidate_lane else "published",
     }
 
 

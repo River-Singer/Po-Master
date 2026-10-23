@@ -69,7 +69,7 @@ evidence_refs: []
 
 收据（`outputs/bp/30_publish/bp-approval-receipt.yaml`，`schema_version: 2`）绑定的是蓝图的**语义指纹** `blueprint_semantic_sha256`（profile `bp-blueprint/2`：剥离 `blueprint.{sha256,artifact_state,approval_state,effective_state,issued_at}` 与 `provenance.working_sources`），不是原始字节哈希。因此对 `compiled` 候选签发的收据，在业务内容不变地提升为 `published` 后仍然有效；业务内容任何改动都会使收据失效，必须重新签发。
 
-- 下游（前端 intake）与 BP maintain 都要求当前收据：语义指纹一致、范围覆盖蓝图 `scope_ids`、批准与生效时间已到；否则 fail closed，错误码 `MAINTAIN_EVIDENCE_DRIFT` / `reason_code: BP_APPROVAL_RECEIPT_REQUIRED`，并给出可直接执行的 `emit_bp_approval_receipt.py` 恢复命令。
+- 下游（前端 intake）与 BP 发布链 maintain 都要求当前收据（`draft`/`compiled` 候选只在 `bp-blueprint-candidate` 候选链维护，不需要收据）：语义指纹一致、范围覆盖蓝图 `scope_ids`、批准与生效时间已到；否则 fail closed，错误码 `MAINTAIN_EVIDENCE_DRIFT` / `reason_code: BP_APPROVAL_RECEIPT_REQUIRED`，并给出可直接执行的 `emit_bp_approval_receipt.py` 恢复命令。
 - `schema_version: 1` 的旧收据没有语义绑定，按 UNDECIDABLE 处理：用 schema 2 重新签发，不做隐式升级。
 - 已经 `published` 但从未签发收据的历史蓝图，只能用 `--retroactive --reason <原因>` 补签；补签必须写明原因，且只适用于已发布蓝图。
 - `--from-working-sources` 在内存中按当前工作源编译后签发，用于工作源已更新、尚未重新编译的场景；默认 dry-run，`--confirm` 才写盘。

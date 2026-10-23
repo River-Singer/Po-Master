@@ -177,6 +177,7 @@ from bp_contract import (  # noqa: E402
     MANUAL_OUTPUT as BP_MANUAL_OUTPUT,
     ContractError as BpContractError,
     build_publish_outputs as build_bp_publish_outputs,
+    candidate_changed_sources as bp_candidate_changed_sources,
     plan_bp_maintenance,
 )
 
@@ -3033,15 +3034,20 @@ def _loaded_no_impact_receipt(
 def _bp_component_plan(root: Path, args: argparse.Namespace) -> dict[str, Any]:
     if not args.reviewed_at:
         raise PomasterError("BP maintenance requires explicit --reviewed-at")
-    publish_files, _document = build_bp_publish_outputs(root)
-    changed_outputs = sorted(
-        relative
-        for relative, path in (
-            (BP_BLUEPRINT_OUTPUT, root.joinpath(*Path(BP_BLUEPRINT_OUTPUT).parts)),
-            (BP_MANUAL_OUTPUT, root.joinpath(*Path(BP_MANUAL_OUTPUT).parts)),
+    publish_files, document = build_bp_publish_outputs(root)
+    if (document.get("blueprint") or {}).get("artifact_state") != "published":
+        # P2-12: a draft/compiled candidate maintains its own chain and never
+        # writes the published pair; what changed are its working sources.
+        changed_outputs = bp_candidate_changed_sources(root)
+    else:
+        changed_outputs = sorted(
+            relative
+            for relative, path in (
+                (BP_BLUEPRINT_OUTPUT, root.joinpath(*Path(BP_BLUEPRINT_OUTPUT).parts)),
+                (BP_MANUAL_OUTPUT, root.joinpath(*Path(BP_MANUAL_OUTPUT).parts)),
+            )
+            if not path.is_file() or path.read_bytes() != publish_files[path]
         )
-        if not path.is_file() or path.read_bytes() != publish_files[path]
-    )
     plan = plan_bp_maintenance(
         root,
         task_id=args.task_id,
@@ -3067,6 +3073,10 @@ def _bp_component_plan(root: Path, args: argparse.Namespace) -> dict[str, Any]:
         blockers=[],
         allow_rebind=args.command == "rebind",
         allow_takeover=args.command == "takeover",
+        # A BP facts change is an evidence-advance: only an operator-stated
+        # actor and reason may carry it (CLI defaults never do).
+        actor_explicit=bool(getattr(args, "actor_explicit", False)),
+        reason_explicit=bool(getattr(args, "reason_explicit", False)),
     )
     event_receipt_path = str(plan.get("event_receipt_path") or plan["receipt_path"])
     event_receipt_payload = bytes(plan.get("event_receipt_payload") or plan["receipt_payload"])
