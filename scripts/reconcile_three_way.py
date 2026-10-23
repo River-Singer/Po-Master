@@ -444,7 +444,20 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         root = args.project_root.resolve()
+        target = safe_target(root, args.output.replace("\\", "/")) if args.confirm else None
         report = build_report(root, task_id=args.task_id, review_range=args.review_range)
+        if target is not None and target.is_file():
+            previous = _load_document(target)
+            if isinstance(previous, dict):
+                previous_comparable = json.loads(json.dumps(previous))
+                report_comparable = json.loads(json.dumps(report))
+                previous_generated = previous_comparable.get("generated_by")
+                report_generated = report_comparable.get("generated_by")
+                if isinstance(previous_generated, dict) and isinstance(report_generated, dict):
+                    previous_at = previous_generated.pop("generated_at", None)
+                    report_generated.pop("generated_at", None)
+                    if previous_comparable == report_comparable and isinstance(previous_at, str):
+                        report["generated_by"]["generated_at"] = previous_at
         payload = _canonical_bytes(report)
         response: dict[str, Any] = {
             "ok": bool(report["ok"]),
@@ -459,7 +472,7 @@ def main(argv: list[str] | None = None) -> int:
             "blockers": report["blockers"]["messages"],
         }
         if args.confirm:
-            target = safe_target(root, args.output.replace("\\", "/"))
+            assert target is not None
             atomic_write(target, payload)
             response["written"] = True
             response["sha256"] = hashlib.sha256(payload).hexdigest()
