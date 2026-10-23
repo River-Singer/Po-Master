@@ -49,6 +49,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bp_contract import (  # noqa: E402
     ContractError,
     canonical_bytes,
+    derive_readiness_scopes,
     validate_gap_conflict_register,
     validate_readiness,
 )
@@ -125,59 +126,9 @@ def derive_business_readiness(root: Path) -> dict[str, Any]:
 
     # Validate the register and collect resolved gap ids for the invariant check.
     _, resolved_gap_ids = validate_gap_conflict_register(gap_register)
-
-    scope_ids = background.get("scope_ids")
-    if not isinstance(scope_ids, list) or not all(isinstance(s, str) for s in scope_ids):
-        raise ContractError("background-card.scope_ids must be a list of stable IDs")
-    scope_ids_set = set(scope_ids)
-    if len(scope_ids_set) != len(scope_ids):
-        raise ContractError("background-card.scope_ids contains duplicate IDs")
-
-    owner = ""
-    blueprint = background.get("blueprint")
-    if isinstance(blueprint, dict):
-        owner = str(blueprint.get("issued_by", "")).strip()
-
-    # Bucket unresolved gaps by affected scope.
-    blocking_by_scope: dict[str, list[str]] = {sid: [] for sid in scope_ids_set}
-    advisory_by_scope: dict[str, list[str]] = {sid: [] for sid in scope_ids_set}
-    for gap in gap_register.get("gaps", []) or []:
-        if not isinstance(gap, dict):
-            continue
-        if _is_resolved(gap):
-            continue
-        gid = gap.get("id")
-        if not isinstance(gid, str) or not gid:
-            continue
-        for sid in _affected_ids(gap):
-            if sid not in scope_ids_set:
-                raise ContractError(
-                    f"gap {gid} affected_ids contains unknown scope {sid}"
-                )
-            if _is_blocking(gap):
-                blocking_by_scope[sid].append(gid)
-            else:
-                advisory_by_scope[sid].append(gid)
-
-    scopes: list[dict[str, Any]] = []
-    for sid in sorted(scope_ids_set):
-        blockers = sorted(blocking_by_scope[sid])
-        advisories = sorted(advisory_by_scope[sid])
-        if blockers:
-            state = "blocked"
-        elif advisories:
-            state = "conditional"
-        else:
-            state = "ready"
-        scope: dict[str, Any] = {
-            "id": sid,
-            "state": state,
-            "blocker_ids": blockers,
-            "advisory_ids": advisories,
-        }
-        if owner:
-            scope["owner"] = owner
-        scopes.append(scope)
+    # P3-4: the derivation lives in bp_contract so compile re-derives with the same rule.
+    scopes = derive_readiness_scopes(gap_register, background)
+    scope_ids_set = {item["id"] for item in scopes}
 
     document: dict[str, Any] = {
         "schema_version": 1,

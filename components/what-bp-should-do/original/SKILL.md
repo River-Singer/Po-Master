@@ -72,7 +72,7 @@ outputs/bp/
 3. **Claims**：拆成原子 claim，分配稳定 ID 和六维状态；禁止按段落粗分类。见 `references/atomic-claims.md`、`references/status-model.md`。
 4. **Business model**：把 claim 映射为业务语义、流程、规则、状态、权责、约束和业务验收；分离候选与基线。见 `references/mapping-rules.md`。
 5. **Gaps and decisions**：登记缺失、模糊、冲突、无证据、过期、范围和依赖问题；只由有权业务角色裁决。见 `references/gap-taxonomy.md`、`references/approval-and-effectiveness.md`。
-6. **Business readiness**：检查范围、语义、规则、状态、权责、例外、业务验收与关键决定是否足以发布；只输出 business-ready / blocked 结论及原因。见 `references/definition-of-complete.md`、`references/dev-readiness.md`。
+6. **Business readiness**：检查范围、语义、规则、状态、权责、例外、业务验收与关键决定是否足以发布；只输出 business-ready / blocked 结论及原因。`07_business-readiness.yaml` 由 `scripts/derive_business_readiness.py --confirm` 从 gap 台账派生，编译时会重推并拒绝手写的 ready。见 `references/definition-of-complete.md`、`references/dev-readiness.md`。
 7. **Trace and publish**：验证每个发布结论有来源、每个输入片段有归宿；生成机器蓝图和唯一 Markdown handoff。见 `references/traceability.md`、`references/document-structure.md`。
 8. **Iterate**：业务答复先进入决定记录，再传播到 claim、语义模型、缺口、追踪和版本；生成新蓝图或正式 delta。见 `references/iteration-loop.md`。
 

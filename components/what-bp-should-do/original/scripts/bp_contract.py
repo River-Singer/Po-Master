@@ -698,10 +698,87 @@ def validate_trace(document: dict[str, Any], known_ids: set[str]) -> None:
             raise ContractError(f"trace.edges[{index}].relation is invalid")
 
 
+def _gap_state(gap: dict[str, Any]) -> str:
+    """Lifecycle state of a gap, accepting ``state`` or ``status``."""
+    for key in ("state", "status"):
+        value = gap.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return ""
+
+
+def _gap_is_blocking(gap: dict[str, Any]) -> bool:
+    """A gap blocks by default unless explicitly marked ``blocking: false``."""
+    blocking = gap.get("blocking")
+    if isinstance(blocking, bool):
+        return blocking
+    if isinstance(blocking, str):
+        return blocking.strip().lower() not in {"false", "no", "0"}
+    return True
+
+
+def derive_readiness_scopes(gap_register: dict[str, Any], background: dict[str, Any]) -> list[dict[str, Any]]:
+    """Business readiness per scope, derived from unresolved gaps (P3-4, PM-BP-06).
+
+    blocked = an unresolved blocking gap affects the scope; conditional = only
+    unresolved non-blocking gaps; ready = none.  Resolved gaps never count.
+    """
+    scope_ids = background.get("scope_ids")
+    if not isinstance(scope_ids, list) or not all(isinstance(item, str) for item in scope_ids):
+        raise ContractError("background-card.scope_ids must be a list of stable IDs")
+    scope_set = set(scope_ids)
+    if len(scope_set) != len(scope_ids):
+        raise ContractError("background-card.scope_ids contains duplicate IDs")
+    owner = ""
+    blueprint = background.get("blueprint")
+    if isinstance(blueprint, dict):
+        owner = str(blueprint.get("issued_by", "")).strip()
+    blocking: dict[str, list[str]] = {identity: [] for identity in scope_set}
+    advisory: dict[str, list[str]] = {identity: [] for identity in scope_set}
+    for gap in gap_register.get("gaps", []) or []:
+        if not isinstance(gap, dict) or _gap_state(gap) == "resolved":
+            continue
+        gap_id = gap.get("id")
+        if not isinstance(gap_id, str) or not gap_id:
+            continue
+        affected = gap.get("affected_ids")
+        for scope in sorted({str(item).strip() for item in affected or [] if isinstance(item, str) and item.strip()}):
+            if scope not in scope_set:
+                raise ContractError(f"gap {gap_id} affected_ids contains unknown scope {scope}")
+            (blocking if _gap_is_blocking(gap) else advisory)[scope].append(gap_id)
+    scopes: list[dict[str, Any]] = []
+    for identity in sorted(scope_set):
+        blockers, advisories = sorted(blocking[identity]), sorted(advisory[identity])
+        scope: dict[str, Any] = {
+            "id": identity,
+            "state": "blocked" if blockers else ("conditional" if advisories else "ready"),
+            "blocker_ids": blockers,
+            "advisory_ids": advisories,
+        }
+        if owner:
+            scope["owner"] = owner
+        scopes.append(scope)
+    return scopes
+
+
+def _readiness_projection(scopes: Iterable[Any]) -> dict[str, tuple[Any, list[str], list[str]]]:
+    return {
+        str(item.get("id")): (
+            item.get("state"),
+            sorted(item.get("blocker_ids") or []),
+            sorted(item.get("advisory_ids") or []),
+        )
+        for item in scopes
+        if isinstance(item, dict)
+    }
+
+
 def validate_readiness(
     document: dict[str, Any],
     scope_ids: set[str],
     resolved_gap_ids: set[str] | None = None,
+    *,
+    unresolved_blocking: dict[str, list[str]] | None = None,
 ) -> None:
     validate_base(document, "business-readiness", "business-readiness")
     scopes = _records(document.get("scopes"), "business-readiness.scopes")
@@ -725,6 +802,13 @@ def validate_readiness(
                     f"business-readiness.scopes[{index}].{field} contains resolved gaps: "
                     + ", ".join(overlap)
                 )
+        open_blockers = (unresolved_blocking or {}).get(identity) or []
+        if item.get("state") == "ready" and open_blockers:
+            raise ContractError(
+                f"business-readiness.scopes[{index}] ({identity}) is ready but unresolved blocking gaps remain: "
+                + ", ".join(sorted(open_blockers))
+                + " - resolve them or run derive_business_readiness.py --confirm"
+            )
     if seen != scope_ids:
         raise ContractError("business-readiness.scopes must exactly cover background scope_ids")
 
@@ -754,7 +838,23 @@ def compile_blueprint(bundle: dict[str, dict[str, Any]]) -> dict[str, Any]:
     known_ids = evidence_ids | semantic_ids | claim_ids | gap_ids | decision_ids
     validate_trace(bundle["business-traceability-graph"], known_ids)
     background = bundle["background-card"]
-    validate_readiness(bundle["business-readiness"], set(background["scope_ids"]), resolved_gap_ids)
+    derived_scopes = derive_readiness_scopes(bundle["gap-conflict-register"], background)
+    validate_readiness(
+        bundle["business-readiness"], set(background["scope_ids"]), resolved_gap_ids,
+        unresolved_blocking={item["id"]: item["blocker_ids"] for item in derived_scopes},
+    )
+    # P3-4 (PM-BP-06): readiness is a derivation of the gap register, never a
+    # hand-written claim; any difference fails compile with the derive command.
+    declared = _readiness_projection(bundle["business-readiness"].get("scopes") or [])
+    derived = _readiness_projection(derived_scopes)
+    if declared != derived:
+        differing = sorted(key for key in set(declared) | set(derived) if declared.get(key) != derived.get(key))
+        raise ContractError([
+            f"business-readiness scope {key} is not derived from the gap-conflict-register "
+            f"(declared {declared.get(key)!r}, derived {derived.get(key)!r}); "
+            "run derive_business_readiness.py --confirm"
+            for key in differing
+        ])
     source_register = bundle["source-register"]
     evidence = sorted(
         ({**item, "source_id": source["id"]} for source in source_register["sources"] for item in source["evidence"]),

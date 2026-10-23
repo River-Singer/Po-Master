@@ -33,6 +33,8 @@ outputs/bp/30_publish/bp-approval-receipt.yaml
 
 The machine blueprint contains versioned metadata, a canonical payload hash, `artifact_state`, non-empty scope, inherited six-dimensional statuses, business-only semantics, provenance, gaps, conflicts, decisions, business readiness, and traceability. Markdown is a deterministic self-contained view and has no independent authority.
 
+Business readiness is a derivation, not a claim: compile re-derives every scope from the gap-conflict-register (an unresolved blocking gap -> `blocked` with `blocker_ids`; only unresolved non-blocking gaps -> `conditional` with `advisory_ids`; none -> `ready`; resolved gaps never count; a gap blocks unless `blocking: false`). A scope declared `ready` while an unresolved blocking gap affects it, or any scope whose `{state, blocker_ids, advisory_ids}` differs from the derivation, fails compile with the fix command `derive_business_readiness.py --confirm` (which writes `07_business-readiness.yaml` with the same rule).
+
 Run a dry-run by default, write only with `--confirm`, and verify freshness with `--check`:
 
 ```powershell

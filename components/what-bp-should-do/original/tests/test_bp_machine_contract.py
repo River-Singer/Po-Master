@@ -44,6 +44,7 @@ COMPILE = SCRIPTS / "compile_bp_blueprint.py"
 DELTA = SCRIPTS / "validate_bp_decision_delta.py"
 RECEIPT = SCRIPTS / "emit_bp_maintenance_receipt.py"
 APPROVAL_RECEIPT = SCRIPTS / "emit_bp_approval_receipt.py"
+DERIVE_READINESS = SCRIPTS / "derive_business_readiness.py"
 POMASTER = SKILL_ROOT.parents[2] / "scripts/pomaster.py"
 
 
@@ -165,7 +166,8 @@ def working_bundle() -> dict[str, dict[str, Any]]:
             "schema_version": 1,
             "document_type": "gap-conflict-register",
             "authority": "bp-owner",
-            "gaps": [{"id": "GAP-ORDER-NOTIFICATION", "status": "deferred", "affected_ids": ["MODULE-ORDER"]}],
+            "gaps": [{"id": "GAP-ORDER-NOTIFICATION", "status": "deferred", "blocking": False,
+                      "affected_ids": ["MODULE-ORDER"]}],
             "conflicts": [],
         },
         "decision-register": {
@@ -199,7 +201,9 @@ def working_bundle() -> dict[str, dict[str, Any]]:
             "schema_version": 1,
             "document_type": "business-readiness",
             "authority": "bp-owner",
-            "scopes": [{"id": "MODULE-ORDER", "state": "ready", "blocker_ids": []}],
+            # P3-4: readiness is derived from the gap register (deferred, non-blocking gap -> conditional).
+            "scopes": [{"id": "MODULE-ORDER", "state": "conditional", "blocker_ids": [],
+                        "advisory_ids": ["GAP-ORDER-NOTIFICATION"]}],
         },
     }
 
@@ -292,6 +296,33 @@ class BpMachineContractTests(unittest.TestCase):
         self.assertEqual(first, {path: path.read_bytes() for path in first})
         self.assertEqual(mtimes, {path: path.stat().st_mtime_ns for path in first})
         self.cli(COMPILE, "--project-root", str(self.root), "--check")
+
+    def test_compile_rejects_handwritten_ready_with_blocking_gap(self) -> None:
+        """P3-4 (PM-BP-06): readiness is re-derived from the gap register at compile time."""
+        bundle = working_bundle()
+        bundle["gap-conflict-register"]["gaps"][0].pop("blocking", None)  # unresolved, blocking by default
+        bundle["business-readiness"]["scopes"] = [{"id": "MODULE-ORDER", "state": "ready", "blocker_ids": []}]
+        with self.assertRaisesRegex(ContractError, "ready but unresolved blocking gaps remain: GAP-ORDER-NOTIFICATION"):
+            compile_blueprint(bundle)
+        write_working_sources(self.root, bundle)
+        refused = self.cli(COMPILE, "--project-root", str(self.root), "--confirm", expect=1)
+        self.assertIn("derive_business_readiness.py --confirm", refused.stdout)
+
+        stale = working_bundle()
+        stale["business-readiness"]["scopes"][0]["advisory_ids"] = []
+        with self.assertRaisesRegex(ContractError, "not derived from the gap-conflict-register"):
+            compile_blueprint(stale)
+
+    def test_compile_accepts_derived_readiness(self) -> None:
+        bundle = working_bundle()
+        bundle["gap-conflict-register"]["gaps"][0].pop("blocking", None)
+        bundle["business-readiness"]["scopes"] = [{"id": "MODULE-ORDER", "state": "ready", "blocker_ids": []}]
+        write_working_sources(self.root, bundle)
+        self.cli(DERIVE_READINESS, "--project-root", str(self.root), "--confirm")
+        self.cli(COMPILE, "--project-root", str(self.root), "--confirm")
+        published = json.loads((self.root / BLUEPRINT_OUTPUT).read_text(encoding="utf-8"))
+        scope = published["business_readiness"]["scopes"][0]
+        self.assertEqual(("blocked", ["GAP-ORDER-NOTIFICATION"]), (scope["state"], scope["blocker_ids"]))
 
     def test_invalid_authority_version_scope_status_and_ids_fail_closed(self) -> None:
         cases: list[tuple[str, Callable[[dict[str, dict[str, Any]]], None]]] = [
