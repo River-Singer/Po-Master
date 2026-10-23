@@ -52,6 +52,7 @@ outputs/skill-invocations/<timestamp>-quality-architecture-gate/
 
 - 事前、事中、事后生命周期；
 - CODE/ARCH/SMOKE/BUSINESS/PERFORMANCE/SECURITY/COMPATIBILITY/NF 类别确认与执行统计；
+- 控件数据流静态审计与运行时补证的独立分母、结论、盲区和证据；
 
 - 验收边界；
 - 执行命令与真实退出状态；
@@ -73,6 +74,7 @@ outputs/skill-invocations/<timestamp>-quality-architecture-gate/
 - 不依赖 CDN、远程字体或外部 JavaScript；
 - 首屏展示结论、可进入阶段、P0-P3 数量和一句话结论；
 - 汇总已确认测试类别、各类别执行统计、质量门禁、覆盖率、架构、API 边界、性能体验和核心链路；
+- 独立展示 `CONTROL_DATA_FLOW_STATIC` 与 `CONTROL_DATA_FLOW_RUNTIME_CONFIRMATION`，并明确静态通过不代表运行时成功；
 - 展示 P0/P1 问题和优先修复动作；
 - 明确未验证项，禁止把未执行内容显示为通过；
 - 支持浏览器打印或导出 PDF；
@@ -86,6 +88,7 @@ outputs/skill-invocations/<timestamp>-quality-architecture-gate/
 - 生命周期阶段、范围版本和用户确认记录；
 - CODE/ARCH/SMOKE/BUSINESS/PERFORMANCE/SECURITY/COMPATIBILITY/NF 类别选择、子范围和执行统计；
 - BUSINESS 业务用例统计；
+- `controlDataFlow.static` 与 `controlDataFlow.runtimeConfirmation` 的候选、确认、执行、结论和证据；
 - 总体结论和放行阶段；
 - P0-P3 计数；
 - 各质量门禁状态；
@@ -93,6 +96,42 @@ outputs/skill-invocations/<timestamp>-quality-architecture-gate/
 - 关键问题；
 - 未验证项；
 - 产物相对路径。
+
+#### `controlDataFlow`（控件数据流审计，可选但前端审计启用时必填）
+
+```json
+"controlDataFlow": {
+  "status": "NOT_RUN",
+  "summary": "尚未执行控件数据流审计。",
+  "static": {
+    "scopeId": "CONTROL_DATA_FLOW_STATIC",
+    "status": "NOT_RUN",
+    "candidate": 0,
+    "confirmed": 0,
+    "executed": 0,
+    "proven": 0,
+    "broken": 0,
+    "unknown": 0,
+    "notApplicable": 0,
+    "evidence": null,
+    "blindspots": []
+  },
+  "runtimeConfirmation": {
+    "scopeId": "CONTROL_DATA_FLOW_RUNTIME_CONFIRMATION",
+    "status": "NOT_RUN",
+    "candidate": 0,
+    "confirmed": 0,
+    "executed": 0,
+    "passed": 0,
+    "failed": 0,
+    "blocked": 0,
+    "notRun": 0,
+    "evidence": null
+  }
+}
+```
+
+`status` 使用既有报告状态。静态 `proven` 只表示结构链闭合；runtime 未确认或未运行时必须保持 `NOT_RUN` / `SKIPPED_BY_CONFIRMATION`，不得由静态结果推导为 `PASS`。`unknown`、blindspot 和 runtime-only 清单必须同时进入未验证项。
 
 #### `effectiveCode`(有效代码量,可选)
 

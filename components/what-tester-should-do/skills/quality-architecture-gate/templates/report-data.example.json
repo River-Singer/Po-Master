@@ -247,5 +247,34 @@
     "resultCheck": "result-check.md",
     "finalReport": "final-report.html",
     "evidenceRoot": "evidence/"
+  },
+  "controlDataFlow": {
+    "status": "NOT_RUN",
+    "summary": "尚未执行控件数据流审计。",
+    "static": {
+      "scopeId": "CONTROL_DATA_FLOW_STATIC",
+      "status": "NOT_RUN",
+      "candidate": 0,
+      "confirmed": 0,
+      "executed": 0,
+      "proven": 0,
+      "broken": 0,
+      "unknown": 0,
+      "notApplicable": 0,
+      "evidence": null,
+      "blindspots": []
+    },
+    "runtimeConfirmation": {
+      "scopeId": "CONTROL_DATA_FLOW_RUNTIME_CONFIRMATION",
+      "status": "NOT_RUN",
+      "candidate": 0,
+      "confirmed": 0,
+      "executed": 0,
+      "passed": 0,
+      "failed": 0,
+      "blocked": 0,
+      "notRun": 0,
+      "evidence": null
+    }
   }
 }

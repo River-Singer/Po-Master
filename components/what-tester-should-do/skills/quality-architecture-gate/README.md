@@ -8,7 +8,12 @@
 - `ARCH`：架构与分层/职责边界审查；
 - `SMOKE`：冒烟测试；
 - `BUSINESS`：文档驱动业务测试；
-- `NF`：非功能专项测试。
+- `PERFORMANCE`：性能工程测试；
+- `SECURITY`：前端安全测试；
+- `COMPATIBILITY`：兼容性测试；
+- `NF`：剩余非功能专项测试。
+
+控件数据流沿用这八类：静态结构链归 `ARCH / CONTROL_DATA_FLOW_STATIC`，真实浏览器、网络、存储与回显补证归 `SMOKE` 或 `BUSINESS / CONTROL_DATA_FLOW_RUNTIME_CONFIRMATION`。静态通过不代表运行时成功。
 
 frontend-checks 子流程按项目目录层执行差异化检查：
 
@@ -56,4 +61,5 @@ backend-checks 子流程（最小集，详见 `references/backend-checks.md`）�
 - `config/quality-gate.example.json`：默认配置示例。
 
 - `references/test-scope-taxonomy.md`：测试类别与确认模型；
+- `references/control-data-flow-audit.md`：控件静态结构链、runtime 补证、计数与 fail-closed 报告契约；
 - `references/test-lifecycle-and-scope-confirmation.md`：三阶段生命周期与强制确认门。

@@ -264,11 +264,18 @@ designer role 自身无 `outputs/**` 写权限。
     - 前端测试计划
     - 后端测试计划
     - 测试范围
+    - 控件数据流
+    - 控件数据流审计
+    - 验证计划
+    - 验证计划执行
     - CODE ARCH SMOKE BUSINESS NF
     - frontend quality gate
     - backend quality gate
     - pre-release gate
     - test plan
+    - control data flow
+    - verification plan
+    - plan run
   owner_component: what-tester-should-do
   external_dependencies:
     - Node.js
@@ -279,8 +286,8 @@ designer role 自身无 `outputs/**` 写权限。
     - Lighthouse（可选：项目自带）
   overlaps_with: []   # PR-1 只挂 N5 一个；vue-testing / webapp-testing 待 PR-3 挂入后再标
   execution_hint: manual_invoke_only
-  summary_zh: 事前-事中-事后三阶段闭环的质量/架构综合验收（CODE/ARCH/SMOKE/BUSINESS/PERFORMANCE/SECURITY/COMPATIBILITY/NF 八类），主 agent 按文档规则探测项目目标后分派 frontend-checks 或 backend-checks 子流程，含 mjs 脚本与 HTML 报告模板。
-  notes: 本 skill 有 scripts/，但 pomaster 不主动调用；由主 agent 与用户显式确认后 node 执行。不允许自动 npm install。目标探测是 SKILL.md §2.5 的主 agent 文档规则；覆盖率门禁（含执行类覆盖率）见 scripts/coverage-gate.mjs。
+  summary_zh: 事前-事中-事后三阶段闭环的质量/架构综合验收（CODE/ARCH/SMOKE/BUSINESS/PERFORMANCE/SECURITY/COMPATIBILITY/NF 八类），包含验证计划真实执行、失败诊断，以及前端控件数据流的静态审计与运行时确认分层；主 agent 按文档规则探测项目目标后分派 frontend-checks 或 backend-checks 子流程。
+  notes: 本 skill 有 scripts/；由主 agent 在已确认的测试范围内执行，禁止自动 npm install。POMaster vNext CLI 在座时，N5 固定链为 plan compile → plan run --diagnose-on-failure → 运行时确认候选 → replay-against-spec → closeout；CLI 缺席时按本 SKILL.md 手工执行并把未执行项记为 NOT_RUN。目标探测是 SKILL.md §2.5 的主 agent 文档规则；覆盖率门禁（含执行类覆盖率）见 scripts/coverage-gate.mjs。
 
 - id: replay-against-spec
   path: components/what-tester-should-do/skills/replay-against-spec

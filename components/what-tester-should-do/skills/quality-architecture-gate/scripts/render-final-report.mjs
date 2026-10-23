@@ -32,6 +32,7 @@ function statusLabel(status) {
     FAIL: '不通过',
     UNVERIFIED: '无法判定',
     WARN: '警告',
+    WARNING: '警告',
     NOT_RUN: '未执行',
     NOT_APPLICABLE: '不适用',
     PENDING: '待确认',
@@ -45,7 +46,7 @@ function statusLabel(status) {
 
 function statusClass(status) {
   if (status === 'PASS') return 'pass'
-  if (status === 'CONDITIONAL_PASS' || status === 'WARN' || status === 'PENDING' || status === 'IN_PROGRESS') return 'warn'
+  if (status === 'CONDITIONAL_PASS' || status === 'WARN' || status === 'WARNING' || status === 'PENDING' || status === 'IN_PROGRESS') return 'warn'
   if (status === 'FAIL') return 'fail'
   return 'neutral'
 }
@@ -87,6 +88,10 @@ function renderHtml(data) {
   const unverified = Array.isArray(data.unverified) ? data.unverified : []
   const performanceReport = data.performanceReport ?? {}
   const perfSections = Array.isArray(performanceReport.sections) ? performanceReport.sections : []
+  const controlDataFlow = data.controlDataFlow ?? {}
+  const controlDataFlowStatic = controlDataFlow.static ?? {}
+  const controlDataFlowRuntime = controlDataFlow.runtimeConfirmation ?? {}
+  const controlDataFlowBlindspots = Array.isArray(controlDataFlowStatic.blindspots) ? controlDataFlowStatic.blindspots : []
 
   const generatedAt = execution.completedAt || new Date().toISOString()
   const title = `${project.name || '前端项目'}质量与架构验收报告`
@@ -228,6 +233,30 @@ function renderHtml(data) {
       <div><div class="label">Changed Lines</div><div class="metric">${fmtPercent(coverage.changedLines)}</div></div>
       <div><div class="label">Changed Branches</div><div class="metric">${fmtPercent(coverage.changedBranches)}</div></div>
     </div>
+  </section>
+
+  <section class="section card">
+    <h2>控件数据流审计</h2>
+    <div style="margin-bottom:12px">
+      <span class="status ${statusClass(controlDataFlow.status)}">${escapeHtml(statusLabel(controlDataFlow.status || 'NOT_RUN'))}</span>
+      <span class="note" style="margin-left:8px">${escapeHtml(controlDataFlow.summary || '尚未执行控件数据流审计。')}</span>
+    </div>
+    <p class="note">静态 proven 只表示配置分母内结构链闭合，不表示用户旅程运行成功；runtime 未执行时保持未验证。</p>
+    <h3 style="margin-top:16px">CONTROL_DATA_FLOW_STATIC（ARCH）</h3>
+    <table>
+      <thead><tr><th>状态</th><th>候选</th><th>确认</th><th>执行</th><th>Proven</th><th>Broken / Unknown / N/A</th><th>证据</th></tr></thead>
+      <tbody><tr><td><span class="status ${statusClass(controlDataFlowStatic.status)}">${escapeHtml(statusLabel(controlDataFlowStatic.status || 'NOT_RUN'))}</span></td><td>${Number(controlDataFlowStatic.candidate || 0)}</td><td>${Number(controlDataFlowStatic.confirmed || 0)}</td><td>${Number(controlDataFlowStatic.executed || 0)}</td><td>${Number(controlDataFlowStatic.proven || 0)}</td><td>${Number(controlDataFlowStatic.broken || 0)} / ${Number(controlDataFlowStatic.unknown || 0)} / ${Number(controlDataFlowStatic.notApplicable || 0)}</td><td>${escapeHtml(controlDataFlowStatic.evidence || '—')}</td></tr></tbody>
+    </table>
+    <h3 style="margin-top:16px">CONTROL_DATA_FLOW_RUNTIME_CONFIRMATION（SMOKE/BUSINESS）</h3>
+    <table>
+      <thead><tr><th>状态</th><th>候选</th><th>确认</th><th>执行</th><th>通过</th><th>失败 / 阻塞 / 未运行</th><th>证据</th></tr></thead>
+      <tbody><tr><td><span class="status ${statusClass(controlDataFlowRuntime.status)}">${escapeHtml(statusLabel(controlDataFlowRuntime.status || 'NOT_RUN'))}</span></td><td>${Number(controlDataFlowRuntime.candidate || 0)}</td><td>${Number(controlDataFlowRuntime.confirmed || 0)}</td><td>${Number(controlDataFlowRuntime.executed || 0)}</td><td>${Number(controlDataFlowRuntime.passed || 0)}</td><td>${Number(controlDataFlowRuntime.failed || 0)} / ${Number(controlDataFlowRuntime.blocked || 0)} / ${Number(controlDataFlowRuntime.notRun || 0)}</td><td>${escapeHtml(controlDataFlowRuntime.evidence || '—')}</td></tr></tbody>
+    </table>
+    <h3 style="margin-top:16px">静态盲区与所需补证</h3>
+    <table>
+      <thead><tr><th>control_ref</th><th>原因</th><th>所需 runtime probe</th></tr></thead>
+      <tbody>${rows(controlDataFlowBlindspots, item => `<tr><td>${escapeHtml(item.controlRef || item.control_ref || '—')}</td><td>${escapeHtml(item.reason || '')}</td><td>${escapeHtml(item.requiredProbe || item.required_probe || '')}</td></tr>`, '无已记录盲区，或尚未执行静态审计')}</tbody>
+    </table>
   </section>
 
   <section class="section card">

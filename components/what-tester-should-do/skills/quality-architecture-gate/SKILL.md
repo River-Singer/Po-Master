@@ -23,6 +23,8 @@ description: 对前端或后端项目执行业务文档驱动、目录分层感�
 
 本 Skill 的测试范围分为 `CODE` 纯代码测试、`ARCH` 架构与前后端边界审查、`SMOKE` 冒烟测试、`BUSINESS` 文档驱动业务测试、`PERFORMANCE` 性能工程、`SECURITY` 前端安全、`COMPATIBILITY` 兼容性和 `NF` 非功能专项（剩余）。业务测试用例只决定 `BUSINESS` 的执行清单，不能代替对其他测试类别的确认。
 
+控件数据流不新增第九类。静态结构审计固定归入 `ARCH / CONTROL_DATA_FLOW_STATIC`；需要真实浏览器、网络、存储或服务端副作用证明的部分归入 `SMOKE` 或 `BUSINESS / CONTROL_DATA_FLOW_RUNTIME_CONFIRMATION`。两类子范围分别确认、执行和报告，详细契约见 `references/control-data-flow-audit.md`。
+
 ## 2. 调用方式
 
 **必须由用户显式调用，禁止后台静默执行。**
@@ -34,6 +36,8 @@ description: 对前端或后端项目执行业务文档驱动、目录分层感�
 - “按目录结构检查测试和覆盖率”
 - “审查架构职责、架构臃肿和用户体验”
 - “判断这个项目是否可以提测或发布”
+- “执行验证计划”或“运行 plan run 并诊断失败”
+- “执行控件数据流审计”或“检查 control data flow”
 - “执行前端质量与架构验收”（兼容旧说法，等价于 `--target frontend`）
 - “执行后端质量与架构验收”（等价于 `--target backend`）
 
@@ -77,6 +81,21 @@ description: 对前端或后端项目执行业务文档驱动、目录分层感�
 ### 2.5.3 探测落地
 
 探测结果写入 `planning/pre-test-analysis.md` 和 `report-data.json.project.target`，取值为 `frontend` / `backend`。后续 §6.3 事中执行按此结果分派到对应子流程。`frontend-checks` 子流程的检查项见 §6.3 步骤 7-10 与 `references/layer-test-matrix.md`、`references/vue-vite-nginx-checks.md`、`references/frontend-backend-boundary.md`、`references/architecture-bloat-ux-checks.md`；`backend-checks` 子流程的检查项见 §6.5 与 `references/backend-checks.md`。
+
+## 2.6 POMaster 验证计划执行桥
+
+目标项目安装 POMaster vNext CLI 时，开发 agent 在用户已确认的测试范围内使用以下固定链路：
+
+```text
+pomaster plan compile --task <TASK.*>
+pomaster plan run --task <TASK.*> --execution-id <AGX-n> --diagnose-on-failure
+pomaster control-data-flow analyze [--report-only]
+运行时确认候选 → replay-against-spec → closeout
+```
+
+`plan compile` 负责把 acceptance、影响闭包和 catalog tool binding 编译成可执行义务；`plan run` 调用真实工具并写入 GRN。失败、阻塞、工具缺席和 `NOT_RUN` 都保持非绿，`--diagnose-on-failure` 只补诊断证据，不替代修复或复测。CLI 不在座时按 §6 手工执行同一语义链，并在报告中记录缺席能力。
+
+`CONTROL_DATA_FLOW` 的静态 analyzer 与运行时确认是两层证据：静态 `proven` / `broken` / `unknown` 结论必须保留来源和锚点；动态边、跨框架边界、浏览器反馈或标记为 `runtime_confirmation_required` 的项目只能形成候选。候选实际执行并绑定证据之前，不得计为 PASS。
 
 ## 3. 工具和安全约束
 
@@ -219,6 +238,7 @@ COMPLETED
 
 - 框架、构建工具、包管理器、路由和状态管理；
 - 请求层、服务端状态缓存、表单和 UI 组件库；
+- 可交互控件入口、事件绑定、状态库、请求/持久化边界和可用的浏览器运行时证据工具；
 - 单元、组件、集成、契约、E2E 和覆盖率工具；
 - 目录层、Owner、依赖方向和公开入口；
 - 原型目录、目标目录和迁移状态；
@@ -258,14 +278,16 @@ BUSINESS 用例至少覆盖：
 
 测试类别清单和 BUSINESS 用例统一写入 `planning/test-cases.md`。必须分别汇总八类测试的候选范围，并单独统计 BUSINESS 的候选用例数量、P0/P1 数量、执行条件和数据写入等级。
 
+前端项目还必须把控件候选分母写入 `ARCH / CONTROL_DATA_FLOW_STATIC`；对动态分派、真实 API、浏览器调度、服务端持久化、刷新读回或可见反馈等静态不可证明事实，生成对应的 `CONTROL_DATA_FLOW_RUNTIME_CONFIRMATION` 候选，不得把它们并入静态通过数。
+
 #### 步骤 5：强制确认测试类别与各类别子范围
 
 生成业务用例后，AI 必须停止并向用户展示“测试范围确认卡”。确认卡首先列出本轮是否启用以下顶层测试类别：
 
 1. `CODE`：纯代码与工程质量测试，包括 lint、typecheck、build、单元/组件/契约测试和覆盖率；
-2. `ARCH`：目录依赖、公开入口、API 与前后端职责、架构臃肿和 BFF 建议；
-3. `SMOKE`：目标环境的首页、登录、静态资源、路由、API、控制台和核心只读链路；
-4. `BUSINESS`：依据业务文档生成的待测试用例；
+2. `ARCH`：目录依赖、公开入口、API 与前后端职责、架构臃肿、BFF 建议，以及可单独选择的 `CONTROL_DATA_FLOW_STATIC`；
+3. `SMOKE`：目标环境的首页、登录、静态资源、路由、API、控制台、核心只读链路，以及确认的 `CONTROL_DATA_FLOW_RUNTIME_CONFIRMATION`；
+4. `BUSINESS`：依据业务文档生成的待测试用例；涉及关键控件时列出对应的 `CONTROL_DATA_FLOW_RUNTIME_CONFIRMATION`；
 5. `NF`：性能、Bundle、大表格、可访问性、兼容性、安全和失败恢复。
 
 然后分别列出每个类别的候选子范围、推荐状态、环境、工具、账号、写入等级、排除项和残余风险。`BUSINESS` 还必须列出候选套件、用例数量、P0/P1 数量及可选的用例 ID/优先级范围。
@@ -323,6 +345,9 @@ BUSINESS 用例至少覆盖：
 - 测试发现、依赖、秘密和生产构建检查；
 - Owner layer、依赖方向、public entry、跨 domain 和循环依赖；
 - 生成物、过渡 wrapper 和架构迁移约束。
+- `CONTROL_DATA_FLOW_STATIC`：对确认的控件分母追踪 control → event → handler/action → state/transform → transport/storage/effect → response/readback → rendered feedback；分别记录 proven、broken、unknown、not_applicable 和源码锚。
+
+静态结果只证明配置分母内的结构接线。零分母、工具未运行、解析失败或存在 unknown 时不得写成通过；需要 runtime 补证的事实必须进入 SMOKE/BUSINESS 候选或未验证项。
 
 构建失败、类型错误、秘密泄露或核心架构阻断必须立即记录，但除安全或环境风险外，不擅自停止其他已确认且仍可执行的独立用例。
 
@@ -339,6 +364,8 @@ BUSINESS 用例至少覆盖：
 - `pages`：路由参数、数据状态、页面装配和交互；
 - `generated`：生成一致性、类型检查和禁止手改；
 - 部署与关键用户链路：E2E、Nginx、缓存、代理和冒烟。
+
+对已确认的 `CONTROL_DATA_FLOW_RUNTIME_CONFIRMATION`，按 `references/control-data-flow-audit.md` 记录 locator/action、DOM 前后状态、相关网络或存储证据、console error 与最终回显/恢复断言。不得用截图像素变化替代数据链证明，也不得把未运行的 runtime 场景计入静态通过。
 
 #### 步骤 9：覆盖率与风险覆盖
 
@@ -427,6 +454,7 @@ BUSINESS 用例至少覆盖：
 - 测试范围版本、已确认测试类别、各类别子范围和用户确认记录一致；
 - 每个测试类别的候选、确认、执行、通过、失败、阻塞、排除数量一致；
 - BUSINESS 用例总数、确认数、执行数、通过数、失败数、阻塞数一致；
+- 控件数据流静态与 runtime 补证的候选、确认、执行、proven/passed、broken/failed、unknown/blocked 和未运行数量一致；
 - P0-P3 数量和问题 ID 一致；
 - 覆盖率和放行结论一致；
 - 未确认、未执行和不适用没有被显示为通过。
@@ -550,6 +578,7 @@ outputs/skill-invocations/<YYYYMMDD-HHmmss>-quality-architecture-gate/
 - `planning/test-scope-confirmation.md` 保存用户确认的范围快照和范围变更记录；
 - `result-check.md` 使用 `templates/frontend-quality-gate-report.md`，保存完整技术检查；
 - `report-data.json` 使用 `templates/report-data.example.json` 的字段结构，作为机器可读事实源；事后阶段完成 CODE 类别执行并拿到 coverage summary 后，`report-data.json` 必须写入 `effectiveCode` 字段（`{ statements, source, tool }`，取自覆盖率工具的 statements 总数；未执行 CODE 或无 summary 时 `statements: "no-runtime-data"`、`tool: "none"`；详见 `references/output-contract.md`）。
+- `report-data.json.controlDataFlow` 分别保存 static 与 runtimeConfirmation；两者缺失或 `NOT_RUN` 时 HTML 必须保持中性状态并进入未验证口径。
 - `final-report.html` 由 `scripts/render-final-report.mjs` 生成，面向最终汇报；
 - `final-report.html` 必须为可离线打开、可打印、无外部依赖的单文件；
 - Markdown、JSON、HTML 中的结论、数字、问题 ID 和放行阶段必须完全一致；
@@ -574,9 +603,10 @@ outputs/skill-invocations/<YYYYMMDD-HHmmss>-quality-architecture-gate/
 15. 架构臃肿和可删除抽象；
 16. 性能与用户体验；
 17. E2E/冒烟结果；
-18. P0/P1 问题；
-19. 未确认、排除和未验证项；
-20. 放行建议和回归修复计划。
+18. 控件数据流静态结构与运行时补证；
+19. P0/P1 问题；
+20. 未确认、排除和未验证项；
+21. 放行建议和回归修复计划。
 
 每个失败项必须包含：
 

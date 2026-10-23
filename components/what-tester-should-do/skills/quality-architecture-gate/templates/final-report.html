@@ -59,7 +59,7 @@
       <span>提交：待填写</span>
       <span>版本：待填写</span>
       <span>环境：local</span>
-      <span>完成时间：2026-07-28T03:50:42.006Z</span>
+      <span>完成时间：2026-09-23T18:24:24.102Z</span>
     </div>
     <div class="decision">
       <div class="decision-copy">
@@ -85,7 +85,10 @@
 <tr><td><span class="pill">ARCH</span></td><td>架构与前后端边界审查</td><td>否</td><td><span class="status neutral">未执行</span></td><td>—</td><td>候选 0 / 确认 0 / 执行 0 / 通过 0 / 失败 0 / 阻塞 0 / 排除 0</td></tr>
 <tr><td><span class="pill">SMOKE</span></td><td>冒烟测试</td><td>否</td><td><span class="status neutral">未执行</span></td><td>—</td><td>候选 0 / 确认 0 / 执行 0 / 通过 0 / 失败 0 / 阻塞 0 / 排除 0</td></tr>
 <tr><td><span class="pill">BUSINESS</span></td><td>文档驱动业务测试</td><td>否</td><td><span class="status neutral">未执行</span></td><td>—</td><td>候选 0 / 确认 0 / 执行 0 / 通过 0 / 失败 0 / 阻塞 0 / 排除 0</td></tr>
-<tr><td><span class="pill">NF</span></td><td>非功能专项测试</td><td>否</td><td><span class="status neutral">未执行</span></td><td>—</td><td>候选 0 / 确认 0 / 执行 0 / 通过 0 / 失败 0 / 阻塞 0 / 排除 0</td></tr>
+<tr><td><span class="pill">PERFORMANCE</span></td><td>性能工程测试</td><td>否</td><td><span class="status neutral">未执行</span></td><td>—</td><td>候选 0 / 确认 0 / 执行 0 / 通过 0 / 失败 0 / 阻塞 0 / 排除 0</td></tr>
+<tr><td><span class="pill">SECURITY</span></td><td>前端安全测试</td><td>否</td><td><span class="status neutral">未执行</span></td><td>—</td><td>候选 0 / 确认 0 / 执行 0 / 通过 0 / 失败 0 / 阻塞 0 / 排除 0</td></tr>
+<tr><td><span class="pill">COMPATIBILITY</span></td><td>兼容性测试</td><td>否</td><td><span class="status neutral">未执行</span></td><td>—</td><td>候选 0 / 确认 0 / 执行 0 / 通过 0 / 失败 0 / 阻塞 0 / 排除 0</td></tr>
+<tr><td><span class="pill">NF</span></td><td>非功能专项（剩余）</td><td>否</td><td><span class="status neutral">未执行</span></td><td>—</td><td>候选 0 / 确认 0 / 执行 0 / 通过 0 / 失败 0 / 阻塞 0 / 排除 0</td></tr>
       </tbody>
     </table>
     <p class="note">BUSINESS 用例：候选 0，确认 0，执行 0，通过 0，失败 0，阻塞 0，未运行 0，排除 0。</p>
@@ -115,6 +118,26 @@
   </section>
 
   <section class="section card">
+    <h2>性能报告 (Performance Report)</h2>
+    <div style="margin-bottom:12px">
+      <span class="status neutral">未执行</span>
+      <span class="note" style="margin-left:8px">尚未执行性能测试。</span>
+    </div>
+    <table>
+      <thead><tr><th>章节</th><th>状态</th><th>指标</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Bundle 分析</strong></td><td><span class="status neutral">未执行</span></td><td>-</td><td>bundle 大小 / chunk 数量 / 重复依赖 / 未使用依赖（vite-bundle-analyzer / webpack-bundle-analyzer）</td></tr>
+<tr><td><strong>页面加载</strong></td><td><span class="status neutral">未执行</span></td><td>-</td><td>FCP / LCP / TTI（首屏加载，按页类型差异化预算）</td></tr>
+<tr><td><strong>浏览器运行</strong></td><td><span class="status neutral">未执行</span></td><td>-</td><td>CLS / INP / Long Task（&gt;50ms 关注、&gt;200ms 严重）</td></tr>
+<tr><td><strong>内存</strong></td><td><span class="status neutral">未执行</span></td><td>-</td><td>detached DOM / listener 未释放 / store 残留 / websocket 未关闭</td></tr>
+<tr><td><strong>大数据性能</strong></td><td><span class="status neutral">未执行</span></td><td>-</td><td>1k / 10k / 50k 节点：打开时间 / 编辑响应 / 滚动 FPS / 内存</td></tr>
+<tr><td><strong>网络性能</strong></td><td><span class="status neutral">未执行</span></td><td>-</td><td>Fast 3G / Slow 4G / 高延迟 / 丢包：loading / retry / timeout / 用户提示</td></tr>
+      </tbody>
+    </table>
+    <p class="note">性能预算按页类型差异化（performance-budget.yaml）；分层性能责任见 31-performance-protocol（app/platform/api/domain/feature/shared）。Bundle 分析可由 scan_frontend_performance.py 采集 dist/ 产物；浏览器运行 / 内存 / 大数据 / 网络需接入 Playwright / Lighthouse / Chrome DevTools Protocol 等工具。NOT_RUN 不计入通过率。</p>
+  </section>
+
+  <section class="section card">
     <h2>覆盖率</h2>
     <div class="grid grid-3">
       <div><div class="label">Lines</div><div class="metric">—</div></div>
@@ -124,6 +147,30 @@
       <div><div class="label">Changed Lines</div><div class="metric">—</div></div>
       <div><div class="label">Changed Branches</div><div class="metric">—</div></div>
     </div>
+  </section>
+
+  <section class="section card">
+    <h2>控件数据流审计</h2>
+    <div style="margin-bottom:12px">
+      <span class="status neutral">未执行</span>
+      <span class="note" style="margin-left:8px">尚未执行控件数据流审计。</span>
+    </div>
+    <p class="note">静态 proven 只表示配置分母内结构链闭合，不表示用户旅程运行成功；runtime 未执行时保持未验证。</p>
+    <h3 style="margin-top:16px">CONTROL_DATA_FLOW_STATIC（ARCH）</h3>
+    <table>
+      <thead><tr><th>状态</th><th>候选</th><th>确认</th><th>执行</th><th>Proven</th><th>Broken / Unknown / N/A</th><th>证据</th></tr></thead>
+      <tbody><tr><td><span class="status neutral">未执行</span></td><td>0</td><td>0</td><td>0</td><td>0</td><td>0 / 0 / 0</td><td>—</td></tr></tbody>
+    </table>
+    <h3 style="margin-top:16px">CONTROL_DATA_FLOW_RUNTIME_CONFIRMATION（SMOKE/BUSINESS）</h3>
+    <table>
+      <thead><tr><th>状态</th><th>候选</th><th>确认</th><th>执行</th><th>通过</th><th>失败 / 阻塞 / 未运行</th><th>证据</th></tr></thead>
+      <tbody><tr><td><span class="status neutral">未执行</span></td><td>0</td><td>0</td><td>0</td><td>0</td><td>0 / 0 / 0</td><td>—</td></tr></tbody>
+    </table>
+    <h3 style="margin-top:16px">静态盲区与所需补证</h3>
+    <table>
+      <thead><tr><th>control_ref</th><th>原因</th><th>所需 runtime probe</th></tr></thead>
+      <tbody><tr><td colspan="6" class="empty">无已记录盲区，或尚未执行静态审计</td></tr></tbody>
+    </table>
   </section>
 
   <section class="section card">

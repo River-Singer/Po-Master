@@ -135,8 +135,7 @@ sub-skill 目录持有者。当意图路由（`scripts/router.py`）命中某个
 sub-skill 的 `SKILL.md`。
 
 - **`what-architect-should-do`**（N0 + N3）：架构选型、仓库结构审查、技术评估。当前挂载 `check-project-structure`、`foundation-governance`、`frontend-planner`、`architecture-advisor`、`entropy-audit`。读 `components/what-architect-should-do/SKILL.md`，然后应用 `adapters/what-architect-should-do.md`。
-- **`what-tester-should-do`**（N5 + X-DBG）：质量门禁、测试计划、spec
-  replay 与调试 SOP。当前挂载 `quality-architecture-gate`、
+- **`what-tester-should-do`**（N5 + X-DBG）：质量门禁、验证计划真实执行、失败诊断、控件数据流静态/运行时分层审计、spec replay 与调试 SOP。当前挂载 `quality-architecture-gate`、
   `replay-against-spec`、`debug-mode`。读
   `components/what-tester-should-do/SKILL.md`，然后应用
   `adapters/what-tester-should-do.md`。

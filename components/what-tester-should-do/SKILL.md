@@ -5,7 +5,7 @@ description: "Route quality-gate, testing, and debugging sub-skills for enterpri
 
 # What Tester Should Do
 
-测试与质量 role component。承接**质量门禁（N5）**与**跨阶段调试（X-DBG）**两类工作：提测前的测试计划与范围确认、八类综合验收（CODE / ARCH / SMOKE / BUSINESS / PERFORMANCE / SECURITY / COMPATIBILITY / NF）、发布前的最终质量报告、以及任何阶段出现 bug 反复复现时的假设驱动调试 SOP。
+测试与质量 role component。承接**质量门禁（N5）**与**跨阶段调试（X-DBG）**两类工作：提测前的测试计划与范围确认、验证计划真实执行与失败诊断、八类综合验收（CODE / ARCH / SMOKE / BUSINESS / PERFORMANCE / SECURITY / COMPATIBILITY / NF）、控件数据流的静态结构审计与运行时补证、发布前的最终质量报告、以及任何阶段出现 bug 反复复现时的假设驱动调试 SOP。
 
 本 component **不持有 `outputs/**` 写权限**，也不改 `.trellis/spec/**`。sub-skill 内附的 scripts（例如 quality-gate 的 4 个 mjs）只在主 agent 与用户显式确认后执行，pomaster 自身不代跑。
 
@@ -16,11 +16,24 @@ description: "Route quality-gate, testing, and debugging sub-skills for enterpri
 
 ## Sub-skill 索引
 
-- **`quality-architecture-gate`** — 事前-事中-事后三阶段闭环的前端质量/架构综合验收，含 4 个 Node 脚本与 HTML 报告模板。路径：[`skills/quality-architecture-gate/SKILL.md`](skills/quality-architecture-gate/SKILL.md)
+- **`quality-architecture-gate`** — 事前-事中-事后三阶段闭环的前端质量/架构综合验收；静态控件数据流归入 `ARCH / CONTROL_DATA_FLOW_STATIC`，运行时补证归入 `SMOKE`/`BUSINESS / CONTROL_DATA_FLOW_RUNTIME_CONFIRMATION`。路径：[`skills/quality-architecture-gate/SKILL.md`](skills/quality-architecture-gate/SKILL.md)
 - **`debug-mode`** — 假设驱动的调试 SOP：生成假设 → 埋点 `#region DEBUG` 日志 → 重现 → 归因 → 最小修复 → 清理埋点。路径：[`skills/debug-mode/SKILL.md`](skills/debug-mode/SKILL.md)
 - **`replay-against-spec`** — 对照 `.trellis/spec/**` 复盘当前 task 的代码与证据，检出代码违反 spec `MUST NOT` / `MUST` 条款、action-responsibility matrix 不一致、字段名/口径漂移与无测试覆盖四类语义违规。与 `quality-architecture-gate` 的 ARCH 类别（目录/依赖/公开入口结构违规）互补。路径：[`skills/replay-against-spec/SKILL.md`](skills/replay-against-spec/SKILL.md)
 
 （后续 PR 会挂入 `vue-testing`、`webapp-testing`、`vue-debug-guides`，届时基于真实使用日志拍板去重决策。）
+
+## N5 开发 agent 显式执行链
+
+当目标项目已安装 POMaster vNext CLI，开发 agent 必须把下列链路视为 N5 默认闭环，而不是等待用户逐条点名：
+
+1. `pomaster plan compile --task <TASK.*>`：从任务 acceptance、影响闭包与 catalog 绑定编译本轮验证义务。
+2. `pomaster plan run --task <TASK.*> --execution-id <AGX-n> --diagnose-on-failure`：调用真实 tool binding，写入 GRN；失败、阻塞或 NOT_RUN 保持非绿并进入诊断。
+3. 对 `CONTROL_DATA_FLOW` 结果分层处理：`pomaster control-data-flow analyze [--report-only]` 是受信静态生产者；静态 `unknown` 与 `runtime_confirmation_required` 只生成运行时确认候选，不能冒充已验证。
+4. 在已确认测试范围内执行运行时确认候选，把证据与对应控件链绑定。
+5. 调用 `replay-against-spec` 对照 `.trellis/spec/**` 复盘实现与证据。
+6. 只有上述义务满足后，才把任务交给 N8 closeout。
+
+如果命令、tool binding 或运行环境缺席，转入本 role 的手工 SOP，并将相应步骤记为 `NOT_RUN` 或 blocked；禁止把工具缺席、候选列表或人工目测写成绿灯。
 
 ## 使用协议
 

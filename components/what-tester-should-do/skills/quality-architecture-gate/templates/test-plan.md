@@ -36,6 +36,7 @@
 - [ ] 依赖方向/循环依赖
 - [ ] API/DTO/adapter/权威规则
 - [ ] 空壳抽象/重复状态/BFF
+- [ ] CONTROL_DATA_FLOW_STATIC（控件分母、结构链、unknown/runtime-only）
 
 ### SMOKE 冒烟测试
 
@@ -44,6 +45,7 @@
 - [ ] 路由刷新
 - [ ] API/Nginx/控制台
 - [ ] 核心只读链路
+- [ ] CONTROL_DATA_FLOW_RUNTIME_CONFIRMATION（只读场景）
 
 ### BUSINESS 文档驱动业务测试
 
@@ -51,6 +53,7 @@
 - 候选用例：
 - P0/P1 数量：
 - 角色、环境和写入策略：
+- CONTROL_DATA_FLOW_RUNTIME_CONFIRMATION 场景与证据：
 
 ### PERFORMANCE 性能工程
 
@@ -88,8 +91,13 @@
 - 确认测试类别：
 - CODE 子范围：
 - ARCH 子范围：
+- CONTROL_DATA_FLOW_STATIC 控件分母/源码范围/工具：
 - SMOKE 子范围：
 - BUSINESS 套件/优先级/用例：
+- CONTROL_DATA_FLOW_RUNTIME_CONFIRMATION 场景/环境/写入与清理：
+- PERFORMANCE 子范围：
+- SECURITY 子范围：
+- COMPATIBILITY 子范围：
 - NF 子范围：
 - 排除类别与子项：
 - 目标环境：

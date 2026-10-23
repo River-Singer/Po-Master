@@ -57,8 +57,13 @@
 - 推荐测试类别：CODE / ARCH / SMOKE / BUSINESS / PERFORMANCE / SECURITY / COMPATIBILITY / NF
 - CODE 候选子范围：
 - ARCH 候选子范围：
+- CONTROL_DATA_FLOW_STATIC 候选控件分母/源码范围：
 - SMOKE 候选子范围：
 - BUSINESS 候选套件与用例数量：
+- CONTROL_DATA_FLOW_RUNTIME_CONFIRMATION 候选场景/环境/写入等级：
+- PERFORMANCE 候选子范围：
+- SECURITY 候选子范围：
+- COMPATIBILITY 候选子范围：
 - NF 候选子范围：
 - 候选测试套件：
 - 高风险业务链路：

@@ -15,6 +15,9 @@
 | ARCH | 架构与前后端边界审查 |  | 是/否 | 待确认 | local/docs | 只读 | NOT_RUN |
 | SMOKE | 冒烟测试 |  | 是/否 | 待确认 |  | 只读/可回滚 | NOT_RUN |
 | BUSINESS | 文档驱动业务测试 |  | 是/否 | 待确认 |  | 只读/可回滚 | NOT_RUN |
+| PERFORMANCE | 性能工程测试 |  | 是/否 | 待确认 |  | 只读/专项 | NOT_RUN |
+| SECURITY | 前端安全测试 |  | 是/否 | 待确认 |  | 只读/专项 | NOT_RUN |
+| COMPATIBILITY | 兼容性测试 |  | 是/否 | 待确认 |  | 只读 | NOT_RUN |
 | NF | 非功能专项测试 |  | 是/否 | 待确认 |  | 只读/专项 | NOT_RUN |
 
 ## 3. CODE 纯代码测试子范围
@@ -37,7 +40,11 @@
 - [ ] API/DTO/adapter 与前后端职责
 - [ ] 架构臃肿、空壳 wrapper、重复状态
 - [ ] 后端聚合/BFF 与迁移建议
+- [ ] `CONTROL_DATA_FLOW_STATIC`
 - 审查范围：全仓 / 变化范围 / 指定 domain/feature
+- 控件候选分母/文件或页面范围：
+- 静态分析工具/binding 与证据路径：
+- unknown/runtime-only 处理：进入未验证项并生成 runtime confirmation 候选
 - 排除项：
 
 ## 5. SMOKE 冒烟测试子范围
@@ -51,6 +58,9 @@
 - [ ] 核心 API 和反向代理
 - [ ] 控制台与失败请求
 - [ ] Nginx/HTTPS/缓存
+- [ ] `CONTROL_DATA_FLOW_RUNTIME_CONFIRMATION`（只读场景）
+- runtime 控件/页面/control_ref：
+- 需要保存的 locator/action、DOM、network/storage、console、回显证据：
 - 是否允许登录：
 - 是否严格只读：
 - 浏览器/MCP/外部 URL：
@@ -67,6 +77,9 @@
 - 测试数据：
 - 写入等级：只读 / 可回滚写入 / 禁止生产写入
 - 清理与回滚：
+- `CONTROL_DATA_FLOW_RUNTIME_CONFIRMATION` 场景/control_ref：
+- 静态审计不能证明的事实：
+- runtime 证据与清理要求：
 
 ## 7. NF 非功能专项子范围
 

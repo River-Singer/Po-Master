@@ -50,6 +50,20 @@ class RouterEndToEndTests(unittest.TestCase):
         self.assertEqual(top["id"], "quality-architecture-gate")
         self.assertEqual(top["owner_component"], "what-tester-should-do")
 
+    def test_verification_plan_and_control_data_flow_intents_route_to_quality_gate(self) -> None:
+        for intent in (
+            "请执行验证计划并做控件数据流审计",
+            "run the verification plan and audit control data flow",
+            "run pomaster plan run for this task",
+        ):
+            with self.subTest(intent=intent):
+                result = route(intent)
+                self.assertTrue(result["recommended_skills"], result)
+                top = result["recommended_skills"][0]
+                self.assertEqual(top["id"], "quality-architecture-gate")
+                self.assertEqual(top["sop_node"], "N5")
+                self.assertEqual(top["owner_component"], "what-tester-should-do")
+
     def test_replay_intents_route_in_chinese_and_english(self) -> None:
         for intent in ("请复盘代码对照 spec", "run a replay against spec"):
             with self.subTest(intent=intent):

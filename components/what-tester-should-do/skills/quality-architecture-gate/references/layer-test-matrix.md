@@ -149,6 +149,19 @@ idle → validating → submitting → queued → running → success
 - 重要交互；
 - 关键页面使用 E2E 证明真实浏览器行为。
 
+### 控件数据流
+
+前端控件的数据链跨越 `pages/features/domains/api/platform`，因此静态审计必须保留跨层源码锚，不能只在页面组件中寻找事件名。对确认范围内的 input/select/switch/button/table action/pagination/sort，至少检查：
+
+- 控件事件能解析到 handler/action；
+- 输入或选择值被 state/transform 消费；
+- 提交载荷包含对应值，且没有硬编码替代或显示值/提交值分叉；
+- transport/storage/effect 的响应、错误和 loading 能回填状态；
+- 结果状态被 template/JSX 实际消费并形成 rendered feedback；
+- 动态分派、跨边界封装和真实浏览器事实进入 unknown/runtime confirmation，不推断通过。
+
+静态结果归 `ARCH / CONTROL_DATA_FLOW_STATIC`。真实请求、服务端持久化、刷新读回、组件库内部事件和最终可见性归 `SMOKE`/`BUSINESS / CONTROL_DATA_FLOW_RUNTIME_CONFIRMATION`。具体计数与证据契约见 `control-data-flow-audit.md`。
+
 ## generated
 
 - 根据 Schema 可重复生成；

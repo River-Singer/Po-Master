@@ -11,12 +11,14 @@ PoMaster v5 引入的 **9 个纵向 SOP 节点**与 **4 个横向切面**是"用
 | N2 | 视觉设计与 Handoff | 原型完成、需要 tokens / 设计规范传递前端 | 无 | P1/P2（与 N3 并行） |
 | N3 | 前端准备（含架构选型） | BP 蓝图已就绪，正式开发前的前端评估 | `what-frontend-coding-should-do` (prepare) + `frontend-hard-spec` | P2 |
 | N4 | Trellis 实施 | 用户授权后写代码 | Trellis native（`trellis-implement` / `trellis-check`） | P3.x |
-| N5 | 质量与测试 | 提测、联调、发布前门禁 | 无 | P4 |
+| N5 | 质量与测试 | 提测、联调、发布前门禁 | `what-tester-should-do` | P4 |
 | N6 | 前端维护 | 首次开发完成 & 每次前端变更后 | `what-frontend-coding-should-do` (maintain) + `what-backend-coding-should-do` (receiver) | P5/P7 |
 | N7 | 文档与交付物 | 产出 docx/pdf/pptx/xlsx、内部沟通稿、artifact | 无 | P6/P7（与 N6 并行） |
 | N8 | 收尾 | 所有 gates 通过，进入 native closeout | `trellis-finish-work` / `trellis-update-spec` | P7 |
 
 **节点顺序不是流水线**：N2/N3 可并行，N6/N7 可并行；N5 是 P4 硬闸；N4/N6 分属"写代码"和"维护交付"，跨节点。
+
+N5 的默认验证闭环由 `what-tester-should-do` 显式承载：编译验证计划 → 执行真实工具（非绿时进入失败诊断）→ 对 `CONTROL_DATA_FLOW` 的静态结论与运行时确认候选分层处理 → `replay-against-spec` → 交给 N8 closeout。若 POMaster vNext CLI 在座，对应命令是 `pomaster plan compile`、`pomaster plan run --diagnose-on-failure` 与 `pomaster control-data-flow analyze`；命令缺席时按 tester SOP 手工执行并诚实记录 `NOT_RUN`，不得把候选或缺席工具冒充绿灯。
 
 ## Backend 执行模式
 

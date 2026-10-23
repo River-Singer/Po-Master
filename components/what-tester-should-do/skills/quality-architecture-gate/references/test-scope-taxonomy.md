@@ -9,9 +9,9 @@
 | ID | 测试类别 | 核心问题 | 典型内容 |
 |---|---|---|---|
 | `CODE` | 纯代码与工程质量测试 | 代码本身是否正确、可构建、可维护 | lint、stylelint、typecheck、build、单元测试、组件测试、集成测试、契约测试、覆盖率、依赖与秘密扫描 |
-| `ARCH` | 架构与前后端边界审查 | 代码放置、依赖方向和职责是否合理 | Owner layer、public entry、循环依赖、API/DTO/adapter、前后端权威规则、空壳 wrapper、BFF 建议 |
-| `SMOKE` | 冒烟测试 | 系统在目标环境是否具备最低可用性 | 首页、登录、静态资源、核心路由、API 代理、控制台错误、Nginx/HTTPS/缓存、核心只读链路 |
-| `BUSINESS` | 文档驱动业务测试 | 业务规则和流程是否符合文档 | 角色权限、主流程、异常流程、字段校验、公式、状态流转、CRUD、审计、回退与恢复 |
+| `ARCH` | 架构与前后端边界审查 | 代码放置、依赖方向、职责和控件结构链是否合理 | Owner layer、public entry、循环依赖、API/DTO/adapter、前后端权威规则、`CONTROL_DATA_FLOW_STATIC`、空壳 wrapper、BFF 建议 |
+| `SMOKE` | 冒烟测试 | 系统在目标环境是否具备最低可用性 | 首页、登录、静态资源、核心路由、API 代理、控制台错误、Nginx/HTTPS/缓存、核心只读链路、只读 `CONTROL_DATA_FLOW_RUNTIME_CONFIRMATION` |
+| `BUSINESS` | 文档驱动业务测试 | 业务规则和流程是否符合文档 | 角色权限、主流程、异常流程、字段校验、公式、状态流转、CRUD、关键控件 runtime confirmation、审计、回退与恢复 |
 | `PERFORMANCE` | 性能工程测试 | 浏览器运行、网络加载、代码体积、运行时、交互体验与资源生命周期是否达标 | FCP/LCP/TTI/CLS/INP、Long Task、bundle/chunk/重复依赖、请求瀑布与重复请求、弱网模拟、内存与资源释放、大表格/大列表/大数据集滚动 FPS |
 | `SECURITY` | 前端安全测试 | 前端是否满足安全边界 | XSS/CSRF、注入、敏感信息泄露、依赖漏洞、鉴权边界与越权、上传下载安全 |
 | `COMPATIBILITY` | 兼容性测试 | 浏览器/设备/分辨率兼容是否达标 | 浏览器与设备矩阵、分辨率与缩放、polyfill、降级策略、第三方 SDK 兼容 |
@@ -41,6 +41,7 @@ CODE 默认只访问本地源码和项目命令，不登录业务账号，不写
 - 是否审查前后端职责和接口聚合；
 - 是否检查架构臃肿、重复状态、空壳抽象；
 - 是否输出后端/BFF、契约和迁移建议。
+- 是否执行 `CONTROL_DATA_FLOW_STATIC`，以及控件候选目录、文件/页面范围、工具绑定和证据要求。
 
 ARCH 通常为只读，但可能读取架构、API 和业务文档。
 
@@ -54,6 +55,7 @@ ARCH 通常为只读，但可能读取架构、API 和业务文档。
 - 是否允许登录；
 - 是否严格只读；
 - 浏览器、MCP 或外部 URL 权限。
+- 是否补证 `CONTROL_DATA_FLOW_RUNTIME_CONFIRMATION`，以及控件/页面、locator、网络/存储、回显断言和证据保存范围。
 
 生产冒烟默认只读，禁止创建、修改、审批、删除业务数据。
 
@@ -67,6 +69,7 @@ ARCH 通常为只读，但可能读取架构、API 和业务文档。
 - 环境；
 - 测试数据和写入等级；
 - 清理、回滚和审计要求。
+- 哪些关键控件需要 `CONTROL_DATA_FLOW_RUNTIME_CONFIRMATION`，以及实际 API/持久化/刷新读回的预期。
 
 业务测试用例是 BUSINESS 类别的执行清单，不代表 CODE、ARCH、SMOKE、PERFORMANCE、SECURITY、COMPATIBILITY 或 NF 的范围。
 
@@ -123,17 +126,20 @@ ARCH 通常为只读，但可能读取架构、API 和业务文档。
 
 [ ] ARCH 架构与前后端边界审查
     - 目录依赖 / public entry / API 职责 / 架构臃肿 / BFF 建议
+    - CONTROL_DATA_FLOW_STATIC：控件分母 / 源码范围 / adapter 或工具 / 证据路径
 
 [ ] SMOKE 冒烟测试
     - 环境：...
     - 页面与核心链路：...
     - 是否登录：...
     - 是否只读：...
+    - CONTROL_DATA_FLOW_RUNTIME_CONFIRMATION（只读场景）：...
 
 [ ] BUSINESS 业务测试
     - 候选业务套件与用例：...
     - 推荐优先级：...
     - 写入与清理：...
+    - CONTROL_DATA_FLOW_RUNTIME_CONFIRMATION（关键业务控件）：...
 
 [ ] PERFORMANCE 性能工程
     - 浏览器运行 / 网络加载 / 代码体积 / 运行时 / 交互体验 / 大数据
@@ -165,3 +171,4 @@ COMPATIBILITY 仅目标浏览器矩阵；NF 仅可访问性。禁止生产写入
 - 新增测试类别、环境、账号、写入等级或明显扩大业务用例集，必须追加确认；
 - 同一类别内为复核失败而重复执行同一用例，不视为扩展范围；
 - 静态阅读和生成测试用例属于事前分析，不属于 CODE 已执行。
+- `CONTROL_DATA_FLOW_STATIC` 和 `CONTROL_DATA_FLOW_RUNTIME_CONFIRMATION` 必须分别确认；确认静态审计不会自动授权浏览器、账号、外部环境或业务写入。
