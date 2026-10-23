@@ -80,3 +80,29 @@ Stable failures are `MAINTAIN_REBIND_REQUIRED`,
 `MAINTAIN_EVIDENCE_DRIFT`, and `MAINTAIN_EVENT_COLLISION`. Their envelope
 includes the hash type, conflict object, expected/actual digests, retryability,
 and recovery action.
+
+## Legal advance (拦内容不拦哈希)
+
+Hash equality is a transport check, not a content verdict. The normative
+contract is `.trellis/spec/pomaster/legal-advance-contract.md`; the single
+implementation is `scripts/legal_advance.py` (pure, stdlib-only), and
+`pomaster_transaction.classify_maintenance_admission` only delegates to it.
+
+- Every change is classified as `TAMPER`, `LEGAL_CHANGE`
+  (basis `explicit-evidence` or `deterministic-recompute`), or `UNDECIDABLE`
+  (fail closed, with `reason_code`, bounded `details`, and copy-pasteable
+  `recovery_commands`).
+- A legitimate facts change is admitted as `evidence-advance` only with an
+  immutable `advance` section (`pomaster-advance/v1`): explicit actor and
+  reason, evidence references and digest, old/new anchors, affected stable IDs,
+  and a passing content re-judgement. Provenance-only changes stay
+  `provenance-advance`.
+- Semantic fingerprints strip provenance *by path* through versioned profiles
+  (`frontend-facts`, `frontend-artifact`, `bp-blueprint`, …). A chain records
+  `fingerprint_versions`, never falls back to an older version, and a v1
+  mismatch is never laundered by a v2 recompute.
+- Retiring a record (`missing_retired`, `receipt_superseded`,
+  `provider_not_applicable`, `delta_absorbed`, `opt_in_retired`) is an explicit,
+  attributable ledger entry, not a permanent drift.
+- The error envelope adds `reason_code`, `details`, and `recovery_commands`
+  only when present; legacy consumers keep the exact previous shape.
