@@ -299,6 +299,62 @@ class FrontendLifecycleV3Tests(unittest.TestCase):
             )
         return anatomy_path, handoff_path
 
+    def assert_authorize_blocked_by(self, gate_id: str, needle: str) -> None:
+        """P3-2: authorize runs the unified content gate set; errors carry ``[gate-id]``."""
+        with self.assertRaises(LifecycleError) as raised:
+            self.authorize_parallel()
+        payload = raised.exception.args[0]
+        messages = [str(item) for item in payload] if isinstance(payload, list) else [str(payload)]
+        self.assertTrue(
+            any(message.startswith(f"[{gate_id}] ") and needle in message for message in messages),
+            messages,
+        )
+
+    def test_authorize_blocks_on_registry_reference_integrity(self) -> None:
+        self.write_json(self.root / "outputs/frontend/10_planned/data-model-registry.yaml", {
+            "schema_version": 1, "document_type": "data-model-registry",
+            "models": [{"id": "MODEL.ORDER.VIEW", "source_model_id": "MODEL.GHOST"}],
+        })
+        self.assert_authorize_blocked_by("fe.cc.registry_reference_integrity", "MODEL.GHOST")
+
+    def test_authorize_blocks_on_gap_checklist_without_decision(self) -> None:
+        self.write_json(self.root / "outputs/frontend/10_planned/frontend-gap-checklist.yaml", {
+            "schema_version": 1, "document_type": "frontend-gap-checklist",
+            "items": [{"id": "GAP-ORDER-EXPORT", "status": "not_filled"}],
+        })
+        self.assert_authorize_blocked_by("fe.cc.gap_checklist", "GAP-ORDER-EXPORT")
+
+    def test_authorize_blocks_on_existing_truth_conflict(self) -> None:
+        self.write_json(self.root / "outputs/frontend/10_planned/existing-truth/07-15-order.yaml", {
+            "document_type": "existing-truth-report", "schema_version": 1,
+            "task_id": "07-15-order", "overall_verdict": "CONFLICT", "effective": True,
+            "mutation_permit": {"type": "CORRECTION", "status": "ACTIVE",
+                                "scope": {"allowed": [], "denied": []}},
+        })
+        self.assert_authorize_blocked_by("fe.rgp.existing_truth", "CONFLICT")
+
+    def test_authorize_blocks_on_stack_baseline_violation(self) -> None:
+        self.write_json(self.root / "outputs/frontend/10_planned/stack-baseline.yaml", {
+            "document_type": "stack-baseline", "schema_version": 1,
+            "entries": [{
+                "capability_id": "DATA.EDITABLE_GRID", "technology": "ag-grid",
+                "owner_lane": "architect", "status": "CURRENT",
+                "assumptions": ["enterprise-virtualization-available"],
+                "revisit_triggers": ["licensing-unacceptable"],
+            }],
+        })
+        source = self.root / "src/features/grid/grid-page.vue"
+        source.parent.mkdir(parents=True, exist_ok=True)
+        source.write_text("import Grid from 'mastergrid'\n", encoding="utf-8")
+        self.assert_authorize_blocked_by("fe.rgp.arch_compliance", "")
+
+    def test_authorize_passes_when_opt_in_layers_absent(self) -> None:
+        import frontend_gate_registry  # noqa: PLC0415
+
+        self.assertEqual([], frontend_gate_registry.authorize_gate_errors(self.root, task_id="07-15-order"))
+        authorized = self.authorize_parallel()
+        self.assertEqual("implementation-authorized", authorized["tracks"]["planning"]["state"])
+
     def test_parallel_mode_allows_frontend_code_completion_before_backend_baseline(self) -> None:
         initial = create_lifecycle(SHA, [MODULE])
         self.assertEqual("undecided", initial["implementation_mode"])
@@ -575,11 +631,11 @@ class FrontendLifecycleV3Tests(unittest.TestCase):
                                 "confirmed_at": "2026-08-04T00:00:00+00:00", "notes": ""},
         })
         # Isolate the design-baseline check: the minimal registry above lacks
-        # the token/style-entry fields _style_governance_errors also checks, and
+        # the token/style-entry fields the fe.cc.style_governance gate also checks, and
         # a prototype-derived baseline additionally demands the two prototype
         # extraction artifacts (covered by test_frontend_prototype_extraction).
-        with patch("manage_frontend_lifecycle._style_governance_errors", return_value=[]), \
-             patch("manage_frontend_lifecycle._prototype_extraction_governance_errors", return_value=[]):
+        with patch("validate_frontend_delivery._cross_check_style_governance", return_value=[]), \
+             patch("validate_frontend_delivery._cross_check_prototype_extraction", return_value=[]):
             authorized = self.authorize_parallel()
         self.assertEqual("implementation-authorized", authorized["tracks"]["planning"]["state"])
 
@@ -607,8 +663,8 @@ class FrontendLifecycleV3Tests(unittest.TestCase):
         # Write the payload back, then P2 authorize succeeds (style governance and
         # prototype extraction patched to isolate the design-baseline check).
         registry_path.write_bytes(result["payload"])
-        with patch("manage_frontend_lifecycle._style_governance_errors", return_value=[]), \
-             patch("manage_frontend_lifecycle._prototype_extraction_governance_errors", return_value=[]):
+        with patch("validate_frontend_delivery._cross_check_style_governance", return_value=[]), \
+             patch("validate_frontend_delivery._cross_check_prototype_extraction", return_value=[]):
             authorized = self.authorize_parallel()
         self.assertEqual("implementation-authorized", authorized["tracks"]["planning"]["state"])
 

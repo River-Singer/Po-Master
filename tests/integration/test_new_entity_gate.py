@@ -365,5 +365,66 @@ class SearchSimilarityTests(unittest.TestCase):
         self.assertEqual("UNCERTAIN_CONFIRM_REQUIRED", payload["decision"])
 
 
+
+class RegisteredEntityAuditTests(unittest.TestCase):
+    """P3-2 (PM-CONTENT-02): rows created through the gate keep proving their ten-question evidence."""
+
+    def setUp(self) -> None:
+        self.project = _ConsumerProject()
+        self.addCleanup(self.project.cleanup)
+        sys.path.insert(0, str(GATE.parent))
+        sys.path.insert(0, str(PACKAGE_ROOT / "scripts"))
+
+    def _entity(self, evidence_file: str, **extra) -> dict:
+        record = _ten_questions()
+        for row in record["answers"]:
+            if row["question"] == "semantic_difference":
+                row["answer"] = "导出是后台任务，需要独立的进度轮询与取消"
+                row["evidence"] = [{"file": evidence_file, "field": "需求", "value": "后台任务进度轮询与取消"}]
+        entity = {
+            "id": "API.EXPORT.JOB", "name": "导出任务", "dimension": "apis", "owner_lane": "frontend",
+            "status": "APPROVED", "summary": "后台导出任务的进度轮询与取消", "created_via": "new_entity_gate",
+            "ten_question_record": record,
+        }
+        entity.update(extra)
+        return entity
+
+    def test_registered_entity_without_evidence_blocks_authorize(self) -> None:
+        import evaluate_new_entity  # noqa: PLC0415
+        import frontend_gate_registry  # noqa: PLC0415
+
+        self.project.write_entity_registry("apis", [
+            self._entity("outputs/frontend/00_input/deleted-requirement.md"),
+            {"id": "API.LEGACY.LIST", "name": "旧列表", "dimension": "apis", "owner_lane": "frontend",
+             "status": "APPROVED", "summary": "迁移导入", "created_via": "migration"},
+        ])
+        audit = evaluate_new_entity.audit_registered_entities(self.project.root)
+        self.assertTrue(any("API.EXPORT.JOB" in item and "不存在" in item for item in audit), audit)
+        self.assertFalse(any("API.LEGACY.LIST" in item for item in audit), audit)
+        errors = frontend_gate_registry.authorize_gate_errors(self.project.root)
+        self.assertTrue(
+            any(item.startswith("[fe.rgp.new_entity] ") and "API.EXPORT.JOB" in item for item in errors), errors,
+        )
+
+        self.project.write_entity_registry("apis", [self._entity("outputs/frontend/00_input/req.md")])
+        self.assertEqual([], evaluate_new_entity.audit_registered_entities(self.project.root))
+        self.assertFalse(any(item.startswith("[fe.rgp.new_entity] ")
+                             for item in frontend_gate_registry.authorize_gate_errors(self.project.root)))
+
+    def test_gate_created_row_without_record_or_with_reuse_conclusion_blocks(self) -> None:
+        import evaluate_new_entity  # noqa: PLC0415
+
+        entity = self._entity("outputs/frontend/00_input/req.md")
+        entity.pop("ten_question_record")
+        self.project.write_entity_registry("apis", [entity])
+        audit = evaluate_new_entity.audit_registered_entities(self.project.root)
+        self.assertTrue(any("ten_question_record" in item for item in audit), audit)
+
+        reuse = self._entity("outputs/frontend/00_input/req.md")
+        reuse["ten_question_record"]["conclusion"] = "REUSE"
+        self.project.write_entity_registry("apis", [reuse])
+        audit = evaluate_new_entity.audit_registered_entities(self.project.root)
+        self.assertTrue(any("REUSE" in item for item in audit), audit)
+
 if __name__ == "__main__":
     unittest.main()

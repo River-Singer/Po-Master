@@ -70,6 +70,12 @@ from frontend_backend_contract import (  # noqa: E402
     validate_compiled_contract as validate_backend_proposal_contract,
 )
 from output_path_policy import OutputPathError, resolve_output_path  # noqa: E402
+from frontend_gate_registry import (  # noqa: E402
+    authorize_gate_errors,
+    design_baseline_errors,
+    design_decision_conflict_errors,
+    run_gates as run_registry_gates,
+)
 
 
 IMPLEMENTATION_MODES = {"integrated", "contract-first-parallel"}
@@ -403,234 +409,24 @@ def _require_current_p2_for_status(project_root: Path, status: dict[str, Any]) -
         raise LifecycleError("lifecycle P2 receipt binding differs from the current exact receipt")
 
 
-# High-risk capability prefixes that require POC_REQUIRED -> POC_PASSED -> APPROVED
-# before production use (mirrors component-selection-register.schema.json's planner
-# gate auto-detection, doc/log-20260730-2.md Q2 section 9).
-_HIGH_RISK_PREFIXES = (
-    "DATA.EDITABLE_GRID",
-    "CHART.",
-    "CONTROL.RICH_TEXT_EDITOR",
-    "CONTROL.CODE_EDITOR",
-    "CONTROL.FILE_UPLOAD",
-    "DATA.PDF_VIEWER",
-    "CONTROL.DATE_PICKER",
-    "CONTROL.DATE_RANGE_PICKER",
-    "DATA.TREE",
-)
-
-
 def _component_approval_errors(project_root: Path) -> list[str]:
-    """禁止自造组件 + high-risk POC gate for P2 implementation authorization.
+    """禁止自造组件 + high-risk POC + vendor dual-path, as one focused view (P3-2).
 
-    Returns blocking errors when the project's Screen Blueprints demand a
-    component that is either (a) not registered at all (禁止自造组件 - AI must not
-    invent one), (b) a high-risk capability not yet APPROVED in the
-    component-selection-register, or (c) covered by a COMPONENT-GAP record with
-    status=blocked. Returns an empty list when no Screen Blueprints exist or
-    every referenced component is registered and (for high-risk) APPROVED.
+    A composition of registry gates kept for callers that ask only about
+    component approval; P2 authorization itself runs the full registry set.
     """
-    errors: list[str] = []
     try:
-        from compile_frontend_component_gaps import (  # noqa: E402
-            collect_component_demand,
-            find_unregistered_component_refs,
-        )
-        from compile_frontend_governance_factsources import (  # noqa: E402
-            load_high_risk_capability_ids,
-        )
+        from compile_frontend_component_gaps import find_unregistered_component_refs  # noqa: E402
     except ImportError as exc:
-        # The governance scripts are package assets and must be importable; if
-        # they are not, fail-closed rather than silently skipping the gate.
         return [f"组件治理脚本不可用，无法校验组件批准状态: {exc}"]
-    root = project_root.resolve()
-    errors.extend(find_unregistered_component_refs(root))
-    high_risk_ids = load_high_risk_capability_ids()
-
-    def _is_high_risk(capability_id: str) -> bool:
-        return capability_id in high_risk_ids or any(
-            capability_id.startswith(prefix) for prefix in _HIGH_RISK_PREFIXES
-        )
-
-    selection_path = root / "outputs" / "frontend" / "10_planned" / "component-selection-register.yaml"
-    statuses: dict[str, str] = {}
-    blocked_gaps: list[str] = []
-    if selection_path.is_file():
-        try:
-            selection = json.loads(selection_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError, UnicodeDecodeError):
-            selection = {}
-        if isinstance(selection, dict):
-            for entry in selection.get("component_selections", []) or []:
-                if isinstance(entry, dict) and isinstance(entry.get("capability_id"), str):
-                    statuses[entry["capability_id"]] = str(entry.get("status", ""))
-            for gap in selection.get("component_gaps", []) or []:
-                if isinstance(gap, dict) and gap.get("status") == "blocked":
-                    blocked_gaps.append(str(gap.get("requested_semantic", "?")))
-    for demand in collect_component_demand(root):
-        capability_id = demand["component_ref"]
-        if capability_id.startswith("PATTERN."):
-            continue
-        if _is_high_risk(capability_id) and statuses.get(capability_id) != "APPROVED":
-            current = statuses.get(capability_id) or "未登记选择"
-            errors.append(
-                f"高风险组件 {capability_id} 未 APPROVED (当前: {current})，禁止实施 "
-                f"(page {demand['page_id']} region {demand['region_id']}; 需走 POC_REQUIRED->POC_PASSED->APPROVED)"
-            )
-    if blocked_gaps:
-        errors.append("存在 blocked 状态的 COMPONENT-GAP: " + ", ".join(sorted(set(blocked_gaps))))
-
-    # PR5: component spec-source dual-path check (vendor_ref needs vendor_api_ref;
-    # self_built_spec needs self_built_spec_url). Runs only when component-registry
-    # exists; silent otherwise (same opt-in rule as the other P2 gates).
-    comp_registry_path = root / "outputs" / "frontend" / "10_planned" / "component-registry.yaml"
-    if comp_registry_path.is_file():
-        try:
-            comp_registry = json.loads(comp_registry_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError, UnicodeDecodeError):
-            comp_registry = {}
-        if isinstance(comp_registry, dict):
-            for component in comp_registry.get("components", []) or []:
-                if not isinstance(component, dict):
-                    continue
-                cap = component.get("capability_id", "?")
-                spec_source = component.get("spec_source")
-                if spec_source == "vendor_ref":
-                    refs = component.get("vendor_api_ref")
-                    if not isinstance(refs, list) or not refs:
-                        errors.append(
-                            f"component-registry: {cap} spec_source=vendor_ref 但缺少 vendor_api_ref"
-                        )
-                elif spec_source == "self_built_spec":
-                    url = component.get("self_built_spec_url")
-                    if not isinstance(url, str) or not url.strip():
-                        errors.append(
-                            f"component-registry: {cap} spec_source=self_built_spec 但缺少 self_built_spec_url"
-                        )
+    errors = list(find_unregistered_component_refs(project_root.resolve()))
+    errors.extend(run_registry_gates(project_root, ["fe.lc.high_risk_poc", "fe.cc.component_vendor_path"]))
     return errors
 
 
-def _style_governance_errors(project_root: Path) -> list[str]:
-    """前端基础层治理 gate for P2 implementation authorization (Phase 2).
-
-    Fail-closed on missing global style entry, wrong @import order, missing token
-    source-of-truth, or CSS violations (!important / hardcoded px/hex / page-local
-    global class). Only runs when the project's style-ownership-registry exists;
-    otherwise it is silent so projects without a blueprint baseline are not
-    blocked here.
-    """
-    root = project_root.resolve()
-    registry_path = root / "outputs" / "frontend" / "10_planned" / "style-ownership-registry.yaml"
-    if not registry_path.is_file():
-        return []
-
-    errors: list[str] = []
-    try:
-        import compile_frontend_style_entry as style_entry_module  # noqa: E402
-        import compile_frontend_tokens as tokens_module  # noqa: E402
-        import scan_css_violations as css_scanner  # noqa: E402
-    except ImportError as exc:
-        return [f"样式治理脚本不可用，无法校验样式治理: {exc}"]
-
-    try:
-        entry_report = style_entry_module.compile_style_entry(root)
-        errors.extend(entry_report.get("errors", []))
-    except Exception as exc:  # noqa: BLE001
-        errors.append(f"全局样式入口校验失败: {exc}")
-
-    try:
-        token_report = tokens_module.check_token_derivation(root)
-        errors.extend(token_report.get("errors", []))
-    except Exception as exc:  # noqa: BLE001
-        errors.append(f"Token 事实源校验失败: {exc}")
-
-    try:
-        violations = css_scanner.scan_css_violations(root)
-        for violation in violations:
-            errors.append(
-                f"{violation['file']}:{violation['line']} {violation['rule']} - {violation['reason']}"
-            )
-    except Exception as exc:  # noqa: BLE001
-        errors.append(f"CSS 违规扫描失败: {exc}")
-
-    return errors
-
-
-def _design_baseline_errors(project_root: Path) -> list[str]:
-    """设计基线确认 gate for P2 implementation authorization.
-
-    Fail-closed when the style-ownership-registry exists but its design_baseline
-    is not confirmed. The project must explicitly confirm the design/style
-    baseline (token values + visual source) before implementation is authorized;
-    the source is the project's choice, the gate only checks confirmation
-    happened. Silent when the registry itself is absent (other gates own that).
-    """
-    root = project_root.resolve()
-    registry_path = root / "outputs" / "frontend" / "10_planned" / "style-ownership-registry.yaml"
-    if not registry_path.is_file():
-        return []
-    try:
-        import yaml  # type: ignore
-        registry = yaml.safe_load(registry_path.read_text(encoding="utf-8"))
-    except Exception as exc:  # noqa: BLE001
-        return [f"style-ownership-registry 不可解析，无法校验设计基线: {exc}"]
-    if not isinstance(registry, dict):
-        return ["style-ownership-registry 根节点非对象，无法校验设计基线"]
-    db = registry.get("design_baseline")
-    if not isinstance(db, dict):
-        return [
-            "设计基线未确认：style-ownership-registry.yaml 缺 design_baseline 段。"
-            "运行 manage_frontend_lifecycle.py confirm-design --source <enum> [--source-ref <ref>] 完成确认。"
-        ]
-    status = str(db.get("status", "")).lower()
-    if status != "confirmed":
-        return [
-            f"设计基线未确认：design_baseline.status='{status or '未设置'}'，需为 'confirmed'。"
-            "样式/设计基线未走确认流程就授权实现是禁止的。"
-        ]
-    source = db.get("baseline_source", "")
-    if not (isinstance(source, str) and source.strip() and not source.startswith("TODO:")):
-        return [
-            f"设计基线 baseline_source 未设或为 TODO：{source}。"
-            "确认时必须声明样式来源（skill-derived/framework-default/prototype-derived/"
-            "copied-css/design-system/manual 之一）。"
-        ]
-    return _design_decision_conflict_errors(root)
-
-
-def _design_decision_conflict_errors(root: Path) -> list[str]:
-    """design-decisions.yaml 存在时，同一 topic 不得有多个 ACTIVE 决策。
-
-    台账是唯一事实源裁定记录（doc/pomaster-retrospective.md §二.8）；
-    同 topic 双 ACTIVE = 基线多头未解决，P2 授权前必须收敛。
-    """
-    decisions_path = root / "outputs" / "frontend" / "10_planned" / "design-decisions.yaml"
-    if not decisions_path.is_file():
-        return []
-    try:
-        import yaml  # type: ignore
-        document = yaml.safe_load(decisions_path.read_text(encoding="utf-8"))
-    except Exception as exc:  # noqa: BLE001
-        return [f"design-decisions.yaml 不可解析: {exc}"]
-    if not isinstance(document, dict):
-        return ["design-decisions.yaml 根节点非对象"]
-    active_by_topic: dict[str, list[str]] = {}
-    for decision in document.get("decisions", []) or []:
-        if not isinstance(decision, dict):
-            continue
-        topic = decision.get("topic")
-        decision_id = decision.get("id", "?")
-        if not isinstance(topic, str) or not topic.strip():
-            continue
-        if str(decision.get("status", "ACTIVE")).upper() == "ACTIVE":
-            active_by_topic.setdefault(topic, []).append(str(decision_id))
-    errors: list[str] = []
-    for topic, ids in active_by_topic.items():
-        if len(ids) > 1:
-            errors.append(
-                f"design-decisions: topic {topic!r} 存在 {len(ids)} 个 ACTIVE 决策 "
-                f"({', '.join(ids)})——同一基线只能有一个唯一事实源，先收敛再授权实现"
-            )
-    return errors
+# P3-2: the lifecycle-only gates live in the content gate registry.
+_design_baseline_errors = design_baseline_errors
+_design_decision_conflict_errors = design_decision_conflict_errors
 
 
 DESIGN_BASELINE_SOURCES = (
@@ -774,238 +570,6 @@ def confirm_design_decision(
     }
 
 
-def _page_composition_governance_errors(project_root: Path) -> list[str]:
-    """六层页面组合治理 gate for P2 implementation authorization (Phase 3).
-
-    Fail-closed on inconsistent references between Screen Blueprints and the page
-    composition registries (template, anatomy, action placement, navigation). Only
-    runs when at least one screen-blueprint exists and the page-template-registry
-    is present; otherwise it is silent.
-    """
-    root = project_root.resolve()
-    template_path = root / "outputs" / "frontend" / "10_planned" / "page-template-registry.yaml"
-    screen_dir = root / "outputs" / "frontend" / "10_planned" / "screen-blueprints"
-    if not template_path.is_file() or not screen_dir.is_dir():
-        return []
-
-    try:
-        import yaml
-        import validate_frontend_delivery as validator
-    except ImportError as exc:
-        return [f"页面组合治理脚本不可用，无法校验页面组合治理: {exc}"]
-
-    documents: dict[str, dict[str, Any]] = {}
-    for path in sorted(template_path.parent.glob("*.yaml")):
-        if not path.is_file():
-            continue
-        try:
-            document = yaml.safe_load(path.read_text(encoding="utf-8"))
-        except (OSError, yaml.YAMLError, UnicodeDecodeError):
-            continue
-        if not isinstance(document, dict):
-            continue
-        documents[path.relative_to(root).as_posix()] = document
-    if screen_dir.is_dir():
-        for path in sorted(screen_dir.rglob("*.yaml")):
-            if not path.is_file():
-                continue
-            try:
-                document = yaml.safe_load(path.read_text(encoding="utf-8"))
-            except (OSError, yaml.YAMLError, UnicodeDecodeError):
-                continue
-            if not isinstance(document, dict):
-                continue
-            documents[path.relative_to(root).as_posix()] = document
-
-    return validator._cross_check_page_composition(root, documents)
-
-
-def _state_data_model_governance_errors(project_root: Path) -> list[str]:
-    """状态分类与数据模型治理 gate for P2 implementation authorization (Phase 4).
-
-    Fail-closed on missing state owner, duplicated owner, complex pages without a
-    state machine, or form models sourced directly from api_dto. Only runs when
-    the project's state-ownership-matrix is present; otherwise it is silent.
-    """
-    root = project_root.resolve()
-    state_path = root / "outputs" / "frontend" / "10_planned" / "state-ownership-matrix.yaml"
-    if not state_path.is_file():
-        return []
-
-    try:
-        import yaml
-        import validate_frontend_delivery as validator
-    except ImportError as exc:
-        return [f"状态/数据模型治理脚本不可用，无法校验状态/数据模型治理: {exc}"]
-
-    documents: dict[str, dict[str, Any]] = {}
-    for path in sorted(state_path.parent.glob("*.yaml")):
-        if not path.is_file():
-            continue
-        try:
-            document = yaml.safe_load(path.read_text(encoding="utf-8"))
-        except (OSError, yaml.YAMLError, UnicodeDecodeError):
-            continue
-        if not isinstance(document, dict):
-            continue
-        documents[path.relative_to(root).as_posix()] = document
-
-    return validator._cross_check_state_data_model_governance(root, documents)
-
-
-def _api_http_client_governance_errors(project_root: Path) -> list[str]:
-    """API 契约、HTTP Client 与错误映射治理 gate for P2 implementation authorization (Phase 5).
-
-    Fail-closed on missing request classification, missing HTTP client policy,
-    auth/app client separation violations, 401/403 not split, missing single-flight
-    refresh, or expected backend error codes lacking an error-to-ui-state mapping.
-    Only runs when the project's api-requirement-registry is present; otherwise it
-    is silent.
-    """
-    root = project_root.resolve()
-    api_req_path = root / "outputs" / "frontend" / "10_planned" / "api-requirement-registry.yaml"
-    if not api_req_path.is_file():
-        return []
-
-    try:
-        import yaml
-        import validate_frontend_delivery as validator
-    except ImportError as exc:
-        return [f"API/HTTP 治理脚本不可用，无法校验 API/HTTP 治理: {exc}"]
-
-    documents: dict[str, dict[str, Any]] = {}
-    for path in sorted(api_req_path.parent.glob("*.yaml")):
-        if not path.is_file():
-            continue
-        try:
-            document = yaml.safe_load(path.read_text(encoding="utf-8"))
-        except (OSError, yaml.YAMLError, UnicodeDecodeError):
-            continue
-        if not isinstance(document, dict):
-            continue
-        documents[path.relative_to(root).as_posix()] = document
-
-    errors = validator._cross_check_api_http_client_governance(root, documents)
-    errors.extend(validator._cross_check_api_migration_path(documents))
-    return errors
-
-
-def _readiness_governance_errors(project_root: Path) -> list[str]:
-    """10 维准备度治理 gate for P2 implementation authorization (Phase 6).
-
-    Fail-closed when a ``predevelopment-consistency-report.yaml`` exists and any
-    dimension is not ``APPROVED``. Silent when the report is absent, so the gate
-    does not block early-phase fixtures that have not yet generated it.
-    """
-    root = project_root.resolve()
-    report_path = root / "outputs" / "frontend" / "10_planned" / "predevelopment-consistency-report.yaml"
-    if not report_path.is_file():
-        return []
-
-    try:
-        import yaml
-        import validate_frontend_delivery as validator  # noqa: E402
-    except ImportError as exc:
-        return [f"准备度治理脚本不可用，无法校验 10 维准备度: {exc}"]
-
-    documents: dict[str, dict[str, Any]] = {}
-    if report_path.parent.is_dir():
-        for path in sorted(report_path.parent.glob("*.yaml")):
-            if not path.is_file():
-                continue
-            try:
-                document = yaml.safe_load(path.read_text(encoding="utf-8"))
-            except (OSError, yaml.YAMLError, UnicodeDecodeError):
-                continue
-            if not isinstance(document, dict):
-                continue
-            documents[path.relative_to(root).as_posix()] = document
-
-    return validator._cross_check_readiness_dimensions(documents)
-
-
-def _ai_coding_governance_errors(project_root: Path) -> list[str]:
-    """AI 禁止行为治理 gate for P2 implementation authorization (Phase 6).
-
-    Runs the static AI-coding violation scanner against the source tree and
-    blocks on any discovered violation.
-    """
-    try:
-        import validate_frontend_delivery as validator  # noqa: E402
-    except ImportError as exc:
-        return [f"AI 禁止行为治理脚本不可用，无法校验 AI 禁止行为: {exc}"]
-    return validator._cross_check_ai_coding_violations(project_root)
-
-
-def _migration_completion_governance_errors(project_root: Path) -> list[str]:
-    """迁移闭环零引用治理 gate for P2 implementation authorization (Phase 6).
-
-    Fail-closed when ``migration-ledger.yaml`` exists and any migration item is not
-    closed or still reports legacy references. Silent when the ledger is absent.
-    """
-    try:
-        import validate_frontend_delivery as validator  # noqa: E402
-    except ImportError as exc:
-        return [f"迁移闭环治理脚本不可用，无法校验迁移闭环: {exc}"]
-    return validator._cross_check_migration_completion(project_root)
-
-
-def _prototype_extraction_governance_errors(project_root: Path) -> list[str]:
-    """原型双层提取治理 gate for P2 implementation authorization（UX 五层模型）.
-
-    Conditional on the confirmed design baseline: fail-closed only when
-    ``design_baseline.baseline_source == "prototype-derived"``. When a prototype is
-    the design source, both extraction outputs must be complete before
-    implementation is authorized - the scope+structure+skeleton record
-    (``prototype-ux-content-spec.yaml``) with every prototype-omitted aspect
-    explicitly closed, and the surface record (``prototype-visual-spec.yaml``) with
-    an explicit ``style_adoption`` decision. Silent for every other baseline
-    source, which has no prototype to extract from.
-    """
-    try:
-        import validate_frontend_delivery as validator  # noqa: E402
-    except ImportError as exc:
-        return [f"原型提取治理脚本不可用，无法校验原型双层提取: {exc}"]
-    return validator._cross_check_prototype_extraction(project_root)
-
-
-def _interaction_contract_governance_errors(project_root: Path) -> list[str]:
-    """交互契约治理 gate for P2 implementation authorization（UX 五层 gap B）.
-
-    Opt-in via file presence: silent when interaction-contract-registry.yaml is
-    absent, fail-closed when present. When adopted, every Screen Blueprint
-    action must have a declared interaction trigger, and every interaction must
-    be APPROVED with a real trigger type and resolvable action/API references.
-    """
-    registry_path = project_root / "outputs" / "frontend" / "10_planned" / "interaction-contract-registry.yaml"
-    if not registry_path.is_file():
-        return []
-    try:
-        import validate_frontend_delivery as validator  # noqa: E402
-    except ImportError as exc:
-        return [f"交互契约治理脚本不可用，无法校验交互治理: {exc}"]
-    return validator._cross_check_interaction_contracts(project_root)
-
-
-def _page_spec_governance_errors(project_root: Path) -> list[str]:
-    """页面级 tech spec 覆盖 gate for P2 implementation authorization.
-
-    Opt-in via file presence: silent when page-readiness-registry.yaml is
-    absent, fail-closed when present. A COVERAGE gate (every Screen Blueprint
-    page has a READY/CONDITIONAL entry) - does NOT re-implement the 11
-    per-concern collectors; the readiness booleans are derived by
-    compile_frontend_page_spec.py.
-    """
-    registry_path = project_root / "outputs" / "frontend" / "10_planned" / "page-readiness-registry.yaml"
-    if not registry_path.is_file():
-        return []
-    try:
-        import validate_frontend_delivery as validator  # noqa: E402
-    except ImportError as exc:
-        return [f"页面 spec 治理脚本不可用，无法校验页面级就绪: {exc}"]
-    return validator._cross_check_page_spec(project_root)
-
-
 def _authorize_v3(
     status: dict[str, Any],
     readiness: dict[str, Any],
@@ -1100,59 +664,11 @@ def _authorize_v3(
                 continue
             errors.append(f"{module_id} 包含未就绪 gate，禁止实施")
         authorized_modules.append({"id": module_id, "exception_ids": sorted(set(exception_ids))})
-    # 禁止自造组件 gate (Phase 1): Screen Blueprints must not reference unregistered
-    # components, high-risk referenced components must be APPROVED, and no gap may be
-    # blocked. Fail-closed before the hard-spec context receipt is built.
+    # P3-2 统一判卷集合：内容闸注册表的全部 authorize 闸（23 个 cross-check 中的开发前
+    # 闸、高风险 POC、设计基线确认、设计决策冲突、六道 gate 含 New Entity 行审计），
+    # 错误带 [gate-id] 前缀；opt-in 闸在其产物缺失时静默，判卷器异常 fail-closed。
     if project_root is not None:
-        errors.extend(_component_approval_errors(project_root))
-    # 前端基础层治理 gate (Phase 2): global style entry, token source-of-truth, CSS
-    # violations. Fail-closed before implementation authorization.
-    if project_root is not None:
-        errors.extend(_style_governance_errors(project_root))
-    # 设计基线确认 gate: style-ownership-registry 的 design_baseline 必须已显式确认。
-    # Fail-closed before implementation authorization (样式未确认就开工是禁止的)。
-    if project_root is not None:
-        errors.extend(_design_baseline_errors(project_root))
-    # 原型双层提取治理 gate（UX 五层模型）: when the design baseline is prototype-derived,
-    # both the scope+structure+skeleton extraction and the surface extraction must be
-    # complete, with every prototype-omitted aspect explicitly closed and
-    # style_adoption explicitly decided. Silent for non-prototype baselines.
-    if project_root is not None:
-        errors.extend(_prototype_extraction_governance_errors(project_root))
-    # 交互契约治理 gate（UX 五层 gap B）: opt-in via file presence. When the
-    # project has adopted interaction-contract-registry, every Screen Blueprint
-    # action must declare its interaction trigger, and each interaction must be
-    # APPROVED with resolvable action/API refs. Silent when not adopted.
-    if project_root is not None:
-        errors.extend(_interaction_contract_governance_errors(project_root))
-    # 页面级 tech spec 覆盖 gate（PAGE_SPEC_READY）: opt-in via 文件存在。当项目
-    # 启用 page-readiness-registry 时，每个 Screen Blueprint 页面必须有 READY/
-    # CONDITIONAL 条目。这是覆盖 gate（不重实现 11 个 per-concern collector）。
-    if project_root is not None:
-        errors.extend(_page_spec_governance_errors(project_root))
-    # 六层页面组合治理 gate (Phase 3): template/anatomy/action/navigation registry
-    # consistency. Fail-closed before implementation authorization.
-    if project_root is not None:
-        errors.extend(_page_composition_governance_errors(project_root))
-    # 状态分类与数据模型治理 gate (Phase 4): state ownership, state machines for
-    # complex flows, data model layering. Fail-closed before implementation authorization.
-    if project_root is not None:
-        errors.extend(_state_data_model_governance_errors(project_root))
-    # API 契约、HTTP Client 与错误映射治理 gate (Phase 5): request classification,
-    # auth/app client separation, 401/403 split, single-flight refresh, error mapping.
-    # Fail-closed before implementation authorization.
-    if project_root is not None:
-        errors.extend(_api_http_client_governance_errors(project_root))
-    # 10 维准备度治理 gate (Phase 6): every readiness dimension must be APPROVED when
-    # an authoritative predevelopment-consistency-report exists. Silent otherwise.
-    if project_root is not None:
-        errors.extend(_readiness_governance_errors(project_root))
-    # AI 禁止行为治理 gate (Phase 6): block on any discovered AI forbidden coding violation.
-    if project_root is not None:
-        errors.extend(_ai_coding_governance_errors(project_root))
-    # 迁移闭环零引用治理 gate (Phase 6): block when migration-ledger items are not closed.
-    if project_root is not None:
-        errors.extend(_migration_completion_governance_errors(project_root))
+        errors.extend(authorize_gate_errors(project_root, task_id=task_id))
     context_receipt: dict[str, Any] | None = None
     if not errors:
         if project_root is None:

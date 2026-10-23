@@ -347,7 +347,7 @@ def _validate_evidence(root: Path, answer: dict[str, Any], question: str) -> lis
     return errors
 
 
-def _parse_proposal(raw: Any, proposal_path: Path) -> dict[str, Any]:
+def _parse_proposal(raw: Any, proposal_path: Path | str) -> dict[str, Any]:
     if not isinstance(raw, dict):
         raise NewEntityError(f"提案必须是对象: {proposal_path}")
     dimension = raw.get("dimension")
@@ -389,12 +389,28 @@ def evaluate_proposal(root: Path, proposal_path: Path) -> dict[str, Any]:
     """Run the New Entity Gate over one proposal. Read-only; never raises for
     decision outcomes (decisions come back in the payload), raises
     NewEntityError only for fail-closed input problems."""
-    root = root.resolve()
     try:
         raw = _load_document(proposal_path)
     except (OSError, yaml.YAMLError, UnicodeError) as exc:
         raise NewEntityError(f"无法解析提案 {proposal_path}: {exc}") from exc
-    proposal = _parse_proposal(raw, proposal_path)
+    return evaluate_proposal_document(root, raw, label=proposal_path)
+
+
+def evaluate_proposal_document(
+    root: Path,
+    raw: Any,
+    *,
+    label: Path | str = "<proposal>",
+    exclude_ids: frozenset[str] | set[str] | tuple[str, ...] = (),
+) -> dict[str, Any]:
+    """The New Entity Gate over an in-memory proposal (P3-2).
+
+    ``exclude_ids`` removes registry rows from the existing search -- used when
+    replaying the record of an entity that is already registered, so it is not
+    found as its own duplicate.
+    """
+    root = root.resolve()
+    proposal = _parse_proposal(raw, label)
 
     dimension = str(proposal["dimension"])
     entity_id = str(proposal["id"])
@@ -405,7 +421,7 @@ def evaluate_proposal(root: Path, proposal_path: Path) -> dict[str, Any]:
     )
 
     # Q1 existing search + Q9 duplication risk (same similarity rows).
-    rows = load_entity_rows(root, dimension)
+    rows = [row for row in load_entity_rows(root, dimension) if row["id"] not in set(exclude_ids)]
     similar = search_similar_entities(rows, entity_id, proposal_text)
 
     # Evidence fail-closed checks: every difference claim needs real evidence.
@@ -509,6 +525,79 @@ def evaluate_proposal(root: Path, proposal_path: Path) -> dict[str, Any]:
             "差异证据重提；确认复用时走 REUSE+VARIANT）"
         ),
     )
+
+
+def _gate_created_rows(root: Path) -> list[tuple[str, str, dict[str, Any]]]:
+    """``(dimension, registry path, row)`` for every entity registered through the gate."""
+
+    found: list[tuple[str, str, dict[str, Any]]] = []
+    for dimension in FILE_DIMENSIONS:
+        relative = f"{ENTITY_REGISTRY_DIR}/{dimension}.yaml"
+        path = _rel(root, relative)
+        if not path.is_file():
+            continue
+        try:
+            document = _load_document(path)
+        except (OSError, yaml.YAMLError, UnicodeError):
+            continue
+        for entry in (document.get("entities") or []) if isinstance(document, dict) else []:
+            if isinstance(entry, dict) and entry.get("created_via") == "new_entity_gate":
+                found.append((dimension, relative, entry))
+    component_path = _rel(root, COMPONENT_REGISTRY_PATH)
+    if component_path.is_file():
+        try:
+            registry = _load_document(component_path)
+        except (OSError, yaml.YAMLError, UnicodeError):
+            registry = None
+        for entry in (registry.get("components") or []) if isinstance(registry, dict) else []:
+            if isinstance(entry, dict) and entry.get("created_via") == "new_entity_gate":
+                found.append(("components", COMPONENT_REGISTRY_PATH, entry))
+    return found
+
+
+def gate_created_entity_ids(root: Path) -> list[str]:
+    return sorted(
+        str(row.get("id") or row.get("capability_id") or "?") for _dimension, _path, row in _gate_created_rows(root)
+    )
+
+
+def audit_registered_entities(root: Path) -> list[str]:
+    """Replay the ten-question evidence of every entity registered through the gate (P3-2).
+
+    A row with ``created_via: new_entity_gate`` must still carry its
+    ``ten_question_record``, conclude ``NEW``, and every evidence reference
+    must still resolve to a real project file.  The existing search excludes
+    the row itself.  Decisions that only depend on rows registered later (a
+    newer similar entity) are not re-litigated here.
+    """
+
+    root = root.resolve()
+    errors: list[str] = []
+    for dimension, relative, row in _gate_created_rows(root):
+        identity = str(row.get("id") or row.get("capability_id") or "?")
+        where = f"{relative}: 实体 {identity}（created_via=new_entity_gate）"
+        record = row.get("ten_question_record")
+        if not isinstance(record, dict):
+            errors.append(f"{where} 缺 ten_question_record——经 New Entity Gate 登记的实体必须保留十问记录")
+            continue
+        if record.get("conclusion") != "NEW":
+            errors.append(f"{where} 的十问结论为 {record.get('conclusion')!r}，不是 NEW——应复用/扩展既有实体")
+            continue
+        proposal = {
+            "dimension": dimension,
+            "id": identity,
+            "name": str(row.get("name") or row.get("name_zh") or identity),
+            "summary": str(row.get("summary") or row.get("name") or row.get("name_zh") or identity),
+            "ten_question_record": record,
+        }
+        try:
+            outcome = evaluate_proposal_document(root, proposal, label=where, exclude_ids={identity})
+        except NewEntityError as exc:
+            errors.append(f"{where} 十问记录不可重放: {exc}")
+            continue
+        if not outcome.get("ok"):
+            errors.extend(f"{where} 十问证据重放失败: {reason}" for reason in outcome.get("reasons", []))
+    return errors
 
 
 def _cite(similar: list[dict[str, Any]], rows: list[dict[str, Any]]) -> str:

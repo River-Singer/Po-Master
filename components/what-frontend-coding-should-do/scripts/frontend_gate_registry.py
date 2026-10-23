@@ -26,7 +26,7 @@ for _path in (_SCRIPTS, _POMASTER_SCRIPTS):
     if str(_path) not in sys.path:
         sys.path.append(str(_path))
 
-from content_rejudge import GateContext, GateRegistry, GateSpec, glob_match  # noqa: E402
+from content_rejudge import GateContext, GateRegistry, GateSpec, glob_match, run_gate_set  # noqa: E402
 
 LANE = "frontend"
 PLANNED = "outputs/frontend/10_planned"
@@ -377,6 +377,56 @@ FRONTEND_GATES = GateRegistry((
 ))
 
 CROSS_CHECK_PREFIX = "fe.cc."
+
+
+def load_planned_documents(root: Path) -> dict[str, dict[str, Any]]:
+    """Every parseable object document under ``outputs/frontend/10_planned`` (JSON is YAML)."""
+
+    import yaml  # type: ignore  # noqa: PLC0415
+
+    root = Path(root).resolve()
+    documents: dict[str, dict[str, Any]] = {}
+    planned = root / PLANNED
+    if not planned.is_dir():
+        return documents
+    for path in sorted(planned.rglob("*.yaml")):
+        if not path.is_file():
+            continue
+        try:
+            document = yaml.safe_load(path.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001 - schema validation owns parse errors
+            continue
+        if isinstance(document, dict):
+            documents[path.relative_to(root).as_posix()] = document
+    return documents
+
+
+def _context(root: Path, *, task_id: str | None = None, extra: Mapping[str, Any] | None = None) -> GateContext:
+    root = Path(root).resolve()
+    return GateContext(root=root, documents=load_planned_documents(root), task_id=task_id, extra=dict(extra or {}))
+
+
+def authorize_gate_errors(
+    root: Path, *, task_id: str | None = None, extra: Mapping[str, Any] | None = None,
+) -> list[str]:
+    """The unified P2 authorization gate set (P3-2): every ``authorize`` gate, ``[gate-id]`` prefixed.
+
+    A crashing gate is a blocking error (fail-closed).  Opt-in gates stay
+    silent while their artifacts are absent.
+    """
+
+    return run_gate_set(FRONTEND_GATES, _context(root, task_id=task_id, extra=extra), phase="authorize",
+                        prefix=True, on_error="report")
+
+
+def run_gates(root: Path, gate_ids: list[str], *, task_id: str | None = None) -> list[str]:
+    """Run named gates (unprefixed errors), e.g. for a focused compatibility helper."""
+
+    ctx = _context(root, task_id=task_id)
+    errors: list[str] = []
+    for gate_id in gate_ids:
+        errors.extend(str(item) for item in FRONTEND_GATES.by_id(gate_id).run(ctx) or [])
+    return errors
 
 
 def cross_check_gate_ids() -> list[str]:

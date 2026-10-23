@@ -81,7 +81,9 @@ from evaluate_new_entity import (  # noqa: E402
     DENIED_REUSE_VARIANT,
     UNCERTAIN_CONFIRM_REQUIRED,
     NewEntityError,
+    audit_registered_entities,
     evaluate_proposal,
+    gate_created_entity_ids,
 )
 from scan_unauthorized_vendor_usage import scan_stack_baseline_findings  # noqa: E402
 from validate_architecture_baseline import (  # noqa: E402
@@ -475,6 +477,17 @@ def gate_new_entity(root: Path, proposal_path: Path | None, proposal_document: A
         judged = True
     elif _rel(root, SCREEN_BLUEPRINTS_DIR).is_dir():
         reasons.append("COMPONENT-GAP（components 维度参考实现）: 无未登记组件引用")
+        judged = True
+
+    # P3-2: rows registered through the gate keep proving their ten-question
+    # evidence (a deleted evidence file un-proves the NEW entity).
+    audit = audit_registered_entities(root)
+    if audit:
+        reasons.extend(audit)
+        denied = True
+        judged = True
+    elif gate_created_entity_ids(root):
+        reasons.append("已登记 new_entity_gate 实体的十问证据重放通过")
         judged = True
 
     if proposal_path is not None:
