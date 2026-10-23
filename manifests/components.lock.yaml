@@ -17,7 +17,7 @@
     "what-documenter-should-do"
   ],
   "structure": {
-    "canonical_tree_sha256": "fb7246738d291ed3054fe51c54a1eb868918a9fe777e5a03a0dbfea1a5907323",
+    "canonical_tree_sha256": "4baef27512a0228073fd13f14ad21096f6be11552fed70795715238a4863939f",
     "controlled_children": [
       {
         "path": ".",
@@ -164,7 +164,8 @@
           "reconcile_three_way.py",
           "verify_maintenance_chain.py",
           "check_test_ratchet.py",
-          "legal_advance.py"
+          "legal_advance.py",
+          "content_rejudge.py"
         ],
         "required": [
           "verify_directory_lock.py",
@@ -190,7 +191,8 @@
           "reconcile_three_way.py",
           "verify_maintenance_chain.py",
           "check_test_ratchet.py",
-          "legal_advance.py"
+          "legal_advance.py",
+          "content_rejudge.py"
         ]
       },
       {
@@ -692,7 +694,8 @@
           "update_anatomy_sources.py",
           "validate_frontend_anatomy.py",
           "validate_frontend_delivery.py",
-          "vue_content_adapter.py"
+          "vue_content_adapter.py",
+          "frontend_gate_registry.py"
         ],
         "required": [
           "_guide_frontmatter.py",
@@ -758,7 +761,8 @@
           "update_anatomy_sources.py",
           "validate_frontend_anatomy.py",
           "validate_frontend_delivery.py",
-          "vue_content_adapter.py"
+          "vue_content_adapter.py",
+          "frontend_gate_registry.py"
         ]
       },
       {

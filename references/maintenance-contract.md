@@ -142,3 +142,20 @@ implementation is `scripts/legal_advance.py` (pure, stdlib-only), and
   attributable ledger entry, not a permanent drift.
 - The error envelope adds `reason_code`, `details`, and `recovery_commands`
   only when present; legacy consumers keep the exact previous shape.
+
+## Content gate registry (内容闸注册表)
+
+Every content gate is registered once (`scripts/content_rejudge.py` engine;
+frontend table `frontend_gate_registry.FRONTEND_GATES`): stable gate id
+(`fe.cc.*` the 23 validator cross-checks, `fe.lc.*` lifecycle-only P2 gates,
+`fe.rgp.*` the six-gate pipeline, `fe.scan.*` scanners), trigger path globs,
+cost, kind (`doc`: every finding blocks; `scan`: during an ADVANCE
+re-judgement only findings inside changed files — or not attributable to a
+file — block, the rest are counted as `inherited`), phases (`authorize`,
+`code-check`, `maintain`; measurement gates such as performance/a11y are not
+`authorize` gates), and the opt-in layer probe. The delivery validator runs the
+`code-check` set through the registry and derives its opt-in visibility from it,
+so "adopted means enforced" is kept in one table. Selection maps changed paths
+and affected IDs to gates, cheapest first; an unmatched planning document
+selects the whole `authorize` set; an opt-in layer that existed at the anchor
+and disappeared without an `opt_in_retired` entry is a DENY.

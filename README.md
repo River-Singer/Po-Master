@@ -489,6 +489,7 @@ pomaster/
 - `scripts/router.py` - 从目录推荐 SOP 节点与技能；从不自动调用。
 - `scripts/pomaster_transaction.py` - 为 PoMaster 拥有的输出提供耐久的项目本地事务支持。
 - `scripts/legal_advance.py` - 合法推进契约的唯一实现（纯函数库）：三分类判卷、ADVANCE 段、按路径剥离的语义指纹、退役台账。
+- `scripts/content_rejudge.py` - 内容闸注册表引擎（lane 无关）：按变更路径/ID 选闸、全量运行不短路、扫描类闸只拦差量文件内的违规（其余计 inherited），产出 ADVANCE `rejudge`。前端闸表见 `components/what-frontend-coding-should-do/scripts/frontend_gate_registry.py`。
 - `scripts/check_test_ratchet.py` - 测试棘轮：读 pytest JUnit 报告，通过数低于 `tests/ratchet.json` 下限即失败。
 - `scripts/compile_indexes.py` - 编译 Index of Indexes + Task Context Manifest。
 - `scripts/evaluate_semantic_completeness.py` - 跨 lane 语义完整度评估器。
@@ -1076,6 +1077,7 @@ Key scripts:
 - `scripts/router.py` - recommends SOP nodes and skills from the catalog; it never auto-invokes.
 - `scripts/pomaster_transaction.py` - durable project-local transaction support for PoMaster-owned outputs.
 - `scripts/legal_advance.py` - the single implementation of the legal-advance contract (pure library): three-way classification, the ADVANCE section, path-based semantic fingerprints, the retirement ledger.
+- `scripts/content_rejudge.py` - the content gate registry engine (lane-agnostic): selects gates by changed paths/IDs, runs them without short-circuiting, lets scanner gates block only findings inside the changed files (the rest count as `inherited`), and produces the ADVANCE `rejudge`. The frontend gate table is `components/what-frontend-coding-should-do/scripts/frontend_gate_registry.py`.
 - `scripts/check_test_ratchet.py` - test ratchet: reads a pytest JUnit report and fails when passed counts drop below `tests/ratchet.json`.
 - `scripts/compile_indexes.py` - compiles the Index of Indexes + Task Context Manifest.
 - `scripts/evaluate_semantic_completeness.py` - cross-lane semantic completeness evaluator.

@@ -15,6 +15,8 @@ from typing import Any, Callable, Iterable
 from jsonschema import Draft202012Validator
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from frontend_gate_registry import FRONTEND_GATES, opt_in_visibility  # noqa: E402
+from content_rejudge import GateContext, run_gate_set  # noqa: E402  root scripts (added by the registry)
 from frontend_backend_contract import (
     ContractModelError,
     load_object as load_contract_object,
@@ -82,22 +84,9 @@ def _expected_opt_in_layers(phase: str) -> set[str]:
 
 
 # Opt-in 治理层可见性注册表：层名 -> artifact 是否存在（采纳即强制、缺失即未采纳）。
-# artifact 检查须与对应 _cross_check_* 的 early return 保持一致（防漂移）。
-_OPT_IN_VISIBILITY: list[tuple[str, Callable[[Path, dict[str, dict[str, Any]]], bool]]] = [
-    ("readiness_dimensions", lambda root, docs: _has_document_type(docs, "predevelopment-consistency-report")),
-    ("page_spec", lambda root, docs: (root / "outputs" / "frontend" / "10_planned" / "page-readiness-registry.yaml").is_file()),
-    ("interaction_contracts", lambda root, docs: (root / "outputs" / "frontend" / "10_planned" / "interaction-contract-registry.yaml").is_file()),
-    ("style_governance", lambda root, docs: _has_document_type(docs, "style-ownership-registry")),
-    ("api_migration_path", lambda root, docs: _has_document_type(docs, "api-requirement-registry")),
-    ("component_vendor_path", lambda root, docs: _has_document_type(docs, "component-registry")),
-    ("gap_checklist", lambda root, docs: _has_document_type(docs, "frontend-gap-checklist")),
-    ("observability", lambda root, docs: _has_document_type(docs, "observability-scan-results")),
-    ("security", lambda root, docs: _has_document_type(docs, "security-scan-results")),
-    ("i18n", lambda root, docs: _has_document_type(docs, "i18n-scan-results")),
-    ("a11y", lambda root, docs: _has_document_type(docs, "a11y-scan-results")),
-    ("performance", lambda root, docs: _has_document_type(docs, "performance-test-results")),
-    ("migration_completion", lambda root, docs: (root / "outputs" / "frontend" / "10_planned" / "migration-ledger.yaml").is_file()),
-]
+# P3-1：由内容闸注册表（frontend_gate_registry）的 opt_in_layer/opt_in_probe 派生，
+# 与对应闸的 early return 同处登记，防两处漂移。
+_OPT_IN_VISIBILITY: list[tuple[str, Callable[[Path, dict[str, dict[str, Any]]], bool]]] = opt_in_visibility()
 
 
 def _collect_opt_in_visibility(root: Path, documents: dict[str, dict[str, Any]], phase: str) -> list[str]:
@@ -2016,29 +2005,13 @@ def validate_project(root: Path, index: dict[str, Any], contracts: dict[str, Any
     for relative, document in documents.items():
         if "blueprint_sha256" in document and document.get("blueprint_sha256") != blueprint_sha:
             errors.append(f"{relative}: blueprint_sha256 与 baseline 不一致")
-    errors.extend(_cross_check_component_usage(documents))
-    errors.extend(_cross_check_component_vendor_path(documents))
-    errors.extend(_cross_check_api_migration_path(documents))
-    errors.extend(_cross_check_style_governance(root, documents))
-    errors.extend(_cross_check_prototype_extraction(root))
-    errors.extend(_cross_check_interaction_contracts(root))
-    errors.extend(_cross_check_page_spec(root))
-    errors.extend(_cross_check_page_composition(root, documents))
-    errors.extend(_cross_check_registry_reference_integrity(documents))
-    errors.extend(_cross_check_component_demand(documents))
-    errors.extend(_cross_check_design_decisions(documents))
-    errors.extend(_cross_check_state_data_model_governance(root, documents))
-    errors.extend(_cross_check_api_http_client_governance(root, documents))
-    errors.extend(_cross_check_readiness_dimensions(documents))
-    errors.extend(_cross_check_performance(root, documents))
-    errors.extend(_cross_check_observability(root, documents))
-    errors.extend(_cross_check_security(root, documents))
-    errors.extend(_cross_check_i18n(root, documents))
-    errors.extend(_cross_check_a11y(root, documents))
-    errors.extend(_cross_check_gap_checklist(root, documents))
-    errors.extend(_cross_check_ai_coding_violations(root))
-    errors.extend(_cross_check_migration_completion(root))
-    errors.extend(_cross_check_external_truth(root, documents))
+    # P3-1：全部 23 个 cross-check 经内容闸注册表执行（phase=code-check），错误集合与
+    # 原手写调用清单等价；同一注册表也驱动 P2 authorize 与 ADVANCE 复判。
+    errors.extend(run_gate_set(
+        FRONTEND_GATES,
+        GateContext(root=root, documents=documents, extra={"validator_namespace": globals()}),
+        phase="code-check",
+    ))
     brief = root / ".trellis/spec/guides/frontend/FRONTEND-IMPLEMENTATION-BRIEF.md"
     if not brief.is_file():
         errors.append("缺少 FRONTEND-IMPLEMENTATION-BRIEF.md")

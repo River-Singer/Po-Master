@@ -318,6 +318,7 @@ pomaster/
 │  │     ├─ evaluate_existing_truth.py
 │  │     ├─ evaluate_new_entity.py
 │  │     ├─ frontend_backend_contract.py
+│  │     ├─ frontend_gate_registry.py
 │  │     ├─ manage_blueprint_feedback.py
 │  │     ├─ manage_frontend_action_responsibility.py
 │  │     ├─ manage_frontend_backend_source.py
@@ -395,6 +396,7 @@ pomaster/
 │  ├─ check_test_ratchet.py
 │  ├─ code_check.py
 │  ├─ compile_indexes.py
+│  ├─ content_rejudge.py
 │  ├─ evaluate_semantic_completeness.py
 │  ├─ governance_sync.py
 │  ├─ hash_component_tree.py
