@@ -28,7 +28,12 @@ from pomaster_transaction import (  # noqa: E402
     orphan_events_error,
     verify_event_chain,
 )
-from legal_advance import semantic_fingerprint, verify_approval_binding  # noqa: E402
+from legal_advance import (  # noqa: E402
+    DEFAULT_FINGERPRINT_VERSIONS,
+    check_fingerprint_versions,
+    semantic_fingerprint,
+    verify_approval_binding,
+)
 
 ID_RE = re.compile(r"^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -958,8 +963,27 @@ def blueprint_authority_sha256(document: dict[str, Any]) -> str:
     })
 
 
+# Fingerprint versions written by this release (legal-advance contract §3.4).
+# facts v2 = ``bp-blueprint`` semantic profile v2: document lifecycle
+# (artifact/approval/effective state, issued_at, the derived blueprint.sha256)
+# and working-source digests are provenance, not business facts.
+BP_FINGERPRINT_VERSIONS: dict[str, int] = {"authority": 1, "facts": 2, "artifact": 1}
+
+
+def blueprint_facts_sha256(document: dict[str, Any], *, version: int | None = None) -> str:
+    """Facts layer of a blueprint: v1 = canonical payload digest, v2 = semantic identity."""
+
+    version = BP_FINGERPRINT_VERSIONS["facts"] if version is None else version
+    if version == 1:
+        return str(document["blueprint"]["sha256"])
+    if version == 2:
+        return blueprint_semantic_sha256(document)
+    raise ContractError(f"unknown bp-blueprint facts fingerprint version: {version!r}")
+
+
 def blueprint_artifact_bindings(
     document: dict[str, Any], blueprint_payload: bytes, guide_payload: bytes,
+    *, facts_version: int | None = None,
 ) -> dict[str, str]:
     """Return task-independent BP facts plus exact published artifact hashes."""
 
@@ -982,7 +1006,7 @@ def blueprint_artifact_bindings(
     }
     return {
         "authority_sha256": blueprint_authority_sha256(document),
-        "facts_sha256": document["blueprint"]["sha256"],
+        "facts_sha256": blueprint_facts_sha256(document, version=facts_version),
         "artifact_sha256": digest(exact),
         **exact,
     }
@@ -1085,7 +1109,7 @@ def _require_current_approval(root: Path, document: dict[str, Any], *, at: str) 
 
 def _current_artifact_state(
     root: Path, *, allow_takeover: bool,
-) -> tuple[dict[str, str | None], bool, dict[str, bytes | None]]:
+) -> tuple[dict[str, str | None], bool, dict[str, Any]]:
     blueprint_path, _ = project_path(root, BLUEPRINT_OUTPUT, ("outputs/bp",))
     guide_path, _ = project_path(root, MANUAL_OUTPUT, (".trellis/spec/guides/product",))
     blueprint_payload = blueprint_path.read_bytes() if blueprint_path.is_file() else None
@@ -1107,6 +1131,7 @@ def _current_artifact_state(
         if guide_payload != render_manual(current_document):
             raise ContractError("current BP guide is manual, stale, or not deterministically generated")
         trusted = True
+        raw["document"] = current_document
         return blueprint_artifact_bindings(current_document, blueprint_payload, guide_payload), trusted, raw
     except (ContractError, UnicodeError, json.JSONDecodeError, KeyError, TypeError) as exc:
         if not allow_takeover:
@@ -1197,6 +1222,58 @@ def _load_previous_event(root: Path) -> tuple[dict[str, Any] | None, dict[str, A
             recovery_action="restore the compatibility receipt from the immutable event",
         )
     return event, receipt
+
+
+def _bp_versioned_anchor(
+    previous_event: dict[str, Any] | None,
+    current_document: dict[str, Any] | None,
+    versions: dict[str, int],
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """Restate a facts-v1 anchor in v2 only when v1 still matches the disk (contract §3.4).
+
+    The previous event's declared versions (missing field = all 1) never fall
+    back.  When its facts version is older, the trusted disk blueprint is
+    re-fingerprinted with that version; only a match restates the anchor in the
+    current version and records ``transition.v1_matched``.  A mismatch is
+    returned untouched so the strict boundary still fails: a v1 mismatch is
+    never laundered by the v2 profile.
+    """
+
+    if previous_event is None:
+        return None, None
+    declared = previous_event.get("fingerprint_versions")
+    previous_versions = {**DEFAULT_FINGERPRINT_VERSIONS, **(declared if isinstance(declared, dict) else {})}
+    errors = check_fingerprint_versions(previous_versions, versions)
+    if errors:
+        raise _maintenance_error(
+            "MAINTAIN_EVENT_COLLISION",
+            "BP fingerprint versions would fall back",
+            hash_type=None,
+            conflict_object=SUBJECT_ID,
+            expected=json.dumps(previous_versions, sort_keys=True),
+            actual=json.dumps(versions, sort_keys=True),
+            retryable=False,
+            recovery_action="run maintenance with a PoMaster release that writes the chain's fingerprint versions",
+            reason_code="FINGERPRINT_DOWNGRADE",
+            details={"errors": errors},
+        )
+    after = previous_event.get("after")
+    old_version, new_version = previous_versions["facts"], versions["facts"]
+    if old_version == new_version or not isinstance(after, dict) or current_document is None:
+        return previous_event, None
+    old_value = blueprint_facts_sha256(current_document, version=old_version)
+    if old_value != after.get("facts_sha256"):
+        return previous_event, None
+    restated = deepcopy(previous_event)
+    restated["after"] = {**after, "facts_sha256": blueprint_facts_sha256(current_document, version=new_version)}
+    restated["fingerprint_versions"] = dict(versions)
+    return restated, {
+        "layer": "facts",
+        "from": old_version,
+        "to": new_version,
+        "v1_anchor": old_value,
+        "v1_matched": True,
+    }
 
 
 def _same_maintenance_intent(
@@ -1319,8 +1396,9 @@ def plan_bp_maintenance(
         )
     blueprint_path, _ = project_path(root, BLUEPRINT_OUTPUT, ("outputs/bp",))
     guide_path, _ = project_path(root, MANUAL_OUTPUT, (".trellis/spec/guides/product",))
+    versions = dict(BP_FINGERPRINT_VERSIONS)
     candidate_bindings = blueprint_artifact_bindings(
-        document, publish_files[blueprint_path], publish_files[guide_path]
+        document, publish_files[blueprint_path], publish_files[guide_path], facts_version=versions["facts"],
     )
     previous_event, _ = _load_previous_event(root)
     # P2-1: events without a compatibility tip.  A takeover records them; any
@@ -1330,8 +1408,12 @@ def plan_bp_maintenance(
     before_bindings, trusted_current, raw_current = _current_artifact_state(
         root, allow_takeover=allow_takeover
     )
-    if previous_event is not None and trusted_current:
-        previous_after = previous_event.get("after")
+    anchor_event, transition = _bp_versioned_anchor(
+        previous_event, raw_current.get("document") if trusted_current else None, versions,
+    )
+    boundary_kind = "exact"
+    if anchor_event is not None and trusted_current:
+        previous_after = anchor_event.get("after")
         if not isinstance(previous_after, dict):
             raise _maintenance_error(
                 "MAINTAIN_TAKEOVER_REQUIRED",
@@ -1343,7 +1425,17 @@ def plan_bp_maintenance(
                 retryable=False,
                 recovery_action="perform an explicit takeover after reviewing the immutable history",
             )
+        semantic_equal = all(
+            previous_after.get(key) == before_bindings.get(key) for key in ("authority_sha256", "facts_sha256")
+        )
+        if semantic_equal and previous_after.get("artifact_sha256") != before_bindings.get("artifact_sha256"):
+            # P2-11: the trusted disk pair (canonical blueprint + its deterministic
+            # guide) carries the very business facts the chain tip recorded; only
+            # provenance moved (promotion, re-issue date, working-source digests).
+            boundary_kind = "provenance-rewrite"
         for hash_type in ("authority_sha256", "facts_sha256", "artifact_sha256"):
+            if hash_type == "artifact_sha256" and boundary_kind == "provenance-rewrite":
+                continue
             if previous_after.get(hash_type) != before_bindings.get(hash_type):
                 code = "MAINTAIN_REBIND_REQUIRED" if hash_type == "authority_sha256" else (
                     "MAINTAIN_CONTENT_CONFLICT" if hash_type == "artifact_sha256" else "MAINTAIN_EVIDENCE_DRIFT"
@@ -1360,7 +1452,7 @@ def plan_bp_maintenance(
                 )
 
     event_evidence = [{"ref": value} for value in sorted(set(evidence))]
-    if _same_maintenance_intent(
+    if transition is None and _same_maintenance_intent(
         previous_event,
         task_id=task_id,
         review_range=review_range,
@@ -1459,7 +1551,12 @@ def plan_bp_maintenance(
             "affected_stable_ids": sorted(set(affected_ids)),
             "validations": sorted(set(validations)),
             "blockers": sorted(set(blockers)),
+            "fingerprint_versions": versions,
         })
+        if transition is not None:
+            event["transition"] = transition
+        if boundary_kind != "exact":
+            event["boundary"] = {"kind": boundary_kind, "checked_against": "previous-event-after"}
         if event_type == "takeover" and orphaned_event_ids:
             event["orphaned_event_ids"] = orphaned_event_ids
         unsigned = dict(event)
@@ -1620,6 +1717,68 @@ def publish_plan(project_root: Path, files: dict[Path, bytes]) -> list[dict[str,
             "sha256": hashlib.sha256(payload).hexdigest(),
         })
     return result
+
+
+PROMOTED_STATES = {"artifact_state": "published", "approval_state": "approved", "effective_state": "effective"}
+
+
+def plan_promotion(project_root: Path, *, receipt_path: Path, at: str) -> dict[str, Any]:
+    """Plan the promotion of the compiled candidate to published (P2-11, PM-BP-02).
+
+    The approval receipt must currently approve the candidate compiled from the
+    working sources (schema 2 semantic binding, id/version, scope, effective at
+    ``at``).  Promotion then sets the background card's three lifecycle fields,
+    recompiles, and returns the background card, the published blueprint and
+    its deterministic guide as one write set.  A receipt read from elsewhere is
+    also placed at the canonical receipt path, where maintenance and frontend
+    ingestion look for it.  The semantic fingerprint is unchanged by promotion,
+    so the same receipt keeps approving the published form.
+    """
+
+    root = project_root.resolve()
+    iso_time(at, "promotion time")
+    bundle = load_working_bundle(root)
+    candidate = compile_blueprint(bundle)
+    state = candidate["blueprint"].get("artifact_state")
+    if state == "draft":
+        raise ContractError("only a compiled candidate can be promoted; artifact_state is draft")
+    receipt_target, _ = project_path(root, APPROVAL_RECEIPT_OUTPUT, ("outputs/bp",))
+    source = receipt_path if receipt_path.is_absolute() else root / receipt_path
+    source = source.resolve()
+    try:
+        source.relative_to(root)
+    except ValueError as exc:
+        raise ContractError("approval receipt must live inside the project root") from exc
+    if not source.is_file():
+        raise ContractError(f"approval receipt is missing: {source.relative_to(root).as_posix()}")
+    receipt_payload = source.read_bytes()
+    receipt = load_object(source)
+    verify_approval_receipt(candidate, receipt, at=at)
+
+    card_target, card_relative = project_path(root, WORKING_FILES["background-card"], ("outputs/bp",))
+    card = deepcopy(bundle["background-card"])
+    card["blueprint"].update(PROMOTED_STATES)
+    promoted_bundle = {**bundle, "background-card": card}
+    document = compile_blueprint(promoted_bundle)
+    verify_approval_receipt(document, receipt, at=at)
+    blueprint_target, _ = project_path(root, BLUEPRINT_OUTPUT, ("outputs/bp",))
+    manual_target, _ = project_path(root, MANUAL_OUTPUT, (".trellis/spec/guides/product",))
+    files: dict[Path, bytes] = {
+        blueprint_target: canonical_bytes(document),
+        manual_target: render_manual(document),
+    }
+    if state != "published":
+        files[card_target] = canonical_bytes(card)
+    if source != receipt_target:
+        files[receipt_target] = receipt_payload
+    return {
+        "files": files,
+        "document": document,
+        "receipt": receipt,
+        "from_state": state,
+        "expected_sha256": {card_target: _path_sha256(card_target)},
+        "card_path": card_relative,
+    }
 
 
 def validate_delta(document: dict[str, Any], baseline: dict[str, Any]) -> None:

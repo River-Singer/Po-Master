@@ -62,6 +62,8 @@ outputs/bp/
 
 执行机器发布、delta 校验和维护回执前，读取 `references/bp-machine-contract-v1.md`。使用 `scripts/compile_bp_blueprint.py`、`scripts/validate_bp_decision_delta.py` 与 `scripts/emit_bp_maintenance_receipt.py`；默认 dry-run，只有显式 `--confirm` 才写入。
 
+`compiled` 候选提升为 `published` 只用 `scripts/compile_bp_blueprint.py --promote --approval-receipt <收据> --confirm`：收据必须绑定当前候选的语义指纹并已生效，脚本才会改写 Background Card 的三个状态字段并原子发布；业务内容不变的提升在维护链上只算 provenance 推进。
+
 ## 执行顺序
 
 1. **Background**：预读材料，形成带证据和置信度的项目画像；只追问关键未知；确认 Background Card。见 `references/background-discovery.md`。

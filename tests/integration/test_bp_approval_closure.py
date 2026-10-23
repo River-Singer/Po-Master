@@ -11,6 +11,7 @@ import tempfile
 import unittest
 from copy import deepcopy
 from pathlib import Path
+from unittest import mock
 
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
@@ -24,14 +25,20 @@ sys.path.insert(0, str(BP_SCRIPTS))
 sys.path.insert(0, str(FRONTEND_SCRIPTS))
 sys.path.insert(0, str(PACKAGE_ROOT / "scripts"))
 
+import bp_contract  # noqa: E402
 from bp_contract import (  # noqa: E402
     APPROVAL_RECEIPT_OUTPUT,
     BLUEPRINT_OUTPUT,
+    MANUAL_OUTPUT,
+    WORKING_FILES,
     ContractError,
+    atomic_write_set,
     blueprint_semantic_sha256,
     build_approval_receipt,
     build_publish_outputs,
+    canonical_bytes,
     plan_bp_maintenance,
+    render_manual,
     verify_approval_receipt,
 )
 from pomaster_transaction import MaintenanceError  # noqa: E402
@@ -76,7 +83,15 @@ def compiled_bundle() -> dict:
     return bundle
 
 
-class BpApprovalClosureTests(unittest.TestCase):
+def commit(plan: dict) -> None:
+    atomic_write_set(plan["files"], protect_generated=False, expected_sha256=plan["expected_sha256"])
+
+
+LEGACY_VERSIONS = {"authority": 1, "facts": 1, "artifact": 1}
+PROMOTE_AT = "2026-07-21T09:00:00+08:00"
+
+
+class _BpProjectFixture(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name)
@@ -104,6 +119,8 @@ class BpApprovalClosureTests(unittest.TestCase):
             "--confirm",
         )
 
+
+class BpApprovalClosureTests(_BpProjectFixture):
     def test_frontend_ingestion_rejects_published_blueprint_without_receipt(self) -> None:
         blueprint_path = self.publish()
         with self.assertRaises(FLOW.ContractError) as caught:
@@ -267,6 +284,162 @@ class BpApprovalClosureTests(unittest.TestCase):
         )
         self.assertTrue(result["dry_run"])
         self.assertFalse((self.root / APPROVAL_RECEIPT_OUTPUT).exists())
+
+
+class BpPromotionTests(_BpProjectFixture):
+    """P2-11 (PM-BP-02): promotion and the bp-blueprint v2 facts fingerprint."""
+
+    def promote(self, receipt: str, *extra: str, expect: int = 0) -> dict:
+        return self.cli(
+            BP_COMPILE, "--project-root", str(self.root), "--promote", "--approval-receipt", receipt,
+            "--at", PROMOTE_AT, *extra, expect=expect,
+        )
+
+    def card(self) -> dict:
+        return json.loads((self.root / WORKING_FILES["background-card"]).read_text(encoding="utf-8"))
+
+    def test_promote_requires_matching_receipt(self) -> None:
+        BP_FIXTURE.write_working_sources(self.root, compiled_bundle())
+        _files, compiled = build_publish_outputs(self.root)
+        card_before = (self.root / WORKING_FILES["background-card"]).read_bytes()
+
+        missing = self.promote(APPROVAL_RECEIPT_OUTPUT, "--confirm", expect=1)
+        self.assertFalse(missing["ok"])
+        self.assertTrue(any("emit_bp_approval_receipt.py" in item for item in missing["recovery_commands"]))
+
+        other = compiled_bundle()
+        other["business-semantic-model"]["semantic_model"]["rules"][0]["name"] += "-other"
+        BP_FIXTURE.write_working_sources(self.root, other)
+        _files, other_document = build_publish_outputs(self.root)
+        BP_FIXTURE.write_working_sources(self.root, compiled_bundle())
+        foreign = build_approval_receipt(
+            other_document, approval_id="APR-ORDER-9", approver_authority="BP-OWNER-ORDER",
+            approver_ref="APPROVAL-ORDER-9", scope_ids=["MODULE-ORDER"], evidence_refs=["EVIDENCE-ORDER-1"],
+            approved_at="2026-07-15T08:30:00+08:00", effective_from="2026-07-15T08:30:00+08:00",
+        )
+        side = self.root / "outputs/bp/30_publish/side-receipt.yaml"
+        side.parent.mkdir(parents=True, exist_ok=True)
+        side.write_bytes(canonical_bytes(foreign))
+        refused = self.promote("outputs/bp/30_publish/side-receipt.yaml", "--confirm", expect=1)
+        self.assertTrue(any("semantic fingerprint" in item for item in refused["errors"]))
+        self.assertEqual(card_before, (self.root / WORKING_FILES["background-card"]).read_bytes())
+        self.assertFalse((self.root / BLUEPRINT_OUTPUT).exists())
+
+        self.approve("--from-working-sources")
+        early = self.cli(
+            BP_COMPILE, "--project-root", str(self.root), "--promote", "--approval-receipt",
+            APPROVAL_RECEIPT_OUTPUT, "--at", "2026-07-14T00:00:00+08:00", "--confirm", expect=1,
+        )
+        self.assertTrue(any("not yet effective" in item for item in early["errors"]))
+
+        receipt_bytes = (self.root / APPROVAL_RECEIPT_OUTPUT).read_bytes()
+        side.write_bytes(receipt_bytes)
+        (self.root / APPROVAL_RECEIPT_OUTPUT).unlink()
+        dry = self.promote("outputs/bp/30_publish/side-receipt.yaml")
+        self.assertTrue(dry["ok"] and dry["dry_run"] and dry["promoted"])
+        self.assertEqual(card_before, (self.root / WORKING_FILES["background-card"]).read_bytes())
+        self.assertFalse((self.root / BLUEPRINT_OUTPUT).exists())
+
+        done = self.promote("outputs/bp/30_publish/side-receipt.yaml", "--confirm")
+        self.assertEqual(
+            {WORKING_FILES["background-card"], BLUEPRINT_OUTPUT, MANUAL_OUTPUT, APPROVAL_RECEIPT_OUTPUT},
+            set(done["written"]),
+        )
+        card = self.card()["blueprint"]
+        self.assertEqual(
+            ("published", "approved", "effective"),
+            (card["artifact_state"], card["approval_state"], card["effective_state"]),
+        )
+        published_bytes = (self.root / BLUEPRINT_OUTPUT).read_bytes()
+        published = json.loads(published_bytes)
+        self.assertEqual("published", published["blueprint"]["artifact_state"])
+        self.assertEqual(canonical_bytes(published), published_bytes)
+        self.assertEqual(render_manual(published), (self.root / MANUAL_OUTPUT).read_bytes())
+        self.assertEqual(receipt_bytes, (self.root / APPROVAL_RECEIPT_OUTPUT).read_bytes())
+        self.assertEqual(blueprint_semantic_sha256(compiled), blueprint_semantic_sha256(published))
+        self.assertEqual(blueprint_semantic_sha256(published), done["blueprint_semantic_sha256"])
+        verify_approval_receipt(published, json.loads(receipt_bytes), at=PROMOTE_AT)
+
+        again = self.promote(APPROVAL_RECEIPT_OUTPUT, "--confirm")
+        self.assertEqual([], again["written"])
+        plan = plan_bp_maintenance(self.root, **MAINTENANCE_KWARGS)
+        self.assertEqual("legacy-baseline-observed", plan["event"]["event_type"])
+
+    def test_bp_facts_v2_unchanged_across_promotion_is_provenance_advance(self) -> None:
+        self.publish()
+        self.approve("--from-working-sources", "--retroactive", "--reason", "baseline approved after the fact")
+        first = plan_bp_maintenance(self.root, **MAINTENANCE_KWARGS)
+        commit(first)
+        self.assertEqual(2, first["event"]["fingerprint_versions"]["facts"])
+        original = json.loads((self.root / BLUEPRINT_OUTPUT).read_text(encoding="utf-8"))
+        self.assertEqual(blueprint_semantic_sha256(original), first["event"]["after"]["facts_sha256"])
+
+        # Re-approval cycle: back to a compiled candidate re-issued on a new date,
+        # a fresh (non-retroactive) receipt, then promotion.  Business meaning is
+        # untouched, so only provenance moved.
+        reissued = compiled_bundle()
+        reissued["background-card"]["blueprint"]["issued_at"] = "2026-07-20T09:00:00+08:00"
+        BP_FIXTURE.write_working_sources(self.root, reissued)
+        self.approve("--from-working-sources", "--supersedes", "APR-ORDER-1", approval_id="APR-ORDER-2")
+        self.promote(APPROVAL_RECEIPT_OUTPUT, "--confirm")
+        promoted = json.loads((self.root / BLUEPRINT_OUTPUT).read_text(encoding="utf-8"))
+        self.assertNotEqual(original["blueprint"]["sha256"], promoted["blueprint"]["sha256"])
+
+        followup = {**MAINTENANCE_KWARGS, "task_id": "TASK-BP-PROMOTED", "review_range": "review-promoted",
+                    "reviewed_at": "2026-07-22T09:00:00+08:00"}
+        plan = plan_bp_maintenance(self.root, **followup)
+        event = plan["event"]
+        self.assertEqual("provenance-advance", event["event_type"])
+        self.assertEqual({"kind": "provenance-rewrite", "checked_against": "previous-event-after"}, event["boundary"])
+        self.assertEqual(first["event"]["event_id"], event["previous_event_id"])
+        self.assertEqual(first["event"]["after"]["facts_sha256"], event["before"]["facts_sha256"])
+        self.assertEqual(event["before"]["facts_sha256"], event["after"]["facts_sha256"])
+        self.assertNotEqual(
+            first["event"]["after"]["blueprint_artifact_sha256"], event["before"]["blueprint_artifact_sha256"]
+        )
+        self.assertNotIn("transition", event)
+
+    def test_legacy_v1_bp_chain_transitions_to_v2_only_when_v1_matches(self) -> None:
+        self.publish()
+        self.approve("--from-working-sources", "--retroactive", "--reason", "baseline approved after the fact")
+        with mock.patch.object(bp_contract, "BP_FINGERPRINT_VERSIONS", LEGACY_VERSIONS):
+            legacy = plan_bp_maintenance(self.root, **MAINTENANCE_KWARGS)
+        commit(legacy)
+        document = json.loads((self.root / BLUEPRINT_OUTPUT).read_text(encoding="utf-8"))
+        self.assertEqual(document["blueprint"]["sha256"], legacy["event"]["after"]["facts_sha256"])
+
+        # A provenance-only rewrite of the published pair: v2 would call it equal,
+        # but the legacy v1 anchor no longer matches, so it is never laundered.
+        tampered = deepcopy(document)
+        tampered["blueprint"]["issued_at"] = "2026-07-19T09:00:00+08:00"
+        tampered["blueprint"]["sha256"] = bp_contract.blueprint_fingerprint(tampered)
+        pristine = {path: (self.root / path).read_bytes() for path in (BLUEPRINT_OUTPUT, MANUAL_OUTPUT)}
+        (self.root / BLUEPRINT_OUTPUT).write_bytes(canonical_bytes(tampered))
+        (self.root / MANUAL_OUTPUT).write_bytes(render_manual(tampered))
+        followup = {**MAINTENANCE_KWARGS, "task_id": "TASK-BP-V2", "review_range": "review-v2"}
+        with self.assertRaises(MaintenanceError) as caught:
+            plan_bp_maintenance(self.root, **followup)
+        self.assertEqual("MAINTAIN_EVIDENCE_DRIFT", caught.exception.code)
+        self.assertEqual("facts_sha256", caught.exception.hash_type)
+        for path, payload in pristine.items():
+            (self.root / path).write_bytes(payload)
+
+        plan = plan_bp_maintenance(self.root, **followup)
+        event = plan["event"]
+        self.assertEqual("provenance-advance", event["event_type"])
+        self.assertEqual({
+            "layer": "facts", "from": 1, "to": 2,
+            "v1_anchor": document["blueprint"]["sha256"], "v1_matched": True,
+        }, event["transition"])
+        self.assertEqual(blueprint_semantic_sha256(document), event["after"]["facts_sha256"])
+        self.assertEqual(2, event["fingerprint_versions"]["facts"])
+        commit(plan)
+
+        with mock.patch.object(bp_contract, "BP_FINGERPRINT_VERSIONS", LEGACY_VERSIONS):
+            with self.assertRaises(MaintenanceError) as downgrade:
+                plan_bp_maintenance(self.root, **{**followup, "task_id": "TASK-BP-OLD"})
+        self.assertEqual("MAINTAIN_EVENT_COLLISION", downgrade.exception.code)
+        self.assertEqual("FINGERPRINT_DOWNGRADE", downgrade.exception.reason_code)
 
 
 if __name__ == "__main__":

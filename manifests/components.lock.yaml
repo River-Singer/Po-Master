@@ -2095,10 +2095,10 @@
             "runtime_dependency": true,
             "authority": "package-internal-fork"
           },
-          "source_revision": "sha256-tree:6a094ca29dd45d9f51b9201c175df168f9f889c2e9bf1fd076673b6363cda8b1",
+          "source_revision": "sha256-tree:f48683af353097fb0cb0ba5e5637899eb700a1a3bb764be7ac6a6385b7bad715",
           "file_count": 31,
-          "byte_count": 216031,
-          "tree_sha256": "6a094ca29dd45d9f51b9201c175df168f9f889c2e9bf1fd076673b6363cda8b1",
+          "byte_count": 229866,
+          "tree_sha256": "f48683af353097fb0cb0ba5e5637899eb700a1a3bb764be7ac6a6385b7bad715",
           "files": [
             {
               "path": "BACKLOG.md",
@@ -2107,8 +2107,8 @@
             },
             {
               "path": "SKILL.md",
-              "sha256": "fd61aa03453241123a51fe0e36e8a6d2336e3a9d659b98d25f659693808c1b5b",
-              "size": 7196
+              "sha256": "d93c4b4c40d447fa26ab894ab2f8f7b76ef98aab4995c6e640aa2cd1c1770d58",
+              "size": 7531
             },
             {
               "path": "agents/openai.yaml",
@@ -2117,8 +2117,8 @@
             },
             {
               "path": "references/approval-and-effectiveness.md",
-              "sha256": "ce5c34dc4b253cf39c1b723ca02b09da886bcc2bf7e819fd43133aee484c4c91",
-              "size": 4512
+              "sha256": "ebdcdb5409fee4b92d303c62a02286ef57838c1814a1b00812124036cd8a9276",
+              "size": 5222
             },
             {
               "path": "references/atomic-claims.md",
@@ -2132,8 +2132,8 @@
             },
             {
               "path": "references/bp-machine-contract-v1.md",
-              "sha256": "f04ba57880b868b0ad2abcd0754037c6f042111250c91f30897962c53ae8f6c4",
-              "size": 8182
+              "sha256": "59c535ff6dde59f98205b4814a880e0af07c941e356d17e4a0c8b616b03800d2",
+              "size": 10385
             },
             {
               "path": "references/deep-dive-guide.md",
@@ -2222,13 +2222,13 @@
             },
             {
               "path": "scripts/bp_contract.py",
-              "sha256": "f6433f3e45367491af69c92e95cb557f843c429596f1e182785e86fced05d599",
-              "size": 84229
+              "sha256": "8b599e6aa4498e48abb34738419d8725c26905ac9aa330a87ac137439bbc0dd6",
+              "size": 91820
             },
             {
               "path": "scripts/compile_bp_blueprint.py",
-              "sha256": "92546ee869e4fe053d2d2c51ca829aa9ae3c2f9841b828824f7bebab99b032eb",
-              "size": 1982
+              "sha256": "ba7c62bfc3e74ad66dfd88649f2ce7b2c032b9b1af707860f12c16900e8cb667",
+              "size": 4619
             },
             {
               "path": "scripts/derive_business_readiness.py",
@@ -2252,8 +2252,8 @@
             },
             {
               "path": "tests/test_bp_machine_contract.py",
-              "sha256": "26a0531338b9219dd1c2f6c9e979642f22abeaf1eea55938d0d49ebd199cf2e1",
-              "size": 56077
+              "sha256": "0049721e9e56db359479591fd58e522b0f7859ccb9bff0dbebb11887770b3292",
+              "size": 56436
             }
           ],
           "ignore_ephemeral": true

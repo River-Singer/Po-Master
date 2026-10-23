@@ -28,6 +28,7 @@ from bp_contract import (  # noqa: E402
     MaintenanceError,
     _records,
     atomic_write_set,
+    blueprint_semantic_sha256,
     build_approval_receipt,
     compile_blueprint,
     id_list,
@@ -579,10 +580,12 @@ class BpMachineContractTests(unittest.TestCase):
         self.assertNotEqual(event_b["before"]["guide_body_sha256"], event_b["after"]["guide_body_sha256"])
         self.assertNotEqual(event_b["before"]["guide_artifact_sha256"], event_b["after"]["guide_artifact_sha256"])
         self.assertEqual({BLUEPRINT_OUTPUT, MANUAL_OUTPUT}, set(event_b["changed_outputs"]))
-        self.assertEqual(
-            event_b["after"]["facts_sha256"],
-            json.loads((self.root / BLUEPRINT_OUTPUT).read_text(encoding="utf-8"))["blueprint"]["sha256"],
-        )
+        # P2-11: the facts layer is the bp-blueprint v2 semantic identity, not the
+        # raw payload digest (which still binds the guide's Source-Digest).
+        published = json.loads((self.root / BLUEPRINT_OUTPUT).read_text(encoding="utf-8"))
+        self.assertEqual(event_b["after"]["facts_sha256"], blueprint_semantic_sha256(published))
+        self.assertEqual(2, event_b["fingerprint_versions"]["facts"])
+        self.assertEqual(published["blueprint"]["sha256"], event_b["after"]["guide_source_sha256"])
 
     def test_manual_guide_requires_explicit_takeover_and_authority_change_requires_rebind(self) -> None:
         write_working_sources(self.root, working_bundle())

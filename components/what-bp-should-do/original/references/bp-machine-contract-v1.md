@@ -79,6 +79,18 @@ The blueprint carries a document-level `artifact_state` that is independent of t
 
 Only `artifact_state=published` blueprints may be maintained by `emit_bp_maintenance_receipt.py`. Promotion from `compiled` to `published` is recorded in `outputs/bp/30_publish/bp-approval-receipt.yaml` and verified downstream (PR4).
 
+Promote with the compiler, never by hand-editing lifecycle fields:
+
+```powershell
+python <what-bp-should-do>/scripts/compile_bp_blueprint.py `
+  --project-root . `
+  --promote `
+  --approval-receipt outputs/bp/30_publish/bp-approval-receipt.yaml `
+  --confirm
+```
+
+`--promote` first verifies that the receipt currently approves the candidate compiled from the working sources (schema 2 semantic binding, blueprint id/version, scope coverage, effective at `--at`, default now). Only then does it set the background card's `artifact_state/approval_state/effective_state` to `published/approved/effective`, recompile, and write the background card, `bp-blueprint.yaml` and the canonical guide as one rollback-protected set. A receipt passed from another project path is also written to the canonical receipt path. Without `--confirm` it is a dry-run; a refused promotion writes nothing and returns the `emit_bp_approval_receipt.py` recovery command. Re-running it on an already published candidate is a no-op.
+
 ## Formal decision delta
 
 A Frontend response or chat answer never becomes blueprint truth directly. BP publishes only a `schema_version: 2`, `document_type: blueprint-decision-delta`, `authority: bp-owner` document containing:
@@ -115,7 +127,13 @@ outputs/bp/30_publish/bp-blueprint.yaml
 .trellis/spec/guides/product/BP-BLUEPRINT.md
 ```
 
-The compiler candidate remains task-independent. The immutable component event records the stable `bp-blueprint` subject, predecessor, explicit task/review/actor/reason, layered authority/facts/artifact/provenance hashes, and before/after exact blueprint and guide bindings. Its sibling `<event-id>.receipt.yaml` is the immutable typed aggregate component receipt for that event. The singleton receipt preserves its schema-version-1 aggregate fields as a latest compatibility view and adds references to both immutable files. Same-intent retries reuse both immutable payloads; either stable path containing different canonical bytes is a hard collision.
+The compiler candidate remains task-independent. The immutable component event records the stable `bp-blueprint` subject, predecessor, explicit task/review/actor/reason, layered authority/facts/artifact/provenance hashes, and before/after exact blueprint and guide bindings.
+
+The facts layer is the semantic fingerprint (`fingerprint_versions.facts: 2`, profile `bp-blueprint/2`): it ignores document lifecycle (`blueprint.{sha256,artifact_state,approval_state,effective_state,issued_at}`) and working-source digests, which are provenance. The canonical payload hash `blueprint.sha256` still binds the guide's `Source-Digest` and every decision delta. Consequently:
+
+- a promotion or re-issue that leaves business meaning untouched is a `provenance-advance`; when the trusted published pair on disk differs in bytes from the chain tip but carries the same authority and facts, the event records `boundary: {kind: provenance-rewrite, checked_against: previous-event-after}`;
+- every event declares `fingerprint_versions`; a chain never falls back to an older version (`MAINTAIN_EVENT_COLLISION` / `FINGERPRINT_DOWNGRADE`);
+- a tip written before this release (no `fingerprint_versions`, i.e. facts v1) is restated in v2 only when its v1 value still matches the trusted disk blueprint, recorded as `transition: {layer: facts, from: 1, to: 2, v1_anchor, v1_matched: true}`. A v1 mismatch is never laundered by the v2 profile and still fails with `MAINTAIN_EVIDENCE_DRIFT`. Its sibling `<event-id>.receipt.yaml` is the immutable typed aggregate component receipt for that event. The singleton receipt preserves its schema-version-1 aggregate fields as a latest compatibility view and adds references to both immutable files. Same-intent retries reuse both immutable payloads; either stable path containing different canonical bytes is a hard collision.
 
 The default command is a no-write combined plan. `--confirm` applies the candidate blueprint, canonical guide, immutable event, and compatibility receipt as one rollback-protected set. Unchanged BP facts leave blueprint and guide bytes/mtime unchanged while a new task may append a provenance event. Changed working facts compile normal before/after artifacts. An untrusted/manual current guide requires explicit `--takeover`; BP owner/subject/scope identity drift requires explicit `--rebind`. Both require an explicit actor and reason. The plan API `plan_bp_maintenance(...)` exposes all payloads and exact read-set hashes for the root PoMaster transaction.
 

@@ -73,6 +73,8 @@ evidence_refs: []
 - `schema_version: 1` 的旧收据没有语义绑定，按 UNDECIDABLE 处理：用 schema 2 重新签发，不做隐式升级。
 - 已经 `published` 但从未签发收据的历史蓝图，只能用 `--retroactive --reason <原因>` 补签；补签必须写明原因，且只适用于已发布蓝图。
 - `--from-working-sources` 在内存中按当前工作源编译后签发，用于工作源已更新、尚未重新编译的场景；默认 dry-run，`--confirm` 才写盘。
+- 提升只走 `compile_bp_blueprint.py --promote --approval-receipt <收据> --confirm`：先验证收据对当前工作源编译出的 `compiled` 候选仍然有效（语义指纹、id/version、范围、生效时间），再把 Background Card 的三个状态字段改为 `published/approved/effective`、重编译，并原子写出 Background Card、`bp-blueprint.yaml` 与 canonical guide。收据不匹配时不写任何文件，并给出重新签发命令。禁止手改三个状态字段来"发布"。
+- BP 维护事件的 facts 层同样使用该语义指纹（`fingerprint_versions.facts: 2`），因此业务内容不变的提升、重新签发日期只算 provenance 推进，不算事实变化。
 
 ## 高风险业务对象
 
