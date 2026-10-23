@@ -51,6 +51,21 @@ def _load_gate_helpers():
     return ns
 
 
+def _with_current_p2(ns: dict, root: Path) -> dict:
+    """Wrap the gate so a real, current P2 authorization exists at evaluation time."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from p2_authorization_fixtures import grant_current_p2
+
+    evaluate = ns["_pomaster_eval_frontend_planner_gate"]
+
+    def _evaluate(repo_root, task_dir):
+        grant_current_p2(root, supplement_baseline=True)
+        return evaluate(repo_root, task_dir)
+
+    ns["_pomaster_eval_frontend_planner_gate"] = _evaluate
+    return ns
+
+
 def _run_cli(*args, env_root: Path) -> subprocess.CompletedProcess:
     env = dict(os.environ)
     env.update({"PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1"})
@@ -1439,10 +1454,9 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
             "spec_binding": {"protocols": ["master:x-protocol"]},
             "frontend_planner": {"gate_status": "passed", "stage": "P2"},
         }), encoding="utf-8")
-        (root / "outputs/frontend/10_planned/00_lifecycle.yaml").write_text(json.dumps({
-            "gates": {"P2": {"state": "passed"}},
-            "implementation_authorization": {"state": "authorized"},
-        }), encoding="utf-8")
+        # P1-5: P2 is a real authorization, re-granted over the current planned
+        # state before each gate evaluation (see p2_authorization_fixtures).
+        ns = _with_current_p2(ns, root)
 
         # Before producing: gate fails on the first missing factsource artifact.
         r = ns["_pomaster_eval_frontend_planner_gate"](root, task_dir)
@@ -1472,10 +1486,9 @@ class GovernanceFactsourcesCompilerTests(unittest.TestCase):
             "spec_binding": {"protocols": ["master:x-protocol"]},
             "frontend_planner": {"gate_status": "passed", "stage": "P2"},
         }), encoding="utf-8")
-        (root / "outputs/frontend/10_planned/00_lifecycle.yaml").write_text(json.dumps({
-            "gates": {"P2": {"state": "passed"}},
-            "implementation_authorization": {"state": "authorized"},
-        }), encoding="utf-8")
+        # P1-5: P2 is a real authorization, re-granted over the current planned
+        # state before each gate evaluation (see p2_authorization_fixtures).
+        ns = _with_current_p2(ns, root)
         _run_cli("--confirm", env_root=root)
         # Fill every decision field the gate checks
         arch = self.fixture.governance_path("architecture-constraints.yaml")

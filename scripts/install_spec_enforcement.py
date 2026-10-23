@@ -29,8 +29,9 @@ Patches two files in the consumer project (NOT pomaster itself):
        ``planning -> in_progress`` flip. For frontend tasks (detected via a
        ``master:`` prefix in ``spec_binding.protocols``) it refuses the
        transition (``return 1``) until the frontend planner gate passes:
-       existing P2 authorization
-       (``outputs/frontend/10_planned/00_lifecycle.yaml``) AND
+       the shared P2 verdict (``delivery_truth_contract.
+       p2_authorization_verdict``, imported from the installed PoMaster
+       package, "write" policy = AUTHORIZED) AND
        ``task.json.frontend_planner.gate_status == "passed"``. Non-frontend
        tasks no-op. A ``planner-gate <task> --status ...`` subcommand records
        ``task.json.frontend_planner.{stage, gate_status, checks[]}``.
@@ -537,35 +538,72 @@ PLANNER_GATE_HELPERS = '''
 #   gate_status: "pending" | "passed" | "blocked"
 
 
-def _pomaster_lifecycle_p2_authorized(repo_root):
-    """Return True when outputs/frontend/10_planned/00_lifecycle.yaml shows P2 passed.
+# Where the installed hook looks for the PoMaster package that owns the single
+# P2 verdict (components/what-frontend-coding-should-do/scripts/
+# delivery_truth_contract.py).  Relative entries resolve against the consumer
+# project root; the last entry is the package location at install time.
+_POMASTER_PACKAGE_CANDIDATES = __POMASTER_PACKAGE_CANDIDATES__
+_POMASTER_P2_MODULES = {}
 
-    The lifecycle file is JSON-formatted YAML (manage_frontend_lifecycle.py
-    writes it via json.dumps), so json.loads parses it without a YAML dep.
-    P2 is considered passed when either gates.P2.state == "passed" OR
-    implementation_authorization.state == "authorized". Missing file / parse
-    error -> False (fail-closed: the gate cannot confirm authorization).
-    """
+
+def _pomaster_find_frontend_scripts(repo_root):
     from pathlib import Path as _Path
-    import json
-    lifecycle = _Path(repo_root) / "outputs" / "frontend" / "10_planned" / "00_lifecycle.yaml"
-    if not lifecycle.is_file():
-        return False
+    for candidate in _POMASTER_PACKAGE_CANDIDATES:
+        base = _Path(candidate)
+        if not base.is_absolute():
+            base = _Path(repo_root) / base
+        scripts = base / "components" / "what-frontend-coding-should-do" / "scripts"
+        try:
+            if (scripts / "delivery_truth_contract.py").is_file():
+                return scripts.resolve()
+        except OSError:
+            continue
+    return None
+
+
+def _pomaster_p2_verdict(repo_root):
+    """Return the shared P2 verdict (delivery_truth_contract.p2_authorization_verdict).
+
+    The hook never re-derives P2 from lifecycle fields: it imports the same
+    function root maintain uses and applies the explicit "write" policy from
+    the same module.  Package missing / import failure -> UNAVAILABLE, which
+    the write policy refuses (fail-closed for frontend tasks only).
+    """
+    import importlib.util
+    import sys as _sys_p2
+    from pathlib import Path as _Path
+    scripts = _pomaster_find_frontend_scripts(repo_root)
+    unavailable = {
+        "verdict_version": 1, "state": "UNAVAILABLE", "reason_code": "P2_UNAVAILABLE",
+        "task_id": None, "receipt_ref": None, "receipt_sha256": None,
+        "reason": "", "recovery": [
+            "reinstall PoMaster under .agents/skills/pomaster or .claude/skills/pomaster, "
+            "then re-run scripts/install_spec_enforcement.py --project-root . --confirm"
+        ], "allowed": False,
+    }
+    if scripts is None:
+        unavailable["reason"] = (
+            "PoMaster package not found; candidates: " + ", ".join(map(str, _POMASTER_PACKAGE_CANDIDATES))
+        )
+        return unavailable
     try:
-        data = json.loads(lifecycle.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError, UnicodeDecodeError):
-        return False
-    if not isinstance(data, dict):
-        return False
-    gates = data.get("gates")
-    if isinstance(gates, dict):
-        p2 = gates.get("P2")
-        if isinstance(p2, dict) and str(p2.get("state", "")).lower() == "passed":
-            return True
-    auth = data.get("implementation_authorization")
-    if isinstance(auth, dict) and str(auth.get("state", "")).lower() == "authorized":
-        return True
-    return False
+        module = _POMASTER_P2_MODULES.get(str(scripts))
+        if module is None:
+            if str(scripts) not in _sys_p2.path:
+                _sys_p2.path.insert(0, str(scripts))
+            spec = importlib.util.spec_from_file_location(
+                "_pomaster_p2_delivery_truth_contract_" + str(len(_POMASTER_P2_MODULES)),
+                scripts / "delivery_truth_contract.py",
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            _POMASTER_P2_MODULES[str(scripts)] = module
+        verdict = dict(module.p2_authorization_verdict(_Path(repo_root)))
+        verdict["allowed"] = bool(module.p2_verdict_allows(verdict, "write"))
+        return verdict
+    except Exception as exc:  # noqa: BLE001 - any failure is UNAVAILABLE, never allow
+        unavailable["reason"] = "P2 verdict unavailable: " + type(exc).__name__ + ": " + str(exc)
+        return unavailable
 
 
 def _pomaster_has_frontend_binding(task_json_data):
@@ -661,7 +699,9 @@ def _pomaster_eval_frontend_planner_gate(repo_root, task_dir):
     Returns a dict: {"frontend": bool, "passed": bool, "failed_check": str|None,
     "reason": str}. Non-frontend tasks -> {frontend: False, passed: True} (no-op).
     Frontend tasks pass only when ALL wired checks pass (in order, short-circuit):
-      - "P2 authorization": lifecycle 00_lifecycle.yaml shows P2 passed/authorized.
+      - "P2 authorization": the shared P2 verdict (delivery_truth_contract.
+        p2_authorization_verdict, the same function root maintain uses) is
+        allowed by the "write" policy, i.e. state == AUTHORIZED.
       - "frontend_planner gate_status": task.json.frontend_planner.gate_status
         == "passed".
       - "component_selection": outputs/frontend/10_planned/
@@ -721,14 +761,16 @@ def _pomaster_eval_frontend_planner_gate(repo_root, task_dir):
             "curate 会原子写入 context 与 binding。"
         )
         return result
-    if not _pomaster_lifecycle_p2_authorized(repo_root):
+    p2 = _pomaster_p2_verdict(repo_root)
+    result["p2_verdict"] = {key: p2.get(key) for key in ("state", "reason_code", "task_id", "receipt_ref")}
+    if not p2.get("allowed"):
         result["passed"] = False
         result["failed_check"] = "P2 authorization"
         result["reason"] = (
-            "P2 授权未通过 (outputs/frontend/10_planned/00_lifecycle.yaml 的 "
-            "gates.P2.state 非 passed 且 implementation_authorization.state "
-            "非 authorized) / P2 authorization not passed. "
-            "运行 manage_frontend_lifecycle.py authorize 完成 P2 授权。"
+            "P2 授权未通过（共享判定 state=" + str(p2.get("state")) + "，"
+            + str(p2.get("reason_code")) + "）/ P2 authorization not passed (shared verdict state="
+            + str(p2.get("state")) + "): " + str(p2.get("reason"))
+            + "。恢复 / recovery: " + " ; ".join(str(item) for item in p2.get("recovery") or [])
         )
         return result
     fp = data.get("frontend_planner") if isinstance(data, dict) else None
@@ -1288,6 +1330,19 @@ def _pomaster_eval_frontend_planner_gate(repo_root, task_dir):
             return result
     return result
 '''
+
+# Standard install locations relative to the consumer project, then this
+# package's own location at install time (absolute).  Rendered as a Python
+# literal into every injected copy of the planner-gate helpers.
+PACKAGE_ROOT = Path(__file__).resolve().parents[1]
+POMASTER_PACKAGE_CANDIDATES = (
+    ".agents/skills/pomaster",
+    ".claude/skills/pomaster",
+    str(PACKAGE_ROOT),
+)
+PLANNER_GATE_HELPERS = PLANNER_GATE_HELPERS.replace(
+    "__POMASTER_PACKAGE_CANDIDATES__", repr(POMASTER_PACKAGE_CANDIDATES)
+)
 
 
 TASK_PY_INJECTION = '''# ---------------------------------------------------------------------------

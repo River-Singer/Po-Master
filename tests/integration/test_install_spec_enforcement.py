@@ -38,6 +38,9 @@ from types import SimpleNamespace
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = PACKAGE_ROOT / "scripts" / "install_spec_enforcement.py"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(PACKAGE_ROOT / "components/what-frontend-coding-should-do/scripts"))
+from p2_authorization_fixtures import DeferredP2, grant_current_p2  # noqa: E402
 
 
 def _load_installer_module():
@@ -920,6 +923,9 @@ class WriteGateHookRuntimeTests(unittest.TestCase):
             "    return _R('.trellis/tasks/fe-task', False)\n",
             encoding="utf-8",
         )
+        # P1-5: "P2 passed" is a real, current authorization materialized over
+        # the final planned state right before the hook runs.
+        self._p2 = DeferredP2(self.root)
 
     def _write_frontend_task(self, gate_status):
         (self.task_dir / "task.json").write_text(
@@ -933,12 +939,16 @@ class WriteGateHookRuntimeTests(unittest.TestCase):
     def _write_lifecycle(self, p2_state):
         lc = self.root / "outputs" / "frontend" / "10_planned" / "00_lifecycle.yaml"
         lc.parent.mkdir(parents=True, exist_ok=True)
+        if p2_state == "passed":
+            self._p2.request()
+            return
         lc.write_text(
             json.dumps({"gates": {"P2": {"state": p2_state}}}),
             encoding="utf-8",
         )
 
     def _run_hook(self, file_path):
+        self._p2.materialize()
         payload = json.dumps({
             "tool_name": "Edit",
             "tool_input": {"file_path": str(file_path)},
@@ -1424,6 +1434,17 @@ class PlannerGateEvalTests(unittest.TestCase):
         self.ns = _exec_planner_gate_helpers()
         self.task_dir = self.root / "tasks" / "fe-task"
         self.task_dir.mkdir(parents=True)
+        # P1-5: a "passed"/"authorized" lifecycle request becomes a real,
+        # current P2 authorization materialized right before evaluation, so
+        # factsources written later in the test are covered by it.
+        self._p2 = DeferredP2(self.root)
+        evaluate = self.ns["_pomaster_eval_frontend_planner_gate"]
+
+        def _evaluate_after_grant(repo_root, task_dir):
+            self._p2.materialize()
+            return evaluate(repo_root, task_dir)
+
+        self.ns["_pomaster_eval_frontend_planner_gate"] = _evaluate_after_grant
 
     def _write_task(self, protocols, gate_status=None):
         data = {"spec_binding": {"protocols": protocols}}
@@ -1436,6 +1457,9 @@ class PlannerGateEvalTests(unittest.TestCase):
     def _write_lifecycle(self, p2_state="pending", auth_state="not-authorized"):
         lc = self.root / "outputs" / "frontend" / "10_planned" / "00_lifecycle.yaml"
         lc.parent.mkdir(parents=True, exist_ok=True)
+        if p2_state == "passed" or auth_state == "authorized":
+            self._p2.request()
+            return
         lc.write_text(
             json.dumps(
                 {
@@ -2324,7 +2348,6 @@ class PlannerGateInstallTests(unittest.TestCase):
         )
         lc = self.root / "outputs" / "frontend" / "10_planned" / "00_lifecycle.yaml"
         lc.parent.mkdir(parents=True, exist_ok=True)
-        lc.write_text(json.dumps({"gates": {"P2": {"state": "passed"}}}), encoding="utf-8")
         # Empty component-selection-register: no high-risk components -> pass.
         reg = self.root / "outputs" / "frontend" / "10_planned" / "component-selection-register.yaml"
         reg.write_text(
@@ -2376,6 +2399,7 @@ class PlannerGateInstallTests(unittest.TestCase):
             ("api-requirement-registry.yaml", {"document_type": "api-requirement-registry", "schema_version": 1, "requirements": [{"id": "API_REQ.EXAMPLE.GET", "type": "query", "status": "PROPOSED", "source": {"page": "PAGE.EXAMPLE"}}]}),
         ):
             (planned / _name).write_text(json.dumps(_body), encoding="utf-8")
+        grant_current_p2(self.root)  # P1-5: real, current P2 over the final planned state
         completed = subprocess.run(
             [sys.executable, str(self.task_path), "start", "fe-ok"],
             cwd=self.root, capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -2397,9 +2421,7 @@ class PlannerGateInstallTests(unittest.TestCase):
             }),
             encoding="utf-8",
         )
-        lc = self.root / "outputs" / "frontend" / "10_planned" / "00_lifecycle.yaml"
-        lc.parent.mkdir(parents=True, exist_ok=True)
-        lc.write_text(json.dumps({"gates": {"P2": {"state": "passed"}}}), encoding="utf-8")
+        grant_current_p2(self.root)  # P1-5: real, current P2 authorization
         # No component-selection-register.yaml.
         completed = subprocess.run(
             [sys.executable, str(self.task_path), "start", "fe-noreg"],
@@ -2427,9 +2449,6 @@ class PlannerGateInstallTests(unittest.TestCase):
         )
         planned = self.root / "outputs" / "frontend" / "10_planned"
         planned.mkdir(parents=True, exist_ok=True)
-        (planned / "00_lifecycle.yaml").write_text(
-            json.dumps({"gates": {"P2": {"state": "passed"}}}), encoding="utf-8"
-        )
         # Register passes (empty), state + vendor present (passing), but NO
         # architecture-constraints.yaml -> gate blocks on architecture_constraints.
         (planned / "component-selection-register.yaml").write_text(
@@ -2445,6 +2464,7 @@ class PlannerGateInstallTests(unittest.TestCase):
             json.dumps({"document_type": "vendor-adapter-registry", "schema_version": 1, "libraries": []}),
             encoding="utf-8",
         )
+        grant_current_p2(self.root)  # P1-5: real, current P2 over the final planned state
         completed = subprocess.run(
             [sys.executable, str(self.task_path), "start", "fe-noarch"],
             cwd=self.root, capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -2644,6 +2664,192 @@ class PlannerGateInstallTests(unittest.TestCase):
             if self.subagent_path.is_symlink():
                 self.subagent_path.unlink()
             self.subagent_path.write_text(real_target, encoding="utf-8")
+
+
+def _write_passing_planner_factsources(planned: Path) -> None:
+    """Every factsource the planner gate requires after P2, empty-but-valid."""
+    for name, body in (
+        ("component-selection-register.yaml", {"component_selections": []}),
+        ("architecture-constraints.yaml", {"layers": []}),
+        ("state-ownership-matrix.yaml", {"states": []}),
+        ("vendor-adapter-registry.yaml", {"libraries": []}),
+        ("api-error-mapping.yaml", {"mappings": [{"error_code": "GENERIC_500", "ui_state": "error"}]}),
+        ("mock-contract.yaml", {"scenarios": [{"endpoint": "/api/example", "scenario_id": "success",
+                                               "contract_version": "v1", "status": "active"}]}),
+        ("formatter-registry.yaml", {"formatters": [{"category": "money", "policy_id": "money-formatter"}]}),
+        ("component-registry.yaml", {"components": [{"capability_id": "CONTROL.BUTTON", "name_zh": "按钮", "category": "control"}]}),
+        ("pattern-registry.yaml", {"patterns": [{"id": "PATTERN.FILTER_BAR", "name_zh": "筛选栏", "composes": ["CONTROL.BUTTON"]}]}),
+        ("style-ownership-registry.yaml", {"global_entry": "src/styles/index.css", "layers": [{"scope": "global-reset", "owner": "src/styles"}], "design_baseline": {"status": "confirmed", "baseline_source": "manual", "source_ref": "", "confirmed_by": "test", "confirmed_at": "2026-08-04T00:00:00+00:00", "notes": ""}}),
+        ("application-shell-registry.yaml", {"shell_name": "master-shell", "slots": [{"id": "SHELL.MAIN_CONTENT", "layout": "full", "owner": "AppLayout"}]}),
+        ("page-template-registry.yaml", {"templates": [{"id": "PAGE.DETAIL", "name_zh": "详情页", "regions": ["REGION.PAGE_HEADER"]}]}),
+        ("page-anatomy-registry.yaml", {"slots": [{"id": "PAGE_SLOT.TITLE", "name_zh": "标题"}]}),
+        ("action-placement-registry.yaml", {"actions": [{"id": "ACTION.BACK", "default_slot": "PAGE_SLOT.BACK_NAVIGATION"}]}),
+        ("navigation-transition-registry.yaml", {"transitions": []}),
+        ("api-requirement-registry.yaml", {"requirements": [{"id": "API_REQ.EXAMPLE.GET", "type": "query", "status": "PROPOSED", "source": {"page": "PAGE.EXAMPLE"}}]}),
+    ):
+        (planned / name).write_text(json.dumps(body), encoding="utf-8")
+
+
+class SharedP2VerdictTests(unittest.TestCase):
+    """PM-GATE-01: the write hook and root maintain evaluate ONE P2 verdict.
+
+    Only the policy differs, and it is explicit: "write" accepts AUTHORIZED,
+    "maintain" accepts AUTHORIZED and EXPIRED.
+    """
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name).resolve()
+        self.module = _load_installer_module()
+        hooks = self.root / ".claude" / "hooks"
+        hooks.mkdir(parents=True, exist_ok=True)
+        self.hook = hooks / "frontend-write-gate.py"
+        self.hook.write_text(self.module.WRITE_GATE_HOOK_INJECTION, encoding="utf-8")
+        (self.root / ".git").mkdir()
+        common = self.root / ".trellis" / "scripts" / "common"
+        common.mkdir(parents=True, exist_ok=True)
+        (common / "__init__.py").write_text("", encoding="utf-8")
+        task_dir = self.root / ".trellis" / "tasks" / "fe-task"
+        task_dir.mkdir(parents=True, exist_ok=True)
+        (common / "active_task.py").write_text(
+            "class _R:\n"
+            "    def __init__(self, task_path, stale):\n"
+            "        self.task_path = task_path; self.stale = stale\n"
+            "def resolve_active_task(root, input_data, platform=None):\n"
+            "    return _R('.trellis/tasks/fe-task', False)\n",
+            encoding="utf-8",
+        )
+        (task_dir / "task.json").write_text(json.dumps({
+            "spec_binding": {"protocols": ["master:x-protocol"]},
+            "frontend_planner": {"gate_status": "passed", "stage": "P2"},
+        }), encoding="utf-8")
+
+    def _hook_decision(self) -> dict:
+        completed = subprocess.run(
+            [sys.executable, str(self.hook)],
+            input=json.dumps({
+                "tool_name": "Edit",
+                "tool_input": {"file_path": str(self.root / "src" / "app.ts")},
+                "cwd": str(self.root),
+            }),
+            capture_output=True, text=True, encoding="utf-8",
+        )
+        self.assertEqual(0, completed.returncode, completed.stderr)
+        return json.loads(completed.stdout)["hookSpecificOutput"]
+
+    def _maintain_origin(self):
+        sys.path.insert(0, str(PACKAGE_ROOT / "scripts"))
+        import pomaster  # noqa: WPS433 - the real root maintain module
+        return pomaster._frontend_implementation_origin(self.root, {}, allow_takeover=False)
+
+    def _verdict(self, **kwargs) -> dict:
+        from delivery_truth_contract import p2_authorization_verdict
+        return p2_authorization_verdict(self.root, **kwargs)
+
+    def test_hook_and_maintain_share_verdict_for_stale_confirmation(self) -> None:
+        from p2_authorization_fixtures import grant_current_p2
+        sys.path.insert(0, str(PACKAGE_ROOT / "scripts"))
+        from pomaster_transaction import MaintenanceError
+
+        grant_current_p2(self.root)
+        self.assertEqual("AUTHORIZED", self._verdict()["state"])
+        self.assertEqual("07-15-order", self._maintain_origin()[0])
+        # An authority input changes after P2: the persisted confirmation is stale.
+        plan = self.root / "outputs/frontend/10_planned/09_implementation-plan.yaml"
+        document = json.loads(plan.read_text(encoding="utf-8"))
+        document["slices"].append({"id": "SLICE-ORDER-2", "status": "planned", "page_ids": ["PAGE-ORDER"], "goal": "More"})
+        plan.write_text(json.dumps(document), encoding="utf-8")
+        self.assertEqual("STALE", self._verdict()["state"])
+        hook = self._hook_decision()
+        self.assertEqual("deny", hook["permissionDecision"])
+        self.assertIn("state=STALE", hook["permissionDecisionReason"])
+        with self.assertRaises(MaintenanceError) as caught:
+            self._maintain_origin()
+        self.assertEqual("MAINTAIN_REBIND_REQUIRED", caught.exception.code)
+        self.assertEqual("P2_AUTHORIZATION_STALE", caught.exception.reason_code)
+        self.assertEqual("STALE", caught.exception.details["p2_verdict"]["state"])
+
+    def test_expired_p2_same_state_both_sides_policy_differs_explicitly(self) -> None:
+        from p2_authorization_fixtures import grant_current_p2
+        from delivery_truth_contract import P2_VERDICT_POLICY
+
+        grant_current_p2(self.root, expires_at="2026-07-17T10:00:00+08:00")
+        self.assertEqual("EXPIRED", self._verdict()["state"])
+        self.assertEqual({"AUTHORIZED"}, set(P2_VERDICT_POLICY["write"]))
+        self.assertEqual({"AUTHORIZED", "EXPIRED"}, set(P2_VERDICT_POLICY["maintain"]))
+        hook = self._hook_decision()
+        self.assertEqual("deny", hook["permissionDecision"])
+        self.assertIn("state=EXPIRED", hook["permissionDecisionReason"])
+        origin, bindings = self._maintain_origin()
+        self.assertEqual("07-15-order", origin)
+        self.assertEqual("outputs/frontend/10_planned/authorizations/07-15-order.p2.yaml", bindings[0]["path"])
+
+    def test_gates_p2_passed_alone_is_not_authorization(self) -> None:
+        lifecycle = self.root / "outputs/frontend/10_planned/00_lifecycle.yaml"
+        lifecycle.parent.mkdir(parents=True, exist_ok=True)
+        lifecycle.write_text(json.dumps({
+            "gates": {"P2": {"state": "passed"}},
+            "implementation_authorization": {"state": "authorized"},
+        }), encoding="utf-8")
+        self.assertEqual("NOT_AUTHORIZED", self._verdict()["state"])
+        hook = self._hook_decision()
+        self.assertEqual("deny", hook["permissionDecision"])
+        self.assertIn("P2 authorization", hook["permissionDecisionReason"])
+
+    def test_edited_receipt_is_unbound_on_both_sides(self) -> None:
+        from p2_authorization_fixtures import grant_current_p2
+        sys.path.insert(0, str(PACKAGE_ROOT / "scripts"))
+        from pomaster_transaction import MaintenanceError
+
+        grant = grant_current_p2(self.root)
+        receipt = self.root / grant["receipt_ref"]
+        receipt.write_bytes(receipt.read_bytes().replace(b"USER-OWNER", b"USER-FORGED"))
+        self.assertEqual("RECEIPT_UNBOUND", self._verdict()["state"])
+        self.assertEqual("deny", self._hook_decision()["permissionDecision"])
+        with self.assertRaises(MaintenanceError) as caught:
+            self._maintain_origin()
+        self.assertEqual("MAINTAIN_TAKEOVER_REQUIRED", caught.exception.code)
+
+    def test_missing_package_is_unavailable_and_refused(self) -> None:
+        from p2_authorization_fixtures import grant_current_p2
+
+        grant_current_p2(self.root)
+        text = self.module.WRITE_GATE_HOOK_INJECTION.replace(
+            repr(self.module.POMASTER_PACKAGE_CANDIDATES), repr(("missing/pomaster",)), 1,
+        )
+        self.assertNotEqual(text, self.module.WRITE_GATE_HOOK_INJECTION)
+        self.hook.write_text(text, encoding="utf-8")
+        hook = self._hook_decision()
+        self.assertEqual("deny", hook["permissionDecision"])
+        self.assertIn("state=UNAVAILABLE", hook["permissionDecisionReason"])
+
+    def test_current_authorization_allows_source_write(self) -> None:
+        from p2_authorization_fixtures import grant_current_p2
+
+        planned = self.root / "outputs" / "frontend" / "10_planned"
+        planned.mkdir(parents=True, exist_ok=True)
+        _write_passing_planner_factsources(planned)
+        grant_current_p2(self.root)
+        self.assertEqual("allow", self._hook_decision()["permissionDecision"])
+
+
+class SharedP2VerdictContractTests(unittest.TestCase):
+    def test_injected_hook_has_no_local_p2_reimplementation(self) -> None:
+        module = _load_installer_module()
+        for name in ("PLANNER_GATE_HELPERS", "TASK_PY_INJECTION", "SUBAGENT_HOOK_INJECTION", "WRITE_GATE_HOOK_INJECTION"):
+            text = getattr(module, name)
+            with self.subTest(injection=name):
+                self.assertIn("p2_authorization_verdict", text)
+                self.assertIn('p2_verdict_allows(verdict, "write")', text)
+                self.assertNotIn('gates.get("P2")', text)
+                self.assertNotIn("_pomaster_lifecycle_p2_authorized", text)
+                self.assertNotIn('get("implementation_authorization")', text)
+                self.assertNotIn("__POMASTER_PACKAGE_CANDIDATES__", text)
+        self.assertEqual(
+            (".agents/skills/pomaster", ".claude/skills/pomaster", str(PACKAGE_ROOT)),
+            module.POMASTER_PACKAGE_CANDIDATES,
+        )
 
 
 if __name__ == "__main__":

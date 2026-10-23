@@ -30,11 +30,12 @@ from delivery_truth_contract import (  # noqa: E402
     digest_bytes,
     digest_value,
     load_current_matrix,
+    p2_authorization_verdict,
+    p2_verdict_allows,
     pretty_bytes,
     reconcile_matrix,
     render_predevelopment_confirmation,
     validate_matrix_document,
-    verify_current_p2_authorization,
 )
 from compile_frontend_backend_handoff import (  # noqa: E402
     DEFAULT_CONTRACT,
@@ -737,84 +738,87 @@ def _frontend_implementation_origin(
     *,
     allow_takeover: bool,
 ) -> tuple[str | None, list[dict[str, str]]]:
-    lifecycle, _payload = _read_overlay_json(root, LIFECYCLE_PATH, overlay)
-    authorization = (
-        lifecycle.get("implementation_authorization")
-        if isinstance(lifecycle, dict)
-        else None
-    )
-    origin_task = authorization.get("task_id") if isinstance(authorization, dict) else None
-    binding = authorization.get("p2_receipt") if isinstance(authorization, dict) else None
-    receipt_ref = binding.get("receipt_ref") if isinstance(binding, dict) else None
-    if not isinstance(origin_task, str) or not TASK_ID_RE.fullmatch(origin_task):
+    """Map the shared P2 verdict onto maintenance admission (PM-GATE-01).
+
+    The write hook and maintain call the same ``p2_authorization_verdict``;
+    only the policy differs (maintain also accepts an expired authorization,
+    because maintenance documents what was implemented under it).
+    """
+
+    def _overlay_bytes(relative: str) -> bytes | None:
+        if relative in overlay:
+            return overlay[relative]
+        path = root / relative
+        return path.read_bytes() if path.is_file() else None
+
+    verdict = p2_authorization_verdict(root, read_bytes=_overlay_bytes)
+    state = verdict["state"]
+    origin_task = verdict["task_id"]
+    receipt_ref = verdict["receipt_ref"]
+    if p2_verdict_allows(verdict, "maintain"):
+        return origin_task, [{"path": receipt_ref, "sha256": verdict["receipt_sha256"]}]
+    details = {"p2_verdict": {key: verdict[key] for key in ("state", "reason_code", "task_id", "receipt_ref")}}
+    if state == "NOT_AUTHORIZED":
         if allow_takeover:
-            return None, []
+            return origin_task, []
         raise MaintenanceError(
             "MAINTAIN_TAKEOVER_REQUIRED",
             "frontend implementation origin is missing or untrusted",
             hash_type=None,
             conflict_object=LIFECYCLE_PATH,
             expected="authorized implementation origin",
-            actual=str(origin_task) if origin_task is not None else None,
+            actual=verdict["reason"],
             retryable=False,
             recovery_action="run takeover as a separate dry-run-first action with actor and reason",
+            reason_code=verdict["reason_code"],
+            details=details,
+            recovery_commands=verdict["recovery"],
         )
-    actual_ref = (
-        receipt_ref
-        if isinstance(receipt_ref, str) and receipt_ref
-        else f"outputs/frontend/10_planned/authorizations/{origin_task}.p2.yaml"
-    )
-    if not actual_ref.startswith("outputs/frontend/10_planned/authorizations/"):
+    if state == "RECEIPT_UNBOUND" and verdict["reason_code"] == "P2_RECEIPT_OUTSIDE_ROOT":
         raise MaintenanceError(
             "MAINTAIN_TAKEOVER_REQUIRED",
             "frontend implementation origin receipt path is outside the authority root",
             hash_type=None,
-            conflict_object=actual_ref,
+            conflict_object=receipt_ref,
             expected="outputs/frontend/10_planned/authorizations/<task>.p2.yaml",
-            actual=actual_ref,
+            actual=receipt_ref,
             retryable=False,
             recovery_action="restore the exact origin receipt or run explicit takeover",
+            reason_code=verdict["reason_code"],
+            details=details,
         )
-    receipt, receipt_payload = _read_overlay_json(root, actual_ref, overlay)
-    expected_receipt_sha = binding.get("sha256") if isinstance(binding, dict) else None
-    actual_receipt_sha = digest_bytes(receipt_payload) if receipt_payload is not None else None
-    if (
-        receipt is None
-        or receipt_payload is None
-        or receipt.get("task_id") != origin_task
-        or receipt_payload != pretty_bytes(receipt)
-        or expected_receipt_sha != actual_receipt_sha
-    ):
+    if state == "RECEIPT_UNBOUND":
         if allow_takeover:
             return origin_task, []
         raise MaintenanceError(
             "MAINTAIN_TAKEOVER_REQUIRED",
             "frontend implementation origin receipt is missing, edited, or unbound",
             hash_type="authority_sha256",
-            conflict_object=actual_ref,
-            expected=str(expected_receipt_sha) if expected_receipt_sha is not None else None,
-            actual=actual_receipt_sha,
+            conflict_object=receipt_ref,
+            expected=None,
+            actual=verdict["receipt_sha256"],
             retryable=False,
             recovery_action="restore the exact immutable origin receipt or run explicit takeover",
+            reason_code=verdict["reason_code"],
+            details=details,
+            recovery_commands=verdict["recovery"],
         )
-    try:
-        verify_current_p2_authorization(root, origin_task)
-    except DeliveryTruthError as exc:
-        raise MaintenanceError(
-            "MAINTAIN_REBIND_REQUIRED",
-            "frontend implementation authority inputs changed after P2 authorization",
-            hash_type=None,
-            conflict_object=actual_ref,
-            expected=actual_receipt_sha,
-            actual=str(exc),
-            retryable=False,
-            recovery_action=(
-                "rebuild confirmation/matrix authority, authorize the intended implementation task, "
-                "then run explicit rebind"
-            ),
-        ) from exc
-    canonical_receipt = receipt_payload
-    return origin_task, [{"path": actual_ref, "sha256": digest_bytes(canonical_receipt)}]
+    raise MaintenanceError(
+        "MAINTAIN_REBIND_REQUIRED",
+        "frontend implementation authority inputs changed after P2 authorization",
+        hash_type=None,
+        conflict_object=receipt_ref,
+        expected=verdict["receipt_sha256"],
+        actual=verdict["reason"],
+        retryable=False,
+        recovery_action=(
+            "rebuild confirmation/matrix authority, authorize the intended implementation task, "
+            "then run explicit rebind"
+        ),
+        reason_code=verdict["reason_code"],
+        details=details,
+        recovery_commands=verdict["recovery"],
+    )
 
 
 def _frontend_hash_bundle(

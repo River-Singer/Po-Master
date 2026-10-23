@@ -37,6 +37,8 @@ COMPILER = (
     PACKAGE_ROOT / "components/what-frontend-coding-should-do/scripts/evaluate_existing_truth.py"
 )
 INSTALLER = PACKAGE_ROOT / "scripts/install_spec_enforcement.py"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from p2_authorization_fixtures import DeferredP2  # noqa: E402
 READINESS_DIMS = (
     "business_complete", "scene_denominator_complete", "composition_complete",
     "interaction_complete", "component_complete", "state_complete",
@@ -53,13 +55,22 @@ PINNED_ALLOW_BYTES = (
     b'{"hookSpecificOutput": {"hookEventName": "PreToolUse", '
     b'"permissionDecision": "allow"}}\n'
 )
+# P1-5 (PM-GATE-01): the P2 part of the deny reason now comes from the shared
+# P2 verdict (state + reason_code + recovery).  The pin still proves that the
+# existing-truth layer adds no bytes when no report exists.
 _PINNED_DENY_REASON = (
     "前端写阻断：源码写入被拒绝（前端规划员门禁未过）/ Frontend write gate "
     "BLOCKED: source write denied. 失败检查 / failed check: P2 authorization. "
-    "原因 / reason: P2 授权未通过 (outputs/frontend/10_planned/00_lifecycle.yaml "
-    "的 gates.P2.state 非 passed 且 implementation_authorization.state 非 "
-    "authorized) / P2 authorization not passed. 运行 manage_frontend_lifecycle.py "
-    "authorize 完成 P2 授权。"
+    "原因 / reason: P2 授权未通过（共享判定 state=NOT_AUTHORIZED，P2_NOT_AUTHORIZED）"
+    "/ P2 authorization not passed (shared verdict state=NOT_AUTHORIZED): lifecycle "
+    "has no implementation_authorization。恢复 / recovery: python "
+    "components/what-frontend-coding-should-do/scripts/manage_frontend_lifecycle.py "
+    "authorize --project-root . --status outputs/frontend/10_planned/00_lifecycle.yaml "
+    "--output outputs/frontend/10_planned/00_lifecycle.yaml --readiness "
+    "outputs/frontend/10_planned/07_readiness.yaml --uiux "
+    "outputs/frontend/10_planned/08_uiux-functional-spec.yaml --task-id <task-id> "
+    "--actor <actor> --authorized-at <iso> --expires-at <iso> --module-id <module> "
+    "--invalidation-condition <condition> --confirm"
 )
 PINNED_DENY_BYTES = (
     json.dumps(
@@ -861,6 +872,9 @@ class _HookProject:
         self.task_dir = task_dir
         self.planned = self.root / "outputs" / "frontend" / "10_planned"
         self.planned.mkdir(parents=True)
+        # P1-5: "P2 passed" is a real, current authorization materialized over
+        # the final planned state right before the hook runs.
+        self._p2 = DeferredP2(self.root)
 
     def cleanup(self) -> None:
         self.tmp.cleanup()
@@ -875,6 +889,9 @@ class _HookProject:
         )
 
     def write_lifecycle(self, p2_state: str) -> None:
+        if p2_state == "passed":
+            self._p2.request()
+            return
         (self.planned / "00_lifecycle.yaml").write_text(
             json.dumps({"gates": {"P2": {"state": p2_state}}}), encoding="utf-8"
         )
@@ -944,6 +961,7 @@ class _HookProject:
         )
 
     def run_hook(self, file_path: Path) -> bytes:
+        self._p2.materialize()
         payload = json.dumps({
             "tool_name": "Edit",
             "tool_input": {"file_path": str(file_path)},

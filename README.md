@@ -288,7 +288,7 @@ PoMaster 在证据模糊或过期时 fail closed。门禁分为前端 P0–P7、
   <tbody>
     <tr><td>P0</td><td>业务基线有效</td><td>BP 蓝图 / delta 已确认</td><td>Frontend</td></tr>
     <tr><td>P1</td><td>技术评估与 UI/UX 就绪</td><td>技术评估、UI 内容、页面组合注册表完整</td><td>Frontend</td></tr>
-    <tr><td>P2</td><td>实施授权</td><td>hard-spec 已注入、backend proposal 已确认</td><td>Frontend</td></tr>
+    <tr><td>P2</td><td>实施授权</td><td>hard-spec 已注入、backend proposal 已确认；P2 收据与当前 confirmation/matrix 一致且未过期（共享判定 <code>p2_authorization_verdict</code>）</td><td>Frontend</td></tr>
     <tr><td>P3</td><td>前端实现完成</td><td>授权范围内代码与测试完成</td><td>Frontend</td></tr>
     <tr><td>P4</td><td>后端契约同步</td><td>backend handoff 与实际调用同步</td><td>Frontend</td></tr>
     <tr><td>P5</td><td>验证 sidecars 与 Anatomy 当前</td><td>20_verified sidecars + Anatomy 匹配当前 review range</td><td>Frontend</td></tr>
@@ -305,6 +305,8 @@ PoMaster 在证据模糊或过期时 fail closed。门禁分为前端 P0–P7、
     <tr><td>SC</td><td>语义完整度</td><td>前后端 BP hash 对齐、backend response 已确认、P7/B7 通过</td><td>Cross-lane</td></tr>
   </tbody>
 </table>
+
+<p><strong>P2 只有一个判定。</strong>写入 hook（<code>frontend-write-gate.py</code>）、<code>task.py start</code> 的规划门禁、子代理门禁与根 <code>maintain</code> 调用同一个 <code>delivery_truth_contract.p2_authorization_verdict</code>，得到 <code>AUTHORIZED / NOT_AUTHORIZED / RECEIPT_UNBOUND / STALE / EXPIRED / TASK_MISMATCH / UNAVAILABLE</code> 之一；差异只在显式策略表 <code>P2_VERDICT_POLICY</code>：写入只接受 <code>AUTHORIZED</code>，维护另接受 <code>EXPIRED</code>（记录授权期内已实现的内容）。<code>gates.P2.state: passed</code> 本身不再等于授权；hook 找不到 PoMaster 包时判 <code>UNAVAILABLE</code> 并拒绝（仅前端任务）。maintain 侧映射：<code>STALE</code> → <code>MAINTAIN_REBIND_REQUIRED</code>，<code>NOT_AUTHORIZED</code> / <code>RECEIPT_UNBOUND</code> → <code>MAINTAIN_TAKEOVER_REQUIRED</code>。</p>
 
 <p>除按 lane 划分的阶段门禁外，还有一层<strong>治理内核</strong>横切所有组件：开发前由 Existing Truth Gate 用五态词汇（SATISFIED / GAP / CONFLICT / UNCERTAIN / EVOLUTION_REQUIRED）判定存量是否已满足需求，NO-OP（不改文档直接开发）是一等公民成功结果并持久化 receipt；变更统一经六道 Gate pipeline（MutationScope → Authority → ExistingTruth → Conflict → NewEntity → ArchCompliance，便宜先查、任一 DENY 即终止）；规则按 L0-L4 分级执行（GOVERNANCE_INVARIANT / CURRENT_BASELINE / DOMAIN_CONTRACT / ENGINEERING_POLICY / TASK_LOCAL，其中 L3/L4 永不阻断写入）；受控变更通过 Permit 家族（Mutation / Deviation / Code Mutation，共享同一公共字段族）与 ACR 演进通道（assumptions + revisit_triggers + Architecture Challenge 上报 + Planned/Implemented/Verified 三方对账 + verify checkpoint）。治理概念总账见 <code>references/governance-concept-ledger.yaml</code>。</p>
 
@@ -872,7 +874,7 @@ PoMaster fails closed when evidence is ambiguous or stale. Gates are split into 
   <tbody>
     <tr><td>P0</td><td>Business baseline valid</td><td>BP blueprint / delta confirmed</td><td>Frontend</td></tr>
     <tr><td>P1</td><td>Tech assessment & UI/UX ready</td><td>Tech assessment, UI content, page-composition registries complete</td><td>Frontend</td></tr>
-    <tr><td>P2</td><td>Implementation authorized</td><td>Hard-spec injected, backend proposal confirmed</td><td>Frontend</td></tr>
+    <tr><td>P2</td><td>Implementation authorized</td><td>Hard-spec injected, backend proposal confirmed; the P2 receipt is bound, current against confirmation/matrix, and unexpired (shared verdict <code>p2_authorization_verdict</code>)</td><td>Frontend</td></tr>
     <tr><td>P3</td><td>Frontend implementation complete</td><td>Authorized code and tests complete</td><td>Frontend</td></tr>
     <tr><td>P4</td><td>Backend contract synced</td><td>Backend handoff matches actual calls</td><td>Frontend</td></tr>
     <tr><td>P5</td><td>Verified sidecars & Anatomy current</td><td>20_verified sidecars + Anatomy match current review range</td><td>Frontend</td></tr>
@@ -889,6 +891,8 @@ PoMaster fails closed when evidence is ambiguous or stale. Gates are split into 
     <tr><td>SC</td><td>Semantic completeness</td><td>Frontend/backend BP hash aligned, backend response confirmed, P7/B7 passed</td><td>Cross-lane</td></tr>
   </tbody>
 </table>
+
+<p><strong>P2 has exactly one verdict.</strong> The write hook (<code>frontend-write-gate.py</code>), the <code>task.py start</code> planner gate, the subagent gate, and root <code>maintain</code> all call <code>delivery_truth_contract.p2_authorization_verdict</code>, which returns one of <code>AUTHORIZED / NOT_AUTHORIZED / RECEIPT_UNBOUND / STALE / EXPIRED / TASK_MISMATCH / UNAVAILABLE</code>. Consumers differ only through the explicit <code>P2_VERDICT_POLICY</code>: writes accept <code>AUTHORIZED</code>; maintenance also accepts <code>EXPIRED</code> (it records what was implemented under the authorization). <code>gates.P2.state: passed</code> alone is no longer authorization, and a hook that cannot locate the PoMaster package returns <code>UNAVAILABLE</code> and refuses (frontend tasks only). Maintain maps <code>STALE</code> to <code>MAINTAIN_REBIND_REQUIRED</code> and <code>NOT_AUTHORIZED</code> / <code>RECEIPT_UNBOUND</code> to <code>MAINTAIN_TAKEOVER_REQUIRED</code>.</p>
 
 <p>On top of the per-lane phase gates sits a cross-component <strong>governance kernel</strong>: before development, the Existing Truth Gate judges whether existing facts already satisfy the requirement using the five-state vocabulary (SATISFIED / GAP / CONFLICT / UNCERTAIN / EVOLUTION_REQUIRED), and NO-OP (proceed without touching documents) is a first-class success with a persisted receipt. Changes pass one unified six-gate pipeline (MutationScope -&gt; Authority -&gt; ExistingTruth -&gt; Conflict -&gt; NewEntity -&gt; ArchCompliance; cheapest first, any DENY short-circuits). Rules execute through the L0-L4 tier registry (GOVERNANCE_INVARIANT / CURRENT_BASELINE / DOMAIN_CONTRACT / ENGINEERING_POLICY / TASK_LOCAL; L3/L4 never block writes). Controlled changes flow through the Permit family (Mutation / Deviation / Code Mutation, sharing one public field family) and the ACR evolution channel (assumptions + revisit_triggers + Architecture Challenge reporting + Planned/Implemented/Verified three-way reconciliation + verify checkpoints). The concept ledger lives at <code>references/governance-concept-ledger.yaml</code>.</p>
 

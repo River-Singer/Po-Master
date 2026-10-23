@@ -12,10 +12,12 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import tempfile
 from copy import deepcopy
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 
 from frontend_backend_contract import (
     ContractModelError,
@@ -33,6 +35,25 @@ MATRIX_PATH = "outputs/frontend/10_planned/10_action-responsibility-matrix.yaml"
 CONFIRMATION_PATH = "outputs/frontend/10_planned/11_predevelopment-confirmation.yaml"
 CONFIRMATION_MARKDOWN_PATH = "outputs/frontend/30_generated/FRONTEND-PREDEVELOPMENT-CONFIRMATION.md"
 AUTHORIZATION_ROOT = "outputs/frontend/10_planned/authorizations"
+LIFECYCLE_PATH = "outputs/frontend/10_planned/00_lifecycle.yaml"
+TASK_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+# One P2 verdict for every consumer (write hook, task start gate, subagent gate,
+# root maintain).  Consumers differ only by the explicit policy below; none of
+# them may re-derive P2 from lifecycle fields on its own (PM-GATE-01).
+P2_VERDICT_VERSION = 1
+P2_VERDICT_STATES = (
+    "AUTHORIZED",
+    "NOT_AUTHORIZED",
+    "RECEIPT_UNBOUND",
+    "STALE",
+    "EXPIRED",
+    "TASK_MISMATCH",
+    "UNAVAILABLE",
+)
+P2_VERDICT_POLICY = {
+    "write": frozenset({"AUTHORIZED"}),
+    "maintain": frozenset({"AUTHORIZED", "EXPIRED"}),
+}
 BLUEPRINT_PATH = "outputs/frontend/00_input/blueprint-baseline.yaml"
 PROCESS_PATH = "outputs/frontend/10_planned/02_process-task-interface.yaml"
 UIUX_PATH = "outputs/frontend/10_planned/08_uiux-functional-spec.yaml"
@@ -1183,6 +1204,173 @@ def verify_current_p2_authorization(project_root: Path, task_id: str) -> dict[st
     if receipt != expected or path.read_bytes() != pretty_bytes(expected):
         raise DeliveryTruthError("P2 receipt is stale, copied, or non-canonical")
     return receipt
+
+
+def _p2_reauthorize_command(task_id: str | None) -> str:
+    return (
+        "python components/what-frontend-coding-should-do/scripts/manage_frontend_lifecycle.py authorize "
+        f"--project-root . --status {LIFECYCLE_PATH} --output {LIFECYCLE_PATH} "
+        "--readiness outputs/frontend/10_planned/07_readiness.yaml "
+        f"--uiux {UIUX_PATH} --task-id {task_id or '<task-id>'} --actor <actor> "
+        "--authorized-at <iso> --expires-at <iso> --module-id <module> "
+        "--invalidation-condition <condition> --confirm"
+    )
+
+
+def _parse_instant(value: Any) -> datetime | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return None
+    return parsed
+
+
+def p2_authorization_verdict(
+    project_root: Path,
+    *,
+    task_id: str | None = None,
+    now: datetime | str | None = None,
+    read_bytes: Callable[[str], bytes | None] | None = None,
+) -> dict[str, Any]:
+    """Return the single P2 authorization verdict shared by hooks and maintain.
+
+    Checks run in a fixed order and the first failure wins: lifecycle
+    authorization origin, receipt path and exact sha binding, receipt
+    currentness (``verify_current_p2_authorization``), receipt expiry, and the
+    optional task match.  ``read_bytes`` lets maintain evaluate the lifecycle
+    and receipt through its overlay; currentness is always checked on disk.
+    The function never raises for project content: every outcome is a state.
+    """
+    root = Path(project_root).resolve()
+
+    def _read(relative: str) -> bytes | None:
+        if read_bytes is not None:
+            return read_bytes(relative)
+        path = root / relative
+        try:
+            return path.read_bytes() if path.is_file() else None
+        except OSError:
+            return None
+
+    verdict: dict[str, Any] = {
+        "verdict_version": P2_VERDICT_VERSION,
+        "state": "NOT_AUTHORIZED",
+        "reason_code": "P2_NOT_AUTHORIZED",
+        "task_id": None,
+        "receipt_ref": None,
+        "receipt_sha256": None,
+        "lifecycle_state": None,
+        "reason": "",
+        "recovery": [],
+    }
+
+    def _done(state: str, reason_code: str, reason: str, *recovery: str) -> dict[str, Any]:
+        verdict.update(state=state, reason_code=reason_code, reason=reason, recovery=list(recovery))
+        return verdict
+
+    lifecycle_payload = _read(LIFECYCLE_PATH)
+    if lifecycle_payload is None:
+        return _done(
+            "NOT_AUTHORIZED", "P2_LIFECYCLE_MISSING", f"{LIFECYCLE_PATH} is missing",
+            _p2_reauthorize_command(task_id),
+        )
+    try:
+        lifecycle = json.loads(lifecycle_payload.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        lifecycle = None
+    authorization = lifecycle.get("implementation_authorization") if isinstance(lifecycle, dict) else None
+    if not isinstance(authorization, dict):
+        return _done(
+            "NOT_AUTHORIZED", "P2_NOT_AUTHORIZED", "lifecycle has no implementation_authorization",
+            _p2_reauthorize_command(task_id),
+        )
+    lifecycle_state = authorization.get("state")
+    verdict["lifecycle_state"] = lifecycle_state if isinstance(lifecycle_state, str) else None
+    origin = authorization.get("task_id")
+    if not isinstance(origin, str) or not TASK_ID_RE.fullmatch(origin):
+        return _done(
+            "NOT_AUTHORIZED", "P2_NOT_AUTHORIZED",
+            f"implementation authorization has no trusted task origin (state={lifecycle_state!r})",
+            _p2_reauthorize_command(task_id),
+        )
+    verdict["task_id"] = origin
+    if lifecycle_state != "authorized":
+        return _done(
+            "NOT_AUTHORIZED", "P2_NOT_AUTHORIZED",
+            f"implementation authorization state is {lifecycle_state!r}, expected 'authorized'",
+            _p2_reauthorize_command(origin),
+        )
+    binding = authorization.get("p2_receipt")
+    receipt_ref = binding.get("receipt_ref") if isinstance(binding, dict) else None
+    if not isinstance(receipt_ref, str) or not receipt_ref:
+        receipt_ref = f"{AUTHORIZATION_ROOT}/{origin}.p2.yaml"
+    verdict["receipt_ref"] = receipt_ref
+    if not receipt_ref.startswith(f"{AUTHORIZATION_ROOT}/") or ".." in receipt_ref.split("/"):
+        return _done(
+            "RECEIPT_UNBOUND", "P2_RECEIPT_OUTSIDE_ROOT",
+            f"P2 receipt path {receipt_ref} is outside {AUTHORIZATION_ROOT}/",
+            "restore the exact origin receipt or run explicit takeover",
+        )
+    receipt_payload = _read(receipt_ref)
+    expected_sha = binding.get("sha256") if isinstance(binding, dict) else None
+    actual_sha = digest_bytes(receipt_payload) if receipt_payload is not None else None
+    verdict["receipt_sha256"] = actual_sha
+    try:
+        receipt = json.loads(receipt_payload.decode("utf-8")) if receipt_payload is not None else None
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        receipt = None
+    if (
+        not isinstance(receipt, dict)
+        or receipt.get("task_id") != origin
+        or receipt_payload != pretty_bytes(receipt)
+        or expected_sha != actual_sha
+    ):
+        return _done(
+            "RECEIPT_UNBOUND", "P2_RECEIPT_UNBOUND",
+            f"P2 receipt {receipt_ref} is missing, edited, or not bound to the lifecycle (sha256)",
+            "restore the exact immutable origin receipt or run explicit takeover",
+            _p2_reauthorize_command(origin),
+        )
+    try:
+        verify_current_p2_authorization(root, origin)
+    except ContractModelError as exc:
+        return _done(
+            "STALE", "P2_AUTHORIZATION_STALE",
+            f"authority inputs changed after P2 authorization: {exc}",
+            "rebuild confirmation/matrix authority (compile_frontend_preimplementation.py)",
+            _p2_reauthorize_command(origin),
+        )
+    expires_at = _parse_instant(receipt.get("expires_at"))
+    if expires_at is None:
+        return _done(
+            "RECEIPT_UNBOUND", "P2_RECEIPT_UNBOUND", "P2 receipt has no timezone-aware expires_at",
+            _p2_reauthorize_command(origin),
+        )
+    instant = _parse_instant(now) if isinstance(now, str) else now
+    if instant is None:
+        instant = datetime.now(timezone.utc)
+    if instant >= expires_at:
+        return _done(
+            "EXPIRED", "P2_AUTHORIZATION_EXPIRED",
+            f"P2 authorization expired at {receipt.get('expires_at')}",
+            _p2_reauthorize_command(origin),
+        )
+    if task_id is not None and task_id != origin:
+        return _done(
+            "TASK_MISMATCH", "P2_TASK_MISMATCH",
+            f"P2 authorizes task {origin}, not {task_id}",
+            _p2_reauthorize_command(task_id),
+        )
+    return _done("AUTHORIZED", "P2_AUTHORIZED", f"P2 authorized for task {origin}")
+
+
+def p2_verdict_allows(verdict: dict[str, Any], policy: str) -> bool:
+    """Apply the explicit per-consumer policy to a shared verdict."""
+    return verdict.get("state") in P2_VERDICT_POLICY[policy]
 
 
 def atomic_write(path: Path, payload: bytes) -> bool:
