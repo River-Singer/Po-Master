@@ -397,8 +397,9 @@ def _current_backend_response(
         normalized = validate_backend_response(response, contract.get("proposal_binding"))
         if normalized != response:
             raise PomasterError("backend receiver response is not canonical")
-        if normalized.get("proposal_artifact_sha256") != digest_bytes(contract_bytes):
-            raise PomasterError("backend receiver response is stale against frontend proposal bytes")
+        # P2-8: approval follows the semantic proposal_binding validated above;
+        # proposal bytes that changed only through a task-rollover recompile are
+        # a hint (proposal_artifact_changed), not a stale approval.
         if normalized.get("candidate_openapi_sha256") != contract.get("candidate_openapi", {}).get("sha256"):
             raise PomasterError("backend receiver response is stale against candidate OpenAPI")
         if normalized.get("outcome") not in {"confirmed", "baseline", "changed"}:

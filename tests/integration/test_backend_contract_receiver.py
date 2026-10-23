@@ -203,6 +203,32 @@ class BackendContractReceiverTests(unittest.TestCase):
         self.assertIn("proposal contract bytes do not match", report["blockers"][0]["message"])
         self.assertFalse((self.root / "outputs/handoffs/backend-to-frontend/response.yaml").exists())
 
+    def test_task_rollover_recompile_keeps_approval(self) -> None:
+        """P2-8: a task-rollover proposal recompile changes bytes, not semantics; approval stays."""
+        self.prepare("confirmed", "--decision-ref", "API-APPROVAL-7")
+        self.compile_response()
+        proposal_path = self.root / "outputs/handoffs/frontend-to-backend/contract.yaml"
+        before = proposal_path.read_bytes()
+        binding = json.loads(before)["proposal_binding"]
+        self.run_cli(
+            COMPILER,
+            "--project-root", str(self.root), "--task-id", "TASK-PROPOSAL-NEXT",
+            "--review-range", "proposal..next", "--confirm",
+        )
+        self.assertNotEqual(before, proposal_path.read_bytes())
+        self.assertEqual(binding, json.loads(proposal_path.read_bytes())["proposal_binding"])
+        report = self.compile_response()
+        self.assertTrue(report["proposal_artifact_changed"])
+        response = json.loads(
+            (self.root / "outputs/handoffs/backend-to-frontend/response.yaml").read_text(encoding="utf-8")
+        )
+        self.assertEqual("confirmed", response["outcome"])
+        self.assertEqual(binding, response["proposal_binding"])
+        receipt = json.loads(
+            (self.root / "outputs/handoffs/backend-to-frontend/sync-receipts/TASK-REVIEW.yaml").read_text(encoding="utf-8")
+        )
+        self.assertNotIn("proposal-artifact-bytes-current", receipt["validations"])
+
     def test_receiver_recomputes_semantic_binding_and_candidate_openapi_bytes(self) -> None:
         proposal_path = self.root / "outputs/handoffs/frontend-to-backend/contract.yaml"
         original_proposal = proposal_path.read_bytes()

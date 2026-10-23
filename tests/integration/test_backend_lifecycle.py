@@ -468,6 +468,63 @@ class BackendLifecycleRegressionTests(unittest.TestCase):
             captured.exception.conflict_object,
         )
 
+    def _write_receiver_round(self, project: Path, outcome: str) -> Path:
+        """Simulate an official receiver compile: response + Markdown + receipt binding both."""
+        root = project / "outputs/handoffs/backend-to-frontend"
+        root.mkdir(parents=True, exist_ok=True)
+        response = (json.dumps({"outcome": outcome, "response_id": "RESPONSE-ORDER-API"}, sort_keys=True) + "\n").encode()
+        markdown = f"# 后端响应\n\n- outcome：{outcome}\n".encode("utf-8")
+        (root / "response.yaml").write_bytes(response)
+        (root / "BACKEND-TO-FRONTEND.md").write_bytes(markdown)
+        receipt = {
+            "schema_version": 1,
+            "document_type": "backend-contract-response-receipt",
+            "task_id": "task-a",
+            "review_range": "base..a",
+            "decision": "changed",
+            "compiled_hashes": {
+                "response_sha256": hashlib.sha256(response).hexdigest(),
+                "markdown_sha256": hashlib.sha256(markdown).hexdigest(),
+            },
+        }
+        receipt_path = root / "sync-receipts/task-a.yaml"
+        receipt_path.parent.mkdir(parents=True, exist_ok=True)
+        receipt_path.write_text(json.dumps(receipt, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        return receipt_path
+
+    def test_official_same_task_recompile_records_receipt_superseded(self) -> None:
+        """P2-8 (AC6): an official same-task receiver recompile is a receipt_superseded ledger entry."""
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        self.write_backend_project(project)
+        receipt_path = self._write_receiver_round(project, "needs-change")
+        old_sha = hashlib.sha256(receipt_path.read_bytes()).hexdigest()
+        payloads, metadata = lifecycle.plan_backend_command(
+            project, "maintain", "task-a", "base..a", governance_runner=current_provider_report,
+        )
+        self.commit_plan(project, "task-a", "base..a", payloads, metadata)
+
+        self._write_receiver_round(project, "confirmed")
+        new_sha = hashlib.sha256(receipt_path.read_bytes()).hexdigest()
+        payloads, metadata = lifecycle.plan_backend_command(
+            project, "maintain", "task-a", "base..a",
+            actor="backend-owner", reason="adopt the official receiver recompile",
+            governance_runner=current_provider_report,
+        )
+        retirement = metadata["event"]["retirements"][0]
+        relative = "outputs/handoffs/backend-to-frontend/sync-receipts/task-a.yaml"
+        self.assertEqual("receipt_superseded", retirement["kind"])
+        self.assertEqual({"path": relative, "sha256": old_sha}, retirement["last_anchor"])
+        self.assertEqual(f"{relative}#sha256={new_sha}", retirement["replacement_id"])
+        self.assertEqual("backend-owner", retirement["actor"])
+        self.commit_plan(project, "task-a", "base..a", payloads, metadata)
+
+        # The superseded binding of the older event no longer counts as drift.
+        payloads, metadata = lifecycle.plan_backend_command(
+            project, "maintain", "task-a", "base..a", governance_runner=current_provider_report,
+        )
+        self.assertNotIn("retirements", metadata["event"])
+
     def test_root_backend_maintenance_enforces_early_backend_gates(self) -> None:
         temporary, project = self.make_project()
         self.addCleanup(temporary.cleanup)

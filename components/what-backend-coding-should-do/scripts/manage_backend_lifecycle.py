@@ -40,6 +40,7 @@ from pomaster_transaction import (  # noqa: E402
     sha256,
     verify_event_chain_tip,
 )
+from legal_advance import validate_retirements  # noqa: E402
 from evaluate_semantic_completeness import (  # noqa: E402
     WAIVABLE_CLOSEOUT_CHECKS,
     evaluate_semantic_completeness,
@@ -780,8 +781,54 @@ def _event_artifact_sha256(root: Path, event: dict[str, Any]) -> str | None:
     return _digest(canonical(sorted(records, key=lambda item: item["path"])))
 
 
-def _persisted_backend_event(root: Path) -> dict[str, Any] | None:
-    """Load and verify the complete immutable chain ending at current-state."""
+BACKEND_RECEIVER_RESPONSE = "outputs/handoffs/backend-to-frontend/response.yaml"
+BACKEND_RECEIVER_MARKDOWN = "outputs/handoffs/backend-to-frontend/BACKEND-TO-FRONTEND.md"
+
+
+def _receiver_receipt_trusted(root: Path, relative: str) -> str | None:
+    """Return the current sha256 of a receiver receipt that an official recompile produced.
+
+    Trusted means: the receipt is canonical JSON-compatible YAML and its
+    ``compiled_hashes`` bind the *current* receiver response and Markdown bytes
+    (the same rule ``manage_backend_contract_response._outputs_trusted`` uses).
+    Hand-edited or orphaned receipt bytes are never trusted.
+    """
+    path = safe_read_source(root, relative)
+    response = safe_read_source(root, BACKEND_RECEIVER_RESPONSE)
+    markdown = safe_read_source(root, BACKEND_RECEIVER_MARKDOWN)
+    if not (path.is_file() and response.is_file() and markdown.is_file()):
+        return None
+    payload = path.read_bytes()
+    try:
+        value = json.loads(payload.decode("utf-8"))
+    except (UnicodeError, json.JSONDecodeError):
+        return None
+    if not isinstance(value, dict) or payload not in {canonical(value), _pretty(value)}:
+        return None
+    hashes = value.get("compiled_hashes")
+    if not isinstance(hashes, dict):
+        return None
+    if (
+        hashes.get("response_sha256") != _digest(response.read_bytes())
+        or hashes.get("markdown_sha256") != _digest(markdown.read_bytes())
+    ):
+        return None
+    return _digest(payload)
+
+
+def _pretty(value: Any) -> bytes:
+    return (json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8")
+
+
+def _persisted_backend_event(
+    root: Path, *, receiver_drift: list[dict[str, Any]] | None = None
+) -> dict[str, Any] | None:
+    """Load and verify the complete immutable chain ending at current-state.
+
+    ``receiver_drift`` (P2-8, PM-BE-01): when a list is supplied, drifted
+    receiver-receipt bindings are collected there instead of raising, so the
+    caller can record a trusted official recompile as ``receipt_superseded``.
+    """
 
     state_path = root / BACKEND_STATE_PATH
     state = _read_json(state_path) if state_path.is_file() else {}
@@ -815,6 +862,7 @@ def _persisted_backend_event(root: Path) -> dict[str, Any] | None:
             recovery_action="review the legacy state, then run an explicit takeover",
         )
     seen: set[str] = set()
+    superseded: set[tuple[Any, Any]] = set()
     current_id: str | None = latest
     tip: dict[str, Any] | None = None
     while current_id is not None:
@@ -895,8 +943,15 @@ def _persisted_backend_event(root: Path) -> dict[str, Any] | None:
                 retryable=False,
                 recovery_action="restore the original immutable event receipt bytes",
             )
+        # A later event's receipt_superseded entry retires the older binding it names.
+        for retirement in current.get("retirements", []) or []:
+            if isinstance(retirement, dict) and retirement.get("kind") == "receipt_superseded":
+                anchor = retirement.get("last_anchor") if isinstance(retirement.get("last_anchor"), dict) else {}
+                superseded.add((anchor.get("path"), anchor.get("sha256")))
         for binding in current.get("evidence", []):
             if not isinstance(binding, dict) or binding.get("role") != "receiver-binding":
+                continue
+            if (binding.get("path"), binding.get("sha256")) in superseded:
                 continue
             relative = binding.get("path")
             expected_sha = binding.get("sha256")
@@ -915,6 +970,10 @@ def _persisted_backend_event(root: Path) -> dict[str, Any] | None:
             actual_sha = (
                 _digest(receiver_path.read_bytes()) if receiver_path.is_file() else None
             )
+            if actual_sha != expected_sha and receiver_drift is not None:
+                if not any(item["path"] == relative for item in receiver_drift):
+                    receiver_drift.append({"path": relative, "sha256": expected_sha, "actual": actual_sha})
+                continue
             if actual_sha != expected_sha:
                 raise MaintenanceError(
                     "MAINTAIN_EVIDENCE_DRIFT",
@@ -1051,8 +1110,9 @@ def _maintenance_event(
     allow_rebind: bool = False,
     allow_takeover: bool = False,
 ) -> tuple[str, bytes, dict[str, Any], dict[str, str], str]:
+    receiver_drift: list[dict[str, Any]] = []
     try:
-        previous = _persisted_backend_event(root)
+        previous = _persisted_backend_event(root, receiver_drift=receiver_drift)
     except MaintenanceError as exc:
         if allow_takeover and exc.code in {
             "MAINTAIN_TAKEOVER_REQUIRED",
@@ -1064,6 +1124,7 @@ def _maintenance_event(
     orphaned_event_ids = (
         detect_orphan_events(root, BACKEND_EVENT_ROOT) if previous is None and allow_takeover else []
     )
+    retirements = _receiver_retirements(root, receiver_drift, actor=actor)
     authority = _authority_sha256(root, scope=scope, provider_report=provider_report)
     facts, fact_records = _facts_bundle(root)
     artifact = _artifact_sha256(
@@ -1193,11 +1254,14 @@ def _maintenance_event(
         evidence=evidence,
         changed_outputs=domain_outputs,
         compatibility_view=compatibility_view,
-        extra_fields=(
-            {"orphaned_event_ids": orphaned_event_ids}
-            if event_kind == "takeover" and orphaned_event_ids
-            else None
-        ),
+        extra_fields={
+            **(
+                {"orphaned_event_ids": orphaned_event_ids}
+                if event_kind == "takeover" and orphaned_event_ids
+                else {}
+            ),
+            **({"retirements": retirements} if retirements else {}),
+        } or None,
     )
     relative, payload, _created = ensure_immutable_event(
         root,
@@ -1205,6 +1269,56 @@ def _maintenance_event(
         event=event,
     )
     return relative, payload, event, after, event_kind
+
+
+def _receiver_retirements(
+    root: Path, receiver_drift: list[dict[str, Any]], *, actor: str
+) -> list[dict[str, Any]]:
+    """Turn drifted receiver bindings into ``receipt_superseded`` ledger entries.
+
+    Only an official recompile (a canonical receipt whose compiled hashes bind
+    the current receiver response and Markdown) is retired; any other drift is
+    still ``MAINTAIN_EVIDENCE_DRIFT``.
+    """
+    entries: list[dict[str, Any]] = []
+    for drift in receiver_drift:
+        relative = str(drift["path"])
+        trusted = _receiver_receipt_trusted(root, relative)
+        if trusted is None or trusted != drift.get("actual"):
+            raise MaintenanceError(
+                "MAINTAIN_EVIDENCE_DRIFT",
+                "backend receiver receipt bound by immutable history has drifted",
+                hash_type="facts_sha256",
+                conflict_object=relative,
+                expected=str(drift.get("sha256")),
+                actual=str(drift.get("actual")),
+                retryable=False,
+                recovery_action="restore the exact receiver receipt bytes or perform an explicit takeover",
+            )
+        token = _digest(relative.encode("utf-8"))[:16].upper()
+        entries.append({
+            "id": f"RECEIVER-RECEIPT-{token}",
+            "kind": "receipt_superseded",
+            "reason": "official receiver recompile superseded the bound receiver receipt",
+            "actor": actor,
+            "replacement_id": f"{relative}#sha256={trusted}",
+            "last_anchor": {"path": relative, "sha256": drift.get("sha256")},
+        })
+    errors = validate_retirements(entries, lane="backend", actor=actor)
+    if errors:
+        raise MaintenanceError(
+            "MAINTAIN_EVIDENCE_DRIFT",
+            "receiver receipt retirement is invalid",
+            hash_type=None,
+            conflict_object=BACKEND_RECEIVER_RECEIPTS,
+            expected="valid receipt_superseded entries",
+            actual="; ".join(errors[:5]),
+            retryable=False,
+            recovery_action="rerun the receiver compile and maintenance with an explicit actor",
+            reason_code="RETIREMENT_INVALID",
+            details={"errors": errors[:50]},
+        )
+    return entries
 
 
 def _verified_receipt_markdown(
@@ -1613,7 +1727,11 @@ def plan_backend_command(
         "provider_receipt": provider_receipt,
     }
     try:
-        current_event = _persisted_backend_event(root)
+        current_event = _persisted_backend_event(
+            root,
+            # Drifted receiver bindings are judged inside the event plan.
+            receiver_drift=[] if command in {"maintain", "rebind", "takeover"} else None,
+        )
     except MaintenanceError as exc:
         if command == "takeover" and exc.code in {
             "MAINTAIN_TAKEOVER_REQUIRED",

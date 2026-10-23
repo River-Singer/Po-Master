@@ -269,6 +269,7 @@ def _render(response: dict[str, Any]) -> bytes:
 def _receipt(
     args: argparse.Namespace, response: dict[str, Any], response_sha: str,
     markdown_sha: str, decision: str, changed_outputs: list[str], blockers: list[dict[str, str]],
+    *, proposal_artifact_changed: bool = False,
 ) -> dict[str, Any]:
     return {
         "schema_version": 1,
@@ -282,7 +283,11 @@ def _receipt(
         "affected_stable_ids": sorted({response["response_id"], *response["scope"]["feature_ids"], *response["scope"]["operation_ids"]}),
         "changed_outputs": changed_outputs if decision == "changed" else [],
         "metadata_outputs": [f"{DEFAULT_RECEIPTS}/{args.task_id}.yaml"],
-        "validations": ["proposal-id-version-hash-current", "proposal-artifact-bytes-current", "receiver-output-owner-current"],
+        "validations": [
+            "proposal-id-version-hash-current",
+            *(["proposal-artifact-bytes-current"] if not proposal_artifact_changed else []),
+            "receiver-output-owner-current",
+        ],
         "evidence": [
             f"proposal-sha256:{response['proposal_binding']['sha256']}",
             f"proposal-artifact-sha256:{response['proposal_artifact_sha256']}",
@@ -337,9 +342,15 @@ def run(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
         }, 0
 
     source = load_object(source_path)
+    # P2-8 (PM-BE-03): approval follows the semantic proposal_binding
+    # (ID/version/semantic hash), validated by validate_backend_response.  A
+    # task-rollover recompile changes the proposal bytes (compiled_context) but
+    # not its semantics, so raw bytes are only a hint, never a stale verdict.
     response = validate_backend_response(source, proposal["proposal_binding"])
-    if require_sha(response.get("proposal_artifact_sha256"), "response.proposal_artifact_sha256") != _sha(proposal_bytes):
-        raise ContractModelError("backend response is stale: exact proposal contract bytes changed")
+    proposal_artifact_changed = (
+        require_sha(response.get("proposal_artifact_sha256"), "response.proposal_artifact_sha256")
+        != _sha(proposal_bytes)
+    )
     if require_sha(response.get("candidate_openapi_sha256"), "response.candidate_openapi_sha256") != proposal["candidate_openapi"]["sha256"]:
         raise ContractModelError("backend response is stale: candidate OpenAPI hash changed")
     _validate_scope(response, proposal)
@@ -371,17 +382,19 @@ def run(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
             and all(isinstance(item, str) and item in allowed_business for item in prior_changed)
         ):
             expected_existing = _receipt(
-                args, response, response_sha, markdown_sha, "changed", prior_changed, []
+                args, response, response_sha, markdown_sha, "changed", prior_changed, [],
+                proposal_artifact_changed=proposal_artifact_changed,
             )
             if receipt_path.read_bytes() == pretty_bytes(expected_existing):
                 return {
                     "ok": True, "dry_run": not args.confirm, "decision": "already_current",
                     "outcome": response["outcome"], "proposal_binding": response["proposal_binding"],
+                    "proposal_artifact_changed": proposal_artifact_changed,
                     "changed_outputs": [], "blockers": [],
                 }, 0
     receipt = _receipt(
         args, response, response_sha, markdown_sha, "changed",
-        changed_business, [],
+        changed_business, [], proposal_artifact_changed=proposal_artifact_changed,
     )
     receipt_payload = pretty_bytes(receipt)
     if not receipt_path.exists() or receipt_path.read_bytes() != receipt_payload:
@@ -392,6 +405,7 @@ def run(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
     return {
         "ok": True, "dry_run": not args.confirm, "decision": decision,
         "outcome": response["outcome"], "proposal_binding": response["proposal_binding"],
+        "proposal_artifact_changed": proposal_artifact_changed,
         "changed_outputs": [path.relative_to(root).as_posix() for path in payloads], "blockers": [],
     }, 0
 
