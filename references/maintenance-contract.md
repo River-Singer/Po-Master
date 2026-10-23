@@ -18,7 +18,13 @@ reconciles input/planned sources and the Backend Implementation Brief;
 `maintain` promotes complete verified sources only with repository,
 migration/schema, API, test, and runtime evidence plus a matching verified
 receipt; `closeout` rechecks both backend guides and current evidence bytes.
-Planned claims never pass as verified facts.
+Planned claims never pass as verified facts. A change of the verified backend
+facts is admitted only as `evidence-advance` with an explicit actor and reason
+and an ADVANCE section (changed evidence references, old/new anchors, affected
+claim IDs, B0–B7 re-judgement); otherwise it is `ADVANCE_EVIDENCE_REQUIRED`.
+An Anatomy that a separately run compiler produced deterministically from the
+current sources is `recompute-equal`; a hand-edited Anatomy or receipt stays
+`MAINTAIN_CONTENT_CONFLICT`.
 
 The backend receiver is loaded independently when the task includes accountable review of an exact frontend proposal. Its receipt uses the normal component maintenance decisions, while its domain outcome remains separately one of intake, in-review, needs-change, rejected, confirmed, baseline, or changed. It writes only `outputs/handoffs/backend-to-frontend/**`, revalidates proposal ID/version/semantic hash/exact artifact hash/candidate hash, and never emits implementation, database, scan, runtime, or Backend Anatomy claims. When receiver evidence is relevant to backend lifecycle closeout, it is referenced as a lane receipt inside the single lifecycle component receipt; do not submit two receipts for the same component ID. Receiver approval follows the semantic `proposal_binding` (ID/version/semantic hash); a task-rollover recompile that only changes the proposal bytes keeps the approval and is reported as `proposal_artifact_changed`. When an official receiver recompile rewrites a receipt that immutable backend history bound, the next backend event records it as a `receipt_superseded` retirement (`last_anchor{path, sha256}`, `replacement_id: path#sha256=<new>`) only if the new receipt's `compiled_hashes` bind the current response and Markdown; any other receipt drift stays `MAINTAIN_EVIDENCE_DRIFT`.
 

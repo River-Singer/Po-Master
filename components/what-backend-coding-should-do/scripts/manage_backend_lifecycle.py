@@ -40,7 +40,15 @@ from pomaster_transaction import (  # noqa: E402
     sha256,
     verify_event_chain_tip,
 )
-from legal_advance import validate_retirements  # noqa: E402
+from legal_advance import (  # noqa: E402
+    FIXED_MINIMAL_RULES,
+    REJUDGE_GATES,
+    anchor_of,
+    build_advance,
+    build_rejudge,
+    is_default_actor,
+    validate_retirements,
+)
 from evaluate_semantic_completeness import (  # noqa: E402
     WAIVABLE_CLOSEOUT_CHECKS,
     evaluate_semantic_completeness,
@@ -1092,6 +1100,118 @@ def _backend_read_set_sha256(
     return dict(sorted(result.items()))
 
 
+def _backend_artifact_boundary(
+    root: Path, previous: dict[str, Any], *, planned: dict[str, bytes]
+) -> tuple[str | None, bool]:
+    """Judge the Anatomy/receipt artifacts on disk against the previous event (P2-9, PM-BE-07).
+
+    Returns ``(observed_artifact, recompute_equal)``.  When every artifact on
+    disk equals either the bytes the previous event bound or the deterministic
+    ``_guide_candidate`` output planned now (a separately run compiler), the
+    previous artifact is reported so admission continues (``recompute-equal``).
+    Anything else is the raw disk value and stays a content conflict.
+    """
+    expected = previous.get("after", {}).get("artifact_sha256") if isinstance(previous.get("after"), dict) else None
+    observed = _event_artifact_sha256(root, previous)
+    if observed == expected:
+        return observed, False
+    bound = {
+        binding.get("path"): binding.get("sha256")
+        for binding in previous.get("evidence", [])
+        if isinstance(binding, dict) and binding.get("role") in {"active-verified-receipt", "backend-anatomy"}
+    }
+    for relative, recorded in bound.items():
+        if not isinstance(relative, str):
+            return observed, False
+        path = safe_backend_target(root, relative)
+        actual = _digest(path.read_bytes()) if path.is_file() else None
+        candidate = planned.get(relative)
+        if actual == recorded:
+            continue
+        if candidate is not None and actual == _digest(candidate):
+            continue
+        return observed, False
+    return expected, True
+
+
+def _changed_fact_paths(previous: dict[str, Any], fact_records: list[dict[str, str]]) -> list[str]:
+    old = {
+        (item.get("role"), item.get("path")): item.get("sha256")
+        for item in previous.get("evidence", [])
+        if isinstance(item, dict)
+    }
+    return sorted({
+        str(item["path"])
+        for item in fact_records
+        if old.get((item.get("role"), item.get("path"))) != item.get("sha256")
+    })
+
+
+_CLAIM_ID_RE = re.compile(r"claim_id[：:]\s*([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+)")
+
+
+def _backend_advance(
+    root: Path,
+    *,
+    previous: dict[str, Any],
+    after: dict[str, str],
+    fact_records: list[dict[str, str]],
+    actor: str,
+    reason: str,
+) -> dict[str, Any]:
+    """ADVANCE section for a backend facts change (re-judgement: B0-B7 gates)."""
+    changed = _changed_fact_paths(previous, fact_records)
+    affected: set[str] = set()
+    # Claims of every verified source that changed or cites a changed evidence file.
+    for relative in sorted(REQUIRED_ANATOMY_SOURCE_FILES):
+        path = safe_project_path(root, relative)
+        if not path.is_file():
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        if relative in changed or any(f"`{item}`" in text for item in changed):
+            affected.update(_CLAIM_ID_RE.findall(text))
+    gate_report = evaluate_backend_gates(root)
+    early = [gate for gate in gate_report.get("blocked_gates", []) if gate in ("B0", "B1", "B2")]
+    late = [gate for gate in gate_report.get("blocked_gates", []) if gate not in ("B0", "B1", "B2")]
+    rejudge = build_rejudge(
+        [{
+            "gate": REJUDGE_GATES["backend"][0],
+            "result": "DENY" if early else "PASS",
+            "blocking": len(early),
+            "inherited": len(late),
+            "triggers": changed,
+            "findings": sorted(gate_report.get("semantic_blockers", [])),
+        }],
+        rules_version=FIXED_MINIMAL_RULES,
+        changed_paths=changed,
+    )
+    if rejudge["verdict"] != "PASS":
+        raise MaintenanceError(
+            "MAINTAIN_EVIDENCE_DRIFT",
+            "backend B0-B2 re-judgement of the advanced facts did not pass",
+            hash_type="facts_sha256",
+            conflict_object=BACKEND_SUBJECT_ID,
+            expected="PASS",
+            actual=rejudge["verdict"],
+            retryable=False,
+            recovery_action="repair the blocked backend gates and rerun maintain",
+            reason_code="ADVANCE_REJUDGE_FAILED",
+            details={"blocked_gates": early},
+        )
+    return build_advance(
+        basis="explicit-evidence",
+        actor=actor,
+        reason=reason,
+        evidence_refs=[f"{item['path']}#sha256={item['sha256']}" for item in fact_records if item["path"] in changed]
+        or [f"{item['path']}#sha256={item['sha256']}" for item in fact_records],
+        evidence_sha256=_digest(canonical(fact_records)),
+        old_anchor=anchor_of(previous.get("after"), previous.get("fingerprint_versions")),
+        new_anchor=anchor_of(after, previous.get("fingerprint_versions")),
+        affected_ids=sorted(affected) or ["BACKEND-FACTS"],
+        rejudge=rejudge,
+    )
+
+
 def _maintenance_event(
     root: Path,
     *,
@@ -1109,6 +1229,8 @@ def _maintenance_event(
     receiver_bindings: list[dict[str, str]],
     allow_rebind: bool = False,
     allow_takeover: bool = False,
+    actor_explicit: bool = False,
+    reason_explicit: bool = False,
 ) -> tuple[str, bytes, dict[str, Any], dict[str, str], str]:
     receiver_drift: list[dict[str, Any]] = []
     try:
@@ -1148,6 +1270,8 @@ def _maintenance_event(
     reason = reason.strip()
     actor = actor.strip()
     command_prefix = f"backend-{command}:"
+    advance_section = None
+    recompute_equal = False
     if previous is not None:
         previous_after = previous.get("after")
         if (
@@ -1166,7 +1290,9 @@ def _maintenance_event(
                 event=previous,
             )
             return relative, payload, previous, after, "already_current"
-        observed_artifact = _event_artifact_sha256(root, previous)
+        observed_artifact, recompute_equal = _backend_artifact_boundary(
+            root, previous, planned={receipt_markdown_path: receipt_markdown, GUIDES["anatomy"].target: anatomy},
+        )
         observed = {
             "authority_sha256": authority,
             # Facts are permitted to advance only through this fully validated
@@ -1193,11 +1319,43 @@ def _maintenance_event(
                 "backend rebind requires an actual authority_sha256 change"
             )
         before = dict(previous_after) if isinstance(previous_after, dict) else observed
-        event_kind = (
-            "facts-change"
-            if before.get("facts_sha256") != facts
-            else admission
-        )
+        advance_section: dict[str, Any] | None = None
+        if before.get("facts_sha256") != facts:
+            # P2-9 (PM-BE-05): a facts change is an evidence-advance with an
+            # immutable ADVANCE section, never an anonymous "facts-change".
+            if not (actor_explicit and reason_explicit):
+                raise MaintenanceError(
+                    "MAINTAIN_EVIDENCE_DRIFT",
+                    "backend verified facts changed without an explicit actor and reason",
+                    hash_type="facts_sha256",
+                    conflict_object=BACKEND_SUBJECT_ID,
+                    expected=str(before.get("facts_sha256")),
+                    actual=facts,
+                    retryable=False,
+                    recovery_action="rerun backend maintain with an explicit --actor and --reason",
+                    reason_code="ADVANCE_EVIDENCE_REQUIRED",
+                    details={
+                        "actor_explicit": actor_explicit,
+                        "reason_explicit": reason_explicit,
+                        "changed_paths": _changed_fact_paths(previous, fact_records)[:50],
+                    },
+                    recovery_commands=[
+                        "python <pomaster>/scripts/pomaster.py --project-root . --lane backend "
+                        f"--task-id {task_id} --review-range {review_range} "
+                        "--actor <actor> --reason <reason> --confirm maintain",
+                    ],
+                )
+            advance_section = _backend_advance(
+                root,
+                previous=previous,
+                after=after,
+                fact_records=fact_records,
+                actor=actor,
+                reason=reason,
+            )
+            event_kind = "rebind" if admission == "rebind" else "evidence-advance"
+        else:
+            event_kind = admission
     else:
         existing_anatomy = root.joinpath(*PurePosixPath(GUIDES["anatomy"].target).parts)
         existing_receipt = root.joinpath(*PurePosixPath(receipt_markdown_path).parts)
@@ -1231,7 +1389,7 @@ def _maintenance_event(
         if (
             (not anatomy_target.is_file() or anatomy_target.read_bytes() != anatomy)
             and event_kind in {
-                "facts-change",
+                "evidence-advance",
                 "legacy-baseline-observed",
                 "rebind",
                 "takeover",
@@ -1261,6 +1419,12 @@ def _maintenance_event(
                 else {}
             ),
             **({"retirements": retirements} if retirements else {}),
+            **({"advance": advance_section} if advance_section is not None else {}),
+            **(
+                {"boundary": {"kind": "recompute-equal", "checked_against": "previous-event-after"}}
+                if recompute_equal
+                else {}
+            ),
         } or None,
     )
     relative, payload, _created = ensure_immutable_event(
@@ -1689,6 +1853,8 @@ def plan_backend_command(
     actor: str | None = None,
     reason: str | None = None,
     maintained_at: str | None = None,
+    actor_explicit: bool | None = None,
+    reason_explicit: bool | None = None,
 ) -> tuple[dict[str, bytes], dict[str, Any]]:
     """Build backend lifecycle payloads without mutating project outputs or guides.
 
@@ -1828,6 +1994,13 @@ def plan_backend_command(
             receiver_bindings=receiver_bindings,
             allow_rebind=command == "rebind",
             allow_takeover=command == "takeover",
+            actor_explicit=(
+                actor_explicit if actor_explicit is not None
+                else bool(actor and actor.strip()) and not is_default_actor(actor)
+            ),
+            reason_explicit=(
+                reason_explicit if reason_explicit is not None else bool(reason and reason.strip())
+            ),
         )
         payloads[event_path] = event_payload
         (

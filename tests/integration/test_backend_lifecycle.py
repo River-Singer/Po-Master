@@ -525,6 +525,85 @@ class BackendLifecycleRegressionTests(unittest.TestCase):
         )
         self.assertNotIn("retirements", metadata["event"])
 
+    # --- P2-9 (PM-BE-05, PM-BE-07): facts change via ADVANCE --------------
+
+    def _committed_project(self) -> Path:
+        # Real callers (execute / root maintain) enforce B0-B2 before planning;
+        # the re-judgement records the gate evaluation, so it must pass here too.
+        gates = mock.patch.object(
+            lifecycle, "evaluate_backend_gates",
+            return_value={"blocked_gates": ["B6"], "semantic_blockers": ["runtime evidence pending"]},
+        )
+        gates.start()
+        self.addCleanup(gates.stop)
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        self.write_backend_project(project)
+        payloads, metadata = lifecycle.plan_backend_command(
+            project, "maintain", "task-a", "base..a", governance_runner=current_provider_report,
+        )
+        self.commit_plan(project, "task-a", "base..a", payloads, metadata)
+        return project
+
+    def _change_backend_facts(self, project: Path) -> None:
+        evidence = project / self.EVIDENCE_PATHS["repository-code"]
+        evidence.write_text("repository-code current backend evidence (refactored)\n", encoding="utf-8", newline="\n")
+
+    def test_facts_change_requires_explicit_actor_reason_records_advance(self) -> None:
+        project = self._committed_project()
+        previous = json.loads((project / lifecycle.BACKEND_STATE_PATH).read_text(encoding="utf-8"))
+        self._change_backend_facts(project)
+        with self.assertRaises(lifecycle.MaintenanceError) as caught:
+            lifecycle.plan_backend_command(
+                project, "maintain", "task-a", "base..a", governance_runner=current_provider_report,
+            )
+        self.assertEqual("ADVANCE_EVIDENCE_REQUIRED", caught.exception.reason_code)
+        self.assertIn("src/service.py", caught.exception.details["changed_paths"])
+
+        payloads, metadata = lifecycle.plan_backend_command(
+            project, "maintain", "task-a", "base..a",
+            actor="backend-owner", reason="verified service refactor",
+            governance_runner=current_provider_report,
+        )
+        event = metadata["event"]
+        self.assertTrue(event["event_type"].endswith(":evidence-advance"))
+        advance = event["advance"]
+        self.assertEqual("backend-owner", advance["actor"])
+        self.assertEqual(previous["latest_event_id"], event["previous_event_id"])
+        self.assertNotEqual(advance["old_anchor"]["facts_sha256"], advance["new_anchor"]["facts_sha256"])
+        self.assertIn("BACKEND-CLAIM-1", advance["affected_ids"])
+        self.assertEqual("PASS", advance["rejudge"]["verdict"])
+        self.commit_plan(project, "task-a", "base..a", payloads, metadata)
+
+    def test_separately_compiled_deterministic_anatomy_admitted(self) -> None:
+        project = self._committed_project()
+        self._change_backend_facts(project)
+        anatomy, _result = lifecycle._guide_candidate(project, "anatomy", {})
+        target = project / lifecycle.GUIDES["anatomy"].target
+        self.assertNotEqual(target.read_bytes(), anatomy)
+        target.write_bytes(anatomy)  # the component compiler ran on its own
+
+        payloads, metadata = lifecycle.plan_backend_command(
+            project, "maintain", "task-a", "base..a",
+            actor="backend-owner", reason="adopt the separately compiled Anatomy",
+            governance_runner=current_provider_report,
+        )
+        event = metadata["event"]
+        self.assertTrue(event["event_type"].endswith(":evidence-advance"))
+        self.assertEqual({"kind": "recompute-equal", "checked_against": "previous-event-after"}, event["boundary"])
+
+    def test_hand_edited_anatomy_still_conflicts(self) -> None:
+        project = self._committed_project()
+        target = project / lifecycle.GUIDES["anatomy"].target
+        target.write_bytes(target.read_bytes() + "\n手工追加的一行\n".encode("utf-8"))
+        with self.assertRaises(lifecycle.MaintenanceError) as caught:
+            lifecycle.plan_backend_command(
+                project, "maintain", "task-a", "base..a",
+                actor="backend-owner", reason="try to keep a hand edit",
+                governance_runner=current_provider_report,
+            )
+        self.assertEqual("MAINTAIN_CONTENT_CONFLICT", caught.exception.code)
+
     def test_root_backend_maintenance_enforces_early_backend_gates(self) -> None:
         temporary, project = self.make_project()
         self.addCleanup(temporary.cleanup)

@@ -3101,6 +3101,8 @@ def _backend_component_plan(root: Path, args: argparse.Namespace) -> tuple[dict[
         actor=args.actor,
         reason=args.reason,
         maintained_at=getattr(args, "maintained_at", None),
+        actor_explicit=bool(getattr(args, "actor_explicit", False)),
+        reason_explicit=bool(getattr(args, "reason_explicit", False)),
     )
     metadata["backend_gates"] = gate_report
     event_receipt_path = str(metadata.get("event_receipt_path") or metadata["receipt_path"])
