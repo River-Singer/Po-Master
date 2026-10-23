@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Transparent PoMaster check registry and explicitly-authorized executor.
 
 Discovery performed by :func:`run_code_check` is read-only.  A check adapter is

@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Plan-phase maintenance decision lane + F14 decision projection (PR-5).
 
 PRD §3.3 / chapter 10 (capability domain G): maintain keeps the 08-11

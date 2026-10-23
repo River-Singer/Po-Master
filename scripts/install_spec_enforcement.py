@@ -59,6 +59,14 @@ missing project roots are refused up front.
 
 from __future__ import annotations
 
+import sys as _cli_sys
+from pathlib import Path as _CliPath
+
+_CLI_SCRIPTS = str(_CliPath(__file__).resolve().parents[1] / "scripts")
+if _CLI_SCRIPTS not in _cli_sys.path:
+    _cli_sys.path.append(_CLI_SCRIPTS)
+from cli_common import configure_utf8_console  # noqa: E402  P5-1 shared UTF-8 console
+
 import argparse
 import hashlib
 import json
@@ -3084,6 +3092,7 @@ def verify_installed(project_root: Path, plans: list[dict] | None = None) -> dic
 
 
 def main() -> int:
+    configure_utf8_console()
     parser = argparse.ArgumentParser(prog="install_spec_enforcement", description=__doc__)
     parser.add_argument("--project-root", required=True, help="Consumer project root")
     parser.add_argument("--dry-run", action="store_true", help="Preview only (default)")

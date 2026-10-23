@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """确定性编译 backend Brief/Anatomy living manuals。"""
 
 from __future__ import annotations

@@ -3,6 +3,14 @@
 
 from __future__ import annotations
 
+import sys as _cli_sys
+from pathlib import Path as _CliPath
+
+_CLI_SCRIPTS = str(_CliPath(__file__).resolve().parents[3] / "scripts")
+if _CLI_SCRIPTS not in _cli_sys.path:
+    _cli_sys.path.append(_CLI_SCRIPTS)
+from cli_common import configure_utf8_console  # noqa: E402  P5-1 shared UTF-8 console
+
 import argparse
 import os
 import re
@@ -417,15 +425,8 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _configure_utf8_console() -> None:
-    for stream in (sys.stdout, sys.stderr):
-        reconfigure = getattr(stream, "reconfigure", None)
-        if reconfigure is not None:
-            reconfigure(encoding="utf-8")
-
-
 def main(argv: Sequence[str] | None = None) -> int:
-    _configure_utf8_console()
+    configure_utf8_console()
     parser = build_parser()
     args = parser.parse_args(argv)
     project_root = args.sub_project_root or args.project_root

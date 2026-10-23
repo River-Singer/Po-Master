@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Tree-sitter Vue 3 SFC content adapter for the UI truth gate."""
 
 from __future__ import annotations

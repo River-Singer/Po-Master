@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Shared constants and helpers for frontend governance scanners.
 
 Hosts the single source of truth for two cross-scanner concerns that

@@ -394,6 +394,7 @@ pomaster/
 │  ├─ arch_challenge.py
 │  ├─ audit_spec_intrusion.py
 │  ├─ check_test_ratchet.py
+│  ├─ cli_common.py
 │  ├─ code_check.py
 │  ├─ compile_indexes.py
 │  ├─ content_rejudge.py

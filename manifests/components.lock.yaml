@@ -17,7 +17,7 @@
     "what-documenter-should-do"
   ],
   "structure": {
-    "canonical_tree_sha256": "4baef27512a0228073fd13f14ad21096f6be11552fed70795715238a4863939f",
+    "canonical_tree_sha256": "0ff30b608b5d41326772ccb9f1165b80e58690c3ab5f9f05ff3852743549222c",
     "controlled_children": [
       {
         "path": ".",
@@ -165,7 +165,8 @@
           "verify_maintenance_chain.py",
           "check_test_ratchet.py",
           "legal_advance.py",
-          "content_rejudge.py"
+          "content_rejudge.py",
+          "cli_common.py"
         ],
         "required": [
           "verify_directory_lock.py",
@@ -192,7 +193,8 @@
           "verify_maintenance_chain.py",
           "check_test_ratchet.py",
           "legal_advance.py",
-          "content_rejudge.py"
+          "content_rejudge.py",
+          "cli_common.py"
         ]
       },
       {

@@ -3,6 +3,14 @@
 
 from __future__ import annotations
 
+import sys as _cli_sys
+from pathlib import Path as _CliPath
+
+_CLI_SCRIPTS = str(_CliPath(__file__).resolve().parents[3] / "scripts")
+if _CLI_SCRIPTS not in _cli_sys.path:
+    _cli_sys.path.append(_CLI_SCRIPTS)
+from cli_common import configure_utf8_console  # noqa: E402  P5-1 shared UTF-8 console
+
 import argparse
 import json
 import sys
@@ -20,6 +28,7 @@ from delivery_truth_contract import (
 
 
 def main(argv: list[str] | None = None) -> int:
+    configure_utf8_console()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project-root", type=Path, default=Path.cwd())
     parser.add_argument("--confirm", action="store_true")
@@ -52,7 +61,7 @@ def main(argv: list[str] | None = None) -> int:
             "confirmation_id": document["confirmation_id"],
             "semantic_sha256": document["semantic_sha256"],
             "document": document,
-        }, ensure_ascii=True, indent=2, sort_keys=True))
+        }, ensure_ascii=False, indent=2, sort_keys=True))
         return 0
     except (DeliveryTruthError, OSError, UnicodeError, ValueError, KeyError) as exc:
         code = getattr(exc, "code", "PREDEVELOPMENT-CONFIRMATION-FAILED")
@@ -68,7 +77,7 @@ def main(argv: list[str] | None = None) -> int:
             "decision": code,
             "changed_outputs": [],
             "blockers": blockers,
-        }, ensure_ascii=True, indent=2, sort_keys=True))
+        }, ensure_ascii=False, indent=2, sort_keys=True))
         return 1
 
 

@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Architecture Challenge（F11，PR-9，能力域 F：时间轴治理 - 开发中上报通道）.
 
 现状缺口（PRD §0 S9）：任意 lane 在开发中发现架构撑不住时只有 5 个稳定错误码的

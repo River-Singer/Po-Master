@@ -7,6 +7,14 @@
 
 from __future__ import annotations
 
+import sys as _cli_sys
+from pathlib import Path as _CliPath
+
+_CLI_SCRIPTS = str(_CliPath(__file__).resolve().parents[3] / "scripts")
+if _CLI_SCRIPTS not in _cli_sys.path:
+    _cli_sys.path.append(_CLI_SCRIPTS)
+from cli_common import configure_utf8_console  # noqa: E402  P5-1 shared UTF-8 console
+
 import argparse
 import hashlib
 import json
@@ -1074,6 +1082,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    configure_utf8_console()
     args = build_parser().parse_args(argv)
     try:
         if args.command == "intake":

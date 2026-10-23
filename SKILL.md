@@ -14,6 +14,7 @@ Route nine fixed product-development components as one package without blending 
 3. Classify all nine fixed slots as `loaded`, `not_applicable`, or `unavailable`. `placeholder` remains a historical receipt value only.
 4. For each loaded component, read its complete `SKILL.md`, then apply its adapter. Never replace an original workflow with an adapter summary.
 5. Keep BP facts, planned frontend artifacts, verified anatomy, handoffs, code rules, and task receipts in their declared owners. Role components own no `outputs/**`; their sub-skill invocations write only below `outputs/skill-invocations/**`, except for an explicitly documented narrow runtime-log exception.
+6. Scripts print UTF-8 (every entry point reconfigures stdout/stderr first); on a Windows/GBK console still prefer `PYTHONUTF8=1`.
 
 ## SPEC-CONTENT-GUARD: before routing to any component or `trellis-update-spec`
 

@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Shared merge-preserving helper for frontend compiler scripts.
 
 Extracted from ``compile_frontend_governance_factsources._merge_preserving`` so

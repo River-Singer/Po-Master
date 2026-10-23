@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Shared script-layer content extraction for the UI truth gate.
 
 Both render adapters used to assume that user-visible copy only appears in

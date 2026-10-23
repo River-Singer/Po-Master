@@ -3,6 +3,14 @@
 
 from __future__ import annotations
 
+import sys as _cli_sys
+from pathlib import Path as _CliPath
+
+_CLI_SCRIPTS = str(_CliPath(__file__).resolve().parents[1] / "scripts")
+if _CLI_SCRIPTS not in _cli_sys.path:
+    _cli_sys.path.append(_CLI_SCRIPTS)
+from cli_common import configure_utf8_console  # noqa: E402  P5-1 shared UTF-8 console
+
 import argparse
 import json
 import os
@@ -227,6 +235,7 @@ def sync_component(
 
 
 def main() -> int:
+    configure_utf8_console()
     parser = argparse.ArgumentParser(description=__doc__)
     default_root = Path(__file__).resolve().parents[1]
     parser.add_argument("component_id")

@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Durable project-local transaction support for PoMaster-owned outputs."""
 
 from __future__ import annotations

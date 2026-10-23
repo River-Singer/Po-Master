@@ -3,6 +3,14 @@
 
 from __future__ import annotations
 
+import sys as _cli_sys
+from pathlib import Path as _CliPath
+
+_CLI_SCRIPTS = str(_CliPath(__file__).resolve().parents[3] / "scripts")
+if _CLI_SCRIPTS not in _cli_sys.path:
+    _cli_sys.path.append(_CLI_SCRIPTS)
+from cli_common import configure_utf8_console  # noqa: E402  P5-1 shared UTF-8 console
+
 import argparse
 import hashlib
 import json
@@ -894,6 +902,7 @@ def atomic_apply(root: Path, target: Path, candidate: bytes, adopt: bool) -> tup
 
 
 def main(argv: list[str] | None = None) -> int:
+    configure_utf8_console()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project-root", type=Path, default=Path.cwd(), help="项目根目录（默认当前目录）")
     parser.add_argument("--output", type=Path, help="正式 Anatomy 路径；仅允许 .trellis/spec/guides/frontend/FRONTEND-ANATOMY.md")

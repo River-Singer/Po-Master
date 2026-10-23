@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Tree-sitter React JSX/TSX content adapter for the UI truth gate."""
 
 from __future__ import annotations

@@ -501,7 +501,8 @@ pomaster/
 - `components/what-frontend-coding-should-do/scripts/analyze_change_localization.py` - Change Localization Chain（Requirement 到 Governed Code Unit 再到文件投影的定位链，派生 Code Mutation Permit）。
 - `components/what-frontend-coding-should-do/scripts/reconcile_prototype_denominators.py` - 原型分母对账（DOM 特征计数 vs surfaces/form/grid 登记，不等即 blocker）。
 - `components/what-frontend-coding-should-do/scripts/scan_prototype_style_leakage.py` - Style-Blind 泄漏扫描（advisory 默认，可 opt-in 升级 fail_closed）。
-- `scripts/maintain_decision.py` - 维护决策分类与 F14 决策投影（`outputs/audit/maintain-decision.yaml`）。
+- `scripts/maintain_decision.py` - 维护决策分类与 F14 决策投影（`outputs/audit/maintain-decision.yaml`）；纯库，不能直接运行（由 `pomaster.py` 调用）。
+- `scripts/cli_common.py` - 命令行公共约定：所有入口的 `main()` 第一句调用 `configure_utf8_console()`，GBK / ASCII 控制台下中文帮助、原因与 JSON 不再乱码或报 `UnicodeEncodeError`；仍建议设置 `PYTHONUTF8=1`。
 - `scripts/arch_challenge.py` - Architecture Challenge 上报（复用维护事件链，零写入意图）。
 - `scripts/reconcile_three_way.py` - Planned / Implemented / Verified 三方对账。
 - `scripts/verify_maintenance_chain.py` - 维护事件链 checkpoint 锚定与增量验证。
@@ -1091,7 +1092,8 @@ Key scripts:
 - `components/what-frontend-coding-should-do/scripts/analyze_change_localization.py` - Change Localization Chain (Requirement to Governed Code Unit to file projection, minting the Code Mutation Permit).
 - `components/what-frontend-coding-should-do/scripts/reconcile_prototype_denominators.py` - prototype denominator reconciliation (DOM feature counts vs surfaces/form/grid registrations).
 - `components/what-frontend-coding-should-do/scripts/scan_prototype_style_leakage.py` - Style-Blind leakage scanner (advisory by default, opt-in promotion to fail_closed).
-- `scripts/maintain_decision.py` - maintenance decision classification and the F14 decision projection (`outputs/audit/maintain-decision.yaml`).
+- `scripts/maintain_decision.py` - maintenance decision classification and the F14 decision projection (`outputs/audit/maintain-decision.yaml`); a library, not runnable on its own (called by `pomaster.py`).
+- `scripts/cli_common.py` - shared CLI conventions: every entry point's `main()` first calls `configure_utf8_console()`, so Chinese help, reasons and JSON survive GBK / ASCII consoles; `PYTHONUTF8=1` is still recommended.
 - `scripts/arch_challenge.py` - Architecture Challenge reporting on the maintenance event chain (zero write intent).
 - `scripts/reconcile_three_way.py` - Planned / Implemented / Verified three-way reconciliation.
 - `scripts/verify_maintenance_chain.py` - event-chain checkpoint anchoring and incremental verification.

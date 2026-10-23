@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Shared contracts for PoMaster delivery completeness and truth gates.
 
 This module deliberately keeps BP business semantics, Frontend-owned page

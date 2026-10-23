@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Shared validation and normalization for PoMaster handoff documents.
 
 The frontend proposal compiler, v3 document validator, source manager, and

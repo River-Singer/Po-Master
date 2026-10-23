@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Shared fail-closed policy for project output paths.
 
 Projects may override the default roots by creating ``.pomaster/output-roots.yaml``

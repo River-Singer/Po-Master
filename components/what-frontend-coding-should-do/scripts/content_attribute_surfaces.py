@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Which render attribute names carry user-visible copy, and on what surface.
 
 Both render adapters used to emit a content item only for seven attribute names
