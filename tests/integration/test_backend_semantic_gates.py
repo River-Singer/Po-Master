@@ -235,7 +235,38 @@ class BackendSemanticGatesTests(unittest.TestCase):
             b6["blockers"],
         )
 
+    def _code_file(self, project: Path, relative: str, text: str) -> None:
+        path = project / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8", newline="\n")
+
+    API_TABLE = (
+        "\n| Method | Path | Controller/symbol | 权限 | Request/Response | 错误码 | 幂等/分页 | 兼容 | OpenAPI 坐标/hash | 测试证据 |\n"
+        "|---|---|---|---|---|---|---|---|---|---|\n"
+        "| GET | /api/orders/{id} | `src/api/order_controller.py#get_order` | order:read | OrderDTO | ORDER_404 | 否 | 兼容 | contracts/openapi.yaml | tests/test_orders.py |\n"
+    )
+    DB_TABLE = (
+        "\n## Migration 与数据修复\n\n"
+        "| Migration 路径/hash | 应用结果 | Rollback/Roll-forward | 数据修复 | 测试/运行证据 | 结论 |\n"
+        "|---|---|---|---|---|---|\n"
+        "| `db/migrations/V001__orders.sql` | applied | roll-forward | 无 | it | matched |\n"
+    )
+    TEST_TABLE = (
+        "\n| 测试层 | 命令/报告项目相对路径 | 环境/数据 | 时间 | 结果 | 覆盖的计划/验收 ID |\n"
+        "|---|---|---|---|---|---|\n"
+        "| API/契约 | `tests/test_orders.py::test_get_order` | ci | 2026-08-01 | passed | API-1 |\n"
+    )
+
+    def _real_coordinates(self, project: Path) -> None:
+        self._code_file(
+            project, "src/api/order_controller.py",
+            "@router.get('/api/orders/{id}')\ndef get_order(id):\n    return {}\n",
+        )
+        self._code_file(project, "db/migrations/V001__orders.sql", "CREATE TABLE orders (id bigint);\n")
+        self._code_file(project, "tests/test_orders.py", "def test_get_order():\n    assert True\n")
+
     def _make_b3_b6_ready(self, project: Path) -> None:
+        self._real_coordinates(project)
         self._evidence_file(project, "src/code.py")
         self._evidence_file(project, "src/migration.sql")
         self._evidence_file(project, "src/api.yaml")
@@ -275,13 +306,15 @@ class BackendSemanticGatesTests(unittest.TestCase):
         self._write_verified(
             project,
             "03-api-implementation-map.md",
-            "- verification snapshot：snap\n- planned API 契约引用：`outputs/backend/10_planned/06-api-contract-plan.md`\n- evidence_path[api-contract]: src/api.yaml\n",
+            "- verification snapshot：snap\n- planned API 契约引用：`outputs/backend/10_planned/06-api-contract-plan.md`\n- evidence_path[api-contract]: src/api.yaml\n"
+            + self.API_TABLE,
             status="verified",
         )
         self._write_verified(
             project,
             "04-database-implementation-map.md",
-            "- verification snapshot：snap\n- planned schema 引用：`outputs/backend/10_planned/07-database-schema-plan.md`\n- evidence_path[migration-schema]: src/migration.sql\n",
+            "- verification snapshot：snap\n- planned schema 引用：`outputs/backend/10_planned/07-database-schema-plan.md`\n- evidence_path[migration-schema]: src/migration.sql\n"
+            + self.DB_TABLE,
             status="verified",
         )
         self._write_verified(
@@ -293,7 +326,7 @@ class BackendSemanticGatesTests(unittest.TestCase):
         self._write_verified(
             project,
             "06-test-evidence.md",
-            "- verification snapshot：snap\n- evidence_path[tests]: src/tests.py\n",
+            "- verification snapshot：snap\n- evidence_path[tests]: src/tests.py\n" + self.TEST_TABLE,
             status="verified",
         )
         self._write_verified(
@@ -355,6 +388,120 @@ class BackendSemanticGatesTests(unittest.TestCase):
         b7 = next(g for g in report["gates"] if g["id"] == "B7")
         self.assertEqual("passed", b7["state"], b7["blockers"])
         self.assertTrue(report["ok"], report["semantic_blockers"])
+
+    # --- P3-8 (PM-BE-06): minimal content scan of the verified maps ---------
+
+    def _ready_project(self) -> Path:
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        self._fill_b0_b2(project)
+        self._make_b3_b6_ready(project)
+        return project
+
+    def _gate(self, project: Path, gate_id: str) -> dict:
+        report = gate_eval.evaluate_backend_gates(project)
+        return next(g for g in report["gates"] if g["id"] == gate_id)
+
+    def _replace_in(self, project: Path, name: str, old: str, new: str) -> None:
+        path = project / f"outputs/backend/20_verified/{name}"
+        text = path.read_text(encoding="utf-8")
+        self.assertIn(old, text)
+        path.write_text(text.replace(old, new), encoding="utf-8", newline="\n")
+
+    def test_real_coordinates_pass_b3_to_b6(self) -> None:
+        project = self._ready_project()
+        for gate_id in ("B3", "B4", "B5", "B6"):
+            gate = self._gate(project, gate_id)
+            self.assertEqual("passed", gate["state"], gate["blockers"])
+
+    def test_b3_rejects_template_literal(self) -> None:
+        project = self._ready_project()
+        self._replace_in(project, "01-architecture-implementation-map.md", "| matched | D1 |", "| matched/drifted | D1 |")
+        b3 = self._gate(project, "B3")
+        self.assertEqual("blocked", b3["state"])
+        self.assertTrue(any("matched/drifted" in b and "模板" in b for b in b3["blockers"]), b3["blockers"])
+
+    def test_b4_blocks_missing_route_file(self) -> None:
+        project = self._ready_project()
+        (project / "src/api/order_controller.py").unlink()
+        b4 = self._gate(project, "B4")
+        self.assertEqual("blocked", b4["state"])
+        self.assertTrue(any("src/api/order_controller.py" in b and "不存在" in b for b in b4["blockers"]), b4["blockers"])
+
+    def test_b4_blocks_route_literal_absent(self) -> None:
+        project = self._ready_project()
+        self._code_file(project, "src/api/order_controller.py", "def get_order(id):\n    return {}\n")
+        b4 = self._gate(project, "B4")
+        self.assertEqual("blocked", b4["state"])
+        self.assertTrue(any("orders" in b and "路由" in b for b in b4["blockers"]), b4["blockers"])
+
+    def test_b4_blocks_planned_operation_without_map_row(self) -> None:
+        project = self._ready_project()
+        plan = project / "outputs/backend/10_planned/06-api-contract-plan.md"
+        text = plan.read_text(encoding="utf-8")
+        text = text.replace(
+            "| 待填写 | 待填写 | 待填写 | 待填写 | 待填写 | 待填写 | 待填写 | 待填写 | 待填写 | 待填写 |",
+            "| GET | /api/orders/{orderId} | order:read | id | OrderDTO | ORDER_404 | 否 | 否 | 兼容 | contracts/openapi.yaml |\n"
+            "| POST | /api/orders | order:write | body | OrderDTO | ORDER_409 | 是 | 否 | 兼容 | contracts/openapi.yaml |",
+        )
+        plan.write_text(text, encoding="utf-8", newline="\n")
+        b4 = self._gate(project, "B4")
+        self.assertEqual("blocked", b4["state"])
+        missing = [b for b in b4["blockers"] if "06-api-contract-plan" in b and "POST /api/orders" in b]
+        self.assertTrue(missing, b4["blockers"])
+        # GET /api/orders/{orderId} matches the map's GET /api/orders/{id}: parameter names do not matter.
+        self.assertFalse(any("GET /api/orders" in b for b in b4["blockers"]), b4["blockers"])
+
+    def test_b5_blocks_missing_migration(self) -> None:
+        project = self._ready_project()
+        (project / "db/migrations/V001__orders.sql").unlink()
+        b5 = self._gate(project, "B5")
+        self.assertEqual("blocked", b5["state"])
+        self.assertTrue(any("db/migrations/V001__orders.sql" in b for b in b5["blockers"]), b5["blockers"])
+
+    def test_b6_blocks_absent_test_case(self) -> None:
+        project = self._ready_project()
+        self._code_file(project, "tests/test_orders.py", "def test_something_else():\n    assert True\n")
+        b6 = self._gate(project, "B6")
+        self.assertEqual("blocked", b6["state"])
+        self.assertTrue(any("test_get_order" in b for b in b6["blockers"]), b6["blockers"])
+
+    def test_b6_blocks_missing_test_file(self) -> None:
+        project = self._ready_project()
+        (project / "tests/test_orders.py").unlink()
+        b6 = self._gate(project, "B6")
+        self.assertEqual("blocked", b6["state"])
+        self.assertTrue(any("tests/test_orders.py" in b and "不存在" in b for b in b6["blockers"]), b6["blockers"])
+
+    def test_coordinate_outside_project_is_blocked(self) -> None:
+        project = self._ready_project()
+        self._replace_in(
+            project, "03-api-implementation-map.md",
+            "`src/api/order_controller.py#get_order`", "`../outside/order_controller.py#get_order`",
+        )
+        b4 = self._gate(project, "B4")
+        self.assertEqual("blocked", b4["state"])
+        self.assertTrue(any("越界" in b for b in b4["blockers"]), b4["blockers"])
+
+    def test_backend_rejudge_gates_registered(self) -> None:
+        registry = gate_eval.BACKEND_REJUDGE_GATES
+        self.assertIsNotNone(registry)
+        self.assertEqual(
+            ["be.b3.conclusions", "be.b4.api-coordinates", "be.b5.migrations", "be.b6.test-evidence"],
+            sorted(registry.ids("be.")),
+        )
+
+    def test_compiler_does_not_take_plan_version_as_repository_revision(self) -> None:
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        self._fill_b0_b2(project)
+        lifecycle_path = project / "outputs/backend/10_planned/00-lifecycle.md"
+        text = lifecycle_path.read_text(encoding="utf-8")
+        self.assertIn("计划版本：待填写", text)
+        lifecycle_path.write_text(text.replace("计划版本：待填写", "计划版本：plan-v3"), encoding="utf-8", newline="\n")
+        snapshot = compiler._generate_snapshot(project)
+        self.assertIn("- repository revision：待填写", snapshot)
+        self.assertNotIn("plan-v3", snapshot)
 
     def test_compiler_dry_run_does_not_write(self) -> None:
         temporary, project = self.make_project()

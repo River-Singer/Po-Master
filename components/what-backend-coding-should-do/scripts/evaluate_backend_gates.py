@@ -26,6 +26,7 @@ from backend_guide_contract import (
 
 
 COMPONENT_ROOT = Path(__file__).resolve().parents[1]
+PACKAGE_ROOT = COMPONENT_ROOT.parents[1]
 
 BACKEND_PLANNED_DIR = "outputs/backend/10_planned"
 BACKEND_VERIFIED_DIR = "outputs/backend/20_verified"
@@ -162,25 +163,6 @@ def _column_index(headers: list[str], keyword: str) -> int | None:
     return None
 
 
-def _has_table_row_with(
-    text: str, header_keyword: str, value_substrings: tuple[str, ...]
-) -> bool:
-    """Return True iff a column whose header contains *header_keyword* has a
-    cell containing any of *value_substrings* (case-insensitive).
-    """
-    for headers, rows in _iter_tables(text):
-        idx = _column_index(headers, header_keyword)
-        if idx is None:
-            continue
-        for row in rows:
-            if idx >= len(row):
-                continue
-            cell = row[idx].lower()
-            if any(sub.lower() in cell for sub in value_substrings):
-                return True
-    return False
-
-
 def _has_open_high_risk_drift(text: str) -> bool:
     """Detect an open high-risk row in the drift register table."""
     for headers, rows in _iter_tables(text):
@@ -220,6 +202,238 @@ def _check_verified_file(
     ):
         blockers.append(f"{relative} 缺少 evidence_path[{evidence_class}]")
     return blockers
+
+
+# --------------------------------------------------------------------------
+# P3-8 (PM-BE-06): minimal content scan of the verified maps.  A verified map
+# must point at files that exist and say what the plan says; a template copied
+# as-is (``matched/drifted``) or a coordinate nobody can open is not evidence.
+# Every finding is attributed to the map that makes the claim, so an ADVANCE
+# blocks only on maps it changed (findings in untouched maps are inherited).
+
+ARCH_MAP = f"{BACKEND_VERIFIED_DIR}/01-architecture-implementation-map.md"
+API_MAP = f"{BACKEND_VERIFIED_DIR}/03-api-implementation-map.md"
+DB_MAP = f"{BACKEND_VERIFIED_DIR}/04-database-implementation-map.md"
+TEST_EVIDENCE = f"{BACKEND_VERIFIED_DIR}/06-test-evidence.md"
+API_PLAN = f"{BACKEND_PLANNED_DIR}/06-api-contract-plan.md"
+
+VALID_CONCLUSIONS = ("matched", "drifted")
+TEMPLATE_CONCLUSION = "matched/drifted"
+_PATH_TOKEN_RE = re.compile(
+    r"(?P<path>(?:\.{1,2}/|/)?[A-Za-z0-9_@~+-][A-Za-z0-9_.@~+-]*(?:/[A-Za-z0-9_.@~+-]+)*\.[A-Za-z0-9]+)"
+    r"(?:(?:::|#)(?P<symbol>[A-Za-z_$][A-Za-z0-9_$.]*))?"
+)
+_ROUTE_PARAM_RE = re.compile(r"^(?:\{.*\}|:.+|<.*>|\*.*)$")
+
+
+def _placeholder_cell(cell: str) -> bool:
+    value = cell.strip().strip("`").strip()
+    return not value or value.startswith("待填写") or value in ("-", "—", "N/A", "n/a")
+
+
+def _data_rows(text: str, keyword: str) -> list[tuple[list[str], list[str]]]:
+    """Non-placeholder rows of every table that has a column containing *keyword*."""
+
+    rows: list[tuple[list[str], list[str]]] = []
+    for headers, table_rows in _iter_tables(text):
+        if _column_index(headers, keyword) is None:
+            continue
+        for row in table_rows:
+            if all(_placeholder_cell(cell) for cell in row):
+                continue
+            rows.append((headers, row))
+    return rows
+
+
+def _cell(headers: list[str], row: list[str], keyword: str) -> str:
+    index = _column_index(headers, keyword)
+    if index is None or index >= len(row):
+        return ""
+    return row[index].strip()
+
+
+def _coordinates(cell: str) -> list[tuple[str, str | None]]:
+    """``(path, symbol)`` for every file coordinate in a table cell."""
+
+    found: list[tuple[str, str | None]] = []
+    for match in _PATH_TOKEN_RE.finditer(cell.replace("`", " ")):
+        path = match.group("path")
+        if "://" in cell[max(0, match.start() - 3):match.start() + 3]:
+            continue
+        found.append((path, match.group("symbol")))
+    return found
+
+
+def _resolve_inside(root: Path, relative: str) -> Path | None:
+    if relative.startswith("/") or re.match(r"^[A-Za-z]:", relative):
+        return None
+    try:
+        candidate = (root / relative).resolve()
+        candidate.relative_to(root.resolve())
+    except (OSError, ValueError):
+        return None
+    return candidate
+
+
+def _check_coordinate(root: Path, owner: str, relative: str, label: str) -> tuple[Path | None, list[dict[str, str]]]:
+    path = _resolve_inside(root, relative)
+    if path is None:
+        return None, [{"file": owner, "message": f"{owner}：{label} 坐标越界（必须是项目内相对路径）：{relative}"}]
+    if not path.is_file():
+        return None, [{"file": owner, "message": f"{owner}：{label} 坐标文件不存在：{relative}"}]
+    return path, []
+
+
+def _normalized_route(method: str, route: str) -> tuple[str, str]:
+    segments = [segment for segment in route.strip().strip("`").split("/") if segment]
+    shape = "/" + "/".join("{}" if _ROUTE_PARAM_RE.match(segment) else segment.lower() for segment in segments)
+    return method.strip().strip("`").upper(), shape
+
+
+def scan_architecture_conclusions(root: Path) -> list[dict[str, str]]:
+    """B3: every 结论 cell is exactly ``matched`` or ``drifted``; at least one row exists."""
+
+    path = root / ARCH_MAP
+    if not path.is_file():
+        return []
+    findings: list[dict[str, str]] = []
+    valid = 0
+    for headers, row in _data_rows(_read_text(path), "结论"):
+        conclusion = _cell(headers, row, "结论").strip("`").strip().lower()
+        decision = _cell(headers, row, "决策") or "?"
+        if conclusion in VALID_CONCLUSIONS:
+            valid += 1
+        elif conclusion == TEMPLATE_CONCLUSION:
+            findings.append({"file": ARCH_MAP, "message": (
+                f"architecture implementation map：{decision} 的结论仍为模板字面量 matched/drifted，"
+                "必须写 matched 或 drifted 之一"
+            )})
+        else:
+            findings.append({"file": ARCH_MAP, "message": (
+                f"architecture implementation map：{decision} 的结论 {conclusion or '（空）'} 不是 matched/drifted"
+            )})
+    if not valid and not findings:
+        findings.append({"file": ARCH_MAP, "message": "architecture implementation map 没有 matched/drifted 结论行"})
+    return findings
+
+
+def scan_api_coordinates(root: Path) -> list[dict[str, str]]:
+    """B4: each map row's controller coordinate exists and contains the route literal."""
+
+    path = root / API_MAP
+    if not path.is_file():
+        return []
+    findings: list[dict[str, str]] = []
+    for headers, row in _data_rows(_read_text(path), "Controller"):
+        method, route = _cell(headers, row, "Method"), _cell(headers, row, "Path")
+        coordinates = _coordinates(_cell(headers, row, "Controller"))
+        label = f"{method} {route}".strip()
+        if not coordinates:
+            findings.append({"file": API_MAP, "message": f"{API_MAP}：{label} 的 Controller/symbol 没有可核验的文件坐标"})
+            continue
+        statics = [segment for segment in route.strip("`").split("/") if segment and not _ROUTE_PARAM_RE.match(segment)]
+        for relative, symbol in coordinates:
+            target, problems = _check_coordinate(root, API_MAP, relative, label)
+            findings.extend(problems)
+            if target is None:
+                continue
+            text = target.read_text(encoding="utf-8", errors="replace")
+            if statics and statics[-1] not in text:
+                findings.append({"file": API_MAP, "message": (
+                    f"{API_MAP}：{label} 的路由字面量 '{statics[-1]}' 不在 {relative} 中"
+                )})
+            if symbol and symbol.split(".")[-1] not in text:
+                findings.append({"file": API_MAP, "message": f"{API_MAP}：{label} 的符号 {symbol} 不在 {relative} 中"})
+    return findings
+
+
+def scan_api_plan_coverage(root: Path) -> list[dict[str, str]]:
+    """B4: every operation of the API contract plan has a row in the API map."""
+
+    plan_path, map_path = root / API_PLAN, root / API_MAP
+    if not plan_path.is_file() or not map_path.is_file():
+        return []
+    planned = []
+    for headers, row in _data_rows(_read_text(plan_path), "Method"):
+        method, route = _cell(headers, row, "Method"), _cell(headers, row, "Path")
+        if _placeholder_cell(method) or _placeholder_cell(route):
+            continue
+        planned.append((f"{method.strip('`').upper()} {route.strip('`')}", _normalized_route(method, route)))
+    implemented = {
+        _normalized_route(_cell(headers, row, "Method"), _cell(headers, row, "Path"))
+        for headers, row in _data_rows(_read_text(map_path), "Method")
+    }
+    return [
+        {"file": API_MAP, "message": f"{API_PLAN} 的操作 {label} 在 {API_MAP} 中没有对应行"}
+        for label, key in planned
+        if key not in implemented
+    ]
+
+
+def scan_migrations(root: Path) -> list[dict[str, str]]:
+    """B5: every migration file the database map cites exists."""
+
+    path = root / DB_MAP
+    if not path.is_file():
+        return []
+    findings: list[dict[str, str]] = []
+    for headers, row in _data_rows(_read_text(path), "Migration"):
+        for relative, _symbol in _coordinates(_cell(headers, row, "Migration")):
+            findings.extend(_check_coordinate(root, DB_MAP, relative, "Migration")[1])
+    return findings
+
+
+def scan_test_evidence(root: Path) -> list[dict[str, str]]:
+    """B6: cited test files exist and contain the cited test case."""
+
+    path = root / TEST_EVIDENCE
+    if not path.is_file():
+        return []
+    findings: list[dict[str, str]] = []
+    for headers, row in _data_rows(_read_text(path), "命令"):
+        layer = _cell(headers, row, "测试层") or "?"
+        for relative, case in _coordinates(_cell(headers, row, "命令")):
+            target, problems = _check_coordinate(root, TEST_EVIDENCE, relative, f"{layer} 测试")
+            findings.extend(problems)
+            if target is not None and case and case.split(".")[-1] not in target.read_text(encoding="utf-8", errors="replace"):
+                findings.append({"file": TEST_EVIDENCE, "message": (
+                    f"{TEST_EVIDENCE}：{layer} 测试引用的用例 {case} 不在 {relative} 中"
+                )})
+    return findings
+
+
+def _messages(findings: list[dict[str, str]]) -> list[str]:
+    return [item["message"] for item in findings]
+
+
+def _content_gate_registry():
+    """``BACKEND_REJUDGE_GATES`` for the shared content-gate engine (None when it is absent)."""
+
+    root_scripts = PACKAGE_ROOT / "scripts"
+    if root_scripts.is_dir() and str(root_scripts) not in sys.path:
+        sys.path.append(str(root_scripts))
+    try:
+        from content_rejudge import GateRegistry, GateSpec  # noqa: PLC0415
+    except ImportError:
+        return None
+
+    def gate(gate_id: str, triggers: tuple[str, ...], scan, description: str):
+        return GateSpec(gate_id, "backend", ("maintain",), triggers, 1, "scan",
+                        lambda ctx: scan(ctx.root), description=description)
+
+    return GateRegistry((
+        gate("be.b3.conclusions", (ARCH_MAP,), scan_architecture_conclusions,
+             "architecture map conclusions are matched or drifted"),
+        gate("be.b4.api-coordinates", (API_MAP, API_PLAN),
+             lambda root: scan_api_coordinates(root) + scan_api_plan_coverage(root),
+             "API map coordinates exist, carry the route literal and cover the plan"),
+        gate("be.b5.migrations", (DB_MAP,), scan_migrations, "cited migration files exist"),
+        gate("be.b6.test-evidence", (TEST_EVIDENCE,), scan_test_evidence,
+             "cited test files exist and contain the cited case"),
+    ))
+
+
+BACKEND_REJUDGE_GATES = _content_gate_registry()
 
 
 def evaluate_backend_gates(root: Path) -> dict[str, Any]:
@@ -290,12 +504,7 @@ def evaluate_backend_gates(root: Path) -> dict[str, Any]:
     )
     arch_impl_relative = f"{BACKEND_VERIFIED_DIR}/01-architecture-implementation-map.md"
     b3_blockers.extend(_check_verified_file(root, arch_impl_relative))
-    if (root / arch_impl_relative).is_file():
-        arch_text = _read_text(root / arch_impl_relative)
-        if not _has_table_row_with(arch_text, "结论", ("matched", "drifted")):
-            b3_blockers.append(
-                "architecture implementation map 没有 matched/drifted 结论行"
-            )
+    b3_blockers.extend(_messages(scan_architecture_conclusions(root)))
     gates.append({
         "id": "B3",
         "name": "backend-code-complete",
@@ -315,6 +524,8 @@ def evaluate_backend_gates(root: Path) -> dict[str, Any]:
             b4_blockers.append(
                 "api implementation map 未引用 outputs/backend/10_planned/06-api-contract-plan.md"
             )
+    b4_blockers.extend(_messages(scan_api_coordinates(root)))
+    b4_blockers.extend(_messages(scan_api_plan_coverage(root)))
     gates.append({
         "id": "B4",
         "name": "api-contract-verified",
@@ -336,6 +547,7 @@ def evaluate_backend_gates(root: Path) -> dict[str, Any]:
             b5_blockers.append(
                 "database implementation map 未引用 outputs/backend/10_planned/07-database-schema-plan.md"
             )
+    b5_blockers.extend(_messages(scan_migrations(root)))
     gates.append({
         "id": "B5",
         "name": "data-migration-verified",
@@ -359,6 +571,7 @@ def evaluate_backend_gates(root: Path) -> dict[str, Any]:
             evidence_class="tests",
         )
     )
+    b6_blockers.extend(_messages(scan_test_evidence(root)))
     gates.append({
         "id": "B6",
         "name": "runtime-release-verified",

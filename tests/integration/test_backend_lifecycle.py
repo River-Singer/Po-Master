@@ -604,6 +604,49 @@ class BackendLifecycleRegressionTests(unittest.TestCase):
             )
         self.assertEqual("MAINTAIN_CONTENT_CONFLICT", caught.exception.code)
 
+    # --- P3-8 (PM-BE-06): ADVANCE re-judges the changed verified maps ------
+
+    def _append_api_row(self, project: Path, controller: str) -> None:
+        api_map = project / "outputs/backend/20_verified/03-api-implementation-map.md"
+        api_map.write_text(
+            api_map.read_text(encoding="utf-8")
+            + "\n| Method | Path | Controller/symbol | 权限 | Request/Response | 错误码 | 幂等/分页 | 兼容 | OpenAPI 坐标/hash | 测试证据 |\n"
+            "|---|---|---|---|---|---|---|---|---|---|\n"
+            f"| GET | /api/orders | `{controller}` | order:read | OrderDTO | ORDER_404 | 否 | 兼容 | contracts/openapi.yaml | reports/backend-tests.xml |\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+
+    def test_advance_denied_when_changed_api_map_cites_missing_route_file(self) -> None:
+        project = self._committed_project()
+        self._append_api_row(project, "src/api/orders.py#list_orders")
+        with self.assertRaises(lifecycle.MaintenanceError) as caught:
+            lifecycle.plan_backend_command(
+                project, "maintain", "task-a", "base..a",
+                actor="backend-owner", reason="record the orders endpoint",
+                governance_runner=current_provider_report,
+            )
+        self.assertEqual("ADVANCE_REJUDGE_FAILED", caught.exception.reason_code)
+        self.assertIn("be.b4.api-coordinates", caught.exception.details["denied_gates"])
+        self.assertTrue(any("src/api/orders.py" in item for item in caught.exception.details["findings"]))
+
+    def test_advance_rejudge_records_content_gates_when_coordinates_hold(self) -> None:
+        project = self._committed_project()
+        route = project / "src/api/orders.py"
+        route.parent.mkdir(parents=True, exist_ok=True)
+        route.write_text("@router.get('/api/orders')\ndef list_orders():\n    return []\n", encoding="utf-8", newline="\n")
+        self._append_api_row(project, "src/api/orders.py#list_orders")
+        _payloads, metadata = lifecycle.plan_backend_command(
+            project, "maintain", "task-a", "base..a",
+            actor="backend-owner", reason="record the orders endpoint",
+            governance_runner=current_provider_report,
+        )
+        rejudge = metadata["event"]["advance"]["rejudge"]
+        self.assertEqual("PASS", rejudge["verdict"])
+        gates = {row["gate"]: row["result"] for row in rejudge["gates_run"]}
+        self.assertEqual("PASS", gates["be.b4.api-coordinates"])
+        self.assertIn("be.gates.b0-b7", gates)
+
     # --- P2-10 (PM-BE-08): authority binds installed provider files --------
 
     @staticmethod

@@ -36,3 +36,10 @@
 4. B7：Anatomy 与 receipts 同源、同范围、hash 当前。
 
 任何关键门禁失败时，结论为 `blocked`，不得通过修改状态文字绕过。
+
+B3–B6 不只看文件状态，还做最小内容核验（`evaluate_backend_gates.py`）：
+architecture map 的结论恰为 `matched` 或 `drifted`；API map 每行 Controller
+坐标是项目内存在的文件且含路由字面量，`06-api-contract-plan.md` 的每个操作在
+API map 都有一行；database map 引用的迁移文件存在；test evidence 引用的测试
+文件存在且含所列用例名。`maintain` 的 evidence-advance 只因本次改动的 map
+内的发现而被拒（`ADVANCE_REJUDGE_FAILED`）。

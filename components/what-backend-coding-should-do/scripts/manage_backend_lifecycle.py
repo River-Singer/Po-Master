@@ -76,8 +76,10 @@ from backend_guide_contract import (  # noqa: E402
     safe_project_path,
 )
 from evaluate_backend_gates import (  # noqa: E402
+    BACKEND_REJUDGE_GATES,
     evaluate_backend_gates,
 )
+import content_rejudge  # noqa: E402  root scripts (P3-8)
 from manage_backend_outputs import (  # noqa: E402
     MANAGED_SCAN_ROOTS,
     OutputPolicyError,
@@ -1245,30 +1247,48 @@ def _backend_advance(
     gate_report = evaluate_backend_gates(root)
     early = [gate for gate in gate_report.get("blocked_gates", []) if gate in ("B0", "B1", "B2")]
     late = [gate for gate in gate_report.get("blocked_gates", []) if gate not in ("B0", "B1", "B2")]
+    rows = [{
+        "gate": REJUDGE_GATES["backend"][0],
+        "result": "DENY" if early else "PASS",
+        "blocking": len(early),
+        "inherited": len(late),
+        "triggers": changed,
+        "findings": sorted(gate_report.get("semantic_blockers", [])),
+    }]
+    # P3-8 (PM-BE-06): the content gates of the verified maps this advance
+    # changed.  A finding blocks only when it lies in a changed map; findings in
+    # untouched maps are inherited debt (counted, never a deadlock).
+    content = {"gates_run": [], "violations": []}
+    if BACKEND_REJUDGE_GATES is not None:
+        selection = content_rejudge.select(BACKEND_REJUDGE_GATES, changed)
+        content = content_rejudge.run(
+            BACKEND_REJUDGE_GATES,
+            selection,
+            content_rejudge.GateContext(root=root, changed_paths=frozenset(changed)),
+        )
+        rows.extend(content["gates_run"])
     rejudge = build_rejudge(
-        [{
-            "gate": REJUDGE_GATES["backend"][0],
-            "result": "DENY" if early else "PASS",
-            "blocking": len(early),
-            "inherited": len(late),
-            "triggers": changed,
-            "findings": sorted(gate_report.get("semantic_blockers", [])),
-        }],
-        rules_version=FIXED_MINIMAL_RULES,
+        rows,
+        rules_version=content_rejudge.RULES_VERSION if content["gates_run"] else FIXED_MINIMAL_RULES,
         changed_paths=changed,
     )
     if rejudge["verdict"] != "PASS":
+        denied = sorted(row["gate"] for row in rows if row["result"] != "PASS")
         raise MaintenanceError(
             "MAINTAIN_EVIDENCE_DRIFT",
-            "backend B0-B2 re-judgement of the advanced facts did not pass",
+            "backend re-judgement of the advanced facts did not pass",
             hash_type="facts_sha256",
             conflict_object=BACKEND_SUBJECT_ID,
             expected="PASS",
             actual=rejudge["verdict"],
             retryable=False,
-            recovery_action="repair the blocked backend gates and rerun maintain",
+            recovery_action="repair the blocked backend gates or the cited coordinates and rerun maintain",
             reason_code="ADVANCE_REJUDGE_FAILED",
-            details={"blocked_gates": early},
+            details={
+                "blocked_gates": early,
+                "denied_gates": denied,
+                "findings": sorted(item["message"] for item in content["violations"]),
+            },
         )
     return build_advance(
         basis="explicit-evidence",

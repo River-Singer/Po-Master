@@ -189,6 +189,18 @@ and affected IDs to gates, cheapest first; an unmatched planning document
 selects the whole `authorize` set; an opt-in layer that existed at the anchor
 and disappeared without an `opt_in_retired` entry is a DENY.
 
+Backend content gates (`evaluate_backend_gates.BACKEND_REJUDGE_GATES`, kind `scan`):
+`be.b3.conclusions` (architecture-map conclusions are exactly `matched` or
+`drifted`), `be.b4.api-coordinates` (each API-map controller coordinate is a
+project-relative file that exists and contains the route literal; every
+operation of `06-api-contract-plan.md` has a row), `be.b5.migrations` (cited
+migration files exist), `be.b6.test-evidence` (cited test files exist and
+contain the cited case). Findings are attributed to the map that makes the
+claim. The same scans are B3-B6 blockers at closeout; a backend
+`evidence-advance` runs the gates selected by its changed fact paths and is
+denied (`ADVANCE_REJUDGE_FAILED`, `details.denied_gates` / `details.findings`)
+only by findings in maps it changed.
+
 Receipts are re-checked by value (`fe.cc.receipt_digests`, code-check/maintain):
 every frontend maintenance receipt's bound lane receipts must exist, and the
 receipt the lifecycle currently stands on (anatomy track `current`, same lane

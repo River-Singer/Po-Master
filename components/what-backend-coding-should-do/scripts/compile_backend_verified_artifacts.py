@@ -141,9 +141,8 @@ def _scope_from_planned(root: Path) -> dict[str, str]:
         task = _frontmatter_value(lifecycle_text, "Trellis task")
         if task and not PLACEHOLDER_RE.search(task):
             scope["Trellis task"] = task
-        version = _frontmatter_value(lifecycle_text, "计划版本")
-        if version and not PLACEHOLDER_RE.search(version):
-            scope["repository revision"] = version
+        # P3-8: the plan version is not a repository revision; the revision is
+        # a VCS fact the verifier records, never derived from planning text.
     if bp_path.is_file():
         bp_text = _read_text(bp_path)
         baseline = _frontmatter_value(bp_text, "baseline ID/版本")

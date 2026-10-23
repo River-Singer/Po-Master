@@ -299,10 +299,10 @@ PoMaster 在证据模糊或过期时 fail closed。门禁分为前端 P0–P7、
     <tr><td>B0</td><td>业务基线有效</td><td>BP 基线 / delta 有效</td><td>Backend</td></tr>
     <tr><td>B1</td><td>后端计划就绪</td><td>架构、技术基线、API、DB、事务、安全、测试、发布计划存在</td><td>Backend</td></tr>
     <tr><td>B2</td><td>实施授权</td><td>Task 范围、hard-spec、API Proposal、P0 架构决策已确认</td><td>Backend</td></tr>
-    <tr><td>B3</td><td>后端代码完成</td><td>code-anatomy + architecture-implementation-map 已 verified</td><td>Backend</td></tr>
-    <tr><td>B4</td><td>API 契约验证</td><td>api-implementation-map 引用 contract plan 并绑定 api-contract 证据</td><td>Backend</td></tr>
-    <tr><td>B5</td><td>数据迁移验证</td><td>database-implementation-map 引用 schema plan 并绑定 migration-schema 证据</td><td>Backend</td></tr>
-    <tr><td>B6</td><td>运行与发布验证</td><td>runtime-deployment-map + test-evidence 已 verified</td><td>Backend</td></tr>
+    <tr><td>B3</td><td>后端代码完成</td><td>code-anatomy + architecture-implementation-map 已 verified；每行结论恰为 matched 或 drifted（模板字面量 matched/drifted 被拒）</td><td>Backend</td></tr>
+    <tr><td>B4</td><td>API 契约验证</td><td>api-implementation-map 引用 contract plan 并绑定 api-contract 证据；每行 Controller 坐标文件存在且含路由字面量，计划中的每个操作都有对应行</td><td>Backend</td></tr>
+    <tr><td>B5</td><td>数据迁移验证</td><td>database-implementation-map 引用 schema plan 并绑定 migration-schema 证据；引用的迁移文件存在</td><td>Backend</td></tr>
+    <tr><td>B6</td><td>运行与发布验证</td><td>runtime-deployment-map + test-evidence 已 verified；引用的测试文件存在且含所列用例名</td><td>Backend</td></tr>
     <tr><td>B7</td><td>文档收尾</td><td>drift-register 无 open 高风险 drift、Anatomy current</td><td>Backend</td></tr>
     <tr><td>SC</td><td>语义完整度</td><td>前后端 BP hash 对齐、backend response 已确认、P7/B7 通过</td><td>Cross-lane</td></tr>
   </tbody>
@@ -890,10 +890,10 @@ PoMaster fails closed when evidence is ambiguous or stale. Gates are split into 
     <tr><td>B0</td><td>Business baseline valid</td><td>BP baseline / delta valid</td><td>Backend</td></tr>
     <tr><td>B1</td><td>Backend plan ready</td><td>Architecture, tech baseline, API, DB, transaction, security, test, release plans exist</td><td>Backend</td></tr>
     <tr><td>B2</td><td>Implementation authorized</td><td>Task scope, hard-spec, API proposal, P0 architecture decisions confirmed</td><td>Backend</td></tr>
-    <tr><td>B3</td><td>Backend code complete</td><td>code-anatomy + architecture-implementation-map verified</td><td>Backend</td></tr>
-    <tr><td>B4</td><td>API contract verified</td><td>api-implementation-map references contract plan and binds api-contract evidence</td><td>Backend</td></tr>
-    <tr><td>B5</td><td>Data migration verified</td><td>database-implementation-map references schema plan and binds migration-schema evidence</td><td>Backend</td></tr>
-    <tr><td>B6</td><td>Runtime & release verified</td><td>runtime-deployment-map + test-evidence verified</td><td>Backend</td></tr>
+    <tr><td>B3</td><td>Backend code complete</td><td>code-anatomy + architecture-implementation-map verified; every conclusion is exactly matched or drifted (the template literal matched/drifted is rejected)</td><td>Backend</td></tr>
+    <tr><td>B4</td><td>API contract verified</td><td>api-implementation-map references contract plan and binds api-contract evidence; each row's controller coordinate exists and contains the route literal, and every planned operation has a row</td><td>Backend</td></tr>
+    <tr><td>B5</td><td>Data migration verified</td><td>database-implementation-map references schema plan and binds migration-schema evidence; cited migration files exist</td><td>Backend</td></tr>
+    <tr><td>B6</td><td>Runtime & release verified</td><td>runtime-deployment-map + test-evidence verified; cited test files exist and contain the named cases</td><td>Backend</td></tr>
     <tr><td>B7</td><td>Documentation closeout</td><td>drift-register has no open high-risk drift, Anatomy current</td><td>Backend</td></tr>
     <tr><td>SC</td><td>Semantic completeness</td><td>Frontend/backend BP hash aligned, backend response confirmed, P7/B7 passed</td><td>Cross-lane</td></tr>
   </tbody>
