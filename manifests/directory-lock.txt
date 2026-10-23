@@ -399,6 +399,7 @@ pomaster/
 │  ├─ governance_sync.py
 │  ├─ hash_component_tree.py
 │  ├─ install_spec_enforcement.py
+│  ├─ legal_advance.py
 │  ├─ maintain_decision.py
 │  ├─ pomaster.py
 │  ├─ pomaster_transaction.py

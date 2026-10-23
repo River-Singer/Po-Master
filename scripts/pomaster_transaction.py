@@ -7,9 +7,16 @@ import hashlib
 import json
 import os
 import shutil
+import sys
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
+
+_SCRIPT_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
+
+from legal_advance import validate_advance  # noqa: E402  (stdlib-only contract library)
 
 
 STATE_PATH = "outputs/frontend/20_verified/08_current-state.yaml"
@@ -56,6 +63,9 @@ class MaintenanceError(TransactionError):
         actual: str | None,
         retryable: bool,
         recovery_action: str,
+        reason_code: str | None = None,
+        details: dict[str, Any] | None = None,
+        recovery_commands: list[str] | None = None,
     ) -> None:
         if code not in MAINTENANCE_ERROR_CODES:
             raise ValueError(f"unknown maintenance error code: {code}")
@@ -68,9 +78,14 @@ class MaintenanceError(TransactionError):
         self.actual = actual
         self.retryable = retryable
         self.recovery_action = recovery_action
+        # Legal-advance contract (P1-2): a finer reason inside the stable code
+        # family, bounded machine detail, and copy-pasteable recovery commands.
+        self.reason_code = reason_code
+        self.details = details
+        self.recovery_commands = recovery_commands
 
     def as_dict(self) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "code": self.code,
             "message": self.message,
             "hash_type": self.hash_type,
@@ -80,6 +95,14 @@ class MaintenanceError(TransactionError):
             "retryable": self.retryable,
             "recovery_action": self.recovery_action,
         }
+        # Additive only: legacy consumers see the exact pre-contract shape.
+        if self.reason_code is not None:
+            payload["reason_code"] = self.reason_code
+        if self.details is not None:
+            payload["details"] = self.details
+        if self.recovery_commands is not None:
+            payload["recovery_commands"] = list(self.recovery_commands)
+        return payload
 
 
 def event_id(payload: dict[str, Any]) -> str:
@@ -403,8 +426,33 @@ def classify_maintenance_admission(
     observed: dict[str, str | None],
     allow_rebind: bool = False,
     allow_takeover: bool = False,
+    boundary: dict[str, Any] | None = None,
+    advance: dict[str, Any] | None = None,
+    candidate_event: dict[str, Any] | None = None,
+    lane: str | None = None,
 ) -> str:
-    """Classify only the boundary between events; event-internal gates stay strict."""
+    """Classify only the boundary between events; event-internal gates stay strict.
+
+    Without ``boundary``/``advance`` the behaviour is the original hash-equality
+    admission.  Callers that implement the legal-advance contract pass:
+
+    * ``boundary`` -- the ``legal_advance.judge_boundary`` verdict the caller
+      computed from the on-disk projection *before* planning (its kind is
+      ``exact`` / ``provenance-rewrite`` / ``recompute-equal`` / ``renderer-upgrade``);
+    * ``advance`` -- the ADVANCE section of the event being planned, plus the
+      ``candidate_event`` (with actor, reason and after-state) and the ``lane``.
+
+    A valid ADVANCE admits an event-internal facts change as ``evidence-advance``
+    (or ``rebind`` when authority moved too); an invalid one is refused with
+    ``reason_code=ADVANCE_INVALID``.  A facts change without ADVANCE keeps the
+    strict ``MAINTAIN_EVIDENCE_DRIFT`` answer.
+    """
+
+    if advance is not None:
+        if boundary is None or candidate_event is None or lane is None:
+            raise ValueError("advance admission requires boundary, candidate_event and lane")
+        if boundary.get("class") != "LEGAL_CHANGE":
+            raise ValueError("advance admission requires a legal boundary verdict")
 
     if previous_event is None:
         return "takeover" if allow_takeover else "legacy-baseline-observed"
@@ -428,6 +476,11 @@ def classify_maintenance_admission(
         if allow_rebind:
             expected_facts = previous_after.get("facts_sha256")
             actual_facts = observed.get("facts_sha256")
+            if expected_facts != actual_facts and advance is not None:
+                _require_valid_advance(
+                    subject_id, advance, candidate_event, previous_event, lane,
+                )
+                return "rebind"
             if expected_facts != actual_facts:
                 raise MaintenanceError(
                     "MAINTAIN_EVIDENCE_DRIFT",
@@ -455,6 +508,11 @@ def classify_maintenance_admission(
         )
     expected_facts = previous_after.get("facts_sha256")
     actual_facts = observed.get("facts_sha256")
+    if expected_facts != actual_facts and advance is not None and not allow_takeover:
+        _require_valid_advance(subject_id, advance, candidate_event, previous_event, lane)
+        # The deterministic artifacts are recompiled from the advanced facts in
+        # the same event; the artifact boundary was judged by the caller.
+        return "evidence-advance"
     if expected_facts != actual_facts:
         raise MaintenanceError(
             "MAINTAIN_EVIDENCE_DRIFT",
@@ -468,6 +526,10 @@ def classify_maintenance_admission(
         )
     expected_artifact = previous_after.get("artifact_sha256")
     actual_artifact = observed.get("artifact_sha256")
+    if expected_artifact != actual_artifact and (boundary or {}).get("kind") == "renderer-upgrade":
+        # Same facts, deterministic output of a newer renderer for the same
+        # document: provenance only (judged and evidenced by the caller).
+        return "provenance-advance"
     if expected_artifact != actual_artifact:
         raise MaintenanceError(
             "MAINTAIN_CONTENT_CONFLICT",
@@ -480,6 +542,35 @@ def classify_maintenance_admission(
             recovery_action="rerun dry-run and merge or restore the current deterministic artifact",
         )
     return "provenance-advance"
+
+
+def _require_valid_advance(
+    subject_id: str,
+    advance: dict[str, Any],
+    candidate_event: dict[str, Any] | None,
+    previous_event: dict[str, Any],
+    lane: str | None,
+) -> None:
+    errors = validate_advance(
+        advance,
+        event=candidate_event or {},
+        previous_after=previous_event.get("after") if isinstance(previous_event.get("after"), dict) else None,
+        lane=str(lane),
+        previous_fingerprint_versions=previous_event.get("fingerprint_versions"),
+    )
+    if errors:
+        raise MaintenanceError(
+            "MAINTAIN_EVIDENCE_DRIFT",
+            "ADVANCE section is not acceptable",
+            hash_type="facts_sha256",
+            conflict_object=subject_id,
+            expected="valid pomaster-advance/v1 section",
+            actual="; ".join(errors[:5]),
+            retryable=False,
+            recovery_action="rerun with explicit --actor/--reason and the verification evidence that produced the change",
+            reason_code="ADVANCE_INVALID",
+            details={"errors": errors[:50]},
+        )
 
 
 def ensure_immutable_event(

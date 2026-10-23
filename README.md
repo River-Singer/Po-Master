@@ -484,6 +484,8 @@ pomaster/
 - `scripts/aggregate_maintenance_receipts.py` - 验证并汇总组件维护回执。
 - `scripts/router.py` - 从目录推荐 SOP 节点与技能；从不自动调用。
 - `scripts/pomaster_transaction.py` - 为 PoMaster 拥有的输出提供耐久的项目本地事务支持。
+- `scripts/legal_advance.py` - 合法推进契约的唯一实现（纯函数库）：三分类判卷、ADVANCE 段、按路径剥离的语义指纹、退役台账。
+- `scripts/check_test_ratchet.py` - 测试棘轮：读 pytest JUnit 报告，通过数低于 `tests/ratchet.json` 下限即失败。
 - `scripts/compile_indexes.py` - 编译 Index of Indexes + Task Context Manifest。
 - `scripts/evaluate_semantic_completeness.py` - 跨 lane 语义完整度评估器。
 - `components/what-frontend-coding-should-do/scripts/run_gate_pipeline.py` - 六道 Gate pipeline 统一入口（便宜先查、任一 DENY 即终止）。
@@ -1065,6 +1067,8 @@ Key scripts:
 - `scripts/aggregate_maintenance_receipts.py` - validates and aggregates component maintenance receipts.
 - `scripts/router.py` - recommends SOP nodes and skills from the catalog; it never auto-invokes.
 - `scripts/pomaster_transaction.py` - durable project-local transaction support for PoMaster-owned outputs.
+- `scripts/legal_advance.py` - the single implementation of the legal-advance contract (pure library): three-way classification, the ADVANCE section, path-based semantic fingerprints, the retirement ledger.
+- `scripts/check_test_ratchet.py` - test ratchet: reads a pytest JUnit report and fails when passed counts drop below `tests/ratchet.json`.
 - `scripts/compile_indexes.py` - compiles the Index of Indexes + Task Context Manifest.
 - `scripts/evaluate_semantic_completeness.py` - cross-lane semantic completeness evaluator.
 - `components/what-frontend-coding-should-do/scripts/run_gate_pipeline.py` - unified six-gate pipeline entrypoint (cheapest first, any DENY short-circuits).

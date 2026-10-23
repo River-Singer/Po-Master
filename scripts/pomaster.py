@@ -97,6 +97,10 @@ from manage_frontend_lifecycle import (  # noqa: E402
     closeout as lifecycle_closeout,
     reconcile as lifecycle_reconcile,
 )
+from legal_advance import (  # noqa: E402
+    PROFILES as LEGAL_ADVANCE_PROFILES,
+    strip_paths,
+)
 from pomaster_transaction import (  # noqa: E402
     JOURNAL_ROOT,
     STATE_PATH,
@@ -501,15 +505,9 @@ FRONTEND_ARTIFACT_PROVENANCE_KEYS = frozenset({
 
 
 def _without_artifact_provenance(value: Any) -> Any:
-    if isinstance(value, dict):
-        return {
-            key: _without_artifact_provenance(item)
-            for key, item in value.items()
-            if key not in FRONTEND_ARTIFACT_PROVENANCE_KEYS
-        }
-    if isinstance(value, list):
-        return [_without_artifact_provenance(item) for item in value]
-    return value
+    # Legal-advance contract: the frontend-artifact v1 profile strips exactly
+    # FRONTEND_ARTIFACT_PROVENANCE_KEYS at any depth (equivalence-tested).
+    return strip_paths(value, LEGAL_ADVANCE_PROFILES["frontend-artifact"][1])
 
 
 def _semantic_frontend_artifact_binding(
