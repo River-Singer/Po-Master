@@ -172,6 +172,59 @@ class SyncAndPublishTests(unittest.TestCase):
                 collect_tree(destination, ignore_ephemeral=True)["tree_sha256"],
             )
 
+    def test_verify_only_flags_pytest_cache_in_destination(self) -> None:
+        """PM-REPO-03: a test cache inside the published copy fails verification and is cleaned by --confirm."""
+
+        with tempfile.TemporaryDirectory() as temporary:
+            destination = Path(temporary) / "consumer/.agents/skills/pomaster"
+            publish(PACKAGE_ROOT, destination, True)
+            cache = destination / ".pytest_cache/v/cache/lastfailed"
+            cache.parent.mkdir(parents=True)
+            cache.write_text("{}", encoding="utf-8")
+
+            report = publish(PACKAGE_ROOT, destination, False, verify_only=True)
+            self.assertFalse(report["ok"])
+            self.assertTrue(report["already_current"], "the hash comparison alone cannot see the cache")
+            self.assertEqual([".pytest_cache/"], report["ignored_artifacts_present"])
+
+            repaired = publish(PACKAGE_ROOT, destination, True)
+            self.assertEqual([".pytest_cache/"], repaired["removed_ignored_artifacts"])
+            self.assertFalse((destination / ".pytest_cache").exists())
+            self.assertTrue(publish(PACKAGE_ROOT, destination, False, verify_only=True)["ok"])
+
+    def test_interpreter_caches_in_destination_are_advisory(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            destination = Path(temporary) / "consumer/.agents/skills/pomaster"
+            publish(PACKAGE_ROOT, destination, True)
+            pyc = destination / "scripts/__pycache__/pomaster.cpython-314.pyc"
+            pyc.parent.mkdir(parents=True)
+            pyc.write_bytes(b"cache")
+
+            report = publish(PACKAGE_ROOT, destination, False, verify_only=True)
+            self.assertTrue(report["ok"])
+            self.assertNotIn("ignored_artifacts_present", report)
+            self.assertEqual(["scripts/__pycache__/"], report["ephemeral_artifacts_present"])
+
+    def test_publish_never_copies_pytest_cache(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / "pomaster"
+            shutil.copytree(
+                PACKAGE_ROOT,
+                source,
+                ignore=shutil.ignore_patterns(".git", "__pycache__", ".pytest_cache"),
+            )
+            (source / ".pytest_cache/v/cache").mkdir(parents=True)
+            (source / ".pytest_cache/v/cache/nodeids").write_text("[]", encoding="utf-8")
+            (source / ".DS_Store").write_bytes(b"finder")
+            destination = Path(temporary) / "consumer/.agents/skills/pomaster"
+
+            result = publish(source, destination, True)
+
+            self.assertTrue(result["ok"])
+            self.assertFalse((destination / ".pytest_cache").exists())
+            self.assertFalse((destination / ".DS_Store").exists())
+            self.assertTrue(publish(source, destination, False, verify_only=True)["ok"])
+
     def test_publish_post_validation_failure_restores_destination(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             parent = Path(temporary)

@@ -18,12 +18,22 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from hash_component_tree import TreeHashError, collect_tree, compare_manifests  # noqa: E402
+from hash_component_tree import (  # noqa: E402
+    IGNORED_NAMES,
+    IGNORED_SUFFIXES,
+    TreeHashError,
+    collect_tree,
+    compare_manifests,
+)
 from verify_directory_lock import verify_package  # noqa: E402
 
 
-IGNORED_NAMES = {"__pycache__", ".DS_Store", ".git"}
-IGNORED_SUFFIXES = {".pyc", ".pyo"}
+# Ignore rules are shared with hash_component_tree so the copy never carries an
+# artifact that the hash comparison would silently skip (PM-REPO-03).
+# Artifacts that must never sit inside a published copy: their presence makes
+# --verify-only fail.  Interpreter caches are reported as advisory only, because
+# consumers legitimately create them by running the published scripts.
+FORBIDDEN_PUBLISHED_ARTIFACTS = frozenset({".pytest_cache"})
 WINDOWS_RETRYABLE_FILE_ERROR_CODES = {5, 32, 33}
 WINDOWS_LOCK_RETRY_DELAYS = (0.1, 0.2, 0.4, 0.8, 1.6, 3.2)
 
@@ -52,11 +62,44 @@ def _copy_package(source: Path, stage: Path) -> None:
         (stage / relative).mkdir(parents=True, exist_ok=True)
         for filename in sorted(filenames):
             candidate = current_path / filename
-            if candidate.suffix in IGNORED_SUFFIXES:
+            if candidate.suffix in IGNORED_SUFFIXES or filename in IGNORED_NAMES:
                 continue
             if candidate.is_symlink():
                 raise TreeHashError(f"symlinked file is not allowed: {candidate}")
             shutil.copyfile(candidate, stage / relative / filename)
+
+
+def _ignored_artifacts(destination: Path) -> dict[str, list[str]]:
+    """List ignored artifacts inside an existing published copy.
+
+    ``forbidden`` entries (test caches) mean the copy is not a faithful publish
+    and fail verification; ``ephemeral`` entries (interpreter caches, Finder
+    metadata) are advisory.  Both are removed by the next ``--confirm``.
+    """
+
+    forbidden: list[str] = []
+    ephemeral: list[str] = []
+    if not destination.is_dir():
+        return {"forbidden": forbidden, "ephemeral": ephemeral}
+    for current, dirnames, filenames in os.walk(destination, followlinks=False):
+        current_path = Path(current)
+        kept: list[str] = []
+        for name in sorted(dirnames):
+            relative = (current_path / name).relative_to(destination).as_posix()
+            if name in FORBIDDEN_PUBLISHED_ARTIFACTS:
+                forbidden.append(relative + "/")
+            elif name in IGNORED_NAMES and name != ".git":
+                ephemeral.append(relative + "/")
+            else:
+                kept.append(name)
+        dirnames[:] = kept
+        for name in sorted(filenames):
+            relative = (current_path / name).relative_to(destination).as_posix()
+            if name in FORBIDDEN_PUBLISHED_ARTIFACTS:
+                forbidden.append(relative)
+            elif name in IGNORED_NAMES or Path(name).suffix in IGNORED_SUFFIXES:
+                ephemeral.append(relative)
+    return {"forbidden": sorted(forbidden), "ephemeral": sorted(ephemeral)}
 
 
 def _stranded_original(destination: Path, backup: Path, cause: Exception, rollback_error: Exception) -> RuntimeError:
@@ -119,7 +162,9 @@ def publish(source: Path, destination: Path, confirm: bool, verify_only: bool = 
     desired = collect_tree(source, ignore_ephemeral=True)
     current = collect_tree(destination, ignore_ephemeral=True) if destination.is_dir() else {"files": [], "tree_sha256": None}
     diff = compare_manifests(current, desired)
+    artifacts = _ignored_artifacts(destination)
     same = current.get("tree_sha256") == desired["tree_sha256"]
+    clean = not artifacts["forbidden"] and not artifacts["ephemeral"]
     result: dict[str, object] = {
         "ok": True,
         "dry_run": not confirm,
@@ -130,11 +175,15 @@ def publish(source: Path, destination: Path, confirm: bool, verify_only: bool = 
         "already_current": same,
         "diff": diff,
     }
+    if artifacts["forbidden"]:
+        result["ignored_artifacts_present"] = artifacts["forbidden"]
+    if artifacts["ephemeral"]:
+        result["ephemeral_artifacts_present"] = artifacts["ephemeral"]
     if verify_only:
-        result["ok"] = same
+        result["ok"] = same and not artifacts["forbidden"]
         result["dry_run"] = True
         return result
-    if not confirm or same:
+    if not confirm or (same and clean):
         return result
 
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -162,6 +211,10 @@ def publish(source: Path, destination: Path, confirm: bool, verify_only: bool = 
         result["dry_run"] = False
         result["already_current"] = True
         result["destination_tree_sha256"] = published["tree_sha256"]
+        if not clean:
+            result["removed_ignored_artifacts"] = artifacts["forbidden"] + artifacts["ephemeral"]
+        result.pop("ignored_artifacts_present", None)
+        result.pop("ephemeral_artifacts_present", None)
         return result
     finally:
         if staged.exists():
