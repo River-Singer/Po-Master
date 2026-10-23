@@ -1367,13 +1367,14 @@
           "ignore_ephemeral": true,
           "source": {
             "kind": "directory",
-            "provenance_path": "D:\\Vscode Documents\\po-master\\pomaster\\components\\frontend-hard-spec",
-            "runtime_dependency": false
+            "provenance_path": "package://components/frontend-hard-spec",
+            "runtime_dependency": true,
+            "authority": "package-internal-fork"
           },
-          "source_revision": "sha256-tree:6841b01a6223c72500491a843d47db274524cf9d6b6f8132b833e0ed61d39789",
-          "file_count": 49,
-          "byte_count": 244214,
-          "tree_sha256": "6841b01a6223c72500491a843d47db274524cf9d6b6f8132b833e0ed61d39789",
+          "source_revision": "sha256-tree:e5436b942a15957f6e288c3e9bc1876a918132cc1a4bcab764786c2a0acad395",
+          "file_count": 57,
+          "byte_count": 255762,
+          "tree_sha256": "e5436b942a15957f6e288c3e9bc1876a918132cc1a4bcab764786c2a0acad395",
           "files": [
             {
               "path": "README.md",
@@ -1384,6 +1385,46 @@
               "path": "SKILL.md",
               "sha256": "cc9adc3eb8908d22e83891b48de520d50a6abd361b7fbb198b803a99ff9d3da4",
               "size": 7241
+            },
+            {
+              "path": "assets/stacks/antdesign/antdesign-ui-overlay.md",
+              "sha256": "e70a6dad3fedbf8c4a182d92af9c9229e13cc368f880b3ccd96fe11ccdbdd7be",
+              "size": 2259
+            },
+            {
+              "path": "assets/stacks/antdesign/index.md",
+              "sha256": "261b20e682f7907813dbf46d10391022bf9212e62e6964c33d1d7cbf57128b45",
+              "size": 340
+            },
+            {
+              "path": "assets/stacks/css/css-system-overlay.md",
+              "sha256": "4167e2a2d4c457f594db95336470dca4f0778e76df006e815207c0761667692a",
+              "size": 2767
+            },
+            {
+              "path": "assets/stacks/css/index.md",
+              "sha256": "eb09e17e34b577df39889213194207a3335f151d7c0f6655fa2f6aca63f0dc63",
+              "size": 372
+            },
+            {
+              "path": "assets/stacks/geist/geist-design-system-overlay.md",
+              "sha256": "a9edc3d23708ccef6aeade6669dd638117f341052c47e0145347a5b51e085680",
+              "size": 1951
+            },
+            {
+              "path": "assets/stacks/geist/index.md",
+              "sha256": "af0097581fdcac786ff234938bed8237be3185b72ed64d9c19e1a43f7b7a79df",
+              "size": 320
+            },
+            {
+              "path": "assets/stacks/vue3/index.md",
+              "sha256": "1d17431560308ce46ea300f9200a7ebb007b5a52c21bbfeda2362516a3b5cbc8",
+              "size": 329
+            },
+            {
+              "path": "assets/stacks/vue3/vue3-framework-overlay.md",
+              "sha256": "15e7fd3808760bb330933f4a0479e4e95e3e07d0e24485d1b9b860019a708935",
+              "size": 3210
             },
             {
               "path": "assets/universal/01-development-checklist-protocol.md",

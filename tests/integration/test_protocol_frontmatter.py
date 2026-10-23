@@ -89,12 +89,13 @@ class NoFrontmatterProtocolTests(unittest.TestCase):
             "v14 removed the meta/ elaboration subdirectory",
         )
 
-    def test_stacks_directory_is_absent(self) -> None:
+    def test_stack_overlay_sources_are_explicit_and_bounded(self) -> None:
         stacks = COMPONENT / "assets" / "stacks"
-        self.assertFalse(
-            stacks.exists(),
-            "v14 removed the stacks/ overlay/profile layer",
+        self.assertEqual(
+            {"antdesign", "css", "geist", "vue3"},
+            {path.name for path in stacks.iterdir() if path.is_dir()},
         )
+        self.assertEqual(8, len(list(stacks.glob("*/*.md"))))
 
 
 if __name__ == "__main__":

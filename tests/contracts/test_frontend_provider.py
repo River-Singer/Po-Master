@@ -171,7 +171,7 @@ class InjectTests(unittest.TestCase):
     def test_vendored_provider_release_allowlist_is_locked_byte_exactly(self) -> None:
         tree = collect_tree(REPO_ROOT, ignore_ephemeral=True)
         self.assertEqual(tree["tree_sha256"], _frontend_content_lock_tree_sha256())
-        self.assertEqual(tree["file_count"], 49)
+        self.assertEqual(tree["file_count"], 57)
 
     def test_default_install_is_dry_run_and_writes_nothing(self) -> None:
         completed = self.run_cli()
