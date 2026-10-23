@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "document_type": "pomaster-test-ratchet",
+  "counted": "passed",
+  "note": "Floors set 2026-10-21 from Linux / Python 3.13 without tree-sitter wheels (tree-sitter-dependent tests and two Windows-path tests not counted). On a full environment run the suite and raise once with: python scripts/check_test_ratchet.py --junitxml .pytest_cache/pomaster-junit.xml --update --confirm",
+  "floors": {
+    "total": 1814,
+    "by_suite": {
+      "tests/contracts": 286,
+      "tests/integration": 1492,
+      "bp-machine-contract": 35,
+      "node:render-final-report": 1
+    }
+  }
+}

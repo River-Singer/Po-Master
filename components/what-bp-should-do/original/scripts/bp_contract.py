@@ -149,9 +149,11 @@ def stable_id(value: Any, location: str) -> str:
     return value
 
 
-def id_list(value: Any, location: str, *, required: bool = False) -> list[str]:
-    if not isinstance(value, list) or (required and not value):
-        raise ContractError(f"{location} must be {'a non-empty ' if required else 'a '}stable-ID list")
+def id_list(value: Any, location: str, *, allow_empty: bool = False) -> list[str]:
+    """Strict by default: an empty list fails unless the caller declares ``allow_empty=True``."""
+
+    if not isinstance(value, list) or (not allow_empty and not value):
+        raise ContractError(f"{location} must be {'a ' if allow_empty else 'a non-empty '}stable-ID list")
     result = [stable_id(item, f"{location}[{index}]") for index, item in enumerate(value)]
     if len(result) != len(set(result)):
         raise ContractError(f"{location} contains duplicate IDs")
@@ -213,7 +215,7 @@ def validate_status(record: dict[str, Any], location: str) -> dict[str, str]:
         if value not in STATUS_VALUES[field]:
             raise ContractError(f"{location}.{field} is invalid")
         result[field] = value
-    refs = id_list(record.get("evidence_refs"), f"{location}.evidence_refs", required=True)
+    refs = id_list(record.get("evidence_refs"), f"{location}.evidence_refs")
     if result["applicability"] == "conditional" and not record.get("applicability_condition"):
         raise ContractError(f"{location}.applicability_condition is required for conditional applicability")
     if result["applicability"] == "not_applicable" and not refs:
@@ -262,9 +264,11 @@ def validate_all_ids(value: Any, location: str) -> set[str]:
     return seen
 
 
-def _records(value: Any, location: str, *, required: bool = False) -> list[dict[str, Any]]:
-    if not isinstance(value, list) or (required and not value):
-        raise ContractError(f"{location} must be {'a non-empty ' if required else 'an '}object list")
+def _records(value: Any, location: str, *, allow_empty: bool = False) -> list[dict[str, Any]]:
+    """Strict by default: an empty list fails unless the caller declares ``allow_empty=True``."""
+
+    if not isinstance(value, list) or (not allow_empty and not value):
+        raise ContractError(f"{location} must be {'an ' if allow_empty else 'a non-empty '}object list")
     result: list[dict[str, Any]] = []
     for index, item in enumerate(value):
         if not isinstance(item, dict):
@@ -275,7 +279,7 @@ def _records(value: Any, location: str, *, required: bool = False) -> list[dict[
 
 def validate_source_register(document: dict[str, Any]) -> tuple[set[str], set[str]]:
     validate_base(document, "source-register", "source-register")
-    sources = _records(document.get("sources"), "source-register.sources", required=True)
+    sources = _records(document.get("sources"), "source-register.sources")
     source_ids: set[str] = set()
     evidence_ids: set[str] = set()
     for index, source in enumerate(sources):
@@ -286,7 +290,7 @@ def validate_source_register(document: dict[str, Any]) -> tuple[set[str], set[st
         source_ids.add(identity)
         require_text(source, "source_type", location)
         safe_relative(source.get("source_ref"), f"{location}.source_ref")
-        evidence = _records(source.get("evidence"), f"{location}.evidence", required=True)
+        evidence = _records(source.get("evidence"), f"{location}.evidence")
         for evidence_index, item in enumerate(evidence):
             evidence_location = f"{location}.evidence[{evidence_index}]"
             evidence_id = stable_id(item.get("id"), f"{evidence_location}.id")
@@ -353,13 +357,13 @@ def validate_approval_receipt(document: dict[str, Any]) -> None:
         raise ContractError("bp-approval-receipt.blueprint_artifact_sha256 must be a 64-hex sha256")
     require_text(document, "approver_authority", "bp-approval-receipt.approver_authority")
     require_text(document, "approver_ref", "bp-approval-receipt.approver_ref")
-    id_list(document.get("scope_ids"), "bp-approval-receipt.scope_ids", required=True)
+    id_list(document.get("scope_ids"), "bp-approval-receipt.scope_ids")
     if document.get("decision") != "approved":
         raise ContractError("bp-approval-receipt.decision must be approved")
     iso_time(document.get("approved_at"), "bp-approval-receipt.approved_at")
     iso_time(document.get("effective_from"), "bp-approval-receipt.effective_from")
-    id_list(document.get("supersedes"), "bp-approval-receipt.supersedes", required=False)
-    id_list(document.get("evidence_refs"), "bp-approval-receipt.evidence_refs", required=True)
+    id_list(document.get("supersedes"), "bp-approval-receipt.supersedes", allow_empty=True)
+    id_list(document.get("evidence_refs"), "bp-approval-receipt.evidence_refs")
 
 
 def build_approval_receipt(
@@ -427,8 +431,8 @@ def validate_background(document: dict[str, Any], evidence_ids: set[str]) -> Non
         require_text(blueprint, key, "background-card.blueprint")
     iso_time(blueprint.get("issued_at"), "background-card.blueprint.issued_at")
     _enforce_artifact_state(blueprint, "background-card.blueprint")
-    id_list(document.get("scope_ids"), "background-card.scope_ids", required=True)
-    refs = id_list(document.get("evidence_refs"), "background-card.evidence_refs", required=True)
+    id_list(document.get("scope_ids"), "background-card.scope_ids")
+    refs = id_list(document.get("evidence_refs"), "background-card.evidence_refs")
     unknown = sorted(set(refs) - evidence_ids)
     if unknown:
         raise ContractError("background-card references unknown evidence: " + ", ".join(unknown))
@@ -438,7 +442,7 @@ def validate_background(document: dict[str, Any], evidence_ids: set[str]) -> Non
 
 def validate_claims(document: dict[str, Any], evidence_ids: set[str]) -> set[str]:
     validate_base(document, "claim-register", "claim-register")
-    claims = _records(document.get("claims"), "claim-register.claims", required=True)
+    claims = _records(document.get("claims"), "claim-register.claims")
     identities: set[str] = set()
     for index, claim in enumerate(claims):
         location = f"claim-register.claims[{index}]"
@@ -469,7 +473,7 @@ def validate_semantic(document: dict[str, Any], evidence_ids: set[str]) -> tuple
     inherited: list[dict[str, Any]] = []
     top_ids: set[str] = set()
     for collection, raw in sorted(semantic.items()):
-        records = _records(raw, f"semantic_model.{collection}")
+        records = _records(raw, f"semantic_model.{collection}", allow_empty=True)
         for index, record in enumerate(records):
             location = f"semantic_model.{collection}[{index}]"
             identity = stable_id(record.get("id"), f"{location}.id")
@@ -496,7 +500,7 @@ def validate_gap_conflict_register(document: dict[str, Any]) -> tuple[set[str], 
     resolved: set[str] = set()
     errors: list[str] = []
     for field in ("gaps", "conflicts"):
-        for index, item in enumerate(_records(document.get(field), f"gap-conflict-register.{field}")):
+        for index, item in enumerate(_records(document.get(field), f"gap-conflict-register.{field}", allow_empty=True)):
             location = f"gap-conflict-register.{field}[{index}]"
             identity = stable_id(item.get("id"), f"{location}.id")
             if identity in identities:
@@ -523,7 +527,7 @@ def validate_simple_register(document: dict[str, Any], document_type: str, field
     validate_base(document, document_type, document_type)
     identities: set[str] = set()
     for field in fields:
-        for index, item in enumerate(_records(document.get(field), f"{document_type}.{field}")):
+        for index, item in enumerate(_records(document.get(field), f"{document_type}.{field}", allow_empty=True)):
             identity = stable_id(item.get("id"), f"{document_type}.{field}[{index}].id")
             if identity in identities:
                 raise ContractError(f"duplicate {document_type} ID: {identity}")
@@ -533,14 +537,14 @@ def validate_simple_register(document: dict[str, Any], document_type: str, field
 
 def validate_trace(document: dict[str, Any], known_ids: set[str]) -> None:
     validate_base(document, "business-traceability-graph", "business-traceability-graph")
-    nodes = _records(document.get("nodes"), "business-traceability-graph.nodes")
+    nodes = _records(document.get("nodes"), "business-traceability-graph.nodes", allow_empty=True)
     node_ids = {stable_id(item.get("id"), "trace node.id") for item in nodes}
     if len(node_ids) != len(nodes):
         raise ContractError("trace nodes contain duplicate IDs")
     unknown_nodes = sorted(node_ids - known_ids)
     if unknown_nodes:
         raise ContractError("trace nodes reference unknown business IDs: " + ", ".join(unknown_nodes))
-    for index, edge in enumerate(_records(document.get("edges"), "business-traceability-graph.edges")):
+    for index, edge in enumerate(_records(document.get("edges"), "business-traceability-graph.edges", allow_empty=True)):
         stable_id(edge.get("id"), f"trace.edges[{index}].id")
         source = stable_id(edge.get("source_id"), f"trace.edges[{index}].source_id")
         target = stable_id(edge.get("target_id"), f"trace.edges[{index}].target_id")
@@ -570,7 +574,7 @@ def validate_readiness(
     resolved_gap_ids: set[str] | None = None,
 ) -> None:
     validate_base(document, "business-readiness", "business-readiness")
-    scopes = _records(document.get("scopes"), "business-readiness.scopes", required=True)
+    scopes = _records(document.get("scopes"), "business-readiness.scopes")
     seen: set[str] = set()
     resolved_gap_ids = resolved_gap_ids or set()
     for index, item in enumerate(scopes):
@@ -578,9 +582,9 @@ def validate_readiness(
         seen.add(identity)
         if item.get("state") not in {"ready", "conditional", "blocked"}:
             raise ContractError(f"business-readiness.scopes[{index}].state is invalid")
-        id_list(item.get("blocker_ids") or [], f"business-readiness.scopes[{index}].blocker_ids")
+        id_list(item.get("blocker_ids") or [], f"business-readiness.scopes[{index}].blocker_ids", allow_empty=True)
         if item.get("advisory_ids") is not None:
-            id_list(item["advisory_ids"], f"business-readiness.scopes[{index}].advisory_ids")
+            id_list(item["advisory_ids"], f"business-readiness.scopes[{index}].advisory_ids", allow_empty=True)
         # GAP-POM-003 invariant: resolved gaps must not appear in blocker_ids or
         # advisory_ids (they are closed and must not pollute readiness).
         for field in ("blocker_ids", "advisory_ids"):
@@ -686,7 +690,7 @@ def validate_blueprint(document: dict[str, Any]) -> None:
     _enforce_artifact_state(blueprint, "blueprint")
     if blueprint.get("sha256") != blueprint_fingerprint(document):
         raise ContractError("blueprint.sha256 does not match the canonical business payload")
-    id_list(document.get("scope_ids"), "scope_ids", required=True)
+    id_list(document.get("scope_ids"), "scope_ids")
     semantic = document.get("semantic_model")
     if not isinstance(semantic, dict) or not semantic:
         raise ContractError("published semantic_model must be non-empty")
@@ -698,9 +702,9 @@ def validate_blueprint(document: dict[str, Any]) -> None:
     top_ids = {
         item["id"]
         for collection in semantic.values()
-        for item in _records(collection, "semantic collection")
+        for item in _records(collection, "semantic collection", allow_empty=True)
     }
-    statuses = _records(document.get("inherited_statuses"), "inherited_statuses", required=True)
+    statuses = _records(document.get("inherited_statuses"), "inherited_statuses")
     status_ids: set[str] = set()
     for index, item in enumerate(statuses):
         identity = stable_id(item.get("id"), f"inherited_statuses[{index}].id")
@@ -1464,12 +1468,12 @@ def validate_delta(document: dict[str, Any], baseline: dict[str, Any]) -> None:
     if delta.get("approval_state") != "approved":
         raise ContractError("delta approval_state must be approved")
     stable_id(delta.get("approval_ref"), "delta.approval_ref")
-    affected = set(id_list(delta.get("affected_ids"), "delta.affected_ids", required=True))
+    affected = set(id_list(delta.get("affected_ids"), "delta.affected_ids"))
     baseline_ids = set(baseline["scope_ids"]) | {item["id"] for values in baseline["semantic_model"].values() for item in values}
     unknown_affected = sorted(affected - baseline_ids)
     if unknown_affected:
         raise ContractError("delta affected_ids are outside the baseline: " + ", ".join(unknown_affected))
-    changes = _records(delta.get("changes"), "delta.changes", required=True)
+    changes = _records(delta.get("changes"), "delta.changes")
     change_ids: set[str] = set()
     resolutions = 0
     for index, change in enumerate(changes):
@@ -1481,18 +1485,18 @@ def validate_delta(document: dict[str, Any], baseline: dict[str, Any]) -> None:
         if target not in affected:
             raise ContractError(f"delta.changes[{index}].target_id is not in affected_ids")
         require_text(change, "decision", f"delta.changes[{index}]")
-        refs = id_list(change.get("resolves_feedback_ids"), f"delta.changes[{index}].resolves_feedback_ids", required=True)
+        refs = id_list(change.get("resolves_feedback_ids"), f"delta.changes[{index}].resolves_feedback_ids")
         resolutions += len(refs)
     if not resolutions:
         raise ContractError("delta changes require resolution references")
-    id_list(delta.get("supersedes"), "delta.supersedes")
-    exceptions = _records(delta.get("exceptions"), "delta.exceptions")
+    id_list(delta.get("supersedes"), "delta.supersedes", allow_empty=True)
+    exceptions = _records(delta.get("exceptions"), "delta.exceptions", allow_empty=True)
     for index, exception in enumerate(exceptions):
         location = f"delta.exceptions[{index}]"
         stable_id(exception.get("id"), f"{location}.id")
         for key in ("owner", "business_consequence", "compensation"):
             require_text(exception, key, location)
-        id_list(exception.get("scope_ids"), f"{location}.scope_ids", required=True)
+        id_list(exception.get("scope_ids"), f"{location}.scope_ids")
         iso_time(exception.get("expires_at"), f"{location}.expires_at")
         stable_id(exception.get("approval_ref"), f"{location}.approval_ref")
         if not isinstance(exception.get("invalidation_conditions"), list) or not exception["invalidation_conditions"]:
@@ -1529,7 +1533,7 @@ def build_maintenance_receipt(
         safe_relative(value, f"changed_outputs[{index}]")
         if value != MANUAL_OUTPUT and value != "outputs/bp" and not value.startswith("outputs/bp/"):
             raise ContractError("changed_outputs must stay under outputs/bp or name the canonical BP guide")
-    normalized_ids = id_list(affected_ids, "affected_ids")
+    normalized_ids = id_list(affected_ids, "affected_ids", allow_empty=True)
     if decision == "changed" and not changed_outputs:
         raise ContractError("changed maintenance receipt requires changed_outputs")
     if decision == "blocked" and (not blockers or not evidence):

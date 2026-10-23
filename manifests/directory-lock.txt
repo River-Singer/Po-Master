@@ -392,6 +392,7 @@ pomaster/
 │  ├─ aggregate_maintenance_receipts.py
 │  ├─ arch_challenge.py
 │  ├─ audit_spec_intrusion.py
+│  ├─ check_test_ratchet.py
 │  ├─ code_check.py
 │  ├─ compile_indexes.py
 │  ├─ evaluate_semantic_completeness.py
@@ -412,6 +413,7 @@ pomaster/
 │  ├─ verify_directory_lock.py
 │  └─ verify_maintenance_chain.py
 └─ tests/
+   ├─ ratchet.json
    ├─ contracts/
    ├─ fixtures/
    └─ integration/

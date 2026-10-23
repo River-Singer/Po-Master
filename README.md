@@ -4,7 +4,7 @@
 
 <p>
   <img src="https://img.shields.io/badge/Python-3.11%2B-blue?logo=python&logoColor=white" alt="Python 3.11+">
-  <img src="https://img.shields.io/badge/Tests-1738%20passed-brightgreen" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-ratchet%20%E2%89%A51814%20passed-brightgreen" alt="Tests">
   <img src="https://img.shields.io/badge/Phase-11%20Done-blueviolet" alt="Phase 11 Done">
   <img src="https://img.shields.io/badge/SOP-Codex%20%2B%20Trellis-purple" alt="SOP Codex + Trellis">
 </p>
@@ -63,8 +63,9 @@ python -m pip install -r requirements.txt
 python scripts/verify_directory_lock.py
 python scripts/validate_output_ownership.py
 
-# 3. 运行全量测试
-python -m pytest tests -q
+# 3. 运行全量测试并检查测试棘轮（通过数只升不降，见 tests/ratchet.json）
+python -m pytest tests -q -p no:cacheprovider --junitxml .pytest_cache/pomaster-junit.xml
+python scripts/check_test_ratchet.py --junitxml .pytest_cache/pomaster-junit.xml
 
 # 4. 查看当前项目状态
 python scripts/pomaster.py --project-root . --lane frontend status
@@ -648,8 +649,9 @@ python -m pip install -r requirements.txt
 python scripts/verify_directory_lock.py
 python scripts/validate_output_ownership.py
 
-# 3. Run the full test suite
-python -m pytest tests -q
+# 3. Run the full suite and check the test ratchet (passed counts may only go up; see tests/ratchet.json)
+python -m pytest tests -q -p no:cacheprovider --junitxml .pytest_cache/pomaster-junit.xml
+python scripts/check_test_ratchet.py --junitxml .pytest_cache/pomaster-junit.xml
 
 # 4. Check current project status
 python scripts/pomaster.py --project-root . --lane frontend status

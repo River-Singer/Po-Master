@@ -17,7 +17,7 @@
     "what-documenter-should-do"
   ],
   "structure": {
-    "canonical_tree_sha256": "24d1157f7b23142bae16726a1dd9acaa44949d5e27a095e37316acc9d56f5f31",
+    "canonical_tree_sha256": "5c48a1f1345d55c04dada6d0032b57d92b902d85e43817d38c9030522dc57a28",
     "controlled_children": [
       {
         "path": ".",
@@ -162,7 +162,8 @@
           "maintain_decision.py",
           "arch_challenge.py",
           "reconcile_three_way.py",
-          "verify_maintenance_chain.py"
+          "verify_maintenance_chain.py",
+          "check_test_ratchet.py"
         ],
         "required": [
           "verify_directory_lock.py",
@@ -186,7 +187,8 @@
           "maintain_decision.py",
           "arch_challenge.py",
           "reconcile_three_way.py",
-          "verify_maintenance_chain.py"
+          "verify_maintenance_chain.py",
+          "check_test_ratchet.py"
         ]
       },
       {
@@ -194,12 +196,14 @@
         "allowed": [
           "contracts",
           "integration",
-          "fixtures"
+          "fixtures",
+          "ratchet.json"
         ],
         "required": [
           "contracts",
           "integration",
-          "fixtures"
+          "fixtures",
+          "ratchet.json"
         ]
       },
       {
@@ -2089,10 +2093,10 @@
             "runtime_dependency": true,
             "authority": "package-internal-fork"
           },
-          "source_revision": "sha256-tree:5382c3b5d5cb966c702d13daea82c276a2f8929bd8142c6cecf1f4cfdfc9a728",
+          "source_revision": "sha256-tree:c0b94bc61fe2e87844f9fbd1d9c5d45a45feb7727fcb03106a51168dc3e90e28",
           "file_count": 31,
-          "byte_count": 203599,
-          "tree_sha256": "5382c3b5d5cb966c702d13daea82c276a2f8929bd8142c6cecf1f4cfdfc9a728",
+          "byte_count": 203798,
+          "tree_sha256": "c0b94bc61fe2e87844f9fbd1d9c5d45a45feb7727fcb03106a51168dc3e90e28",
           "files": [
             {
               "path": "BACKLOG.md",
@@ -2216,8 +2220,8 @@
             },
             {
               "path": "scripts/bp_contract.py",
-              "sha256": "20cac246e29025b25f29216ee7dcf4fbc7261e4d6b60f52868def072649e322f",
-              "size": 75651
+              "sha256": "116f7e83120247002a37b21045d9d6880a839f5f7b0fe6ee6d387af7831ee4f4",
+              "size": 75850
             },
             {
               "path": "scripts/compile_bp_blueprint.py",
