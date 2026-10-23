@@ -436,6 +436,152 @@ def _content_gate_registry():
 BACKEND_REJUDGE_GATES = _content_gate_registry()
 
 
+# --------------------------------------------------------------------------
+# P3-9 (PM-BE-04, coarse mode): B0 follows the BP publish chain.  Without a BP
+# semantic index (Phase 4) a BP change is attributed to every BP ID the backend
+# consumes: no consumed ID -> provenance-advance (pass + advisory); any consumed
+# ID -> blocked with those IDs; a declared SHA outside the chain -> undecidable.
+
+BP_BLUEPRINT = "outputs/bp/30_publish/bp-blueprint.yaml"
+BP_RECEIPT = "outputs/bp/30_publish/bp-maintenance-receipt.yaml"
+BP_EVENT_ROOT = "outputs/bp/30_publish/maintenance-events"
+BP_BINDING_MODE = "coarse"
+_SHA_LINE_RE = re.compile(r"^- SHA-256[：:]\s*`?([a-f0-9]{64})`?\s*$", re.MULTILINE)
+_CONSUMED_LINE_RE = re.compile(r"^- 消费 BP ID[：:]\s*(.+?)\s*$", re.MULTILINE)
+_STABLE_ID_RE = re.compile(r"\b[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+\b")
+
+
+def _load_document(path: Path) -> Any:
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        return None
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        try:
+            import yaml  # noqa: PLC0415
+        except ImportError:
+            return None
+        try:
+            return yaml.safe_load(text)
+        except Exception:  # noqa: BLE001 - unreadable means unavailable
+            return None
+
+
+def _bp_ids(value: Any, found: set[str] | None = None) -> set[str]:
+    found = set() if found is None else found
+    if isinstance(value, dict):
+        identity = value.get("id")
+        if isinstance(identity, str) and _STABLE_ID_RE.fullmatch(identity):
+            found.add(identity)
+        for key, item in value.items():
+            if key != "blueprint":
+                _bp_ids(item, found)
+    elif isinstance(value, list):
+        for item in value:
+            _bp_ids(item, found)
+    return found
+
+
+def _bp_chain_shas(root: Path) -> set[str] | None:
+    """Blueprint SHAs published along the BP event chain (None when the chain cannot be read)."""
+
+    receipt = _load_document(root / BP_RECEIPT)
+    if not isinstance(receipt, dict):
+        return None
+    current = receipt.get("latest_event_id") or receipt.get("event_id")
+    shas: set[str] = set()
+    seen: set[str] = set()
+    while current is not None:
+        if not isinstance(current, str) or not re.fullmatch(r"[A-Za-z0-9._-]+", current) or current in seen:
+            return None
+        seen.add(current)
+        event = _load_document(root / BP_EVENT_ROOT / f"{current}.yaml")
+        if not isinstance(event, dict) or event.get("event_id", current) != current:
+            return None
+        after = event.get("after") if isinstance(event.get("after"), dict) else {}
+        sha = after.get("guide_source_sha256")
+        if isinstance(sha, str) and re.fullmatch(r"[a-f0-9]{64}", sha):
+            shas.add(sha)
+        current = event.get("previous_event_id")
+    return shas
+
+
+def bp_binding(root: Path) -> dict[str, Any]:
+    """The backend's declared BP baseline against the published BP (coarse mode)."""
+
+    reference = _read_text(root / B0_FILES[0])
+    declared_match = _SHA_LINE_RE.search(reference)
+    declared = declared_match.group(1) if declared_match else None
+    binding: dict[str, Any] = {
+        "mode": BP_BINDING_MODE,
+        "declared_sha": declared,
+        "current_sha": None,
+        "verdict": "UNVERIFIABLE",
+        "changed_ids": None,
+        "consumed_ids": [],
+        "affected_ids": [],
+    }
+    document = _load_document(root / BP_BLUEPRINT) if (root / BP_BLUEPRINT).is_file() else None
+    if not isinstance(document, dict):
+        return binding
+    metadata = document.get("blueprint") if isinstance(document.get("blueprint"), dict) else {}
+    current = metadata.get("sha256") if isinstance(metadata.get("sha256"), str) else None
+    binding["current_sha"] = current
+    universe = _bp_ids(document)
+    consumed: set[str] = set()
+    line = _CONSUMED_LINE_RE.search(reference)
+    if line and not PLACEHOLDER_RE.search(line.group(1)):
+        consumed.update(_STABLE_ID_RE.findall(line.group(1)))
+    planned = root / BACKEND_PLANNED_DIR
+    if planned.is_dir():
+        for path in sorted(planned.glob("*.md")):
+            consumed.update(identity for identity in _STABLE_ID_RE.findall(_read_text(path)) if identity in universe)
+    binding["consumed_ids"] = sorted(consumed)
+    if declared is None or current is None:
+        binding["verdict"] = "UNDECIDABLE"
+        binding["affected_ids"] = sorted(consumed)
+        return binding
+    if declared == current:
+        binding["verdict"] = "CURRENT"
+        return binding
+    chain = _bp_chain_shas(root)
+    if chain is None or declared not in chain:
+        binding["verdict"] = "UNDECIDABLE"
+        binding["affected_ids"] = sorted(consumed)
+        return binding
+    binding["affected_ids"] = sorted(consumed)
+    binding["verdict"] = "AFFECTED" if consumed else "UNAFFECTED"
+    return binding
+
+
+def _b0_binding_findings(binding: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """(blockers, advisories) of a BP binding verdict."""
+
+    verdict, declared, current = binding["verdict"], binding["declared_sha"], binding["current_sha"]
+    if verdict == "UNVERIFIABLE":
+        return [], ["unverifiable：本仓没有已发布 BP（outputs/bp/30_publish/bp-blueprint.yaml），只校验 SHA 形状"]
+    if verdict == "CURRENT":
+        return [], []
+    if verdict == "UNAFFECTED":
+        return [], [
+            f"provenance-advance：BP 已从 {declared} 前进到 {current}，后端未消费任何 BP ID；"
+            f"可把 bp-baseline-reference 的 SHA-256 重钉为 {current}"
+        ]
+    if verdict == "AFFECTED":
+        return [
+            f"BP 已从 {declared} 前进到 {current}（粗模式：无 BP 语义差异索引，全部消费 ID 视为受影响）；"
+            f"受影响 BP ID：{', '.join(binding['affected_ids'])}；复核这些 ID 对应的后端计划后把 SHA-256 重钉为 {current}"
+        ], []
+    if declared is None:
+        return ["BP 基线文件未包含有效的 64 位 sha256 hash（- SHA-256：<hex>）"], []
+    return [
+        f"声明的 BP SHA {declared} 不在 BP 发布事件链上，无法判定影响；逐 ID 复核"
+        f"（消费 ID：{', '.join(binding['consumed_ids']) or '无'}）后把 SHA-256 重钉为当前 {current}"
+    ], []
+
+
 def evaluate_backend_gates(root: Path) -> dict[str, Any]:
     """Return the fail-closed B0–B7 gate report for *root*."""
     gates: list[dict[str, Any]] = []
@@ -448,16 +594,26 @@ def evaluate_backend_gates(root: Path) -> dict[str, Any]:
     if b0_placeholders:
         b0_blockers.append(f"BP 基线文件仍为占位：{', '.join(b0_placeholders)}")
     # Also require bp-baseline-reference to mention a 64-hex hash.
+    binding: dict[str, Any] | None = None
+    b0_advisories: list[str] = []
     if not b0_missing:
         bp_text = _read_text(root / B0_FILES[0])
         if not re.search(r"[a-f0-9]{64}", bp_text):
             b0_blockers.append("BP 基线文件未包含有效的 64 位 sha256 hash")
-    gates.append({
+        else:
+            binding = bp_binding(root)
+            binding_blockers, b0_advisories = _b0_binding_findings(binding)
+            b0_blockers.extend(binding_blockers)
+    b0_gate: dict[str, Any] = {
         "id": "B0",
         "name": "business-baseline-valid",
         "state": "passed" if not b0_blockers else "blocked",
         "blockers": b0_blockers,
-    })
+    }
+    if binding is not None:
+        b0_gate["bp_binding"] = binding
+        b0_gate["advisories"] = b0_advisories
+    gates.append(b0_gate)
 
     # B1: backend plan ready
     b1_missing, b1_placeholders, _ = _check_files(root, B1_FILES)

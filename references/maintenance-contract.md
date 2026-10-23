@@ -201,6 +201,18 @@ claim. The same scans are B3-B6 blockers at closeout; a backend
 denied (`ADVANCE_REJUDGE_FAILED`, `details.denied_gates` / `details.findings`)
 only by findings in maps it changed.
 
+BP↔backend B0 (coarse mode, `evaluate_backend_gates.bp_binding`): the SHA declared in
+`outputs/backend/00_input/bp-baseline-reference.md` is compared with the published
+`bp-blueprint.yaml`. Equal -> `CURRENT`. Otherwise the BP publish event chain
+(`bp-maintenance-receipt.yaml` latest event -> `previous_event_id`, each
+`after.guide_source_sha256`) must contain it, else `UNDECIDABLE` (blocked: re-pin
+after a per-ID review). Consumed BP IDs are the optional `- 消费 BP ID：` line plus
+every BP ID found in `outputs/backend/10_planned/*.md`; without a BP semantic index
+every consumed ID counts as affected: none -> `UNAFFECTED` (B0 passes with a
+`provenance-advance` advisory and the backend event records `bp_binding`), some
+-> `AFFECTED` (B0 blocked, `bp_binding.affected_ids`). A repository without a
+published BP keeps the 64-hex rule (`UNVERIFIABLE` advisory).
+
 Receipts are re-checked by value (`fe.cc.receipt_digests`, code-check/maintain):
 every frontend maintenance receipt's bound lane receipts must exist, and the
 receipt the lifecycle currently stands on (anatomy track `current`, same lane

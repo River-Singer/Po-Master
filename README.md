@@ -296,7 +296,7 @@ PoMaster 在证据模糊或过期时 fail closed。门禁分为前端 P0–P7、
     <tr><td>P5</td><td>验证 sidecars 与 Anatomy 当前</td><td>20_verified sidecars + Anatomy 匹配当前 review range</td><td>Frontend</td></tr>
     <tr><td>P6</td><td>发布证据</td><td>联调 / 发布 / 回滚证据齐备</td><td>Frontend</td></tr>
     <tr><td>P7</td><td>文档收尾</td><td>Anatomy、receipt、维护清单当前</td><td>Frontend</td></tr>
-    <tr><td>B0</td><td>业务基线有效</td><td>BP 基线 / delta 有效</td><td>Backend</td></tr>
+    <tr><td>B0</td><td>业务基线有效</td><td>BP 基线 / delta 有效；声明的 BP SHA 沿 BP 发布事件链判定：当前→过，链上且后端未消费 BP ID→过（provenance-advance 提示），消费了 ID→拦并列出受影响 ID（粗模式），不在链上→拦（不可判）</td><td>Backend</td></tr>
     <tr><td>B1</td><td>后端计划就绪</td><td>架构、技术基线、API、DB、事务、安全、测试、发布计划存在</td><td>Backend</td></tr>
     <tr><td>B2</td><td>实施授权</td><td>Task 范围、hard-spec、API Proposal、P0 架构决策已确认</td><td>Backend</td></tr>
     <tr><td>B3</td><td>后端代码完成</td><td>code-anatomy + architecture-implementation-map 已 verified；每行结论恰为 matched 或 drifted（模板字面量 matched/drifted 被拒）</td><td>Backend</td></tr>
@@ -887,7 +887,7 @@ PoMaster fails closed when evidence is ambiguous or stale. Gates are split into 
     <tr><td>P5</td><td>Verified sidecars & Anatomy current</td><td>20_verified sidecars + Anatomy match current review range</td><td>Frontend</td></tr>
     <tr><td>P6</td><td>Release evidence</td><td>Integration / release / rollback evidence present</td><td>Frontend</td></tr>
     <tr><td>P7</td><td>Documentation closeout</td><td>Anatomy, receipt, maintenance checklist current</td><td>Frontend</td></tr>
-    <tr><td>B0</td><td>Business baseline valid</td><td>BP baseline / delta valid</td><td>Backend</td></tr>
+    <tr><td>B0</td><td>Business baseline valid</td><td>BP baseline / delta valid; the declared BP SHA is judged along the BP publish event chain: current passes, on the chain with no consumed BP ID passes (provenance-advance advisory), consumed IDs block with the affected IDs listed (coarse mode), off the chain blocks (undecidable)</td><td>Backend</td></tr>
     <tr><td>B1</td><td>Backend plan ready</td><td>Architecture, tech baseline, API, DB, transaction, security, test, release plans exist</td><td>Backend</td></tr>
     <tr><td>B2</td><td>Implementation authorized</td><td>Task scope, hard-spec, API proposal, P0 architecture decisions confirmed</td><td>Backend</td></tr>
     <tr><td>B3</td><td>Backend code complete</td><td>code-anatomy + architecture-implementation-map verified; every conclusion is exactly matched or drifted (the template literal matched/drifted is rejected)</td><td>Backend</td></tr>

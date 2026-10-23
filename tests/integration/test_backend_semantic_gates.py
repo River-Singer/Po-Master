@@ -503,6 +503,114 @@ class BackendSemanticGatesTests(unittest.TestCase):
         self.assertIn("- repository revision：待填写", snapshot)
         self.assertNotIn("plan-v3", snapshot)
 
+    # --- P3-9 (PM-BE-04, coarse mode): B0 follows the BP publish chain ----
+
+    OLD_BP = "1" * 64
+    NEW_BP = "2" * 64
+
+    def _publish_bp(self, project: Path, *, chain: tuple[str, ...] = (OLD_BP, NEW_BP)) -> None:
+        root = project / "outputs/bp/30_publish"
+        (root / "maintenance-events").mkdir(parents=True, exist_ok=True)
+        (root / "bp-blueprint.yaml").write_text(json.dumps({
+            "blueprint": {"id": "BP-ORDER", "version": str(len(chain)), "sha256": chain[-1]},
+            "semantic_model": {
+                "actions": [{"id": "ACTION-ORDER-READ", "name": "Read order"}],
+                "acceptances": [{"id": "ACCEPTANCE-ORDER-SHOWN", "then": "Order is shown"}],
+            },
+        }), encoding="utf-8")
+        previous = None
+        for index, sha in enumerate(chain, start=1):
+            event_id = f"bp-event-{index}"
+            (root / "maintenance-events" / f"{event_id}.yaml").write_text(json.dumps({
+                "event_id": event_id, "previous_event_id": previous,
+                "after": {"guide_source_sha256": sha},
+            }), encoding="utf-8")
+            previous = event_id
+        (root / "bp-maintenance-receipt.yaml").write_text(
+            json.dumps({"latest_event_id": previous}), encoding="utf-8"
+        )
+
+    def _declare_bp(self, project: Path, sha: str, consumed: str | None = None) -> None:
+        path = project / "outputs/backend/00_input/bp-baseline-reference.md"
+        text = path.read_text(encoding="utf-8")
+        text = lifecycle.re.sub(r"SHA-256：[0-9a-f]{64}", f"SHA-256：{sha}", text)
+        if consumed is not None:
+            text = text.replace("- 消费 BP ID：待填写", f"- 消费 BP ID：{consumed}")
+        path.write_text(text, encoding="utf-8", newline="\n")
+
+    def _plan_mentions(self, project: Path, text: str) -> None:
+        path = project / "outputs/backend/10_planned/06-api-contract-plan.md"
+        path.write_text(path.read_text(encoding="utf-8") + f"\n{text}\n", encoding="utf-8", newline="\n")
+
+    def _b0(self, project: Path) -> dict:
+        report = gate_eval.evaluate_backend_gates(project)
+        return next(g for g in report["gates"] if g["id"] == "B0")
+
+    def test_b0_without_bp_files_keeps_hex_rule(self) -> None:
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        self._fill_b0_b2(project)
+        b0 = self._b0(project)
+        self.assertEqual("passed", b0["state"], b0["blockers"])
+        self.assertEqual("UNVERIFIABLE", b0["bp_binding"]["verdict"])
+
+    def test_b0_passes_when_declared_sha_is_current(self) -> None:
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        self._fill_b0_b2(project)
+        self._publish_bp(project)
+        self._declare_bp(project, self.NEW_BP)
+        b0 = self._b0(project)
+        self.assertEqual("passed", b0["state"], b0["blockers"])
+        self.assertEqual("CURRENT", b0["bp_binding"]["verdict"])
+
+    def test_b0_blocks_with_affected_ids(self) -> None:
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        self._fill_b0_b2(project)
+        self._publish_bp(project)
+        self._declare_bp(project, self.OLD_BP)
+        self._plan_mentions(project, "GET /orders/{id} 实现 ACTION-ORDER-READ。")
+        b0 = self._b0(project)
+        self.assertEqual("blocked", b0["state"])
+        binding = b0["bp_binding"]
+        self.assertEqual("AFFECTED", binding["verdict"])
+        self.assertEqual(["ACTION-ORDER-READ"], binding["affected_ids"])
+        self.assertEqual(self.NEW_BP, binding["current_sha"])
+        self.assertTrue(any("ACTION-ORDER-READ" in b and self.NEW_BP in b for b in b0["blockers"]), b0["blockers"])
+
+    def test_declared_consumed_ids_count_as_consumed(self) -> None:
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        self._fill_b0_b2(project)
+        self._publish_bp(project)
+        self._declare_bp(project, self.OLD_BP, consumed="ACCEPTANCE-ORDER-SHOWN")
+        b0 = self._b0(project)
+        self.assertEqual("blocked", b0["state"])
+        self.assertEqual(["ACCEPTANCE-ORDER-SHOWN"], b0["bp_binding"]["affected_ids"])
+
+    def test_b0_passes_provenance_advance_on_unrelated_bp_change(self) -> None:
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        self._fill_b0_b2(project)
+        self._publish_bp(project)
+        self._declare_bp(project, self.OLD_BP)
+        b0 = self._b0(project)
+        self.assertEqual("passed", b0["state"], b0["blockers"])
+        self.assertEqual("UNAFFECTED", b0["bp_binding"]["verdict"])
+        self.assertTrue(any("provenance-advance" in item for item in b0["advisories"]), b0["advisories"])
+
+    def test_b0_undecidable_when_sha_not_in_chain(self) -> None:
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        self._fill_b0_b2(project)
+        self._publish_bp(project)
+        self._declare_bp(project, "3" * 64)
+        b0 = self._b0(project)
+        self.assertEqual("blocked", b0["state"])
+        self.assertEqual("UNDECIDABLE", b0["bp_binding"]["verdict"])
+        self.assertTrue(any("事件链" in b for b in b0["blockers"]), b0["blockers"])
+
     def test_compiler_dry_run_does_not_write(self) -> None:
         temporary, project = self.make_project()
         self.addCleanup(temporary.cleanup)

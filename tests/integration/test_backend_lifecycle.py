@@ -647,6 +647,54 @@ class BackendLifecycleRegressionTests(unittest.TestCase):
         self.assertEqual("PASS", gates["be.b4.api-coordinates"])
         self.assertIn("be.gates.b0-b7", gates)
 
+    # --- P3-9 (PM-BE-04): unrelated BP change is a provenance-advance ---------
+
+    def _publish_two_bp_versions(self, project: Path) -> tuple[str, str]:
+        old, new = "1" * 64, "2" * 64
+        root = project / "outputs/bp/30_publish"
+        (root / "maintenance-events").mkdir(parents=True, exist_ok=True)
+        (root / "bp-blueprint.yaml").write_text(json.dumps({
+            "blueprint": {"id": "BP-ORDER", "version": "2", "sha256": new},
+            "semantic_model": {"actions": [{"id": "ACTION-ORDER-READ"}]},
+        }), encoding="utf-8")
+        for index, (sha, previous) in enumerate(((old, None), (new, "bp-event-1")), start=1):
+            (root / "maintenance-events" / f"bp-event-{index}.yaml").write_text(json.dumps({
+                "event_id": f"bp-event-{index}", "previous_event_id": previous,
+                "after": {"guide_source_sha256": sha},
+            }), encoding="utf-8")
+        (root / "bp-maintenance-receipt.yaml").write_text(json.dumps({"latest_event_id": "bp-event-2"}), encoding="utf-8")
+        reference = project / "outputs/backend/00_input/bp-baseline-reference.md"
+        reference.write_text(
+            reference.read_text(encoding="utf-8").replace("SHA-256：待填写", f"SHA-256：{old}"),
+            encoding="utf-8", newline="\n",
+        )
+        return old, new
+
+    def test_unrelated_bp_change_recorded_as_bp_binding_on_event(self) -> None:
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        self.write_backend_project(project)
+        old, new = self._publish_two_bp_versions(project)
+        _payloads, metadata = lifecycle.plan_backend_command(
+            project, "maintain", "task-a", "base..a", governance_runner=current_provider_report,
+        )
+        binding = metadata["event"]["bp_binding"]
+        self.assertEqual("UNAFFECTED", binding["verdict"])
+        self.assertEqual((old, new), (binding["declared_sha"], binding["current_sha"]))
+        self.assertEqual([], binding["affected_ids"])
+
+    def test_root_maintain_blocks_backend_when_consumed_bp_id_changed(self) -> None:
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        self.write_backend_project(project)
+        self._publish_two_bp_versions(project)
+        plan = project / "outputs/backend/10_planned/06-api-contract-plan.md"
+        plan.write_text(plan.read_text(encoding="utf-8") + "\n实现 ACTION-ORDER-READ。\n", encoding="utf-8", newline="\n")
+        report = lifecycle.evaluate_backend_gates(project)
+        b0 = next(g for g in report["gates"] if g["id"] == "B0")
+        self.assertEqual("blocked", b0["state"])
+        self.assertEqual(["ACTION-ORDER-READ"], b0["bp_binding"]["affected_ids"])
+
     # --- P2-10 (PM-BE-08): authority binds installed provider files --------
 
     @staticmethod

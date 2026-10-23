@@ -77,6 +77,7 @@ from backend_guide_contract import (  # noqa: E402
 )
 from evaluate_backend_gates import (  # noqa: E402
     BACKEND_REJUDGE_GATES,
+    bp_binding,
     evaluate_backend_gates,
 )
 import content_rejudge  # noqa: E402  root scripts (P3-8)
@@ -1494,6 +1495,9 @@ def _maintenance_event(
         )
         else []
     )
+    # P3-9 (PM-BE-04): a BP change that touches no consumed BP ID is a
+    # provenance-advance on the backend side; the event records the binding.
+    binding = bp_binding(root)
     event = build_maintenance_event(
         component_id="what-backend-coding-should-do",
         subject_id=BACKEND_SUBJECT_ID,
@@ -1523,6 +1527,7 @@ def _maintenance_event(
                 else {}
             ),
             **({"transition": transition} if transition is not None else {}),
+            **({"bp_binding": binding} if binding["verdict"] == "UNAFFECTED" else {}),
             **(
                 {"boundary": {"kind": "recompute-equal", "checked_against": "previous-event-after"}}
                 if recompute_equal

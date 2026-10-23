@@ -43,3 +43,8 @@ architecture map 的结论恰为 `matched` 或 `drifted`；API map 每行 Contro
 API map 都有一行；database map 引用的迁移文件存在；test evidence 引用的测试
 文件存在且含所列用例名。`maintain` 的 evidence-advance 只因本次改动的 map
 内的发现而被拒（`ADVANCE_REJUDGE_FAILED`）。
+
+B0 沿 BP 发布事件链判定 `bp-baseline-reference.md` 声明的 SHA（粗模式）：等于当前
+发布版本直接通过；在链上且后端计划未消费任何 BP ID（`- 消费 BP ID：` 行与
+`10_planned/*.md` 中出现的 BP ID）时通过并提示 provenance-advance；消费了 ID 时
+拦截并列出受影响 ID；不在链上时拦截（不可判），逐 ID 复核后重钉 SHA。
