@@ -25,6 +25,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from datetime import datetime
 from typing import Any, Iterable, Mapping
 
 ADVANCE_SCHEMA = "pomaster-advance/v1"
@@ -609,8 +610,9 @@ def verify_approval_binding(
     """Check that an approval receipt binds the *semantic* identity of a blueprint.
 
     ``semantic_sha256`` is ``semantic_fingerprint("bp-blueprint", document, version=2)``
-    computed by the caller.  ISO-8601 timestamps with the same offset compare
-    lexically; callers pass ``at`` already normalised.
+    computed by the caller, so a compiled candidate and its promoted (published)
+    form share one approval.  ``at`` is a timezone-aware ISO-8601 instant; the
+    receipt must already be effective then.
     """
 
     if not isinstance(receipt, dict):
@@ -631,7 +633,20 @@ def verify_approval_binding(
             "approval receipt scope does not cover the blueprint scope: "
             + ", ".join(sorted(document_scopes - receipt_scopes))
         )
-    effective_from = receipt.get("effective_from")
-    if at is not None and isinstance(effective_from, str) and effective_from > at:
-        errors.append(f"approval receipt is not yet effective ({effective_from} > {at})")
+    effective_from = _instant(receipt.get("effective_from"))
+    moment = _instant(at)
+    if at is not None and (effective_from is None or moment is None):
+        errors.append("approval receipt effective_from / evaluation time must be timezone-aware ISO-8601")
+    elif effective_from is not None and moment is not None and effective_from > moment:
+        errors.append(f"approval receipt is not yet effective ({receipt.get('effective_from')} > {at})")
     return errors
+
+
+def _instant(value: Any) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo is not None else None

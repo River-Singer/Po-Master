@@ -15,6 +15,7 @@ BP_ROOT = PACKAGE_ROOT / "components/what-bp-should-do/original"
 FRONTEND_ROOT = PACKAGE_ROOT / "components/what-frontend-coding-should-do"
 BP_COMPILE = BP_ROOT / "scripts/compile_bp_blueprint.py"
 BP_DELTA = BP_ROOT / "scripts/validate_bp_decision_delta.py"
+BP_APPROVAL = BP_ROOT / "scripts/emit_bp_approval_receipt.py"
 FRONTEND_FLOW = FRONTEND_ROOT / "scripts/manage_blueprint_feedback.py"
 FRONTEND_COMPILE = FRONTEND_ROOT / "scripts/compile_frontend_product_engineering.py"
 TECHNICAL_AUDIT = FRONTEND_ROOT / "scripts/compile_frontend_technical_audit.py"
@@ -73,6 +74,16 @@ class BpToFrontendBoundaryV1Tests(unittest.TestCase):
         blueprint_path = self.root / "outputs/bp/30_publish/bp-blueprint.yaml"
         blueprint = json.loads(blueprint_path.read_text(encoding="utf-8"))
         self.assertNotIn("pages", blueprint["semantic_model"])
+        # Fixture upgrade (BP-01): the fixture authors a published baseline directly, so it is
+        # approved after the fact; intake reads bp-approval-receipt.yaml next to the blueprint.
+        self.run_cli(
+            BP_APPROVAL, "--project-root", str(self.root),
+            "--approval-id", "APR-ORDER-BOUNDARY", "--approver-authority", "BP-OWNER-ORDER",
+            "--approver-ref", "APPROVAL-ORDER-1", "--scope-id", "MODULE-ORDER",
+            "--evidence", "EVIDENCE-ORDER-1",
+            "--approved-at", "2026-07-15T08:30:00+08:00", "--effective-from", "2026-07-15T08:30:00+08:00",
+            "--retroactive", "--reason", "fixture: published baseline approved after the fact", "--confirm",
+        )
 
         baseline_rel = "outputs/frontend/00_input/blueprint-baseline.yaml"
         self.run_cli(

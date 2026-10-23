@@ -230,6 +230,23 @@ class BpMachineContractTests(unittest.TestCase):
         self.assertEqual(expect, result.returncode, result.stdout + result.stderr)
         return result
 
+    def approve_candidate(self) -> None:
+        """Fixture upgrade (BP-01): maintaining a published blueprint needs a current approval receipt.
+
+        Signs the candidate compiled from the current working sources (what the next
+        maintenance publishes); these fixtures author published baselines directly, so
+        the receipt is retroactive.
+        """
+        self.cli(
+            APPROVAL_RECEIPT, "--project-root", str(self.root),
+            "--approval-id", "APR-ORDER-FIXTURE", "--approver-authority", "BP-OWNER-ORDER",
+            "--approver-ref", "APPROVAL-ORDER-1", "--scope-id", "MODULE-ORDER",
+            "--evidence", "EVIDENCE-ORDER-1",
+            "--approved-at", "2026-07-15T08:30:00+08:00", "--effective-from", "2026-07-15T08:30:00+08:00",
+            "--from-working-sources", "--retroactive", "--reason", "fixture: published baseline approved after the fact",
+            "--confirm",
+        )
+
     def test_business_only_publish_is_deterministic_and_dry_run_by_default(self) -> None:
         write_working_sources(self.root, working_bundle())
         dry = self.cli(COMPILE, "--project-root", str(self.root))
@@ -392,10 +409,12 @@ class BpMachineContractTests(unittest.TestCase):
             "--evidence", "APPROVAL-ORDER-DELTA-1",
             "--reason", "正式 BP 决定改变订单授权规则",
         )
+        self.approve_candidate()
         dry = self.cli(RECEIPT, *args)
         self.assertTrue(json.loads(dry.stdout)["dry_run"])
         receipt_path = self.root / RECEIPT_OUTPUT
         self.assertFalse(receipt_path.exists())
+        self.approve_candidate()
         self.cli(RECEIPT, *args, "--confirm")
         first = receipt_path.read_bytes()
         receipt = json.loads(first)
@@ -439,11 +458,13 @@ class BpMachineContractTests(unittest.TestCase):
         self.assertEqual("bp-maintenance-event-receipt", event_receipt["document_type"])
         self.assertEqual(receipt["event_id"], event_receipt["event_id"])
         self.assertEqual(hashlib.sha256(event_receipt_first).hexdigest(), receipt["event_receipt_sha256"])
+        self.approve_candidate()
         self.cli(RECEIPT, *args, "--confirm")
         self.assertEqual(first, receipt_path.read_bytes())
         self.assertEqual(event_first, event_path.read_bytes())
         self.assertEqual(event_receipt_first, event_receipt_path.read_bytes())
         self.assertEqual(1, len([path for path in (self.root / EVENT_ROOT).glob("*.yaml") if not path.name.endswith(".receipt.yaml")]))
+        self.approve_candidate()
         blocked = self.cli(
             RECEIPT,
             "--project-root", str(self.root), "--task-id", "TASK-BP-ORDER-2", "--review-range", "x..y",
@@ -467,8 +488,10 @@ class BpMachineContractTests(unittest.TestCase):
             "--validation", "bp-guide-current", "--evidence", "APPROVAL-ORDER-1",
             "--reason", "canonical BP guide refreshed",
         )
+        self.approve_candidate()
         result = self.cli(RECEIPT, *args)
         self.assertTrue(json.loads(result.stdout)["ok"])
+        self.approve_candidate()
         forbidden = self.cli(
             RECEIPT, *args[:-8], "--changed-output", ".trellis/spec/guides/product/OTHER.md",
             "--validation", "bp-guide-current", "--evidence", "APPROVAL-ORDER-1",
@@ -488,6 +511,7 @@ class BpMachineContractTests(unittest.TestCase):
             "--decision", "already_current",
             "--actor", "BP-OWNER-ORDER",
         )
+        self.approve_candidate()
         self.cli(
             RECEIPT, *base,
             "--task-id", "TASK-BP-A", "--review-range", "review-a",
@@ -502,6 +526,7 @@ class BpMachineContractTests(unittest.TestCase):
         before_bytes = {path: path.read_bytes() for path in (blueprint_path, guide_path)}
         before_mtimes = {path: path.stat().st_mtime_ns for path in before_bytes}
 
+        self.approve_candidate()
         self.cli(
             RECEIPT, *base,
             "--task-id", "TASK-BP-B", "--review-range", "review-b",
@@ -523,6 +548,7 @@ class BpMachineContractTests(unittest.TestCase):
         first_bundle = working_bundle()
         write_working_sources(self.root, first_bundle)
         self.cli(COMPILE, "--project-root", str(self.root), "--confirm")
+        self.approve_candidate()
         self.cli(
             RECEIPT,
             "--project-root", str(self.root), "--task-id", "TASK-BP-A", "--review-range", "review-a",
@@ -536,6 +562,7 @@ class BpMachineContractTests(unittest.TestCase):
         changed_bundle = working_bundle()
         changed_bundle["business-semantic-model"]["semantic_model"]["actors"][0]["name"] += "-updated"
         write_working_sources(self.root, changed_bundle)
+        self.approve_candidate()
         self.cli(
             RECEIPT,
             "--project-root", str(self.root), "--task-id", "TASK-BP-B", "--review-range", "review-b",
@@ -569,8 +596,10 @@ class BpMachineContractTests(unittest.TestCase):
             "--affected-id", "ACTOR-OPS", "--validation", "bp-machine-contract-valid",
             "--evidence", "EVIDENCE-ORDER-1", "--reason", "adopt reviewed manual guide",
         )
+        self.approve_candidate()
         blocked = json.loads(self.cli(RECEIPT, *common, expect=1).stdout)
         self.assertEqual("MAINTAIN_TAKEOVER_REQUIRED", blocked["error"]["code"])
+        self.approve_candidate()
         self.cli(RECEIPT, *common, "--takeover", "--confirm")
         takeover_receipt = json.loads((self.root / RECEIPT_OUTPUT).read_text(encoding="utf-8"))
         self.assertEqual("takeover", takeover_receipt["event_type"])
@@ -585,8 +614,10 @@ class BpMachineContractTests(unittest.TestCase):
             "--affected-id", "MODULE-ORDER", "--validation", "bp-machine-contract-valid",
             "--evidence", "EVIDENCE-ORDER-1", "--reason", "BP issuing authority changed",
         )
+        self.approve_candidate()
         blocked_rebind = json.loads(self.cli(RECEIPT, *rebind_args, expect=1).stdout)
         self.assertEqual("MAINTAIN_REBIND_REQUIRED", blocked_rebind["error"]["code"])
+        self.approve_candidate()
         self.cli(RECEIPT, *rebind_args, "--rebind", "--confirm")
         rebind_receipt = json.loads((self.root / RECEIPT_OUTPUT).read_text(encoding="utf-8"))
         self.assertEqual("rebind", rebind_receipt["event_type"])
@@ -595,6 +626,7 @@ class BpMachineContractTests(unittest.TestCase):
     def test_combined_plan_cas_conflict_writes_no_event_or_receipt(self) -> None:
         write_working_sources(self.root, working_bundle())
         self.cli(COMPILE, "--project-root", str(self.root), "--confirm")
+        self.approve_candidate()
         plan = plan_bp_maintenance(
             self.root,
             task_id="TASK-BP-CAS",
@@ -637,6 +669,7 @@ class BpMachineContractTests(unittest.TestCase):
             "reason": "collision test",
             "blockers": [],
         }
+        self.approve_candidate()
         plan = plan_bp_maintenance(self.root, **kwargs)
         collision_path = self.root / plan["event_path"]
         write_json(collision_path, {"event_id": plan["event"]["event_id"], "different": True})
@@ -652,6 +685,7 @@ class BpMachineContractTests(unittest.TestCase):
             "--lane", "bp", "--reviewed-path", "outputs/bp",
             "--actor", "BP-OWNER-ORDER", "--reason", "BP living manual maintenance",
         ]
+        self.approve_candidate()
         first = subprocess.run(
             [
                 *common, "--task-id", "TASK-BP-ROOT-A", "--review-range", "review-a",

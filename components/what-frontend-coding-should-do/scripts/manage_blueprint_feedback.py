@@ -20,8 +20,13 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Iterable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+_POMASTER_SCRIPTS = Path(__file__).resolve().parents[3] / "scripts"
+if str(_POMASTER_SCRIPTS) not in sys.path:
+    sys.path.append(str(_POMASTER_SCRIPTS))
+
 from compile_frontend_technical_audit import verify_coverage_receipt
 from output_path_policy import OutputPathError, resolve_output_path
+from legal_advance import semantic_fingerprint, verify_approval_binding  # root scripts (O6)
 
 
 ID_RE = re.compile(r"^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+$")
@@ -185,19 +190,75 @@ def validate_blueprint_source(source: dict[str, Any]) -> list[str]:
     return sorted(set(errors))
 
 
-def build_blueprint_baseline(source_path: Path | str, source_ref: str) -> dict[str, Any]:
+APPROVAL_RECEIPT_NAME = "bp-approval-receipt.yaml"
+APPROVAL_RECEIPT_SCHEMA_VERSION = 2
+
+
+def verify_blueprint_approval_receipt(
+    source: dict[str, Any], receipt_path: Path | str,
+) -> tuple[dict[str, Any], bytes]:
+    """BP-01：已发布蓝图只有在批准收据绑定其语义指纹时才能被 Frontend 接入。
+
+    语义指纹（legal-advance profile ``bp-blueprint`` v2）剥离 sha256 / 制品与审批生效
+    状态 / issued_at / working_sources，因此 compiled 候选上签发的收据在提升为
+    published 后仍然有效，而任何业务语义变化都会使收据失效。
+    """
+
+    path = Path(receipt_path)
+    if not path.is_file():
+        raise ContractError(
+            "已发布蓝图缺少 bp-approval-receipt（BP-01）：先用 emit_bp_approval_receipt.py 签发批准收据，"
+            f"或用 --approval-receipt 指定收据路径（期望 {path.name}）"
+        )
+    raw = path.read_bytes()
+    receipt = load_document(path)
+    errors: list[str] = []
+    if receipt.get("document_type") != "bp-approval-receipt" or receipt.get("authority") != "bp-owner":
+        errors.append("批准收据必须是 bp-owner 的 bp-approval-receipt")
+    if receipt.get("schema_version") != APPROVAL_RECEIPT_SCHEMA_VERSION:
+        errors.append(
+            "批准收据 schema_version 必须为 2（绑定语义指纹）；schema 1 只绑定原始字节，需重新签发"
+        )
+    if not str(receipt.get("approval_id", "")).startswith("APR-"):
+        errors.append("批准收据 approval_id 必须以 APR- 开头")
+    semantic_sha = semantic_fingerprint("bp-blueprint", source, version=2)
+    effective_at = datetime.now(timezone.utc).isoformat()
+    errors.extend(verify_approval_binding(source, receipt, semantic_sha256=semantic_sha, at=effective_at))
+    if errors:
+        raise ContractError(errors)
+    return receipt, raw
+
+
+def build_blueprint_baseline(
+    source_path: Path | str,
+    source_ref: str,
+    *,
+    approval_receipt_path: Path | str | None = None,
+) -> dict[str, Any]:
     source = load_document(source_path)
     errors = validate_blueprint_source(source)
     if not _safe_repo_ref(source_ref):
         errors.append("source_ref 必须是安全的仓库相对 POSIX 路径")
     if errors:
         raise ContractError(errors)
+    receipt_path = (
+        Path(approval_receipt_path)
+        if approval_receipt_path is not None
+        else Path(source_path).with_name(APPROVAL_RECEIPT_NAME)
+    )
+    receipt, receipt_raw = verify_blueprint_approval_receipt(source, receipt_path)
     metadata = deepcopy(source["blueprint"])
     # Preserve the BP-authoritative business payload hash for delta/base binding.
     # Track the transport file separately so formatting-only changes do not alter
     # the decision baseline.
     metadata["source_file_sha256"] = source_sha256(source_path)
     metadata["source_ref"] = source_ref
+    metadata["approval_receipt"] = {
+        "file": receipt_path.name,
+        "approval_id": receipt["approval_id"],
+        "sha256": hashlib.sha256(receipt_raw).hexdigest(),
+        "blueprint_semantic_sha256": receipt["blueprint_semantic_sha256"],
+    }
     return {
         "schema_version": 2,
         "document_type": "blueprint-baseline",
@@ -954,6 +1015,11 @@ def build_parser() -> argparse.ArgumentParser:
     intake.add_argument("--blueprint", type=Path, required=True)
     intake.add_argument("--source-ref", required=True)
     intake.add_argument("--output", type=Path, required=True)
+    intake.add_argument(
+        "--approval-receipt",
+        type=Path,
+        help="bp-approval-receipt path (default: bp-approval-receipt.yaml next to --blueprint)",
+    )
     _add_write_flags(intake)
 
     delta = sub.add_parser("accept-delta")
@@ -1011,7 +1077,9 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         if args.command == "intake":
-            baseline = build_blueprint_baseline(args.blueprint, args.source_ref)
+            baseline = build_blueprint_baseline(
+                args.blueprint, args.source_ref, approval_receipt_path=args.approval_receipt,
+            )
             output = resolve_output_path(args.project_root, args.output, allowed_roots=("outputs/frontend/00_input",))[0]
             plan = _write_plan({output: canonical_bytes(baseline)}, args.confirm)
             _json_report({"operation": "intake", "baseline": baseline, "plan": plan})

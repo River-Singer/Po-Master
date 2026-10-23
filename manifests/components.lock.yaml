@@ -2095,10 +2095,10 @@
             "runtime_dependency": true,
             "authority": "package-internal-fork"
           },
-          "source_revision": "sha256-tree:c0b94bc61fe2e87844f9fbd1d9c5d45a45feb7727fcb03106a51168dc3e90e28",
+          "source_revision": "sha256-tree:364385bb69054bb2e372253b680830aa88c18bb4f922b3bdce93aea4f17fe18c",
           "file_count": 31,
-          "byte_count": 203798,
-          "tree_sha256": "c0b94bc61fe2e87844f9fbd1d9c5d45a45feb7727fcb03106a51168dc3e90e28",
+          "byte_count": 214578,
+          "tree_sha256": "364385bb69054bb2e372253b680830aa88c18bb4f922b3bdce93aea4f17fe18c",
           "files": [
             {
               "path": "BACKLOG.md",
@@ -2117,8 +2117,8 @@
             },
             {
               "path": "references/approval-and-effectiveness.md",
-              "sha256": "d7cd774790984f6a3ef03e71bfbbe22ac9d1114e0f027e32247ec785e282f791",
-              "size": 3197
+              "sha256": "ce5c34dc4b253cf39c1b723ca02b09da886bcc2bf7e819fd43133aee484c4c91",
+              "size": 4512
             },
             {
               "path": "references/atomic-claims.md",
@@ -2222,8 +2222,8 @@
             },
             {
               "path": "scripts/bp_contract.py",
-              "sha256": "116f7e83120247002a37b21045d9d6880a839f5f7b0fe6ee6d387af7831ee4f4",
-              "size": 75850
+              "sha256": "32c5db9ae7d6867ceaff16175901683982c740f03f94fb6a1ab1c3f1289b2541",
+              "size": 82776
             },
             {
               "path": "scripts/compile_bp_blueprint.py",
@@ -2237,8 +2237,8 @@
             },
             {
               "path": "scripts/emit_bp_approval_receipt.py",
-              "sha256": "a5494f77d3449341f60f29661d620bd2ce9a0f956f8826202d8f5e111b9979a3",
-              "size": 3081
+              "sha256": "1b8390c5ba71495007b657ef93fb12a1b05f4354b574fcd6f1594c748276181a",
+              "size": 4128
             },
             {
               "path": "scripts/emit_bp_maintenance_receipt.py",
@@ -2252,8 +2252,8 @@
             },
             {
               "path": "tests/test_bp_machine_contract.py",
-              "sha256": "d596f8dab1427fbd93ffbc0172b2a9882374bd347e3744ab30c96d94bdf29b2a",
-              "size": 54585
+              "sha256": "26a0531338b9219dd1c2f6c9e979642f22abeaf1eea55938d0d49ebd199cf2e1",
+              "size": 56077
             }
           ],
           "ignore_ephemeral": true

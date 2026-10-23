@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
+import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -23,6 +24,8 @@ assert SPEC and SPEC.loader
 FLOW = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(FLOW)
 from compile_frontend_technical_audit import DIMENSIONS, compile_audit  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from bp_approval_fixtures import write_approval_receipt_next_to  # noqa: E402
 
 
 def _write(path: Path, value: dict) -> None:
@@ -145,6 +148,8 @@ class BlueprintFeedbackLoopTests(unittest.TestCase):
         self.root = Path(self.temporary.name)
         self.source_path = self.root / "bp" / "blueprint.json"
         _write(self.source_path, _source())
+        # Fixture upgrade (BP-01): a published blueprint is only ingestible with its approval receipt.
+        write_approval_receipt_next_to(self.source_path)
         self.baseline = FLOW.build_blueprint_baseline(self.source_path, "inputs/bp/blueprint.json")
         self.assertEqual(_source()["blueprint"]["sha256"], self.baseline["blueprint"]["sha256"])
         self.assertEqual(FLOW.source_sha256(self.source_path), self.baseline["blueprint"]["source_file_sha256"])

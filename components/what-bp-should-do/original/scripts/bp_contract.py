@@ -26,6 +26,7 @@ from pomaster_transaction import (  # noqa: E402
     event_id as maintenance_event_id,
     verify_event_chain,
 )
+from legal_advance import semantic_fingerprint, verify_approval_binding  # noqa: E402
 
 ID_RE = re.compile(r"^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -336,16 +337,39 @@ def _enforce_artifact_state(blueprint: dict[str, Any], location: str) -> None:
             )
 
 
+APPROVAL_RECEIPT_SCHEMA_VERSION = 2
+BLUEPRINT_SEMANTIC_PROFILE = "bp-blueprint/2"
+
+
+def blueprint_semantic_sha256(document: dict[str, Any]) -> str:
+    """Semantic identity of a blueprint: the canonical payload minus document lifecycle.
+
+    Strips ``blueprint.{sha256, artifact_state, approval_state, effective_state,
+    issued_at}`` and ``provenance.working_sources`` (legal-advance profile
+    ``bp-blueprint`` v2), so a compiled candidate and its promoted published form
+    share one approval while any business change produces a new identity.
+    """
+
+    return semantic_fingerprint("bp-blueprint", document, version=2)
+
+
 def validate_approval_receipt(document: dict[str, Any]) -> None:
-    """Validate a BP approval receipt (DEF-POM-004).
+    """Validate a BP approval receipt (DEF-POM-004, BP-01).
 
     A receipt records an approval/promotion event -- it does NOT execute the
-    transition. It binds an approver authority to an exact blueprint bytes+hash
-    so downstream authorization (PR4) can verify published state from external
-    evidence instead of trusting self-reported approval_state/effective_state.
+    transition. Schema 2 binds the approver authority to the blueprint's
+    *semantic* fingerprint (``blueprint_semantic_sha256``); the raw
+    ``blueprint_sha256`` / ``blueprint_artifact_sha256`` remain as transport
+    evidence. Schema 1 receipts (raw bytes only) still validate structurally but
+    can no longer authorize anything: ``verify_approval_receipt`` treats them as
+    undecidable and asks for a re-issue.
     Mirrors the APR record shape documented in approval-and-effectiveness.md.
     """
-    validate_base(document, "bp-approval-receipt", "bp-approval-receipt")
+    schema_version = document.get("schema_version")
+    if schema_version not in (1, APPROVAL_RECEIPT_SCHEMA_VERSION) or document.get("document_type") != "bp-approval-receipt":
+        raise ContractError("bp-approval-receipt must be schema_version=1|2 bp-approval-receipt")
+    if document.get("authority") != "bp-owner":
+        raise ContractError("bp-approval-receipt.authority must be bp-owner")
     stable_id(document.get("approval_id"), "bp-approval-receipt.approval_id")
     if not str(document.get("approval_id", "")).startswith("APR-"):
         raise ContractError("bp-approval-receipt.approval_id must start with APR-")
@@ -364,6 +388,66 @@ def validate_approval_receipt(document: dict[str, Any]) -> None:
     iso_time(document.get("effective_from"), "bp-approval-receipt.effective_from")
     id_list(document.get("supersedes"), "bp-approval-receipt.supersedes", allow_empty=True)
     id_list(document.get("evidence_refs"), "bp-approval-receipt.evidence_refs")
+    if schema_version == APPROVAL_RECEIPT_SCHEMA_VERSION:
+        if not SHA256_RE.fullmatch(str(document.get("blueprint_semantic_sha256", ""))):
+            raise ContractError("bp-approval-receipt.blueprint_semantic_sha256 must be a 64-hex sha256")
+        if document.get("semantic_profile") != BLUEPRINT_SEMANTIC_PROFILE:
+            raise ContractError(f"bp-approval-receipt.semantic_profile must be {BLUEPRINT_SEMANTIC_PROFILE}")
+        retroactive = document.get("retroactive", False)
+        if not isinstance(retroactive, bool):
+            raise ContractError("bp-approval-receipt.retroactive must be a boolean")
+        if retroactive:
+            require_text(document, "retroactive_reason", "bp-approval-receipt")
+
+
+def approval_receipt_command(document: dict[str, Any] | None = None, *, retroactive: bool) -> str:
+    """Copy-pasteable command that (re)issues an approval receipt for the current candidate."""
+
+    scope_args = " ".join(
+        f"--scope-id {scope}" for scope in sorted((document or {}).get("scope_ids") or ["<SCOPE-ID>"])
+    )
+    parts = [
+        "python <pomaster>/components/what-bp-should-do/original/scripts/emit_bp_approval_receipt.py",
+        "--project-root .",
+        "--approval-id APR-<ID>",
+        '--approver-authority "<role>"',
+        '--approver-ref "<approval record>"',
+        scope_args,
+        "--evidence <EVIDENCE-ID>",
+        "--approved-at <ISO-8601>",
+        "--effective-from <ISO-8601>",
+        "--from-working-sources",
+    ]
+    if retroactive:
+        parts.append('--retroactive --reason "<why the published baseline is approved after the fact>"')
+    parts.append("--confirm")
+    return " ".join(parts)
+
+
+def verify_approval_receipt(
+    document: dict[str, Any],
+    receipt: dict[str, Any] | None,
+    *,
+    at: str | None = None,
+) -> None:
+    """Raise ``ContractError`` unless ``receipt`` currently approves ``document`` (BP-01).
+
+    Checks: schema 2 semantic binding, id/version, ``scope_ids`` coverage,
+    ``decision=approved``, and ``effective_from <= at``.
+    """
+
+    if not isinstance(receipt, dict):
+        raise ContractError(["bp-approval-receipt is missing for a published blueprint"])
+    validate_approval_receipt(receipt)
+    if receipt.get("schema_version") != APPROVAL_RECEIPT_SCHEMA_VERSION:
+        raise ContractError(
+            ["bp-approval-receipt schema_version=1 binds raw bytes only and cannot authorize; re-issue it"]
+        )
+    errors = verify_approval_binding(
+        document, receipt, semantic_sha256=blueprint_semantic_sha256(document), at=at,
+    )
+    if errors:
+        raise ContractError(errors)
 
 
 def build_approval_receipt(
@@ -377,12 +461,17 @@ def build_approval_receipt(
     approved_at: str,
     effective_from: str,
     supersedes: list[str] | None = None,
+    retroactive: bool = False,
+    retroactive_reason: str | None = None,
 ) -> dict[str, Any]:
-    """Build a validated bp-approval-receipt from a compiled blueprint + approval evidence.
+    """Build a validated schema-2 bp-approval-receipt from a blueprint + approval evidence.
 
-    ``blueprint_sha256`` binds the canonical business payload (``blueprint.sha256``);
-    ``blueprint_artifact_sha256`` binds the full serialized blueprint bytes. Both are
-    required so downstream authorization can detect any artifact-level tampering.
+    ``blueprint_semantic_sha256`` is the authority binding (survives promotion);
+    ``blueprint_sha256`` (canonical payload) and ``blueprint_artifact_sha256``
+    (serialized bytes) are kept as transport evidence. Receipts are issued for
+    ``artifact_state=compiled`` candidates; an already-published baseline can
+    only be approved after the fact with ``retroactive=True`` and an explicit
+    ``retroactive_reason``.
     """
     if not isinstance(blueprint_document, dict):
         raise ContractError("blueprint_document must be a dict")
@@ -395,12 +484,18 @@ def build_approval_receipt(
     if not SHA256_RE.fullmatch(blueprint_sha256):
         raise ContractError("blueprint.sha256 must be a 64-hex sha256")
     artifact_state = blueprint.get("artifact_state")
-    if artifact_state != "compiled":
+    if retroactive:
+        if artifact_state != "published":
+            raise ContractError("retroactive approval receipts are only for artifact_state=published blueprints")
+        if not isinstance(retroactive_reason, str) or not retroactive_reason.strip():
+            raise ContractError("retroactive approval receipts require an explicit retroactive_reason")
+    elif artifact_state != "compiled":
         raise ContractError(
             f"approval receipts can only be issued for artifact_state=compiled; got {artifact_state!r}"
+            " (an already-published baseline needs --retroactive with a reason)"
         )
     receipt: dict[str, Any] = {
-        "schema_version": 1,
+        "schema_version": APPROVAL_RECEIPT_SCHEMA_VERSION,
         "document_type": "bp-approval-receipt",
         "authority": "bp-owner",
         "approval_id": approval_id,
@@ -416,7 +511,12 @@ def build_approval_receipt(
         "effective_from": effective_from,
         "supersedes": list(supersedes) if supersedes else [],
         "evidence_refs": list(evidence_refs),
+        "blueprint_semantic_sha256": blueprint_semantic_sha256(blueprint_document),
+        "semantic_profile": BLUEPRINT_SEMANTIC_PROFILE,
     }
+    if retroactive:
+        receipt["retroactive"] = True
+        receipt["retroactive_reason"] = retroactive_reason.strip()
     validate_approval_receipt(receipt)
     return receipt
 
@@ -923,6 +1023,9 @@ def _maintenance_error(
     actual: str | None,
     retryable: bool,
     recovery_action: str,
+    reason_code: str | None = None,
+    details: dict[str, Any] | None = None,
+    recovery_commands: list[str] | None = None,
 ) -> MaintenanceError:
     return MaintenanceError(
         code,
@@ -933,6 +1036,48 @@ def _maintenance_error(
         actual=actual,
         retryable=retryable,
         recovery_action=recovery_action,
+        reason_code=reason_code,
+        details=details,
+        recovery_commands=recovery_commands,
+    )
+
+
+def _require_current_approval(root: Path, document: dict[str, Any], *, at: str) -> str | None:
+    """BP-01: a published candidate needs a current approval receipt bound to its semantics.
+
+    Returns the receipt sha256 (for the read-set) or raises an UNDECIDABLE
+    ``MAINTAIN_EVIDENCE_DRIFT`` / ``BP_APPROVAL_RECEIPT_REQUIRED`` with the
+    exact re-issue command.
+    """
+
+    receipt_path, _ = project_path(root, APPROVAL_RECEIPT_OUTPUT, ("outputs/bp",))
+    receipt: dict[str, Any] | None = None
+    receipt_sha: str | None = None
+    try:
+        if receipt_path.is_file():
+            receipt_sha = _bytes_sha256(receipt_path.read_bytes())
+            receipt = load_object(receipt_path)
+        verify_approval_receipt(document, receipt, at=at)
+        return receipt_sha
+    except ContractError as exc:
+        errors = list(exc.errors)
+    raise _maintenance_error(
+        "MAINTAIN_EVIDENCE_DRIFT",
+        "published BP blueprint has no current approval receipt bound to its semantics",
+        hash_type="facts_sha256",
+        conflict_object=APPROVAL_RECEIPT_OUTPUT,
+        expected=blueprint_semantic_sha256(document),
+        actual=str(receipt.get("blueprint_semantic_sha256")) if isinstance(receipt, dict) else None,
+        retryable=False,
+        recovery_action="issue (or re-issue) the BP approval receipt for the current candidate, then rerun",
+        reason_code="BP_APPROVAL_RECEIPT_REQUIRED",
+        details={"errors": errors[:20]},
+        recovery_commands=[
+            approval_receipt_command(
+                document,
+                retroactive=(document.get("blueprint") or {}).get("artifact_state") == "published",
+            )
+        ],
     )
 
 
@@ -1142,6 +1287,7 @@ def plan_bp_maintenance(
         raise ContractError(
             "BP maintenance requires artifact_state=published; a compiled candidate cannot be maintained"
         )
+    approval_receipt_sha256 = _require_current_approval(root, document, at=reviewed_at)
     observed_source_read_set = _source_read_set(root)
     if observed_source_read_set != source_read_set:
         raise _maintenance_error(
@@ -1349,6 +1495,7 @@ def plan_bp_maintenance(
     expected_sha256 = dict(target_expected_sha256)
     expected_sha256.update({root / relative: value for relative, value in source_read_set.items()})
     read_set_sha256: dict[str, str | None] = dict(source_read_set)
+    read_set_sha256[APPROVAL_RECEIPT_OUTPUT] = approval_receipt_sha256
     for path, expected in target_expected_sha256.items():
         read_set_sha256[path.relative_to(root).as_posix()] = expected
     payloads = {path.relative_to(root).as_posix(): payload for path, payload in files.items()}

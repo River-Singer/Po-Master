@@ -1,5 +1,13 @@
 #!/usr/bin/env python3
-"""Build the deterministic BP approval receipt that promotes a compiled blueprint to published."""
+"""Build the deterministic BP approval receipt that promotes a compiled blueprint to published.
+
+The receipt binds the blueprint's semantic fingerprint (schema 2), so it stays
+valid when the compiled candidate is promoted to published.  ``--from-working-sources``
+signs the candidate compiled in memory from ``outputs/bp/10_working`` (what the
+next maintenance will publish) instead of the file currently on disk.  An
+already-published baseline can only be approved after the fact with
+``--retroactive --reason "<why>"``.
+"""
 
 from __future__ import annotations
 
@@ -15,6 +23,7 @@ from bp_contract import (
     BLUEPRINT_OUTPUT,
     ContractError,
     build_approval_receipt,
+    build_publish_outputs,
     load_object,
 )
 
@@ -45,13 +54,25 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--approved-at", required=True)
     parser.add_argument("--effective-from", required=True)
     parser.add_argument("--supersedes", action="append", default=[])
-    parser.add_argument("--reason", help="human-readable rationale (not validated)")
+    parser.add_argument("--reason", help="human-readable rationale; required with --retroactive")
+    parser.add_argument(
+        "--retroactive",
+        action="store_true",
+        help="approve an already-published baseline after the fact (requires --reason)",
+    )
+    parser.add_argument(
+        "--from-working-sources",
+        action="store_true",
+        help="sign the candidate compiled in memory from outputs/bp/10_working instead of the published file",
+    )
     parser.add_argument("--confirm", action="store_true")
     args = parser.parse_args(argv)
     try:
         root = args.project_root.resolve()
-        blueprint_path = root / BLUEPRINT_OUTPUT
-        blueprint_document = load_object(blueprint_path)
+        if args.from_working_sources:
+            _files, blueprint_document = build_publish_outputs(root)
+        else:
+            blueprint_document = load_object(root / BLUEPRINT_OUTPUT)
         receipt = build_approval_receipt(
             blueprint_document,
             approval_id=args.approval_id,
@@ -62,6 +83,8 @@ def main(argv: list[str] | None = None) -> int:
             approved_at=args.approved_at,
             effective_from=args.effective_from,
             supersedes=args.supersedes,
+            retroactive=args.retroactive,
+            retroactive_reason=args.reason if args.retroactive else None,
         )
         receipt_path = root / APPROVAL_RECEIPT_OUTPUT
         payload = (json.dumps(receipt, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8")

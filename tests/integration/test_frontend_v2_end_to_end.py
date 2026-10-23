@@ -10,6 +10,9 @@ import unittest
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from bp_approval_fixtures import write_approval_receipt_next_to  # noqa: E402
+
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = PACKAGE_ROOT / "components" / "what-frontend-coding-should-do" / "scripts"
@@ -334,6 +337,8 @@ class FrontendV2ConsumerEndToEndTests(unittest.TestCase):
             / "backend-capability-and-api-proposal.yaml"
         )
         write_json(self.blueprint_source, blueprint_document())
+        # Fixture upgrade (BP-01): a published blueprint is only ingestible with its approval receipt.
+        write_approval_receipt_next_to(self.blueprint_source)
 
     def tearDown(self) -> None:
         self.temporary.cleanup()
