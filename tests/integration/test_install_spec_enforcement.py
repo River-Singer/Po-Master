@@ -2756,10 +2756,14 @@ class SharedP2VerdictTests(unittest.TestCase):
         self.assertEqual("AUTHORIZED", self._verdict()["state"])
         self.assertEqual("07-15-order", self._maintain_origin()[0])
         # An authority input changes after P2: the persisted confirmation is stale.
-        plan = self.root / "outputs/frontend/10_planned/09_implementation-plan.yaml"
-        document = json.loads(plan.read_text(encoding="utf-8"))
-        document["slices"].append({"id": "SLICE-ORDER-2", "status": "planned", "page_ids": ["PAGE-ORDER"], "goal": "More"})
-        plan.write_text(json.dumps(document), encoding="utf-8")
+        # (P2-6: an engineering decision is authorization; slice progress is not.)
+        decisions = self.root / "outputs/frontend/10_planned/05_engineering-decisions.yaml"
+        document = json.loads(decisions.read_text(encoding="utf-8"))
+        document["decisions"].append({
+            "id": "DECISION-ORDER-LAYOUT", "status": "accepted", "decision_dimension": "visual-shell",
+            "scope_ids": ["PAGE-ORDER"], "decision": "single-column", "reason": "test", "superseded_by": None,
+        })
+        decisions.write_text(json.dumps(document), encoding="utf-8")
         self.assertEqual("STALE", self._verdict()["state"])
         hook = self._hook_decision()
         self.assertEqual("deny", hook["permissionDecision"])

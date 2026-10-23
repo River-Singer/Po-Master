@@ -63,6 +63,8 @@ All component writers are preview/dry-run unless their explicit `--confirm` or l
 
 After authorization, P2 currentness has exactly one verdict: `delivery_truth_contract.p2_authorization_verdict` (lifecycle origin -> receipt path and sha binding -> receipt currentness against the confirmation/matrix -> expiry -> optional task match). The installed write hook, `task.py start` planner gate, subagent gate, and root `maintain` all call it; only the explicit `P2_VERDICT_POLICY` differs (`write` = `AUTHORIZED`; `maintain` = `AUTHORIZED` or `EXPIRED`). `gates.P2.state: passed` alone is not authorization. A stale verdict means re-run `authorize` (maintain reports `MAINTAIN_REBIND_REQUIRED`); an unbound receipt means restore it or run explicit takeover.
 
+New P2 receipts (`schema_version: 4`) bind the confirmation's **authorization** fingerprint (profile `frontend-p2-confirmation/2`: pages, responsibilities incl. deferred, copy samples, decisions, fine-grained scope) instead of its exact bytes. Progress data - unimplemented slices, readiness dimensions, the implementation-plan binding, raw confirmation/Markdown/matrix bytes - lives in `advisory_bindings` and is never compared, so marking a slice implemented keeps P2 authorized while a scope, responsibility, decision, page, or copy change still makes it stale. Schema 3 receipts are verified by the permanent v1 builder (exact bytes) and need one re-authorization after a progress change.
+
 ### `maintain`
 
 Use after the first real implementation, after every later frontend task, and when adopting an existing frontend.

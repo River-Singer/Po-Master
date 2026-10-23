@@ -72,6 +72,14 @@ and fails closed (`MAINTAIN_EVIDENCE_DRIFT`); it is never laundered by a v2
 recompute. Versions never fall back (`MAINTAIN_EVENT_COLLISION` /
 `FINGERPRINT_DOWNGRADE`).
 
+### P2 authorization vs progress
+
+The P2 receipt (`schema_version: 4`) binds the predevelopment confirmation's
+authorization fingerprint and the responsibility matrix semantics. Slice status,
+readiness dimensions, and raw confirmation/Markdown/matrix bytes are advisory
+only. Root maintain and the write hook read the same verdict, so a slice marked
+implemented during maintenance no longer turns P2 stale.
+
 ## New-developer audit
 
 Sample a critical journey from BP meaning through operation steps, pages/states, permissions, backend capability, exact code symbols, API use, tests, runtime acceptance, reverse impact, and known drift. A developer receiving only `FRONTEND-ANATOMY.md` plus the repository must be able to operate, locate, modify, and verify the current frontend without reading frontend-hard-spec正文.

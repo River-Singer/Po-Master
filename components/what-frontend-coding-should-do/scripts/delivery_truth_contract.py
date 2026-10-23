@@ -19,7 +19,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-from frontend_backend_contract import (
+import sys
+
+_POMASTER_SCRIPTS = Path(__file__).resolve().parents[3] / "scripts"
+if str(_POMASTER_SCRIPTS) not in sys.path:
+    sys.path.append(str(_POMASTER_SCRIPTS))
+
+from legal_advance import semantic_fingerprint  # noqa: E402  root scripts (O6)
+from frontend_backend_contract import (  # noqa: E402
     ContractModelError,
     canonical_bytes,
     load_object,
@@ -916,6 +923,41 @@ def _derive_readiness_dimensions(root: Path, blueprint_sha: str) -> list[dict[st
         "blockers": [],
     })
     return dimensions
+CONFIRMATION_SEMANTIC_KEYS = (
+    "blueprint_sha256",
+    "source_bindings",
+    "pages",
+    "responsibilities",
+    "copy_samples",
+    "unimplemented_or_deferred",
+    "active_decisions",
+    "superseded_decisions",
+    "ai_predevelopment_output",
+    "readiness_dimensions",
+)
+CONFIRMATION_AUTHORIZATION_PROFILE = "frontend-p2-confirmation"
+CONFIRMATION_AUTHORIZATION_VERSION = 2
+P2_RECEIPT_SCHEMA_VERSION = 4
+
+
+def confirmation_authorization_sha256(document: dict[str, Any]) -> str:
+    """P2-6 (PM-GATE-02): fingerprint of the authorization part of a confirmation.
+
+    Progress data -- unimplemented slices, readiness dimensions, the
+    implementation-plan binding, and raw byte digests -- is excluded, so marking
+    a slice implemented keeps P2 current while a scope, responsibility,
+    decision, page, or copy change still makes it stale.
+    """
+    view = {key: deepcopy(document.get(key)) for key in CONFIRMATION_SEMANTIC_KEYS}
+    view["unimplemented_or_deferred"] = [
+        item for item in document.get("unimplemented_or_deferred") or []
+        if isinstance(item, dict) and "responsibility_id" in item
+    ]
+    return semantic_fingerprint(
+        CONFIRMATION_AUTHORIZATION_PROFILE, view, version=CONFIRMATION_AUTHORIZATION_VERSION
+    )
+
+
 def build_predevelopment_confirmation(project_root: Path) -> dict[str, Any]:
     root = project_root.resolve()
     baseline, baseline_binding = _source_binding(root, BLUEPRINT_PATH)
@@ -1127,12 +1169,30 @@ def render_predevelopment_confirmation(document: dict[str, Any]) -> bytes:
     return "\n".join(lines).encode("utf-8")
 
 
-def load_current_confirmation(project_root: Path) -> tuple[Path, dict[str, Any], Path, bytes]:
+def load_current_confirmation(
+    project_root: Path, *, authorization_only: bool = False
+) -> tuple[Path, dict[str, Any], Path, bytes]:
     root = project_root.resolve()
     path = _safe_file(root, CONFIRMATION_PATH)
     markdown_path = _safe_file(root, CONFIRMATION_MARKDOWN_PATH)
     value = load_object(path)
     expected = build_predevelopment_confirmation(root)
+    if authorization_only:
+        # Only the authorization part must be current; the persisted document
+        # must still be canonical and internally consistent with its Markdown.
+        # The confirmation document shape is unchanged (schema 3); the
+        # authorization fingerprint is derived, so existing confirmations and
+        # schema 3 receipts keep verifying exactly as before.
+        if path.read_bytes() != pretty_bytes(value) or value.get("semantic_sha256") != digest_value(
+            {key: value.get(key) for key in CONFIRMATION_SEMANTIC_KEYS}
+        ):
+            raise DeliveryTruthError("persisted predevelopment confirmation is non-canonical or self-inconsistent")
+        if confirmation_authorization_sha256(value) != confirmation_authorization_sha256(expected):
+            raise DeliveryTruthError("persisted predevelopment confirmation authorization is stale")
+        markdown = render_predevelopment_confirmation(value)
+        if markdown_path.read_bytes() != markdown:
+            raise DeliveryTruthError("persisted predevelopment confirmation Markdown is stale")
+        return path, value, markdown_path, markdown
     if value != expected or path.read_bytes() != pretty_bytes(expected):
         raise DeliveryTruthError("persisted predevelopment confirmation is stale or non-canonical")
     markdown = render_predevelopment_confirmation(expected)
@@ -1141,11 +1201,12 @@ def load_current_confirmation(project_root: Path) -> tuple[Path, dict[str, Any],
     return path, expected, markdown_path, markdown
 
 
-def build_p2_authorization_receipt(
+def _build_p2_receipt_v1(
     project_root: Path, *, task_id: str, actor: str, authorized_at: str,
     expires_at: str, hard_spec_context: dict[str, Any],
     backend_attestation: dict[str, Any] | None,
 ) -> dict[str, Any]:
+    """Schema 3 builder (legacy, permanent): binds the exact confirmation bytes."""
     confirmation_path, confirmation, markdown_path, markdown = load_current_confirmation(project_root)
     matrix_path, matrix = load_current_matrix(project_root, require_complete=True)
     scope = confirmation["fine_grained_scope"]
@@ -1187,11 +1248,88 @@ def build_p2_authorization_receipt(
     }
 
 
+def _build_p2_receipt_v2(
+    project_root: Path, *, task_id: str, actor: str, authorized_at: str,
+    expires_at: str, hard_spec_context: dict[str, Any],
+    backend_attestation: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Schema 4 builder (P2-6): binds the confirmation authorization fingerprint.
+
+    Raw confirmation/Markdown/matrix bytes and the progress-bearing confirmation
+    identity move to ``advisory_bindings``: recorded for audit, never compared.
+    """
+    confirmation_path, confirmation, markdown_path, markdown = load_current_confirmation(
+        project_root, authorization_only=True
+    )
+    matrix_path, matrix = load_current_matrix(project_root, require_complete=True)
+    scope = confirmation["fine_grained_scope"]
+    authorization_sha = confirmation_authorization_sha256(confirmation)
+    return {
+        "schema_version": P2_RECEIPT_SCHEMA_VERSION,
+        "document_type": "frontend-p2-authorization-receipt",
+        "task_id": task_id,
+        "actor": actor,
+        "authorized_at": authorized_at,
+        "expires_at": expires_at,
+        "confirmation_binding": {
+            "path": CONFIRMATION_PATH,
+            "authorization_sha256": authorization_sha,
+            "authorization_profile": f"{CONFIRMATION_AUTHORIZATION_PROFILE}/{CONFIRMATION_AUTHORIZATION_VERSION}",
+        },
+        "responsibility_binding": {
+            "path": MATRIX_PATH,
+            "matrix_id": matrix["matrix_id"],
+            "matrix_version": matrix["matrix_version"],
+            "matrix_semantic_sha256": matrix["matrix_semantic_sha256"],
+            "denominator_sha256": matrix["denominator_sha256"],
+        },
+        "advisory_bindings": {
+            "confirmation_id": confirmation["confirmation_id"],
+            "confirmation_version": confirmation["confirmation_version"],
+            "confirmation_semantic_sha256": confirmation["semantic_sha256"],
+            "confirmation_artifact_sha256": digest_bytes(confirmation_path.read_bytes()),
+            "markdown_path": CONFIRMATION_MARKDOWN_PATH,
+            "markdown_sha256": digest_bytes(markdown),
+            "matrix_artifact_sha256": digest_bytes(matrix_path.read_bytes()),
+        },
+        "fine_grained_scope": deepcopy(scope),
+        "hard_spec_context": deepcopy(hard_spec_context),
+        "backend_proposal_attestation": deepcopy(backend_attestation),
+        "authorization_semantic_sha256": digest_value({
+            "task_id": task_id,
+            "confirmation_authorization": authorization_sha,
+            "matrix": matrix["matrix_semantic_sha256"],
+            "scope": scope,
+            "hard_spec_context": hard_spec_context,
+            "backend_attestation": backend_attestation,
+        }),
+    }
+
+
+def build_p2_authorization_receipt(
+    project_root: Path, *, task_id: str, actor: str, authorized_at: str,
+    expires_at: str, hard_spec_context: dict[str, Any],
+    backend_attestation: dict[str, Any] | None,
+    schema_version: int = P2_RECEIPT_SCHEMA_VERSION,
+) -> dict[str, Any]:
+    builder = {3: _build_p2_receipt_v1, 4: _build_p2_receipt_v2}.get(schema_version)
+    if builder is None:
+        raise DeliveryTruthError(f"unsupported P2 receipt schema_version {schema_version!r}")
+    return builder(
+        project_root, task_id=task_id, actor=actor, authorized_at=authorized_at,
+        expires_at=expires_at, hard_spec_context=hard_spec_context,
+        backend_attestation=backend_attestation,
+    )
+
+
 def verify_current_p2_authorization(project_root: Path, task_id: str) -> dict[str, Any]:
     path = _safe_file(project_root.resolve(), f"{AUTHORIZATION_ROOT}/{task_id}.p2.yaml")
     receipt = load_object(path)
     if receipt.get("document_type") != "frontend-p2-authorization-receipt":
         raise DeliveryTruthError("P2 receipt has the wrong document_type")
+    schema = receipt.get("schema_version")
+    if schema not in (3, 4):
+        raise DeliveryTruthError(f"P2 receipt schema_version {schema!r} is unsupported")
     expected = build_p2_authorization_receipt(
         project_root,
         task_id=task_id,
@@ -1200,9 +1338,16 @@ def verify_current_p2_authorization(project_root: Path, task_id: str) -> dict[st
         expires_at=str(receipt.get("expires_at") or ""),
         hard_spec_context=deepcopy(receipt.get("hard_spec_context")),
         backend_attestation=deepcopy(receipt.get("backend_proposal_attestation")),
+        schema_version=schema,
     )
-    if receipt != expected or path.read_bytes() != pretty_bytes(expected):
+    if path.read_bytes() != pretty_bytes(receipt):
+        raise DeliveryTruthError("P2 receipt is non-canonical")
+    compared = {key: value for key, value in receipt.items() if key != "advisory_bindings"}
+    wanted = {key: value for key, value in expected.items() if key != "advisory_bindings"}
+    if schema == 3 and receipt != expected:
         raise DeliveryTruthError("P2 receipt is stale, copied, or non-canonical")
+    if schema == 4 and (compared != wanted or not isinstance(receipt.get("advisory_bindings"), dict)):
+        raise DeliveryTruthError("P2 receipt authorization is stale, copied, or edited")
     return receipt
 
 

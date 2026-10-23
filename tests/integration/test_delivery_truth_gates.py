@@ -2049,6 +2049,79 @@ class PredevelopmentConfirmationGateTests(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "stale|non-canonical"):
             verify_current_p2_authorization(self.root, "truth-gate")
 
+    # --- P2-6 (PM-GATE-02): authorization semantics vs progress data -------
+
+    def _authorize(self, schema_version: int = 4) -> dict:
+        from delivery_truth_contract import build_p2_authorization_receipt, pretty_bytes
+        self.confirmation_cli("--confirm")
+        receipt = build_p2_authorization_receipt(
+            self.root, task_id="truth-gate", actor="product-owner",
+            authorized_at="2026-07-20T09:00:00+08:00", expires_at="2026-07-21T09:00:00+08:00",
+            hard_spec_context={"digest": "b" * 64, "semantic_ids": ["universal:state"]},
+            backend_attestation=None, schema_version=schema_version,
+        )
+        receipt_path = self.root / "outputs/frontend/10_planned/authorizations/truth-gate.p2.yaml"
+        receipt_path.parent.mkdir(parents=True, exist_ok=True)
+        receipt_path.write_bytes(pretty_bytes(receipt))
+        return receipt
+
+    def _mark_slice_implemented(self) -> None:
+        path = self.root / "outputs/frontend/10_planned/09_implementation-plan.yaml"
+        plan = json.loads(path.read_text(encoding="utf-8"))
+        plan["slices"][0]["status"] = "implemented"
+        self.write(path, plan)
+
+    def test_slice_marked_implemented_keeps_p2_authorized(self) -> None:
+        from delivery_truth_contract import verify_current_p2_authorization
+        receipt = self._authorize()
+        self.assertEqual(4, receipt["schema_version"])
+        self.assertIn("authorization_sha256", receipt["confirmation_binding"])
+        self.assertIn("confirmation_artifact_sha256", receipt["advisory_bindings"])
+        self._mark_slice_implemented()
+        verify_current_p2_authorization(self.root, "truth-gate")
+        # Refreshing the confirmation rewrites its bytes and progress, not its authorization.
+        self.confirmation_cli("--confirm")
+        verify_current_p2_authorization(self.root, "truth-gate")
+
+    def test_scope_or_responsibility_change_still_stale(self) -> None:
+        from delivery_truth_contract import verify_current_p2_authorization
+        self._authorize()
+        uiux_path = self.root / "outputs/frontend/10_planned/08_uiux-functional-spec.yaml"
+        original = uiux_path.read_bytes()
+        uiux = json.loads(original.decode("utf-8"))
+        uiux["page_contracts"][0]["primary_actions"] = {"status": "ready", "value": ["提交订单"]}
+        self.write(uiux_path, uiux)
+        with self.assertRaisesRegex(Exception, "stale"):
+            verify_current_p2_authorization(self.root, "truth-gate")
+        uiux_path.write_bytes(original)
+        verify_current_p2_authorization(self.root, "truth-gate")
+
+        patch = self.root / "decision-owner.yaml"
+        self.write(patch, {
+            "responsibility_id": self.responsibility_id,
+            "disposition": {
+                "kind": "backend-api", "accountable_owner": "另一个 Backend/API owner",
+                "reason": "权威持久化", "review_trigger": "scope-or-contract-change",
+                "backend_capability_ids": ["CAPABILITY-ORDER-EDIT"], "local_rule_refs": [],
+                "target_condition": None, "evidence_refs": ["DECISION-ORDER-RESPONSIBILITY"],
+            },
+        })
+        self.matrix_cli("--confirm", "update", "--patch", str(patch))
+        with self.assertRaisesRegex(Exception, "stale"):
+            verify_current_p2_authorization(self.root, "truth-gate")
+
+    def test_schema3_receipt_verified_by_v1_builder(self) -> None:
+        from delivery_truth_contract import verify_current_p2_authorization
+        receipt = self._authorize(schema_version=3)
+        self.assertEqual(3, receipt["schema_version"])
+        self.assertIn("artifact_sha256", receipt["confirmation_binding"])
+        verify_current_p2_authorization(self.root, "truth-gate")
+        # The v1 builder binds exact bytes: legacy receipts still go stale on
+        # progress changes and need one re-authorization to schema 4.
+        self._mark_slice_implemented()
+        with self.assertRaisesRegex(Exception, "stale"):
+            verify_current_p2_authorization(self.root, "truth-gate")
+
     def test_active_decision_conflict_is_not_resolved_by_file_order(self) -> None:
         path = self.root / "outputs/frontend/10_planned/05_engineering-decisions.yaml"
         value = json.loads(path.read_text(encoding="utf-8"))

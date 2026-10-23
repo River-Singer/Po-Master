@@ -373,7 +373,8 @@ def _validate_required_and_enums(
     if document.get("document_type") != document_type:
         errors.append(f"document_type 应为 {document_type}")
     expected_schema = contract.get("schema_version")
-    if document.get("schema_version") != expected_schema:
+    accepted = contract.get("accepted_schema_versions") or [expected_schema]
+    if document.get("schema_version") not in accepted:
         errors.append(f"schema_version 应为 {expected_schema}")
     for path in contract.get("required_paths", []):
         values = _walk_values(document, str(path).split("."))

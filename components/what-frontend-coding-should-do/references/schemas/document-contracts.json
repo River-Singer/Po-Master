@@ -411,7 +411,11 @@
       "enum_paths": {}
     },
     "frontend-p2-authorization-receipt": {
-      "schema_version": 3,
+      "schema_version": 4,
+      "accepted_schema_versions": [
+        3,
+        4
+      ],
       "required_paths": [
         "schema_version",
         "document_type",
@@ -420,10 +424,6 @@
         "authorized_at",
         "expires_at",
         "confirmation_binding.path",
-        "confirmation_binding.id",
-        "confirmation_binding.version",
-        "confirmation_binding.semantic_sha256",
-        "confirmation_binding.artifact_sha256",
         "responsibility_binding.matrix_semantic_sha256",
         "fine_grained_scope.page_ids",
         "fine_grained_scope.scene_ids",

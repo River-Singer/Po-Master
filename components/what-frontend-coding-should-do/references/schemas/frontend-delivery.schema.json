@@ -876,7 +876,10 @@
       ],
       "properties": {
         "schema_version": {
-          "const": 3
+          "enum": [
+            3,
+            4
+          ]
         },
         "document_type": {
           "const": "frontend-p2-authorization-receipt"
@@ -892,14 +895,9 @@
         "confirmation_binding": {
           "type": "object",
           "required": [
-            "path",
-            "id",
-            "version",
-            "semantic_sha256",
-            "artifact_sha256",
-            "markdown_path",
-            "markdown_sha256"
-          ]
+            "path"
+          ],
+          "description": "schema 3 binds id/version/semantic_sha256/artifact_sha256/markdown_*; schema 4 binds authorization_sha256 (frontend-p2-confirmation/2) and moves raw bytes to advisory_bindings"
         },
         "responsibility_binding": {
           "type": "object",
@@ -907,8 +905,7 @@
             "matrix_id",
             "matrix_version",
             "matrix_semantic_sha256",
-            "denominator_sha256",
-            "artifact_sha256"
+            "denominator_sha256"
           ]
         },
         "fine_grained_scope": {
