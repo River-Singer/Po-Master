@@ -172,6 +172,15 @@ orthogonality:
       meaning: 缺失或不可信 legacy lineage，显式接管并开启新 trusted genesis
     - id: legacy-baseline-observed
       meaning: 首次观察到不可信 legacy 基线（未授权 takeover 时）
+    - id: evidence-advance
+      meaning: 事件内 verified facts 变化，带显式证据 + 显式 actor/reason + 内容复判通过（合法推进契约 ADVANCE 段）
+    - id: initial-publish
+      meaning: 无既有产物的首次发布（genesis），不需要也不存在上一事件
+  # 只用于读取旧事件：组件历史事件类型到正式类别的映射（normalize_admission 先去掉
+  # backend-<command>: 前缀再查此表）。别名不是新类别，新事件一律写正式类别。
+  admission_aliases:
+    facts-change: evidence-advance
+    facts-changed: evidence-advance
   admission_source_files:
     - pomaster/scripts/pomaster_transaction.py
     - pomaster/references/maintenance-contract.md

@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path, PurePosixPath
@@ -129,13 +130,44 @@ def load_maintain_decision_vocabulary() -> dict[str, Any]:
         raise DecisionLaneError(
             "decision-vocabulary.yaml orthogonality.admission_classes is missing"
         )
+    raw_aliases = (
+        document.get("orthogonality", {}).get("admission_aliases", {})
+        if isinstance(document, dict)
+        else {}
+    )
+    admission_aliases = {
+        str(alias): str(target)
+        for alias, target in (raw_aliases.items() if isinstance(raw_aliases, dict) else [])
+        if isinstance(alias, str) and isinstance(target, str) and target in admission_classes
+    }
     return {
         "five_states": list(states),
         "blocked": blocked.upper(),
         "vocabulary": [*states.keys(), blocked.upper()],
         "admission_classes": admission_classes,
+        "admission_aliases": admission_aliases,
         "state_contracts": states,
     }
+
+
+_COMPONENT_COMMAND_PREFIX = re.compile(r"^(?:backend|frontend|bp)-[a-z][a-z-]*:")
+
+
+def normalize_admission(event_type: str, aliases: dict[str, str] | None = None) -> str:
+    """Map a component event type onto an F1 admission class.
+
+    Components historically namespaced or renamed their event types
+    (``backend-maintain:facts-change``, BP ``facts-changed``).  The prefix is a
+    lane label, and the legacy names are aliases of ``evidence-advance``; both
+    are resolved here so the decision lane validates real classes instead of
+    silently degrading.  Unknown values pass through unchanged and are rejected
+    by the caller's whitelist check.
+    """
+
+    value = _COMPONENT_COMMAND_PREFIX.sub("", str(event_type), count=1)
+    if aliases is None:
+        aliases = load_maintain_decision_vocabulary()["admission_aliases"]
+    return aliases.get(value, value)
 
 
 # ---------------------------------------------------------------------------
@@ -244,6 +276,10 @@ def plan_maintenance_decision(
     root = root.resolve()
     vocabulary = load_maintain_decision_vocabulary()
     admission_classes = set(vocabulary["admission_classes"])
+    component_admissions = {
+        component: normalize_admission(admission, vocabulary["admission_aliases"])
+        for component, admission in component_admissions.items()
+    }
     invalid_admissions = {
         component: admission
         for component, admission in component_admissions.items()

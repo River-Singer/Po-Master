@@ -27,7 +27,10 @@ EXPECTED_STATE_CONTRACT = {
 }
 GAP_CHECKLIST_STATUSES = {"filled", "not_filled", "na"}
 RECEIPT_DECISIONS = {"changed", "already_current", "no_relevant_impact", "blocked"}
-ADMISSION_CLASSES = {"provenance-advance", "rebind", "takeover", "legacy-baseline-observed"}
+ADMISSION_CLASSES = {
+    "provenance-advance", "rebind", "takeover", "legacy-baseline-observed",
+    "evidence-advance", "initial-publish",
+}
 
 
 def _load() -> dict:
@@ -100,7 +103,7 @@ class DecisionVocabularyContractTests(unittest.TestCase):
             cell = self.registry["mapping"][column]["by_state"]["SATISFIED"]
             self.assertNotEqual(True, cell.get("no_equivalent"), column)
 
-    def test_orthogonality_lists_all_four_admission_classes(self) -> None:
+    def test_orthogonality_lists_all_admission_classes(self) -> None:
         orthogonality = self.registry["orthogonality"]
         self.assertTrue(str(orthogonality["statement"]).strip())
         self.assertTrue(orthogonality["merge_forbidden"])

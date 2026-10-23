@@ -226,6 +226,31 @@ class ValidateDecisionVocabularyFailClosedTests(unittest.TestCase):
             self.assertFalse(report["ok"])
             self.assertTrue(any("unknown admission class: fast-path" in error for error in report["errors"]), report["errors"])
 
+    def test_admission_alias_must_target_a_formal_class(self) -> None:
+        with _TempRegistry() as fixture:
+            data = fixture.load()
+            data["orthogonality"]["admission_aliases"]["facts-change"] = "fast-path"
+            fixture.save(data)
+            report = self._validate(fixture)
+            self.assertFalse(report["ok"])
+            self.assertTrue(
+                any("admission_aliases[facts-change] targets unknown admission class: fast-path" in error
+                    for error in report["errors"]),
+                report["errors"],
+            )
+
+    def test_admission_alias_must_not_shadow_a_formal_class(self) -> None:
+        with _TempRegistry() as fixture:
+            data = fixture.load()
+            data["orthogonality"]["admission_aliases"]["rebind"] = "evidence-advance"
+            fixture.save(data)
+            report = self._validate(fixture)
+            self.assertFalse(report["ok"])
+            self.assertTrue(
+                any("must not shadow a formal class: rebind" in error for error in report["errors"]),
+                report["errors"],
+            )
+
     def test_merge_forbidden_flipped_off_fails(self) -> None:
         with _TempRegistry() as fixture:
             data = fixture.load()

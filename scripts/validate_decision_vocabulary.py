@@ -12,7 +12,7 @@ Checks (all read-only, fail-closed):
   vocabulary, and ``no_equivalent`` cells are well-formed (``value: null`` +
   true + non-empty note);
 - the three load-bearing receipt pairings match PRD §1.1.1;
-- the orthogonality section exists and lists all four maintain admission
+- the orthogonality section exists and lists all six maintain admission
   classes (source: pomaster_transaction.py::classify_maintenance_admission).
 
 Output is JSON ``{"ok": bool, "errors": [...]}``; exit code 0 = ok, 1 = failed.
@@ -63,9 +63,13 @@ PAGE_READINESS_PAGE_STATUSES = frozenset({"READY", "CONDITIONAL", "DRAFT"})
 # emit_bp_maintenance_receipt.py 的 --decision choices；语义契约见
 # pomaster/references/maintenance-contract.md。
 RECEIPT_DECISIONS = frozenset({"changed", "already_current", "no_relevant_impact", "blocked"})
-# maintain admission 四分类：pomaster/scripts/pomaster_transaction.py::
-# classify_maintenance_admission；pomaster/references/maintenance-contract.md。
-ADMISSION_CLASSES = frozenset({"provenance-advance", "rebind", "takeover", "legacy-baseline-observed"})
+# maintain admission 六分类：pomaster/scripts/pomaster_transaction.py::
+# classify_maintenance_admission（evidence-advance 由合法推进契约 legal_advance.py 判定）；
+# initial-publish 为 BP 首次发布 genesis；pomaster/references/maintenance-contract.md。
+ADMISSION_CLASSES = frozenset({
+    "provenance-advance", "rebind", "takeover", "legacy-baseline-observed",
+    "evidence-advance", "initial-publish",
+})
 
 # PRD §1.1.1 映射表中 maintain receipt 列的三条承载性配对（PR-5 投影依赖）。
 EXPECTED_RECEIPT_PAIRINGS = {
@@ -309,6 +313,17 @@ def _check_orthogonality(orthogonality: Any, errors: list[str]) -> None:
             errors.append(f"orthogonality.admission_classes[{entry_id}].meaning must be non-empty")
     for missing in sorted(ADMISSION_CLASSES - ids):
         errors.append(f"orthogonality.admission_classes missing admission class: {missing}")
+    aliases = orthogonality.get("admission_aliases", {})
+    if not isinstance(aliases, dict):
+        errors.append("orthogonality.admission_aliases must be a mapping of legacy type -> admission class")
+        return
+    for alias, target in aliases.items():
+        if not isinstance(alias, str) or not alias:
+            errors.append("orthogonality.admission_aliases keys must be non-empty strings")
+        elif alias in ADMISSION_CLASSES:
+            errors.append(f"orthogonality.admission_aliases must not shadow a formal class: {alias}")
+        if target not in ids:
+            errors.append(f"orthogonality.admission_aliases[{alias}] targets unknown admission class: {target}")
 
 
 def validate_decision_vocabulary(registry_path: Path | str = DEFAULT_REGISTRY) -> dict[str, Any]:

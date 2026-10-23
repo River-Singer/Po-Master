@@ -53,7 +53,13 @@ not historical authority.
 Every event separates `authority_sha256`, `facts_sha256`,
 `artifact_sha256`, and `provenance_sha256`. A new task may append a
 `provenance-advance` when authority, verified facts, and deterministic
-artifacts are unchanged. Authority or scope changes require an explicit,
+artifacts are unchanged. Verified facts that legitimately change inside the
+event are admitted only as `evidence-advance` (explicit evidence, explicit
+actor/reason, passing content re-judgement; see "Legal advance" below); a BP
+first publish without any prior artifact is `initial-publish`. Legacy
+component types are read through aliases (`backend-<command>:` prefix removed;
+`facts-change` / `facts-changed` → `evidence-advance`), and new events always
+write the formal class. Authority or scope changes require an explicit,
 dry-run-first `rebind`; missing or untrusted legacy lineage requires explicit
 `takeover`. A takeover starts a new trusted genesis (`previous_event_id: null`)
 and never links the replacement chain back to an unverified claimed tip.

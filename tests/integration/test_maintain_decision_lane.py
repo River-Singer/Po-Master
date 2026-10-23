@@ -406,12 +406,48 @@ class DecisionVocabularyTests(unittest.TestCase):
         )
         self.assertIn("blocked", document["mapping"]["maintain_receipt"]["vocabulary"])
 
-    def test_admission_classes_are_the_four_f1_classes(self) -> None:
+    def test_admission_classes_are_the_f1_classes(self) -> None:
         loaded = load_maintain_decision_vocabulary()
         self.assertEqual(
-            ["provenance-advance", "rebind", "takeover", "legacy-baseline-observed"],
+            [
+                "provenance-advance", "rebind", "takeover", "legacy-baseline-observed",
+                "evidence-advance", "initial-publish",
+            ],
             loaded["admission_classes"],
         )
+        self.assertEqual(
+            {"facts-change": "evidence-advance", "facts-changed": "evidence-advance"},
+            loaded["admission_aliases"],
+        )
+
+    def test_backend_prefixed_and_bp_legacy_types_normalize_to_f1_classes(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            decision = plan_maintenance_decision(
+                Path(temporary), task_id=TASK, review_range="base..head",
+                explicit_requirement=None,
+                component_admissions={
+                    "what-backend-coding-should-do": "backend-maintain:facts-change",
+                    "what-bp-should-do": "facts-changed",
+                    "what-frontend-coding-should-do": "provenance-advance",
+                },
+            )
+        self.assertEqual(
+            {
+                "what-backend-coding-should-do": "evidence-advance",
+                "what-bp-should-do": "evidence-advance",
+                "what-frontend-coding-should-do": "provenance-advance",
+            },
+            decision["admission"],
+        )
+
+    def test_normalize_admission_strips_lane_prefix_only(self) -> None:
+        from maintain_decision import normalize_admission
+
+        self.assertEqual("rebind", normalize_admission("backend-rebind:rebind"))
+        self.assertEqual("initial-publish", normalize_admission("initial-publish"))
+        self.assertEqual("evidence-advance", normalize_admission("backend-closeout:facts-change"))
+        self.assertEqual("self-approved", normalize_admission("self-approved"))
+        self.assertEqual("x:provenance-advance", normalize_admission("x:provenance-advance"))
 
     def test_plan_decision_rejects_admissions_outside_f1(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
