@@ -2020,6 +2020,35 @@ class PredevelopmentConfirmationGateTests(unittest.TestCase):
         self.assertEqual(expected, completed.returncode, completed.stdout + completed.stderr)
         return json.loads(completed.stdout)
 
+    def test_readiness_fallback_is_unassessed(self) -> None:
+        """P3-5 (PM-GATE-03): without a consistency report, unknown dimensions are UNASSESSED."""
+        from delivery_truth_contract import _derive_readiness_dimensions  # noqa: PLC0415
+
+        dimensions = {item["id"]: item for item in _derive_readiness_dimensions(self.root, self.blueprint_sha)}
+        for identity in ("component", "state", "data_api", "runtime", "quality"):
+            with self.subTest(dimension=identity):
+                self.assertEqual("UNASSESSED", dimensions[identity]["status"])
+                self.assertEqual("UNASSESSED", dimensions[identity]["readiness_state"])
+                self.assertTrue(any("compile_frontend_readiness.py" in item for item in dimensions[identity]["blockers"]))
+        self.assertEqual("UNASSESSED", dimensions["consistency"]["status"])
+        # O8: UNASSESSED warns, it does not block P2 -- the confirmation still builds.
+        self.confirmation_cli("--confirm")
+        markdown = (self.root / "outputs/frontend/30_generated/FRONTEND-PREDEVELOPMENT-CONFIRMATION.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("UNASSESSED", markdown)
+        self.assertIn("compile_frontend_readiness.py", markdown)
+
+    def test_delivery_without_slices_unassessed(self) -> None:
+        from delivery_truth_contract import _derive_readiness_dimensions  # noqa: PLC0415
+
+        plan_path = self.root / "outputs/frontend/10_planned/09_implementation-plan.yaml"
+        plan = json.loads(plan_path.read_text(encoding="utf-8"))
+        plan["slices"] = []
+        self.write(plan_path, plan)
+        dimensions = {item["id"]: item for item in _derive_readiness_dimensions(self.root, self.blueprint_sha)}
+        self.assertEqual("UNASSESSED", dimensions["delivery"]["status"])
+
     def test_confirmation_and_p2_bind_exact_fine_grained_scope(self) -> None:
         preview = self.confirmation_cli()
         self.assertTrue(preview["dry_run"])
