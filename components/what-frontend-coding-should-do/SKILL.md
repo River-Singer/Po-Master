@@ -78,6 +78,8 @@ Input is the current task, explicit diff/review range, current repository revisi
 7. Close every session with a recorded gap ledger (差距清单三件套, doc/pomaster-retrospective.md §二.6): (a) the task's `session-notes.md` stating which pages/components/registries this session actually finished, (b) refreshed `page-readiness-registry` readiness dimensions for touched pages, and (c) a current `outputs/frontend/30_generated/THREE-WAY-RECONCILIATION.yaml` from `reconcile_three_way.py --confirm`. Summary claims like "all pages are done" without machine evidence are forbidden; `pomaster.py maintain/closeout` emits non-blocking `session_gap_reminders` whenever the reconciliation is missing or older than the latest maintenance receipt.
 7. Emit the Anatomy lane receipt and run lifecycle `closeout`. P4 and P5 are required for P7. P6 integration/release remains independent and may stay blocked in contract-first-parallel work.
 
+Root `pomaster.py maintain` admits a verified facts change only as `evidence-advance`: pass `--frontend-verification-evidence <file>` (with `retirements[]` for records that are intentionally gone), an explicit `--actor`, and an explicit `--reason`. Without them the refusal names `reason_code: ADVANCE_EVIDENCE_REQUIRED`, the changed/missing IDs, and the exact command to rerun. A standalone scan/reconcile followed by maintain with the same evidence is accepted as `recompute-equal`; hand-edited sidecars are `TAMPER_SUSPECTED`; `takeover` of a healthy chain never advances facts.
+
 Before returning the closeout receipt (step 7 above), maintain MUST run
 `audit-spec-intrusion` as a spec-hygiene checkpoint:
 

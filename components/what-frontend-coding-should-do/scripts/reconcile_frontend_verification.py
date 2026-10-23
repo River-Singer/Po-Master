@@ -478,6 +478,16 @@ def reconcile(
     }
     digest = compute_sidecar_digest(documents)
     verified_snapshot = deepcopy(snapshot)
+    if retirements:
+        # Retired records left the collections; keep the scan counts truthful.
+        verified_snapshot["counts"] = {
+            **(snapshot.get("counts") if isinstance(snapshot.get("counts"), dict) else {}),
+            "code": len(code.get("coordinates", [])),
+            "routes": len(code.get("routes", [])),
+            "api": len(api.get("operations", [])),
+            "tests": len(tests.get("acceptances", [])),
+            "runtime": len(runtime.get("entries", [])),
+        }
     verified_snapshot.update({
         "source_digest": digest,
         "evidence_state": "verified",

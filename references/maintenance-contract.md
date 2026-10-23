@@ -35,6 +35,21 @@ and only while the adjudicated wording is unchanged, because a content item's
 stable ID is copy-insensitive by design. Root never fabricates
 sidecars, lane receipts, or Anatomy hashes.
 
+The frontend admission is two-staged. ① Boundary: the 00–07 projection on
+disk, in the fingerprint versions the previous event declared, must equal its
+after-state (`exact` / `provenance-rewrite`); otherwise the change is
+`BOUNDARY_UNEXPLAINED` unless `--frontend-verification-evidence` is supplied,
+in which case the planned recompute must equal the disk (`recompute-equal`) or
+it is `TAMPER_SUSPECTED`. Deterministic artifacts whose bytes match neither the
+previous event nor the plan are `MAINTAIN_CONTENT_CONFLICT`. ② Event-internal:
+planned facts equal to the anchor are a `provenance-advance`; a facts change is
+an `evidence-advance` only with evidence, explicit actor and reason, and a PASS
+of the fixed minimal re-judgement (explicit evidence, retirements, content
+truth, snapshot digest); a healthy-chain takeover never advances facts. With
+evidence, the lifecycle reconciliation runs in `evidence-advance` mode (task
+rollover and verified state allowed, no expiry check, evidence modules still
+inside the authorized scope).
+
 P3 frontend code completion, P6 integration/release readiness, and P5 Anatomy currency are independent. In `contract-first-parallel` mode, P3 and P7 may pass while P6 remains blocked by an unconfirmed backend baseline or missing integration evidence. Every frontend code completion still synchronizes the backend handoff or records `no_relevant_impact`. Legacy v1/v2 content is reviewed only for an explicit migration.
 
 For the BP component, maintenance reviews only affected business working sources and incoming directional feedback. Recompile the canonical business payload and `.trellis/spec/guides/product/BP-BLUEPRINT.md` when business facts changed; otherwise run the compiler freshness check. Preserve the BP payload hash for delta binding. The receipt emitter itself writes neither Trellis nor a consumer acceptance receipt; only the BP compiler owns the exact canonical guide write.

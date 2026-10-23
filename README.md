@@ -121,6 +121,8 @@ PoMaster 不生成业务代码，也不替代 Trellis 的任务流。它规定�
 
 任何 `TODO`、缺失注册表、过期哈希、未确认契约、未绑定原始证据的 `verified` 声明，都会明确阻断对应的 gate，而不是被忽略。
 
+**拦内容不拦哈希。** 哈希相等只是传输校验，不是内容判定。维护时先比较磁盘上的已验证事实与上一事件（按上一事件声明的指纹版本），再判断本事件内部的变化：只有 provenance 变化（换 HEAD、换任务）是 `provenance-advance`；事实真的变了，带上 `--frontend-verification-evidence`、显式 `--actor` 与 `--reason` 并通过固定的内容复判，就作为 `evidence-advance` 写入不可变事件（含 `advance` 段：证据摘要、新旧锚点、受影响 ID、复判结果）；缺失记录用证据里的 `retirements[]` 显式退役。说不清的变化一律 fail closed，并给出 `reason_code`（`BOUNDARY_UNEXPLAINED` / `TAMPER_SUSPECTED` / `ADVANCE_EVIDENCE_REQUIRED` / `TAKEOVER_CANNOT_ADVANCE` …）、受影响 ID 与可直接复制的恢复命令。
+
 ### 4. 所有权边界
 
 - **BP** 只负责业务真相。
@@ -706,6 +708,8 @@ PoMaster does not generate business code or replace Trellis task flow. It define
 ### 3. Fail-closed
 
 Any `TODO`, missing registry, stale hash, unconfirmed contract, or `verified` claim without bound original evidence blocks the corresponding gate instead of being silently ignored.
+
+**Judge content, not hashes.** Hash equality is a transport check, not a content verdict. Maintenance first compares the verified facts on disk with the previous event (in the fingerprint versions that event declared), then judges the change inside the event: a provenance-only change (new HEAD, new task) is a `provenance-advance`; a real facts change becomes an `evidence-advance` only with `--frontend-verification-evidence`, an explicit `--actor` and `--reason`, and a passing fixed content re-judgement, recorded in the immutable event's `advance` section (evidence digest, old/new anchors, affected IDs, re-judgement). Missing records are retired explicitly through the evidence `retirements[]`. Anything unexplained fails closed with a `reason_code` (`BOUNDARY_UNEXPLAINED` / `TAMPER_SUSPECTED` / `ADVANCE_EVIDENCE_REQUIRED` / `TAKEOVER_CANNOT_ADVANCE` …), the affected IDs, and copy-pasteable recovery commands.
 
 ### 4. Ownership Boundaries
 

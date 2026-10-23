@@ -100,8 +100,16 @@ from manage_frontend_lifecycle import (  # noqa: E402
 )
 from legal_advance import (  # noqa: E402
     DEFAULT_FINGERPRINT_VERSIONS,
+    FIXED_MINIMAL_RULES,
     PROFILES as LEGAL_ADVANCE_PROFILES,
+    REJUDGE_GATES,
+    anchor_of,
+    build_advance,
+    build_rejudge,
     check_fingerprint_versions,
+    is_default_actor,
+    judge_boundary,
+    judge_change,
     semantic_fingerprint,
     strip_paths,
 )
@@ -1234,6 +1242,14 @@ def _reusable_frontend_evidence(
             if item.get("evidence_state") != "missing"
         }
         if not old_projection or old_projection != new_projection:
+            changed_ids = sorted(
+                identity
+                for identity in set(old_projection) | set(new_projection)
+                if old_projection.get(identity) != new_projection.get(identity)
+            )
+            missing_ids = sorted(
+                identity for identity, item in new_index.items() if item.get("evidence_state") == "missing"
+            )
             raise MaintenanceError(
                 "MAINTAIN_EVIDENCE_DRIFT",
                 "frontend scan differs from the last explicitly verified evidence",
@@ -1246,6 +1262,14 @@ def _reusable_frontend_evidence(
                     "supply --frontend-verification-evidence after verifying the new scan; "
                     "code/scope changes also require current P2 authorization"
                 ),
+                reason_code="ADVANCE_EVIDENCE_REQUIRED",
+                details={"category": category, "changed_ids": changed_ids[:50], "missing_ids": missing_ids[:50]},
+                recovery_commands=[
+                    "python <pomaster>/scripts/pomaster.py --project-root . "
+                    f"--task-id {task_id} --review-range {review_range} "
+                    "--frontend-verification-evidence <verification-evidence.json> "
+                    "--actor <actor> --reason <reason> --confirm maintain",
+                ],
             )
         proofs: list[dict[str, Any]] = []
         verified_identities = sorted(
@@ -1417,6 +1441,11 @@ def _plan_frontend_flow(root: Path, args: argparse.Namespace, payloads: dict[str
                 args.actor,
                 reconciled_at,
                 allow_maintenance_task_rollover=unchanged,
+                maintenance_mode=(
+                    "evidence-advance"
+                    if not unchanged and args.command in {"maintain", "rebind", "takeover"}
+                    else None
+                ),
             )
         )
 
@@ -1611,6 +1640,334 @@ def _frontend_versioned_anchor(
     }
 
 
+def _maintain_command(args: argparse.Namespace, *extra: str) -> str:
+    return " ".join([
+        "python <pomaster>/scripts/pomaster.py --project-root .",
+        f"--task-id {args.task_id} --review-range {args.review_range}",
+        *extra,
+        "maintain",
+    ])
+
+
+def _frontend_record_changes(root: Path, overlay: dict[str, bytes]) -> tuple[list[str], list[str]]:
+    """IDs whose verified record changed between disk and the planned overlay, and planned missing IDs."""
+
+    def _records(source: dict[str, bytes]) -> dict[str, tuple[Any, ...]]:
+        index: dict[str, tuple[Any, ...]] = {}
+        for name in ("01_code-anatomy.yaml", "02_runtime-build-map.yaml", "03_api-integration-map.yaml", "04_test-acceptance-map.yaml"):
+            relative = f"outputs/frontend/20_verified/{name}"
+            document, _payload = _read_overlay_json(root, relative, source)
+            if not isinstance(document, dict):
+                continue
+            for key in ("coordinates", "routes", "entries", "operations", "acceptances"):
+                for item in document.get(key, []) or []:
+                    if isinstance(item, dict) and isinstance(item.get("id"), str):
+                        index[item["id"]] = (
+                            item.get("file_path"), item.get("file_sha256"), item.get("evidence_state"),
+                        )
+        return index
+
+    before = _records({})
+    after = _records(overlay)
+    changed = sorted(
+        identity for identity in set(before) | set(after) if before.get(identity) != after.get(identity)
+    )
+    missing = sorted(identity for identity, value in after.items() if value[2] == "missing")
+    return changed, missing
+
+
+def _frontend_edited_artifacts(
+    root: Path, previous_event: dict[str, Any], overlay: dict[str, bytes]
+) -> list[str]:
+    """Deterministic artifacts whose disk bytes match neither the previous event nor the plan.
+
+    Raw bytes are compared on purpose: the semantic Markdown binding substitutes
+    provenance taken from the *current* snapshot, so a stale-but-untouched
+    manual would otherwise look edited after a standalone reconcile.
+    """
+    recorded = {
+        item.get("path"): item.get("sha256")
+        for item in previous_event.get("evidence", []) or []
+        if isinstance(item, dict)
+    }
+    edited: list[str] = []
+    for relative in (FRONTEND_ANATOMY_PATH, DEFAULT_CONTRACT, DEFAULT_OPENAPI, DEFAULT_MARKDOWN):
+        expected = recorded.get(relative)
+        if expected is None:
+            continue
+        path = root.joinpath(*Path(relative).parts)
+        actual = digest_bytes(path.read_bytes()) if path.is_file() else None
+        planned = digest_bytes(overlay[relative]) if relative in overlay else actual
+        if actual != expected and actual != planned:
+            edited.append(relative)
+    return edited
+
+
+def _frontend_raw_facts_equal(root: Path, previous_event: dict[str, Any]) -> bool:
+    recorded = {
+        item.get("path"): item.get("read_sha256")
+        for item in previous_event.get("evidence", []) or []
+        if isinstance(item, dict) and item.get("path") in FRONTEND_FACTS_PATHS
+    }
+    for relative in FRONTEND_FACTS_PATHS:
+        path = root.joinpath(*Path(relative).parts)
+        actual = digest_bytes(path.read_bytes()) if path.is_file() else None
+        if recorded.get(relative) is not None and recorded.get(relative) != actual:
+            return False
+    return True
+
+
+def _frontend_rejudge(root: Path, overlay: dict[str, bytes], *, evidence_supplied: bool) -> dict[str, Any]:
+    """Fixed minimal re-judgement (fixed-minimal-v0) over the planned overlay."""
+
+    snapshot, _snapshot_payload = _read_overlay_json(
+        root, "outputs/frontend/20_verified/00_verification-snapshot.yaml", overlay
+    )
+    content, _content_payload = _read_overlay_json(root, CONTENT_TRUTH_PATH, overlay)
+    sidecars = {}
+    for name in FRONTEND_SIDECAR_NAMES:
+        document, _payload = _read_overlay_json(root, f"outputs/frontend/20_verified/{name}", overlay)
+        if isinstance(document, dict):
+            sidecars[name] = document
+    digest_ok = (
+        isinstance(snapshot, dict)
+        and len(sidecars) == len(FRONTEND_SIDECAR_NAMES)
+        and snapshot.get("evidence_state") == "verified"
+        and snapshot.get("source_digest") == compute_sidecar_digest(sidecars)
+    )
+    content_ok = (
+        isinstance(content, dict)
+        and content.get("evidence_state") == "verified"
+        and not content.get("blockers")
+    )
+    results = {
+        "fe.reconcile.explicit-evidence": "PASS" if evidence_supplied else "UNDECIDABLE",
+        # Retirement entries were validated by reconcile and attributed above.
+        "fe.retirements.valid": "PASS",
+        "fe.content-truth.verified": "PASS" if content_ok else "DENY",
+        "fe.facts.snapshot-digest": "PASS" if digest_ok else "DENY",
+    }
+    return build_rejudge(
+        [
+            {"gate": gate, "result": results[gate], "triggers": ["outputs/frontend/20_verified"], "findings": []}
+            for gate in REJUDGE_GATES["frontend"]
+        ],
+        rules_version=FIXED_MINIMAL_RULES,
+        changed_paths=sorted(path for path in overlay if path.startswith("outputs/frontend/20_verified/")),
+    )
+
+
+def _frontend_legal_admission(
+    root: Path,
+    args: argparse.Namespace,
+    payloads: dict[str, bytes],
+    *,
+    previous_event: dict[str, Any],
+    admission_previous: dict[str, Any],
+    transition: dict[str, Any] | None,
+    observed: dict[str, str | None],
+    versions: dict[str, int],
+    new_retirements: list[dict[str, Any]],
+    allow_rebind: bool,
+    allow_takeover: bool,
+) -> tuple[str, dict[str, Any]]:
+    """Legal-advance admission for the frontend lane (contract §1.2 / §3.7).
+
+    ① boundary: the on-disk projection *before* this event against the previous
+    after-state, in the versions the previous event declared; ② the planned
+    overlay (scan -> reconcile(+retirements) -> content -> handoff -> Anatomy)
+    is already in ``payloads``; ③ judge the event-internal change.  Returns the
+    admission class and the extra immutable event fields (boundary, advance).
+    """
+
+    declared = previous_event.get("fingerprint_versions")
+    previous_versions = {**DEFAULT_FINGERPRINT_VERSIONS, **(declared if isinstance(declared, dict) else {})}
+    previous_after = previous_event.get("after") if isinstance(previous_event.get("after"), dict) else {}
+    evidence_path = getattr(args, "frontend_verification_evidence", None)
+    evidence_supplied = evidence_path is not None
+    disk_previous_version = _frontend_disk_facts(root, previous_versions["facts"])
+    boundary_equal = disk_previous_version == previous_after.get("facts_sha256")
+    if boundary_equal:
+        boundary = judge_boundary(
+            previous_facts=disk_previous_version,
+            disk_facts=disk_previous_version,
+            raw_equal=_frontend_raw_facts_equal(root, previous_event),
+        )
+        anchor = admission_previous.get("after", {}).get("facts_sha256")
+    else:
+        if not evidence_supplied:
+            raise MaintenanceError(
+                "MAINTAIN_EVIDENCE_DRIFT",
+                "verified facts on disk differ from the previous maintenance event",
+                hash_type="facts_sha256",
+                conflict_object="outputs/frontend/20_verified",
+                expected=str(previous_after.get("facts_sha256")),
+                actual=str(disk_previous_version),
+                retryable=False,
+                recovery_action=(
+                    "rerun maintain with the verification evidence used by the standalone reconcile, "
+                    "or restore the verified sidecars"
+                ),
+                reason_code="BOUNDARY_UNEXPLAINED",
+                details={"fingerprint_versions": previous_versions},
+                recovery_commands=[
+                    _maintain_command(
+                        args, "--frontend-verification-evidence <evidence-used-by-reconcile>",
+                        "--actor <actor> --reason <reason> --confirm",
+                    ),
+                    "git checkout -- outputs/frontend/20_verified",
+                ],
+            )
+        disk_current = _frontend_disk_facts(root, versions["facts"])
+        boundary = judge_boundary(
+            previous_facts=(
+                previous_after.get("facts_sha256") if previous_versions["facts"] == versions["facts"] else None
+            ),
+            disk_facts=disk_current,
+            recomputed_facts=observed.get("facts_sha256"),
+        )
+        if boundary["class"] == "TAMPER":
+            raise MaintenanceError(
+                "MAINTAIN_EVIDENCE_DRIFT",
+                "verified sidecars on disk match neither the previous event nor a recompute from the supplied evidence",
+                hash_type="facts_sha256",
+                conflict_object="outputs/frontend/20_verified",
+                expected=str(observed.get("facts_sha256")),
+                actual=str(disk_current),
+                retryable=False,
+                recovery_action="restore the verified sidecars and rerun scan/reconcile with explicit evidence",
+                reason_code="TAMPER_SUSPECTED",
+                details={"fingerprint_versions": versions},
+                recovery_commands=["git checkout -- outputs/frontend/20_verified"],
+            )
+        anchor = None
+    edited_artifacts = _frontend_edited_artifacts(root, previous_event, payloads)
+    if edited_artifacts:
+        raise MaintenanceError(
+            "MAINTAIN_CONTENT_CONFLICT",
+            "deterministic frontend artifacts on disk were edited outside their compilers",
+            hash_type="artifact_sha256",
+            conflict_object=edited_artifacts[0],
+            expected=str(previous_after.get("artifact_sha256")),
+            actual=", ".join(edited_artifacts),
+            retryable=True,
+            recovery_action="restore or recompile the Anatomy/handoff artifacts, then rerun dry-run",
+            details={"edited_artifacts": edited_artifacts},
+            recovery_commands=[f"git checkout -- {relative}" for relative in edited_artifacts],
+        )
+    actor_explicit = bool(getattr(args, "actor_explicit", False))
+    reason_explicit = bool(getattr(args, "reason_explicit", False))
+    verdict = judge_change(
+        anchor_facts=anchor,
+        planned_facts=observed.get("facts_sha256"),
+        evidence_supplied=evidence_supplied,
+        actor_explicit=actor_explicit,
+        reason_explicit=reason_explicit,
+        takeover=allow_takeover,
+    )
+    extra: dict[str, Any] = {"boundary": {"kind": boundary["kind"], "checked_against": "previous-event-after"}}
+    if verdict["class"] == "LEGAL_CHANGE" and verdict["admission"] == "provenance-advance":
+        event_type = classify_maintenance_admission(
+            subject_id=FRONTEND_SUBJECT_ID,
+            previous_event=admission_previous,
+            observed=observed,
+            allow_rebind=allow_rebind,
+            allow_takeover=allow_takeover,
+            boundary=boundary,
+        )
+        return event_type, extra
+    changed_ids, missing_ids = _frontend_record_changes(root, payloads)
+    retired_ids = sorted(str(item["id"]) for item in new_retirements)
+    if verdict["class"] != "LEGAL_CHANGE":
+        if verdict["reason_code"] == "TAKEOVER_CANNOT_ADVANCE":
+            raise MaintenanceError(
+                "MAINTAIN_EVIDENCE_DRIFT",
+                "takeover of a healthy chain cannot advance verified facts",
+                hash_type="facts_sha256",
+                conflict_object=FRONTEND_SUBJECT_ID,
+                expected=str(anchor),
+                actual=str(observed.get("facts_sha256")),
+                retryable=False,
+                recovery_action="run maintain with explicit verification evidence instead of takeover",
+                reason_code="TAKEOVER_CANNOT_ADVANCE",
+                details={"changed_ids": changed_ids[:50], "missing_ids": missing_ids[:50]},
+            )
+        raise MaintenanceError(
+            "MAINTAIN_EVIDENCE_DRIFT",
+            "verified facts changed in this event without explicit evidence, actor, and reason",
+            hash_type="facts_sha256",
+            conflict_object=FRONTEND_SUBJECT_ID,
+            expected=str(anchor),
+            actual=str(observed.get("facts_sha256")),
+            retryable=False,
+            recovery_action=(
+                "verify the change, then rerun with --frontend-verification-evidence, an explicit "
+                "--actor and --reason (retire missing records in the evidence retirements[])"
+            ),
+            reason_code="ADVANCE_EVIDENCE_REQUIRED",
+            details={
+                "changed_ids": changed_ids[:50],
+                "missing_ids": missing_ids[:50],
+                "evidence_supplied": evidence_supplied,
+                "actor_explicit": actor_explicit,
+                "reason_explicit": reason_explicit,
+            },
+            recovery_commands=[
+                _maintain_command(
+                    args, "--frontend-verification-evidence <verification-evidence.json>",
+                    "--actor <actor> --reason <reason> --confirm",
+                ),
+            ],
+        )
+    rejudge = _frontend_rejudge(root, payloads, evidence_supplied=evidence_supplied)
+    if rejudge["verdict"] != "PASS":
+        raise MaintenanceError(
+            "MAINTAIN_EVIDENCE_DRIFT",
+            "content re-judgement of the advanced frontend facts did not pass",
+            hash_type="facts_sha256",
+            conflict_object=FRONTEND_SUBJECT_ID,
+            expected="PASS",
+            actual=rejudge["verdict"],
+            retryable=False,
+            recovery_action="repair the reported content gates and rerun maintain",
+            reason_code="ADVANCE_REJUDGE_FAILED",
+            details={"gates_run": rejudge["gates_run"]},
+        )
+    resolved = Path(evidence_path) if Path(evidence_path).is_absolute() else root / Path(evidence_path)
+    evidence_bytes = resolved.resolve().read_bytes()
+    evidence_ref = resolved.resolve().relative_to(root.resolve()).as_posix()
+    evidence_sha = digest_bytes(evidence_bytes)
+    anchor_previous = admission_previous if boundary_equal else previous_event
+    anchor_versions = versions if (boundary_equal and transition is not None) else previous_versions
+    advance = build_advance(
+        basis="explicit-evidence",
+        actor=args.actor,
+        reason=args.reason,
+        evidence_refs=[f"{evidence_ref}#sha256={evidence_sha}"],
+        evidence_sha256=evidence_sha,
+        old_anchor=anchor_of(anchor_previous.get("after"), anchor_versions),
+        new_anchor=anchor_of(observed, versions),
+        affected_ids=sorted(set(changed_ids) | set(retired_ids)) or ["FRONTEND-FACTS"],
+        rejudge=rejudge,
+        transition=transition if boundary_equal else None,
+    )
+    validation_previous = dict(anchor_previous)
+    validation_previous["fingerprint_versions"] = anchor_versions
+    event_type = classify_maintenance_admission(
+        subject_id=FRONTEND_SUBJECT_ID,
+        previous_event=validation_previous,
+        observed=observed,
+        allow_rebind=allow_rebind,
+        allow_takeover=allow_takeover,
+        boundary=boundary,
+        advance=advance,
+        candidate_event={"actor": args.actor, "reason": args.reason, "after": dict(observed)},
+        lane="frontend",
+    )
+    extra["advance"] = advance
+    return event_type, extra
+
+
 def _plan_frontend_maintenance_event(
     root: Path,
     args: argparse.Namespace,
@@ -1731,13 +2088,29 @@ def _plan_frontend_maintenance_event(
         event_created = False
         event_type = str(event["event_type"])
     else:
-        event_type = classify_maintenance_admission(
-            subject_id=FRONTEND_SUBJECT_ID,
-            previous_event=admission_previous,
-            observed=observed,
-            allow_rebind=allow_rebind,
-            allow_takeover=allow_takeover,
-        )
+        legal_extra: dict[str, Any] = {}
+        if previous_event is not None and args.command != "closeout":
+            event_type, legal_extra = _frontend_legal_admission(
+                root,
+                args,
+                payloads,
+                previous_event=previous_event,
+                admission_previous=admission_previous,
+                transition=transition,
+                observed=observed,
+                versions=fingerprint_versions,
+                new_retirements=new_retirements,
+                allow_rebind=allow_rebind,
+                allow_takeover=allow_takeover,
+            )
+        else:
+            event_type = classify_maintenance_admission(
+                subject_id=FRONTEND_SUBJECT_ID,
+                previous_event=admission_previous,
+                observed=observed,
+                allow_rebind=allow_rebind,
+                allow_takeover=allow_takeover,
+            )
         before = (
             dict(admission_previous["after"])
             if admission_previous and isinstance(admission_previous.get("after"), dict)
@@ -1753,6 +2126,7 @@ def _plan_frontend_maintenance_event(
             extra_fields["orphaned_event_ids"] = orphaned_event_ids
         if new_retirements:
             extra_fields["retirements"] = new_retirements
+        extra_fields.update(legal_extra)
         event = build_maintenance_event(
             component_id="what-frontend-coding-should-do",
             subject_id=FRONTEND_SUBJECT_ID,
@@ -3264,6 +3638,7 @@ def main(argv: list[str] | None = None) -> int:
         not args.actor or not args.actor.strip() or not args.reason or not args.reason.strip()
     ):
         parser.error(f"{args.command} requires explicit --actor and --reason")
+    args.actor_explicit = bool((args.actor or "").strip()) and not is_default_actor(args.actor)
     args.actor = (args.actor or f"trellis-task:{args.task_id}").strip()
     args.reason_explicit = bool((args.reason or "").strip())
     args.reason = (args.reason or "maintain current verified delivery facts").strip()

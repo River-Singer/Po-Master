@@ -1457,6 +1457,9 @@ def _normalize_evidence_results(
     return normalized, errors
 
 
+MAINTENANCE_MODES = (None, "evidence-advance")
+
+
 def _reconcile_v3(
     status: dict[str, Any],
     evidence: dict[str, Any],
@@ -1464,7 +1467,16 @@ def _reconcile_v3(
     reconciled_at: str,
     *,
     allow_maintenance_task_rollover: bool = False,
+    maintenance_mode: str | None = None,
 ) -> dict[str, Any]:
+    if maintenance_mode not in MAINTENANCE_MODES:
+        raise LifecycleError([f"maintenance_mode 无效：{maintenance_mode!r}"])
+    # P2-4: an evidence-advance re-verifies already verified scope in a later
+    # maintenance task.  It may roll the task over, accept the verified state,
+    # and outlive the original authorization window, but the evidence modules
+    # must still stay inside the authorized scope (checked below).
+    if maintenance_mode == "evidence-advance":
+        allow_maintenance_task_rollover = True
     errors: list[str] = []
     tracks = _tracks(status)
     _parse_time(reconciled_at, "reconciled_at")
@@ -1606,6 +1618,7 @@ def reconcile(
     reconciled_at: str,
     *,
     allow_maintenance_task_rollover: bool = False,
+    maintenance_mode: str | None = None,
 ) -> dict[str, Any]:
     return (
         _reconcile_v3(
@@ -1614,6 +1627,7 @@ def reconcile(
             actor,
             reconciled_at,
             allow_maintenance_task_rollover=allow_maintenance_task_rollover,
+            maintenance_mode=maintenance_mode,
         )
         if _is_v3(status)
         else _reconcile_v2(status, evidence, actor, reconciled_at)

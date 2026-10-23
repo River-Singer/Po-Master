@@ -1225,5 +1225,204 @@ class PoMasterCloseoutSequenceTests(unittest.TestCase):
         self.assertEqual("FINGERPRINT_DOWNGRADE", report["error"]["reason_code"])
 
 
+    # --- P2-4 (PM-MNT-02): legal advance in root maintain --------------------
+
+    FOLLOWUP = "TASK-CLOSEOUT-ORDER-FOLLOWUP"
+
+    def _event(self, event_id: str) -> dict:
+        return json.loads((
+            self.root / f"outputs/frontend/20_verified/maintenance-events/{event_id}.yaml"
+        ).read_text(encoding="utf-8"))
+
+    def _evidence_variant(self, name: str, *, drop_ids: tuple[str, ...] = (), **updates) -> str:
+        """Copy the seed verification evidence with new provenance (and optional retirements)."""
+        evidence = json.loads((self.root / "frontend-verification-evidence.json").read_text(encoding="utf-8"))
+        for category, proofs in evidence["categories"].items():
+            evidence["categories"][category] = [proof for proof in proofs if proof["id"] not in drop_ids]
+        evidence.update({"task_id": self.FOLLOWUP, "review_range": "followup-review",
+                         "verified_at": "2026-07-15T14:00:00+08:00"})
+        evidence.update(updates)
+        write(self.root / name, evidence)
+        return name
+
+    def _refresh_proofs(self, name: str) -> None:
+        """Rebind every proof in an evidence file to the current scan bytes."""
+        evidence = json.loads((self.root / name).read_text(encoding="utf-8"))
+        records = {}
+        for sidecar, keys in (
+            ("01_code-anatomy.yaml", ("coordinates", "routes")), ("02_runtime-build-map.yaml", ("entries",)),
+            ("03_api-integration-map.yaml", ("operations",)), ("04_test-acceptance-map.yaml", ("acceptances",)),
+        ):
+            document = json.loads((self.root / "outputs/frontend/20_verified" / sidecar).read_text(encoding="utf-8"))
+            for key in keys:
+                for item in document.get(key, []):
+                    records[item["id"]] = item
+        for proofs in evidence["categories"].values():
+            for proof in proofs:
+                source = self.root / proof["file_path"]
+                proof["file_sha256"] = hashlib.sha256(source.read_bytes()).hexdigest()
+        write(self.root / name, evidence)
+
+    def _seed_with_copy_ts(self) -> dict:
+        (self.root / "src/copy.ts").write_text("export const copyText = '订单';\n", encoding="utf-8")
+        write(self.root / "outputs/frontend/10_planned/00_lifecycle.yaml", self.ready_lifecycle())
+        self.seed_verified_frontend()
+        code = json.loads((self.root / "outputs/frontend/20_verified/01_code-anatomy.yaml").read_text(encoding="utf-8"))
+        record = next(item for item in code["coordinates"] if item["file_path"] == "src/copy.ts")
+        evidence_path = self.root / "frontend-verification-evidence.json"
+        evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+        evidence["categories"]["code"].append({
+            "id": record["id"], "file_path": record["file_path"], "file_sha256": record["file_sha256"],
+            "evidence_refs": ["review:copy"],
+        })
+        write(evidence_path, evidence)
+        reconciled = subprocess.run(
+            [sys.executable, str(FRONTEND_RECONCILE), "--project-root", str(self.root),
+             "--evidence", str(evidence_path), "--confirm"],
+            text=True, encoding="utf-8", capture_output=True, check=False,
+            env={**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1"},
+        )
+        self.assertEqual(0, reconciled.returncode, reconciled.stdout + reconciled.stderr)
+        first = self._pomaster("maintain", TASK, self.review_range, "--confirm")
+        self.assertEqual(0, first.returncode, first.stdout + first.stderr)
+        return {"record": record, "event_id": json.loads(first.stdout)["admission"]["event_id"]}
+
+    def test_copy_ts_stub_missing_retired_then_not_carried(self) -> None:
+        seeded = self._seed_with_copy_ts()
+        record = seeded["record"]
+        (self.root / "src/copy.ts").write_text("export {};\n", encoding="utf-8")
+
+        blocked = self._pomaster("maintain", self.FOLLOWUP, "followup-review")
+        self.assertNotEqual(0, blocked.returncode, blocked.stdout)
+        error = json.loads(blocked.stdout)["error"]
+        self.assertEqual("ADVANCE_EVIDENCE_REQUIRED", error["reason_code"])
+        self.assertIn(record["id"], error["details"]["missing_ids"])
+        self.assertTrue(error["recovery_commands"])
+
+        retirement = {
+            "id": record["id"], "kind": "missing_retired", "reason": "copy.ts 已被清空为桩，文案迁入 App",
+            "actor": "USER-OWNER",
+            "last_anchor": {"category": "code", "file_path": "src/copy.ts", "symbol": record["symbol"],
+                            "last_verified_file_sha256": record["file_sha256"]},
+        }
+        name = self._evidence_variant("retire-evidence.json", drop_ids=(record["id"],), retirements=[retirement])
+        advanced = self._pomaster(
+            "maintain", self.FOLLOWUP, "followup-review", "--frontend-verification-evidence", name,
+            "--actor", "USER-OWNER", "--reason", "retire the stubbed copy module", "--confirm",
+        )
+        self.assertEqual(0, advanced.returncode, advanced.stdout + advanced.stderr)
+        admission = json.loads(advanced.stdout)["admission"]
+        self.assertEqual("evidence-advance", admission["event_type"])
+        self.assertEqual(seeded["event_id"], admission["previous_event_id"])
+        event = self._event(admission["event_id"])
+        self.assertEqual([record["id"]], [item["id"] for item in event["retirements"]])
+        self.assertIn(record["id"], event["advance"]["affected_ids"])
+        self.assertEqual("PASS", event["advance"]["rejudge"]["verdict"])
+        code = json.loads((self.root / "outputs/frontend/20_verified/01_code-anatomy.yaml").read_text(encoding="utf-8"))
+        self.assertNotIn(record["id"], {item["id"] for item in code["coordinates"]})
+
+        later = self._pomaster("maintain", "TASK-CLOSEOUT-ORDER-LATER", "later-review", "--confirm")
+        self.assertEqual(0, later.returncode, later.stdout + later.stderr)
+        self.assertEqual("MAINTAIN_PROVENANCE_ADVANCE", json.loads(later.stdout)["admission"]["code"])
+        code = json.loads((self.root / "outputs/frontend/20_verified/01_code-anatomy.yaml").read_text(encoding="utf-8"))
+        self.assertNotIn(record["id"], {item["id"] for item in code["coordinates"]})
+
+    def _edit_app_and_evidence(self) -> str:
+        app = self.root / "src/App.tsx"
+        app.write_text(app.read_text(encoding="utf-8") + "// reviewed\n", encoding="utf-8")
+        name = self._evidence_variant("edit-evidence.json")
+        self._refresh_proofs(name)
+        return name
+
+    def test_verified_edit_with_evidence_appends_evidence_advance(self) -> None:
+        first = self._first_maintain()["admission"]["event_id"]
+        name = self._edit_app_and_evidence()
+
+        blocked = self._pomaster("maintain", self.FOLLOWUP, "followup-review")
+        self.assertNotEqual(0, blocked.returncode, blocked.stdout)
+        self.assertEqual("ADVANCE_EVIDENCE_REQUIRED", json.loads(blocked.stdout)["error"]["reason_code"])
+
+        advanced = self._pomaster(
+            "maintain", self.FOLLOWUP, "followup-review", "--frontend-verification-evidence", name,
+            "--actor", "USER-OWNER", "--reason", "verified App edit", "--confirm",
+        )
+        self.assertEqual(0, advanced.returncode, advanced.stdout + advanced.stderr)
+        admission = json.loads(advanced.stdout)["admission"]
+        self.assertEqual("evidence-advance", admission["event_type"])
+        self.assertEqual(first, admission["previous_event_id"])
+        event = self._event(admission["event_id"])
+        previous = self._event(first)
+        advance = event["advance"]
+        self.assertEqual("pomaster-advance/v1", advance["schema"])
+        self.assertEqual("explicit-evidence", advance["basis"])
+        self.assertEqual(previous["after"]["facts_sha256"], advance["old_anchor"]["facts_sha256"])
+        self.assertEqual(event["after"]["facts_sha256"], advance["new_anchor"]["facts_sha256"])
+        self.assertNotEqual(advance["old_anchor"]["facts_sha256"], advance["new_anchor"]["facts_sha256"])
+        self.assertTrue(advance["evidence_refs"][0].startswith("edit-evidence.json#sha256="))
+        self.assertEqual({"kind": "exact", "checked_against": "previous-event-after"}, event["boundary"])
+
+    def test_evidence_with_default_actor_rejected(self) -> None:
+        self._first_maintain()
+        name = self._edit_app_and_evidence()
+        result = self._pomaster(
+            "maintain", self.FOLLOWUP, "followup-review", "--frontend-verification-evidence", name,
+            "--reason", "verified App edit",
+        )
+        self.assertNotEqual(0, result.returncode, result.stdout)
+        error = json.loads(result.stdout)["error"]
+        self.assertEqual("ADVANCE_EVIDENCE_REQUIRED", error["reason_code"])
+        self.assertFalse(error["details"]["actor_explicit"])
+
+    def test_healthy_chain_takeover_with_fact_change_rejected(self) -> None:
+        self._first_maintain()
+        name = self._edit_app_and_evidence()
+        result = self._pomaster(
+            "takeover", self.FOLLOWUP, "followup-review", "--frontend-verification-evidence", name,
+            "--actor", "USER-OWNER", "--reason", "wash the change",
+        )
+        self.assertNotEqual(0, result.returncode, result.stdout)
+        error = json.loads(result.stdout)["error"]
+        self.assertEqual("MAINTAIN_EVIDENCE_DRIFT", error["code"])
+        self.assertEqual("TAKEOVER_CANNOT_ADVANCE", error["reason_code"])
+
+    def test_out_of_band_semantic_sidecar_edit_is_tamper(self) -> None:
+        self._first_maintain()
+        anatomy = self.root / "outputs/frontend/20_verified/01_code-anatomy.yaml"
+        document = json.loads(anatomy.read_text(encoding="utf-8"))
+        document["modules"][0]["page_ids"] = ["PAGE-FORGED"]
+        write(anatomy, document)
+
+        unexplained = self._pomaster("maintain", self.FOLLOWUP, "followup-review")
+        self.assertNotEqual(0, unexplained.returncode, unexplained.stdout)
+        self.assertEqual("BOUNDARY_UNEXPLAINED", json.loads(unexplained.stdout)["error"]["reason_code"])
+
+        name = self._evidence_variant("same-evidence.json")
+        tamper = self._pomaster(
+            "maintain", self.FOLLOWUP, "followup-review", "--frontend-verification-evidence", name,
+            "--actor", "USER-OWNER", "--reason", "try to adopt the edit",
+        )
+        self.assertNotEqual(0, tamper.returncode, tamper.stdout)
+        error = json.loads(tamper.stdout)["error"]
+        self.assertEqual("MAINTAIN_EVIDENCE_DRIFT", error["code"])
+        self.assertEqual("TAMPER_SUSPECTED", error["reason_code"])
+
+    def test_standalone_reconcile_then_same_evidence_is_recompute_equal(self) -> None:
+        first = self._first_maintain()["admission"]["event_id"]
+        app = self.root / "src/App.tsx"
+        app.write_text(app.read_text(encoding="utf-8") + "// reviewed\n", encoding="utf-8")
+        self.seed_verified_frontend(task_id=self.FOLLOWUP, review_range="followup-review",
+                                    verified_at="2026-07-15T14:00:00+08:00")
+        advanced = self._pomaster(
+            "maintain", self.FOLLOWUP, "followup-review",
+            "--frontend-verification-evidence", "frontend-verification-evidence.json",
+            "--actor", "USER-OWNER", "--reason", "adopt the standalone reconcile", "--confirm",
+        )
+        self.assertEqual(0, advanced.returncode, advanced.stdout + advanced.stderr)
+        admission = json.loads(advanced.stdout)["admission"]
+        self.assertEqual("evidence-advance", admission["event_type"])
+        self.assertEqual(first, admission["previous_event_id"])
+        self.assertEqual("recompute-equal", self._event(admission["event_id"])["boundary"]["kind"])
+
+
 if __name__ == "__main__":
     unittest.main()
