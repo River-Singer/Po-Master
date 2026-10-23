@@ -217,7 +217,16 @@ def _validate_template_body(relative: str, path: Path) -> None:
         raise OutputPolicyError(f"模板缺少中文“待填写”占位：{relative}")
 
 
-def build_init_plan(project_root: str | os.PathLike[str]) -> list[InitEntry]:
+def build_init_plan(
+    project_root: str | os.PathLike[str], *, preserve_existing: bool = False
+) -> list[InitEntry]:
+    """Plan template initialization.
+
+    ``preserve_existing`` (P2-7, PM-BE-02): an existing file whose content
+    differs from the template is the project's filled-in fact source, so it is
+    marked ``preserve`` (never overwritten, never a conflict).  Only missing
+    files are created.  A non-file target is still a conflict.
+    """
     root = resolve_project_root(project_root)
     manifest = _template_manifest()
     plan: list[InitEntry] = []
@@ -230,6 +239,8 @@ def build_init_plan(project_root: str | os.PathLike[str]) -> list[InitEntry]:
             plan.append(InitEntry(relative, "conflict", "目标不是普通文件"))
         elif target.read_bytes() == template.read_bytes():
             plan.append(InitEntry(relative, "current"))
+        elif preserve_existing:
+            plan.append(InitEntry(relative, "preserve", "已有项目内容，保留不覆盖"))
         else:
             plan.append(InitEntry(relative, "conflict", "已有不同内容，拒绝覆盖"))
     return plan

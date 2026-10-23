@@ -1576,14 +1576,20 @@ def plan_backend_command(
     reason: str | None = None,
     maintained_at: str | None = None,
 ) -> tuple[dict[str, bytes], dict[str, Any]]:
-    """Build backend lifecycle payloads without mutating project outputs or guides."""
+    """Build backend lifecycle payloads without mutating project outputs or guides.
 
+    P2-7 (PM-BE-02): planning never confirms the provider; ``confirm_provider``
+    is accepted for compatibility but ignored.  ``execute_backend_command``
+    applies the provider only after every validation of the plan has passed.
+    """
+
+    del confirm_provider
     _validate_scope(task_id, review_range)
     root = root.resolve()
     provider_report = governance_runner(
         PACKAGE_ROOT,
         root,
-        confirm_provider,
+        False,
         provider="backend-hard-spec",
     )
     provider_receipt = provider_component_receipt(provider_report, task_id, review_range)
@@ -1641,7 +1647,8 @@ def plan_backend_command(
         else None
     )
     if command == "prepare":
-        plan = build_init_plan(root)
+        # Only missing templates are created; filled project outputs are kept.
+        plan = build_init_plan(root, preserve_existing=True)
         conflicts = [entry for entry in plan if entry.action == "conflict"]
         if conflicts:
             raise BackendLifecycleError(
@@ -1935,17 +1942,23 @@ def execute_backend_command(
             raise BackendLifecycleError(
                 "semantic completeness blocked backend closeout: " + "; ".join(semantic_result["blockers"])
             )
-    payloads, metadata = plan_backend_command(
-        root,
-        command,
-        task_id,
-        review_range,
-        confirm_provider=confirm and command == "prepare",
-        governance_runner=governance_runner,
-        actor=actor,
-        reason=reason,
-        maintained_at=maintained_at,
-    )
+    plan_kwargs = {
+        "governance_runner": governance_runner,
+        "actor": actor,
+        "reason": reason,
+        "maintained_at": maintained_at,
+    }
+    payloads, metadata = plan_backend_command(root, command, task_id, review_range, **plan_kwargs)
+    if confirm and command == "prepare" and metadata["provider_report"].get("changed"):
+        # Every validation of the dry-run plan passed: only now may the provider
+        # write, and the plan is rebuilt against the provider's installed files.
+        applied = governance_runner(PACKAGE_ROOT, root, True, provider="backend-hard-spec")
+        if applied.get("blocked") or not applied.get("ok"):
+            raise BackendLifecycleError(
+                str(applied.get("error") or applied.get("conflicts") or "backend governance blocked")
+            )
+        payloads, metadata = plan_backend_command(root, command, task_id, review_range, **plan_kwargs)
+        metadata["provider_applied_report"] = applied
     metadata["backend_gates"] = gate_report
     metadata["b3_b7_blocked"] = [
         g for g in gate_report["blocked_gates"] if g in ("B3", "B4", "B5", "B6", "B7")

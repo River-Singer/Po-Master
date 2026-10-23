@@ -607,6 +607,75 @@ class BackendLifecycleRegressionTests(unittest.TestCase):
         self.assertEqual("MAINTAIN_EVENT_COLLISION", caught.exception.code)
         self.assertFalse(caught.exception.retryable)
 
+    def test_prepare_preserves_filled_b0_b2_and_creates_missing(self) -> None:
+        """P2-7: prepare keeps filled planning sources and only creates missing templates."""
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        templates = lifecycle._template_manifest()
+        filled = {
+            "outputs/backend/00_input/bp-baseline-reference.md": "- BP baseline：BP-1（已确认）\n",
+            "outputs/backend/10_planned/01-architecture-decision.md": "- 架构决策：模块化单体，已评审。\n",
+        }
+        for relative, template in templates.items():
+            target = project / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            body = template.read_bytes()
+            if relative in filled:
+                body += filled[relative].encode("utf-8")
+            target.write_bytes(body)
+        missing = "outputs/backend/10_planned/16-api-change-register.md"
+        (project / missing).unlink()
+
+        payloads, metadata = lifecycle.plan_backend_command(
+            project, "prepare", "task-a", "base..a", governance_runner=current_provider_report,
+        )
+        self.assertEqual(templates[missing].read_bytes(), payloads[missing])
+        for relative, extra in filled.items():
+            self.assertNotIn(relative, payloads)
+            self.assertTrue((project / relative).read_text(encoding="utf-8").endswith(extra))
+
+    def test_failed_prepare_leaves_no_provider_writes(self) -> None:
+        """P2-7: the provider is applied only after every validation of the plan passed."""
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        calls: list[bool] = []
+
+        def recording_provider(_package: object, _root: object, confirm: bool, **_kwargs: object) -> dict:
+            calls.append(bool(confirm))
+            report = dict(pending_provider_report())
+            report["dry_run"] = not confirm
+            return report
+
+        conflict = project / "outputs/backend/10_planned/01-architecture-decision.md"
+        conflict.mkdir(parents=True)  # a directory where a template file belongs
+        with mock.patch.object(lifecycle, "evaluate_backend_gates", return_value={"blocked_gates": [], "semantic_blockers": []}):
+            with self.assertRaises(lifecycle.BackendLifecycleError):
+                lifecycle.execute_backend_command(
+                    project, "prepare", "task-a", "base..a", confirm=True,
+                    governance_runner=recording_provider,
+                )
+        self.assertTrue(calls)
+        self.assertNotIn(True, calls)
+
+    def test_successful_prepare_applies_provider_after_validation(self) -> None:
+        temporary, project = self.make_project()
+        self.addCleanup(temporary.cleanup)
+        calls: list[bool] = []
+
+        def recording_provider(_package: object, _root: object, confirm: bool, **_kwargs: object) -> dict:
+            calls.append(bool(confirm))
+            report = dict(pending_provider_report() if not calls[:-1] else current_provider_report())
+            report["dry_run"] = not confirm
+            return report
+
+        with mock.patch.object(lifecycle, "evaluate_backend_gates", return_value={"blocked_gates": [], "semantic_blockers": []}):
+            result = lifecycle.execute_backend_command(
+                project, "prepare", "task-a", "base..a", confirm=True, governance_runner=recording_provider,
+            )
+        self.assertTrue(result["committed"])
+        self.assertEqual([False, True, False], calls)
+        self.assertTrue((project / "outputs/backend/10_planned/01-architecture-decision.md").is_file())
+
     def test_deleted_state_with_events_requires_takeover(self) -> None:
         """P2-1: a lost current-state with immutable history is orphaned, not legacy."""
         temporary, project = self.make_project()

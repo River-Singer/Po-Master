@@ -7,7 +7,12 @@ Lifecycle mode owns `outputs/backend/**`,
 and the two exact guide files:
 
 - `prepare`: initialize/validate editable backend sources and compile
-  `.trellis/spec/guides/backend/BACKEND-IMPLEMENTATION-BRIEF.md`;
+  `.trellis/spec/guides/backend/BACKEND-IMPLEMENTATION-BRIEF.md`. Only missing
+  templates are created; an existing source whose content differs from its
+  template is the project's filled-in fact and is preserved, never a conflict.
+  The `backend-hard-spec` provider is planned as a dry-run and applied only
+  after every validation of the prepare plan has passed (a failed prepare
+  leaves no provider writes);
 - `maintain`: require complete verified sources and five typed original
   evidence classes; bind each immutable event to its task/review/revision/BP
   scope plus a timezone-aware snapshot `验证时间` before compiling
