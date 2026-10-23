@@ -6,8 +6,9 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import re
+import os
 import sys
+import uuid
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -23,15 +24,78 @@ from validate_output_ownership import load_manifest, validate_ownership  # noqa:
 IGNORED_CHILDREN = {"__pycache__", ".DS_Store", ".git", ".pytest_cache"}
 
 
-def _extract_directory_tree(skill_text: str) -> str:
-    match = re.search(
-        r"<!-- DIRECTORY_LOCK:START -->\s*```text\r?\n(.*?)\r?\n```\s*<!-- DIRECTORY_LOCK:END -->",
-        skill_text,
-        flags=re.DOTALL,
-    )
-    if not match:
-        raise ValueError("SKILL.md is missing the DIRECTORY_LOCK marker block")
-    return match.group(1).replace("\r\n", "\n")
+DIRECTORY_LOCK_RELATIVE = "manifests/directory-lock.txt"
+
+
+def _content_locked_paths(manifest: dict[str, Any]) -> tuple[set[str], set[str]]:
+    """Return (zone roots, directories implied by locked file lists)."""
+
+    zones: set[str] = set()
+    directories: set[str] = set()
+    for component in manifest.get("components", []):
+        for lock in component.get("content_locks", []):
+            zone = str(lock.get("path", "")).strip("/")
+            if not zone:
+                continue
+            zones.add(zone)
+            for item in lock.get("files", []):
+                parts = PurePosixPath(str(item.get("path", ""))).parts
+                for index in range(1, len(parts)):
+                    directories.add(f"{zone}/{'/'.join(parts[:index])}")
+    return zones, directories
+
+
+def render_directory_lock(manifest: dict[str, Any]) -> str:
+    """Render ``directory-lock.txt`` deterministically from the lock manifest.
+
+    The text is a projection of ``structure.controlled_children`` (plus the
+    content-lock zones), never a hand-maintained copy: verify compares the file
+    byte-for-byte (after CRLF normalisation) with this rendering, so a corrupted
+    or stale tree can no longer pass just because its sha was updated alongside
+    (PM-LOCK-01).  An entry renders as a directory when it has its own
+    controlled_children rule, sits on a content-locked file path, or (for
+    entries the manifest says nothing more about) has no dot in its name.
+    Entries not listed in ``required`` are marked ``(optional)``; content-lock
+    zone roots are marked ``(content-locked)``.
+    """
+
+    rules = {
+        str(rule.get("path", "")): rule
+        for rule in manifest.get("structure", {}).get("controlled_children", [])
+    }
+    zones, locked_directories = _content_locked_paths(manifest)
+    lines = [f"{manifest.get('package_name', 'pomaster')}/"]
+
+    def walk(path: str, prefix: str) -> None:
+        rule = rules[path]
+        required = set(rule.get("required", []))
+        entries = []
+        for name in dict.fromkeys(rule.get("allowed", [])):
+            full = name if path == "." else f"{path}/{name}"
+            is_directory = full in rules or full in locked_directories or full in zones or "." not in name
+            entries.append((is_directory, name.casefold(), name, full))
+        entries.sort(key=lambda entry: (entry[0], entry[1], entry[2]))
+        for index, (is_directory, _, name, full) in enumerate(entries):
+            last = index == len(entries) - 1
+            notes = []
+            if name not in required:
+                notes.append("optional")
+            if full in zones:
+                notes.append("content-locked")
+            label = name + ("/" if is_directory else "")
+            if notes:
+                label += f"  ({', '.join(notes)})"
+            lines.append(f"{prefix}{'└─ ' if last else '├─ '}{label}")
+            if full in rules:
+                walk(full, prefix + ("   " if last else "│  "))
+
+    if "." in rules:
+        walk(".", "")
+    return "\n".join(lines) + "\n"
+
+
+def directory_lock_digest(text: str) -> str:
+    return hashlib.sha256(text.replace("\r\n", "\n").encode("utf-8")).hexdigest()
 
 
 def _verify_controlled_children(root: Path, structure: dict[str, Any]) -> list[str]:
@@ -173,6 +237,76 @@ def _verify_source(lock: dict[str, Any], package_root: Path | None = None) -> li
     return errors
 
 
+def _verify_directory_lock_text(root: Path, manifest: dict[str, Any]) -> list[str]:
+    """Triple check: the text is the rendering, its sha is recorded, the tree obeys the rules.
+
+    The third leg (real tree vs controlled_children) is ``_verify_controlled_children``;
+    this helper covers the first two so a hand-edited or corrupted lock text can no
+    longer pass merely because its digest was updated alongside it.
+    """
+
+    errors: list[str] = []
+    try:
+        text = (root / DIRECTORY_LOCK_RELATIVE).read_text(encoding="utf-8").replace("\r\n", "\n")
+    except (OSError, UnicodeError) as exc:
+        return [f"cannot read {DIRECTORY_LOCK_RELATIVE}: {exc}"]
+    if text != render_directory_lock(manifest):
+        errors.append(
+            f"{DIRECTORY_LOCK_RELATIVE} is not the rendering of structure.controlled_children "
+            "(run: python scripts/verify_directory_lock.py --render --confirm)"
+        )
+    if directory_lock_digest(text) != manifest.get("structure", {}).get("canonical_tree_sha256"):
+        errors.append(f"{DIRECTORY_LOCK_RELATIVE} tree differs from components.lock.yaml")
+    return errors
+
+
+def render_lock_files(root: Path | str, manifest_path: Path | str | None = None, *, confirm: bool) -> dict[str, Any]:
+    """Render directory-lock.txt and its digest; write both only with ``confirm``.
+
+    This is the only supported way to change the lock text: edit
+    ``structure.controlled_children`` and re-render (non-structural, so
+    ``structure_version`` is unchanged).
+    """
+
+    root = Path(root).resolve()
+    manifest_path = Path(manifest_path) if manifest_path else root / "manifests" / "components.lock.yaml"
+    manifest = load_manifest(manifest_path)
+    text = render_directory_lock(manifest)
+    digest = directory_lock_digest(text)
+    lock_path = root / DIRECTORY_LOCK_RELATIVE
+    try:
+        current = lock_path.read_text(encoding="utf-8").replace("\r\n", "\n")
+    except OSError:
+        current = None
+    structure = manifest.setdefault("structure", {})
+    changed = current != text or structure.get("canonical_tree_sha256") != digest
+    result: dict[str, Any] = {
+        "ok": True,
+        "dry_run": not confirm,
+        "changed": changed,
+        "canonical_tree_sha256": digest,
+        "previous_canonical_tree_sha256": structure.get("canonical_tree_sha256"),
+    }
+    if not confirm:
+        result["rendered"] = text
+        return result
+    if changed:
+        _atomic_write_bytes(lock_path, text.encode("utf-8"))
+        structure["canonical_tree_sha256"] = digest
+        _atomic_write_bytes(
+            manifest_path,
+            (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
+        )
+    result["written"] = changed
+    return result
+
+
+def _atomic_write_bytes(path: Path, payload: bytes) -> None:
+    temporary = path.with_name(f".{path.name}.tmp-{uuid.uuid4().hex}")
+    temporary.write_bytes(payload)
+    os.replace(temporary, path)
+
+
 def verify_package(root: Path | str, manifest_path: Path | str | None = None, *, check_sources: bool) -> list[str]:
     """Verify package structure. ``check_sources`` is keyword-only required -- every caller must explicitly state whether to also check vendored↔lock source consistency (anti-lazy principle #3)."""
     root = Path(root).resolve()
@@ -187,14 +321,7 @@ def verify_package(root: Path | str, manifest_path: Path | str | None = None, *,
         errors.append("unsupported manifest schema_version or structure_version")
     errors.extend(_verify_controlled_children(root, manifest.get("structure", {})))
 
-    try:
-        lock_path = root / "manifests" / "directory-lock.txt"
-        tree = lock_path.read_text(encoding="utf-8").replace("\r\n", "\n")
-        digest = hashlib.sha256(tree.encode("utf-8")).hexdigest()
-        if digest != manifest.get("structure", {}).get("canonical_tree_sha256"):
-            errors.append("manifests/directory-lock.txt tree differs from components.lock.yaml")
-    except (OSError, UnicodeError) as exc:
-        errors.append(f"cannot read manifests/directory-lock.txt: {exc}")
+    errors.extend(_verify_directory_lock_text(root, manifest))
 
     fixed_ids = manifest.get("fixed_component_ids", [])
     components = manifest.get("components", [])
@@ -237,7 +364,22 @@ def main() -> int:
     parser.add_argument("--root", type=Path, default=default_root)
     parser.add_argument("--manifest", type=Path)
     parser.add_argument("--check-sources", action="store_true")
+    parser.add_argument(
+        "--render",
+        action="store_true",
+        help="render manifests/directory-lock.txt from controlled_children (dry-run unless --confirm)",
+    )
+    parser.add_argument("--confirm", action="store_true", help="with --render: write the text and its digest")
     args = parser.parse_args()
+    if args.confirm and not args.render:
+        parser.error("--confirm is only meaningful with --render")
+    if args.render:
+        try:
+            result = render_lock_files(args.root, args.manifest, confirm=args.confirm)
+        except (OSError, ValueError) as exc:
+            result = {"ok": False, "dry_run": not args.confirm, "error": str(exc)}
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if result.get("ok") else 1
     errors = verify_package(args.root, args.manifest, check_sources=args.check_sources)
     print(json.dumps({"ok": not errors, "root": str(args.root.resolve()), "errors": errors}, ensure_ascii=False, indent=2))
     return 0 if not errors else 1

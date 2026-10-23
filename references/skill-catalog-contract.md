@@ -94,10 +94,8 @@ Trellis `task.json.artifact_profile` 可把本任务文档分为三组：`requir
 4. 在 skill 的 `SKILL.md` 底部追加"输出契约"段，声明 `outputs/skill-invocations/<t>-<skill-id>/` 下的产出结构。若 skill 有脚本，脚本内的输出路径必须落到该目录。
 5. 在 `references/skill-index.md` 追加条目，`path` 用实际物理路径，`owner_component` 用对应 role ID 或 `null`。
 6. 更新 `manifests/components.lock.yaml` 的 `controlled_children`：新增 skill 目录的每一级 allowlist。
-7. 更新 manifests/directory-lock.txt（目录锁树文本；从 SKILL.md 外移以瘦身）。
-8. 重算 canonical_tree_sha256（hashlib.sha256(Path('manifests/directory-lock.txt').read_text(encoding='utf-8').replace('
-','
-').encode()).hexdigest() 后手写入 components.lock.yaml）。
+7. 运行 `python scripts/verify_directory_lock.py --render --confirm`：按 `controlled_children` 重新渲染 `manifests/directory-lock.txt` 并同步 `canonical_tree_sha256`（目录锁文本是渲染产物，不要手写；verify 会逐字节比对渲染结果）。
+8. （已并入第 7 步。）
 9. 走完 `verify_directory_lock.py` → `publish_skill.py --verify-only` → `--confirm`。
 
 ## 去重与共存

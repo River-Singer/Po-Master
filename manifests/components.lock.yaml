@@ -17,7 +17,7 @@
     "what-documenter-should-do"
   ],
   "structure": {
-    "canonical_tree_sha256": "814cfaadf239ba3f6bd31845afd4c5334cb3d7ec7607e87706376eabbe399575",
+    "canonical_tree_sha256": "24d1157f7b23142bae16726a1dd9acaa44949d5e27a095e37316acc9d56f5f31",
     "controlled_children": [
       {
         "path": ".",

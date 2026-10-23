@@ -110,6 +110,83 @@ class ComponentIntegrityTests(unittest.TestCase):
             errors = verify_package(candidate, check_sources=False)
             self.assertTrue(any("missing required entry" in error for error in errors), errors)
 
+    def test_directory_lock_text_is_rendered_from_controlled_children(self) -> None:
+        """PM-LOCK-01: a corrupted lock text whose sha was updated alongside must not verify."""
+
+        with tempfile.TemporaryDirectory() as temporary:
+            candidate = Path(temporary) / "pomaster"
+            shutil.copytree(
+                PACKAGE_ROOT,
+                candidate,
+                ignore=shutil.ignore_patterns(".git", "__pycache__", ".pytest_cache"),
+            )
+            lock_text = candidate / "manifests/directory-lock.txt"
+            corrupted = lock_text.read_text(encoding="utf-8").replace("\r\n", "\n") + "   └─ forged-entry.md\n"
+            lock_text.write_text(corrupted, encoding="utf-8")
+            manifest_path = candidate / "manifests/components.lock.yaml"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["structure"]["canonical_tree_sha256"] = hashlib.sha256(corrupted.encode("utf-8")).hexdigest()
+            manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+            errors = verify_package(candidate, check_sources=False)
+
+            self.assertTrue(
+                any("is not the rendering of structure.controlled_children" in error for error in errors),
+                errors,
+            )
+            self.assertFalse(any("tree differs from components.lock.yaml" in error for error in errors), errors)
+
+    def test_committed_directory_lock_is_the_rendering(self) -> None:
+        from verify_directory_lock import directory_lock_digest, render_directory_lock
+
+        text = (PACKAGE_ROOT / "manifests/directory-lock.txt").read_text(encoding="utf-8").replace("\r\n", "\n")
+        self.assertEqual(render_directory_lock(self.manifest), text)
+        self.assertEqual(self.manifest["structure"]["canonical_tree_sha256"], directory_lock_digest(text))
+
+    def test_render_is_deterministic_and_marks_optional_and_locked_entries(self) -> None:
+        from verify_directory_lock import render_directory_lock
+
+        text = render_directory_lock(self.manifest)
+        self.assertEqual(text, render_directory_lock(copy.deepcopy(self.manifest)))
+        self.assertIn("├─ .gitignore  (optional)\n", text)
+        self.assertIn("frontend-hard-spec/  (content-locked)\n", text)
+        self.assertIn("30_generated/  (optional)\n", text)
+        self.assertIn("what-bp-should-do/\n", text)
+        lines = text.splitlines()
+        self.assertFalse(any(a == b for a, b in zip(lines, lines[1:])), "a line repeated as its own sibling")
+        for rule in self.manifest["structure"]["controlled_children"]:
+            for name in rule["allowed"]:
+                self.assertIn(name, text, f"{rule['path']}/{name} missing from the rendering")
+
+    def test_render_confirm_round_trips_a_controlled_children_change(self) -> None:
+        from verify_directory_lock import render_lock_files
+
+        with tempfile.TemporaryDirectory() as temporary:
+            candidate = Path(temporary) / "pomaster"
+            shutil.copytree(
+                PACKAGE_ROOT,
+                candidate,
+                ignore=shutil.ignore_patterns(".git", "__pycache__", ".pytest_cache"),
+            )
+            manifest_path = candidate / "manifests/components.lock.yaml"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            scripts_rule = next(rule for rule in manifest["structure"]["controlled_children"] if rule["path"] == "scripts")
+            scripts_rule["allowed"].append("future_tool.py")
+            manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            self.assertTrue(
+                any("is not the rendering" in error for error in verify_package(candidate, check_sources=False))
+            )
+
+            preview = render_lock_files(candidate, confirm=False)
+            self.assertTrue(preview["dry_run"])
+            self.assertTrue(preview["changed"])
+            self.assertIn("future_tool.py  (optional)", preview["rendered"])
+            written = render_lock_files(candidate, confirm=True)
+
+            self.assertTrue(written["written"])
+            self.assertEqual([], verify_package(candidate, check_sources=False))
+            self.assertFalse(render_lock_files(candidate, confirm=True)["written"])
+
     def test_active_writer_cannot_overlap_reserved_root(self) -> None:
         manifest = copy.deepcopy(self.manifest)
         bp = next(item for item in manifest["components"] if item["component_id"] == "what-bp-should-do")

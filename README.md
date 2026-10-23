@@ -538,7 +538,7 @@ python scripts/publish_skill.py --verify-only
 
 期望行为：
 
-- 目录与所有权检查返回 `ok: true`；
+- 目录与所有权检查返回 `ok: true`；`manifests/directory-lock.txt` 必须与 `components.lock.yaml` 的 `structure.controlled_children` 渲染结果逐字节一致（改受控目录后运行 `python scripts/verify_directory_lock.py --render --confirm` 重渲文本并同步 `canonical_tree_sha256`，不要手写）；
 - 测试通过，当 Windows symlink/junction 权限不可用时允许平台特定跳过；
 - 在 `publish_skill.py --confirm` 之后，发布验证报告源与目标树哈希一致。
 
@@ -1108,7 +1108,7 @@ python scripts/publish_skill.py --verify-only
 
 Expected behavior:
 
-- directory and ownership checks return `ok: true`;
+- directory and ownership checks return `ok: true`; `manifests/directory-lock.txt` must equal the rendering of `structure.controlled_children` in `components.lock.yaml` byte-for-byte (after changing controlled directories run `python scripts/verify_directory_lock.py --render --confirm` to re-render the text and its `canonical_tree_sha256`; never hand-edit it);
 - tests pass, with platform-specific skips allowed when Windows symlink/junction privileges are unavailable;
 - publish verification reports identical source and destination tree hashes after `publish_skill.py --confirm`.
 
