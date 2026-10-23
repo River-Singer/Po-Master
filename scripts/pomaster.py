@@ -1531,6 +1531,9 @@ def _plan_frontend_flow(root: Path, args: argparse.Namespace, payloads: dict[str
         KeyError,
         ValueError,
     ) as exc:
+        # Keep the child's contract code (e.g. RETIREMENT_INVALID) instead of
+        # flattening every component failure into one generic message.
+        reason_code = getattr(exc, "reason_code", None)
         raise MaintenanceError(
             "MAINTAIN_EVIDENCE_DRIFT",
             "frontend maintenance orchestration failed",
@@ -1540,8 +1543,13 @@ def _plan_frontend_flow(root: Path, args: argparse.Namespace, payloads: dict[str
             actual=str(exc),
             retryable=False,
             recovery_action=(
-                "repair the reported scan/reconcile/content/handoff/Anatomy evidence and rerun dry-run"
+                "fix the retirements entries in the verification evidence (explicit reason, matching actor, "
+                "last_anchor of a current missing record) and rerun dry-run"
+                if reason_code == "RETIREMENT_INVALID"
+                else "repair the reported scan/reconcile/content/handoff/Anatomy evidence and rerun dry-run"
             ),
+            reason_code=reason_code if isinstance(reason_code, str) else None,
+            details=getattr(exc, "details", None),
         ) from exc
 
 

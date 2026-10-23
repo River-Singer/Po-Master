@@ -1327,6 +1327,33 @@ class PoMasterCloseoutSequenceTests(unittest.TestCase):
         code = json.loads((self.root / "outputs/frontend/20_verified/01_code-anatomy.yaml").read_text(encoding="utf-8"))
         self.assertNotIn(record["id"], {item["id"] for item in code["coordinates"]})
 
+    def test_placeholder_retirement_reason_surfaces_retirement_invalid(self) -> None:
+        # Contract row "Retirement entry invalid → MAINTAIN_EVIDENCE_DRIFT / RETIREMENT_INVALID"
+        # must hold through root maintain, not only in standalone reconcile.
+        seeded = self._seed_with_copy_ts()
+        record = seeded["record"]
+        (self.root / "src/copy.ts").write_text("export {};\n", encoding="utf-8")
+        retirement = {
+            "id": record["id"], "kind": "missing_retired", "reason": "待填写：说明为什么退役",
+            "actor": "USER-OWNER",
+            "last_anchor": {"category": "code", "file_path": "src/copy.ts", "symbol": record["symbol"],
+                            "last_verified_file_sha256": record["file_sha256"]},
+        }
+        name = self._evidence_variant("placeholder-evidence.json", drop_ids=(record["id"],), retirements=[retirement])
+        state = self.root / "outputs/frontend/20_verified/08_current-state.yaml"
+        before = state.read_bytes()
+        refused = self._pomaster(
+            "maintain", self.FOLLOWUP, "followup-review", "--frontend-verification-evidence", name,
+            "--actor", "USER-OWNER", "--reason", "retire the stubbed copy module", "--confirm",
+        )
+        self.assertNotEqual(0, refused.returncode, refused.stdout)
+        error = json.loads(refused.stdout)["error"]
+        self.assertEqual("MAINTAIN_EVIDENCE_DRIFT", error["code"])
+        self.assertEqual("RETIREMENT_INVALID", error["reason_code"])
+        self.assertIn("retirements[0].reason", " ".join(error["details"]["errors"]))
+        self.assertIn("retirements", error["recovery_action"])
+        self.assertEqual(before, state.read_bytes())
+
     def _edit_app_and_evidence(self) -> str:
         app = self.root / "src/App.tsx"
         app.write_text(app.read_text(encoding="utf-8") + "// reviewed\n", encoding="utf-8")

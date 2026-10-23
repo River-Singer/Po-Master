@@ -4,10 +4,10 @@
   "counted": "passed",
   "note": "Floors raised 2026-10-23 from the full Linux / Python 3.13 run with tree-sitter (P0-P3, P5-1, P6-1/2): passed counts minus 6 symlink tests in tests/integration that skip on Windows without symlink privilege. Raise with: python scripts/check_test_ratchet.py --junitxml .pytest_cache/pomaster-junit.xml --update --confirm",
   "floors": {
-    "total": 2034,
+    "total": 2035,
     "by_suite": {
       "tests/contracts": 340,
-      "tests/integration": 1656,
+      "tests/integration": 1657,
       "bp-machine-contract": 37,
       "node:render-final-report": 1
     }

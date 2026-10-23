@@ -53,7 +53,19 @@ MODULE_REF_KEYS = (
 
 
 class ReconcileError(ValueError):
-    """证据不足、失效或越权。"""
+    """证据不足、失效或越权。
+
+    ``reason_code`` / ``details`` carry the legal-advance contract code (for
+    example ``RETIREMENT_INVALID``) up to root maintain, which otherwise only
+    sees the generic orchestration failure.
+    """
+
+    def __init__(
+        self, message: str, *, reason_code: str | None = None, details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.reason_code = reason_code
+        self.details = details
 
 
 def _require_text(value: Any, label: str) -> str:
@@ -393,7 +405,11 @@ def _validated_retirements(
             if entry["last_anchor"].get("category") != category:
                 errors.append(f"retirements[{index}].last_anchor.category must be {category}")
     if errors:
-        raise ReconcileError("retirements 无效 / invalid retirements: " + "; ".join(errors))
+        raise ReconcileError(
+            "retirements 无效 / invalid retirements: " + "; ".join(errors),
+            reason_code="RETIREMENT_INVALID",
+            details={"errors": errors[:50]},
+        )
     return [deepcopy(entry) for entry in entries]
 
 
