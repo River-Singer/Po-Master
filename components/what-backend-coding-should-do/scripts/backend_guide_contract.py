@@ -159,7 +159,9 @@ def safe_project_path(root: Path, relative: str) -> Path:
         if _is_linklike(current):
             raise GuideContractError(f"拒绝 symlink、junction 或 reparse point：{relative}")
     try:
-        current.resolve(strict=False).relative_to(root)
+        # Resolve both sides: Windows %TEMP% short names (MAOTYK~1) and aliased
+        # roots expand under resolve(), so an unresolved root looks like an escape.
+        current.resolve(strict=False).relative_to(root.resolve(strict=False))
     except ValueError as exc:
         raise GuideContractError(f"路径逃逸项目根：{relative}") from exc
     return current

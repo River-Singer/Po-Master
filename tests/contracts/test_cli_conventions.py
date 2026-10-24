@@ -104,8 +104,9 @@ class CliConventionTests(unittest.TestCase):
 
     def test_configure_utf8_console_reencodes_ascii_streams(self) -> None:
         raw_out, raw_err = io.BytesIO(), io.BytesIO()
-        out = io.TextIOWrapper(raw_out, encoding="ascii")
-        err = io.TextIOWrapper(raw_err, encoding="ascii")
+        # newline="\n": compare encodings, not Windows' os.linesep translation.
+        out = io.TextIOWrapper(raw_out, encoding="ascii", newline="\n")
+        err = io.TextIOWrapper(raw_err, encoding="ascii", newline="\n")
         saved = sys.stdout, sys.stderr
         sys.stdout, sys.stderr = out, err
         try:

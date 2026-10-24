@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -334,6 +335,9 @@ class InjectTests(unittest.TestCase):
             encoding="utf-8",
             errors="replace",
             check=False,
+            # Trellis refuses `start` without a session identity; an AI session
+            # exports one, a plain terminal does not.
+            env={**os.environ, "TRELLIS_CONTEXT_ID": "pomaster-test-session"},
         )
         self.assertEqual(1, started.returncode, started.stdout + started.stderr)
         self.assertIn("P2 authorization", started.stdout)

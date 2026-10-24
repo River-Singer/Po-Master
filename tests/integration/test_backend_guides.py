@@ -135,6 +135,25 @@ class BackendGuideTests(unittest.TestCase):
             newline="\n",
         )
 
+    def test_safe_project_path_accepts_root_reached_through_an_alias(self) -> None:
+        # Windows reaches %TEMP% through 8.3 short names (C:\Users\MAOTYK~1\...) that
+        # resolve() expands; a symlinked parent is the portable equivalent. The
+        # containment check must compare resolved paths on both sides.
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        real = Path(temporary.name) / "real"
+        (real / "project" / "outputs").mkdir(parents=True)
+        alias = Path(temporary.name) / "alias"
+        try:
+            alias.symlink_to(real, target_is_directory=True)
+        except (OSError, NotImplementedError) as exc:
+            self.skipTest(f"symlink unavailable: {exc}")
+        root = alias / "project"
+        path = GUIDES.safe_project_path(root, "outputs/BACKEND-ANATOMY.md")
+        self.assertEqual(root / "outputs" / "BACKEND-ANATOMY.md", path)
+        with self.assertRaises(GUIDES.GuideContractError):
+            GUIDES.safe_project_path(root, "../escape.md")
+
     def test_brief_dry_run_confirm_check_and_byte_identity(self) -> None:
         temporary, project = self.make_project()
         self.addCleanup(temporary.cleanup)

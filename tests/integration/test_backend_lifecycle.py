@@ -489,7 +489,10 @@ class BackendLifecycleRegressionTests(unittest.TestCase):
         }
         receipt_path = root / "sync-receipts/task-a.yaml"
         receipt_path.parent.mkdir(parents=True, exist_ok=True)
-        receipt_path.write_text(json.dumps(receipt, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        # Bytes, like the official compiler: write_text would emit CRLF on Windows.
+        receipt_path.write_bytes(
+            (json.dumps(receipt, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8")
+        )
         return receipt_path
 
     def test_official_same_task_recompile_records_receipt_superseded(self) -> None:
